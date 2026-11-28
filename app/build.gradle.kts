@@ -193,7 +193,7 @@ val packageMac by tasks.registering(Exec::class) {
         iconset.deleteRecursively()
         iconset.mkdirs()
         // macOS Dock/app icon is deliberately separate from the in-app/splash artwork.
-        val sourceIcon = rootProject.file("packaging/macos/RoarStream-macos-app-icon.png")
+        val sourceIcon = rootProject.file("packaging/macos/appicon.png")
         val iconSizes = listOf(
             16 to "icon_16x16.png", 32 to "icon_16x16@2x.png",
             32 to "icon_32x32.png", 64 to "icon_32x32@2x.png",
