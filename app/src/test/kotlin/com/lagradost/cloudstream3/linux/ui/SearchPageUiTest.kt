@@ -42,12 +42,12 @@ class SearchPageUiTest {
         assertEquals("search-source-selector", selector.id)
         assertTrue(selector is ComboBox<*>)
 
-        onFx {
+        onFx<Unit> {
             page.automationRefreshProviders()
             // Use the real provider list. The test environment may have no extensions,
             // so inventing Alpha/Beta here would desynchronize the ComboBox from its model.
             selector.selectionModel.select(0)
-            selector.fire()
+            selector.onAction.handle(javafx.event.ActionEvent())
         }
         assertEquals(0, onFx { selector.selectionModel.selectedIndex })
         // Firing the control's ActionEvent exercises the same handler used by a user choice.
@@ -61,12 +61,12 @@ class SearchPageUiTest {
         assertEquals("search-source-selector", sourceSelector.id)
         assertTrue(extensionSelector !== sourceSelector)
 
-        onFx {
+        onFx<Unit> {
             page.automationRefreshProviders()
             assertEquals("All extensions", extensionSelector.items.first())
             assertEquals("All sources", sourceSelector.items.first())
             extensionSelector.selectionModel.select(0)
-            extensionSelector.fire()
+            extensionSelector.onAction.handle(javafx.event.ActionEvent())
         }
     }
 
