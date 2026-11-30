@@ -2,6 +2,8 @@ package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.linux.Engine
+import com.lagradost.cloudstream3.linux.MacSearchRelevance
+import com.lagradost.cloudstream3.linux.Os
 import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.SearchHistory
 import javafx.animation.PauseTransition
@@ -168,14 +170,22 @@ class SearchPage : StackPane(), Refreshable {
         var answered = 0
         var found = 0
         val empty = mutableListOf<String>()
+        val failed = mutableListOf<String>()
         fun updateStatus() {
             val done = answered == targets.size
             status.children.setAll(listOfNotNull(
                 if (!done) ProgressIndicator().apply { setPrefSize(16.0, 16.0) } else null,
                 label(
-                    if (done) "$found result(s) from ${targets.size - empty.size} of ${targets.size} provider(s)" +
-                        (if (empty.isNotEmpty()) " · nothing from ${empty.joinToString()}" else "")
-                    else "Searching ${targets.size} provider(s)… $answered answered, $found result(s)",
+                    if (Os.isMac) {
+                        if (done) "$found relevant result(s) from ${targets.size - empty.size - failed.size} of ${targets.size} provider(s)" +
+                            (if (empty.isNotEmpty()) " · no matches: ${empty.joinToString()}" else "") +
+                            (if (failed.isNotEmpty()) " · failed: ${failed.joinToString()}" else "")
+                        else "Searching ${targets.size} provider(s)… $answered answered, $found result(s)"
+                    } else {
+                        if (done) "$found result(s) from ${targets.size - empty.size} of ${targets.size} provider(s)" +
+                            (if (empty.isNotEmpty()) " · nothing from ${empty.joinToString()}" else "")
+                        else "Searching ${targets.size} provider(s)… $answered answered, $found result(s)"
+                    },
                     "muted",
                 ).apply { isWrapText = true },
             ))
@@ -184,12 +194,18 @@ class SearchPage : StackPane(), Refreshable {
         job = ui.launch {
             Engine.search(query, targets).collect { batch ->
                 answered++
-                if (batch.results.isEmpty()) {
-                    empty += batch.api.name
+                // Relevance filtering is deliberately limited to macOS; other platforms
+                // keep the provider's original result set and ordering.
+                val providerResults = if (Os.isMac) {
+                    MacSearchRelevance.rank(query, batch.results) { it.name }
+                } else batch.results
+
+                if (providerResults.isEmpty()) {
+                    if (Os.isMac && batch.error != null) failed += batch.api.name else empty += batch.api.name
                 } else {
-                    found += batch.results.size
-                    results.children += Shelf(batch.api.name, trailing = label("${batch.results.size}", "tag")).apply {
-                        batch.results.forEach { item -> add(PosterCard.of(item) { Nav.open(batch.api, item) }) }
+                    found += providerResults.size
+                    results.children += Shelf(batch.api.name, trailing = label("${providerResults.size}", "tag")).apply {
+                        providerResults.forEach { item -> add(PosterCard.of(item) { Nav.open(batch.api, item) }) }
                     }
                 }
                 updateStatus()
