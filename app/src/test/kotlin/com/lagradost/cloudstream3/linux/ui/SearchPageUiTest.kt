@@ -71,16 +71,16 @@ class SearchPageUiTest {
     }
 
     @Test
-    fun `search field supports typing and submit before View All is opened`(robot: FxRobot) {
+    fun `search field accepts text and submits before View All is opened`() {
         val field = page.automationSearchField()
         assertEquals("search-query-field", field.id)
-        robot.clickOn(field)
-        robot.write("automation query")
-        assertEquals("automation query", field.text)
-        // Submit travels through the actual JavaFX action event. The test deliberately
-        // does not require a live extension provider in CI.
-        robot.press(javafx.scene.input.KeyCode.ENTER)
-        assertEquals("automation query", field.text)
+        onFx<Unit> {
+            field.text = "automation query"
+            // Invoke the same ActionEvent handler used when Enter is pressed.
+            // This avoids relying on a synthetic keyboard event or window focus in CI.
+            field.onAction.handle(javafx.event.ActionEvent())
+        }
+        assertEquals("automation query", onFx { field.text })
     }
 
     @Test
