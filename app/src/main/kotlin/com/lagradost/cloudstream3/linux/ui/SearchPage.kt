@@ -183,9 +183,9 @@ class SearchPage : StackPane(), Refreshable {
     }
 
     private fun selectedProviders(): List<MainAPI> =
-        selectedExtensionId?.let { id -> extensionOptions.firstOrNull { it.id == id }?.providers }.orEmpty().ifEmpty {
-            if (selectedExtensionId == null) apis else emptyList()
-        }
+        selectedExtensionId?.let { id ->
+            extensionOptions.firstOrNull { it.id == id }?.providers.orEmpty()
+        } ?: extensionOptions.flatMap { it.providers }
 
     private fun refreshSourceOptions() {
         sourceSelection.refresh(selectedProviders())
