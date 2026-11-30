@@ -184,8 +184,10 @@ class SearchPage : StackPane(), Refreshable {
 
     private fun selectedProviders(): List<MainAPI> =
         selectedExtensionId?.let { id ->
+            // A selected parent extension can search only its own registered providers.
+            // An extension with no providers stays empty; never fall back to other extensions.
             extensionOptions.firstOrNull { it.id == id }?.providers.orEmpty()
-        } ?: extensionOptions.flatMap { it.providers }
+        } ?: apis
 
     private fun refreshSourceOptions() {
         sourceSelection.refresh(selectedProviders())
@@ -266,16 +268,22 @@ class SearchPage : StackPane(), Refreshable {
 
     private fun refreshProviders() {
         apis = Engine.providers()
-        // The first selector lists installed extensions, not provider/source names.
-        // Keep extensions even when they currently register no search providers.
-        extensionOptions = PluginManager.loaded.values
-            .map { plugin ->
+        // The parent selector is sourced from installed-extension records, never from
+        // providers. Resolve each installed extension to its loaded plugin by internalName,
+        // then attach only providers registered by that plugin's own file.
+        val loadedByInternalName = PluginManager.loaded.values.associateBy { it.data.internalName }
+        extensionOptions = PluginManager.installed()
+            .map { data ->
+                val plugin = loadedByInternalName[data.internalName]
+                val ownProviders = plugin?.let { loaded ->
+                    apis.filter { provider -> provider.sourcePlugin == loaded.instance.filename }
+                }.orEmpty()
                 ExtensionChoice(
-                    plugin.data.internalName,
-                    plugin.data.name?.takeIf { it.isNotBlank() }
-                        ?: plugin.manifest.name?.takeIf { it.isNotBlank() }
-                        ?: plugin.data.internalName,
-                    plugin.providers,
+                    data.internalName,
+                    data.name?.takeIf { it.isNotBlank() }
+                        ?: plugin?.manifest?.name?.takeIf { it.isNotBlank() }
+                        ?: data.internalName,
+                    ownProviders,
                 )
             }
             .sortedBy { it.name.lowercase() }
