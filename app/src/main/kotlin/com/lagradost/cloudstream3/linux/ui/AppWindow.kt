@@ -387,7 +387,13 @@ class AppWindow(val stage: Stage) : StackPane() {
             // provider registration and can paint that provider's persisted catalog cache
             // without waiting for the slowest extension in the installation.
             val loading = launch {
-                val failures = withContext(Engine.dispatcher) { PluginManager.loadAll() }
+                val failures = try {
+                    withContext(Engine.dispatcher) { PluginManager.loadAll() }
+                } catch (t: Throwable) {
+                    System.err.println("Failed to restore extensions: ${t.message ?: t}")
+                    Toasts.show("Extension startup encountered an error: ${t.message ?: t}", seconds = 8.0)
+                    emptyMap()
+                }
                 // Restore add-ons before telling Home that startup is ready. Otherwise Home
                 // can briefly show an empty/failed state while add-on providers are registering.
                 (splash as? SplashScreen)?.status("Finishing extension setup…")
