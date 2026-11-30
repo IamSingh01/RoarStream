@@ -3,6 +3,7 @@ package com.lagradost.cloudstream3.linux.ui
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.linux.ContentFilter
 import com.lagradost.cloudstream3.linux.Engine
+import com.lagradost.cloudstream3.linux.SearchRelevance
 import com.lagradost.cloudstream3.linux.GlobalSearchSourceSelection
 import com.lagradost.cloudstream3.linux.SearchPageResult
 import com.lagradost.cloudstream3.linux.ViewAllSearchSession
