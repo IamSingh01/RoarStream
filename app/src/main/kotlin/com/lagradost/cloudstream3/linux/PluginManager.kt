@@ -135,6 +135,49 @@ object PluginManager {
         failures
     }
 
+    /**
+     * Restores every installed extension not needed for the initial Home source.
+     * This is intentionally a second phase: Home becomes usable after loadAll(),
+     * while the remaining extensions restore in the background.
+     */
+    suspend fun loadRemaining(): Map<String, Throwable> = coroutineScope {
+        val alreadySelected = (Settings.lastHomePlugins + Settings.lastHomePlugin).toSet()
+        val remaining = installed().filter { data ->
+            data.internalName !in alreadySelected &&
+                loaded.values.none { it.data.internalName == data.internalName }
+        }
+        if (remaining.isEmpty()) {
+            _progress.value = LoadProgress(0, 0)
+            return@coroutineScope failures
+        }
+
+        _progress.value = LoadProgress(0, remaining.size)
+        remaining.map { data ->
+            async(Engine.dispatcher) {
+                val file = File(data.filePath)
+                if (file.exists()) {
+                    loadPlugin(file, data)
+                } else {
+                    runCatching { redownload(data) }
+                        .onSuccess { (downloaded, fresh) ->
+                            failures.remove(data.internalName)
+                            loadPlugin(downloaded, fresh)
+                        }
+                        .onFailure {
+                            failures[data.internalName] = IllegalStateException(
+                                "Its file is missing and couldn't be downloaded again (${it.message ?: it}). Use Reinstall."
+                            )
+                        }
+                }
+                _progress.update { it.copy(done = it.done + 1) }
+            }
+        }.awaitAll()
+
+        System.err.println("I/plugins: restored remaining ${remaining.size} installed extension(s)")
+        changed()
+        failures
+    }
+
     /** Called by desktop startup after extension registration and Stremio add-on restore. */
     fun completeInitialLoad() {
         _initialLoadComplete.value = true
