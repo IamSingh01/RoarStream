@@ -206,6 +206,15 @@ object Settings {
         get() = prefs.getString("last_home_plugin", "") ?: ""
         set(v) { prefs.edit().putString("last_home_plugin", v).commit() }
 
+    /** Installed extension IDs backing the selected Home feed, restored without loading unrelated extensions. */
+    var lastHomePlugins: List<String>
+        get() = runCatching {
+            org.json.JSONArray(prefs.getString("last_home_plugins", "[]")).let { array ->
+                (0 until array.length()).map { array.getString(it) }
+            }
+        }.getOrDefault(emptyList())
+        set(value) { prefs.edit().putString("last_home_plugins", org.json.JSONArray(value).toString()).commit() }
+
     /** Extension languages to show (lowercase codes such as "en", "hi"); empty = all, like the official app. */
     var extensionLanguages: Set<String>
         get() = string("extension_languages", "").split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
