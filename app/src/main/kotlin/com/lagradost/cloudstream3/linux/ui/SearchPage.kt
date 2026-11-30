@@ -254,10 +254,16 @@ class SearchPage : StackPane(), Refreshable {
             status.children.setAll(listOfNotNull(
                 if (!done) ProgressIndicator().apply { setPrefSize(16.0, 16.0) } else null,
                 label(
-                    if (done) "$found relevant result(s) from ${targets.size - empty.size - failed.size} of ${targets.size} provider(s)" +
-                        (if (empty.isNotEmpty()) " · no matches: ${empty.joinToString()}" else "") +
-                        (if (failed.isNotEmpty()) " · failed: ${failed.joinToString()}" else "")
-                    else "Searching ${targets.size} provider(s)… $answered answered, $found result(s)",
+                    if (Os.isMac) {
+                        if (done) "$found relevant result(s) from ${targets.size - empty.size - failed.size} of ${targets.size} provider(s)" +
+                            (if (empty.isNotEmpty()) " · no matches: ${empty.joinToString()}" else "") +
+                            (if (failed.isNotEmpty()) " · failed: ${failed.joinToString()}" else "")
+                        else "Searching ${targets.size} provider(s)… $answered answered, $found result(s)"
+                    } else {
+                        if (done) "$found result(s) from ${targets.size - empty.size} of ${targets.size} provider(s)" +
+                            (if (empty.isNotEmpty()) " · nothing from ${empty.joinToString()}" else "")
+                        else "Searching ${targets.size} provider(s)… $answered answered, $found result(s)"
+                    },
                     "muted",
                 ).apply { isWrapText = true },
             ))
@@ -273,7 +279,7 @@ class SearchPage : StackPane(), Refreshable {
                 } else batch.results
 
                 if (providerResults.isEmpty()) {
-                    if (batch.error != null) failed += batch.api.name else empty += batch.api.name
+                    if (Os.isMac && batch.error != null) failed += batch.api.name else empty += batch.api.name
                 } else {
                     found += providerResults.size
                     results.children += Shelf(
