@@ -266,15 +266,16 @@ class SearchPage : StackPane(), Refreshable {
 
     private fun refreshProviders() {
         apis = Engine.providers()
+        // The first selector lists installed extensions, not provider/source names.
+        // Keep extensions even when they currently register no search providers.
         extensionOptions = PluginManager.loaded.values
-            .mapNotNull { plugin ->
-                val providers = apis.filter { it.sourcePlugin == plugin.instance.filename }
-                if (providers.isEmpty()) null else ExtensionChoice(
+            .map { plugin ->
+                ExtensionChoice(
                     plugin.data.internalName,
                     plugin.data.name?.takeIf { it.isNotBlank() }
                         ?: plugin.manifest.name?.takeIf { it.isNotBlank() }
                         ?: plugin.data.internalName,
-                    providers,
+                    plugin.providers,
                 )
             }
             .sortedBy { it.name.lowercase() }
