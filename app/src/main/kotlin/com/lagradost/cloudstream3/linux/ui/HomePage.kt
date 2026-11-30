@@ -275,7 +275,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 ?.data?.internalName
         }.distinct()
         Settings.lastHomePlugins = selectedPluginIds
-        selectedPluginIds.singleOrNull()?.let { Settings.lastHomePlugin = it }
+        Settings.lastHomePlugin = selectedPluginIds.firstOrNull().orEmpty()
         job?.cancel()
         if (!preserveSnapshot) sections.clear()
         hero?.stop()
