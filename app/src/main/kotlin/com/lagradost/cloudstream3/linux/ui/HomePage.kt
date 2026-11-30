@@ -270,10 +270,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         sourceButton.text = source.label
         sourceButton.isVisible = sources.size > 1 || source.key == FEED
         Settings.lastHomeProvider = source.key
-        source.apis.singleOrNull()?.let { api ->
+        val selectedPluginIds = source.apis.mapNotNull { api ->
             PluginManager.loaded.values.firstOrNull { plugin -> plugin.providers.any { it === api } }
-                ?.data?.internalName?.let { Settings.lastHomePlugin = it }
-        }
+                ?.data?.internalName
+        }.distinct()
+        Settings.lastHomePlugins = selectedPluginIds
+        selectedPluginIds.singleOrNull()?.let { Settings.lastHomePlugin = it }
         job?.cancel()
         if (!preserveSnapshot) sections.clear()
         hero?.stop()
