@@ -9,6 +9,7 @@ import javafx.animation.KeyValue
 import javafx.animation.ParallelTransition
 import javafx.animation.PauseTransition
 import javafx.animation.ScaleTransition
+import javafx.animation.RotateTransition
 import javafx.animation.SequentialTransition
 import javafx.animation.Timeline
 import javafx.animation.TranslateTransition
