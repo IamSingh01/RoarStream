@@ -394,11 +394,11 @@ class AppWindow(val stage: Stage) : StackPane() {
                     Toasts.show("Extension startup encountered an error: ${t.message ?: t}", seconds = 8.0)
                     emptyMap()
                 }
-                // Restore add-ons before telling Home that startup is ready. Otherwise Home
-                // can briefly show an empty/failed state while add-on providers are registering.
-                (splash as? SplashScreen)?.status("Finishing extension setup…")
-                runCatching { com.lagradost.cloudstream3.linux.StremioAddons.preinstall() }
+                // Mark installed-extension restoration complete before optional add-on
+                // discovery. Home can now stop its startup wait while add-on work continues.
                 PluginManager.completeInitialLoad()
+                (splash as? SplashScreen)?.status("Opening RoarStream…")
+                runCatching { com.lagradost.cloudstream3.linux.StremioAddons.preinstall() }
                 PluginManager.bumpVersion()
                 com.lagradost.cloudstream3.linux.CloudBackup.startAuto()
                 if (failures.isNotEmpty()) {
@@ -409,7 +409,8 @@ class AppWindow(val stage: Stage) : StackPane() {
             // Keep the splash for a short minimum, but never reveal Home before extensions
             // and the initial add-on restore have completed.
             delay((1100 - (System.currentTimeMillis() - shownAt)).coerceAtLeast(0))
-            loading.join()
+            // Do not wait for extension restoration here: it continues in the background
+            // while Home renders cached content and progressively receives providers.
             if (Profiles.all().size > 1 && (Profiles.askOnStart || Profiles.current.pin != null) && System.getenv("CS_SCREENSHOT") == null) {
                 showOverlay(ProfilePicker(startup = true))
             }
