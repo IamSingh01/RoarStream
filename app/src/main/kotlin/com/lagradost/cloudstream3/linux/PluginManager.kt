@@ -14,7 +14,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -92,21 +91,16 @@ object PluginManager {
         Platform.init()
         _initialLoadComplete.value = false
         val savedProvider = Settings.lastHomeProvider.orEmpty()
-        val selectedIds = (Settings.lastHomePlugins + Settings.lastHomePlugin)
-            .filter { it.isNotBlank() }.toSet()
-        val installed = installed()
-        // Restore only the extension(s) backing the saved Home source. Other installed
-        // extensions are deliberately left untouched until the user selects/uses them.
-        val selected = installed.filter { data ->
-            data.internalName in selectedIds ||
-                (selectedIds.isEmpty() && savedProvider.isNotBlank() &&
-                    (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true)))
-        }.ifEmpty {
-            // First launch / legacy preference: start one installed extension, not the
-            // entire installation. Its provider becomes the initial Home source.
-            if ((savedProvider.isBlank() || savedProvider == "__feed__") && selectedIds.isEmpty()) installed.take(1) else emptyList()
+        val savedPlugin = Settings.lastHomePlugin
+        // Restore the extension backing the saved Home source first; remaining extensions follow.
+        val all = installed().sortedBy { data ->
+            when {
+                savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true) -> 0
+                savedProvider.isNotBlank() && (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true)) -> 1
+                else -> 2
+            }
         }
-        _progress.value = LoadProgress(0, selected.size)
+        _progress.value = LoadProgress(0, all.size)
         suspend fun loadOne(data: PluginData) = async(Engine.dispatcher) {
             val file = File(data.filePath)
             if (file.exists()) loadPlugin(file, data)
@@ -116,64 +110,42 @@ object PluginManager {
                     .onSuccess { (downloaded, fresh) -> failures.remove(data.internalName); loadPlugin(downloaded, fresh) }
                     .onFailure { failures[data.internalName] = IllegalStateException("Its file is missing and couldn't be downloaded again (${it.message ?: it}). Use Reinstall.") }
             }
-            _progress.update { it.copy(done = it.done + 1) }
+            _progress.value = _progress.value.let { it.copy(done = it.done + 1) }
         }
 
-        selected.map { loadOne(it) }.awaitAll()
+        // Do not even schedule the other extensions until the saved Home extension has
+        // registered its providers. This makes the selected source usable as early as possible.
+        val restoredBeforeParallel = mutableSetOf<String>()
+        val saved = all.firstOrNull { data ->
+            savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true)
+        } ?: all.firstOrNull { data ->
+            savedProvider.isNotBlank() &&
+                (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true))
+        }
 
-        // Resolve the legacy saved provider ID from the selected extension(s).
-        if (savedProvider.isNotBlank() && savedProvider != "__feed__") {
-            Engine.providers().firstOrNull { it.name.equals(savedProvider, true) }?.let { provider ->
-                loaded.values.firstOrNull { plugin -> plugin.providers.any { it === provider } }
-                    ?.let { Settings.lastHomePlugin = it.data.internalName }
+        // Newer installs have an exact plugin ID. For older installs, that ID did not
+        // exist yet, so load extensions one at a time until the saved provider registers;
+        // remember the owning extension so every later startup can restore it directly.
+        saved?.let {
+            loadOne(it).await()
+            restoredBeforeParallel += it.internalName
+        }
+        if (savedProvider.isNotBlank() && savedProvider != "__feed__" &&
+            Engine.providers().none { it.name.equals(savedProvider, true) }) {
+            for (data in all) {
+                if (data.internalName in restoredBeforeParallel) continue
+                loadOne(data).await()
+                restoredBeforeParallel += data.internalName
+                if (Engine.providers().any { it.name.equals(savedProvider, true) }) {
+                    Settings.lastHomePlugin = data.internalName
+                    break
+                }
             }
         }
-        System.err.println("I/plugins: restored ${selected.size} Home extension(s); ${installed.size - selected.size} other installed extension(s) deferred")
+        all.filterNot { it.internalName in restoredBeforeParallel }.map { loadOne(it) }.awaitAll()
+        System.err.println("I/plugins: loaded ${loaded.size}/${all.size} extensions")
         // The desktop marks initial loading complete only after built-in Stremio add-ons
         // have also been restored. A 0/0 progress value is never treated as readiness.
-        changed()
-        failures
-    }
-
-    /**
-     * Restores every installed extension not needed for the initial Home source.
-     * This is intentionally a second phase: Home becomes usable after loadAll(),
-     * while the remaining extensions restore in the background.
-     */
-    suspend fun loadRemaining(): Map<String, Throwable> = coroutineScope {
-        val alreadySelected = (Settings.lastHomePlugins + Settings.lastHomePlugin).toSet()
-        val remaining = installed().filter { data ->
-            data.internalName !in alreadySelected &&
-                loaded.values.none { it.data.internalName == data.internalName }
-        }
-        if (remaining.isEmpty()) {
-            _progress.value = LoadProgress(0, 0)
-            return@coroutineScope failures
-        }
-
-        _progress.value = LoadProgress(0, remaining.size)
-        remaining.map { data ->
-            async(Engine.dispatcher) {
-                val file = File(data.filePath)
-                if (file.exists()) {
-                    loadPlugin(file, data)
-                } else {
-                    runCatching { redownload(data) }
-                        .onSuccess { (downloaded, fresh) ->
-                            failures.remove(data.internalName)
-                            loadPlugin(downloaded, fresh)
-                        }
-                        .onFailure {
-                            failures[data.internalName] = IllegalStateException(
-                                "Its file is missing and couldn't be downloaded again (${it.message ?: it}). Use Reinstall."
-                            )
-                        }
-                }
-                _progress.update { it.copy(done = it.done + 1) }
-            }
-        }.awaitAll()
-
-        System.err.println("I/plugins: restored remaining ${remaining.size} installed extension(s)")
         changed()
         failures
     }
