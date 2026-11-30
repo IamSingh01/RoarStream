@@ -14,6 +14,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -110,7 +111,7 @@ object PluginManager {
                     .onSuccess { (downloaded, fresh) -> failures.remove(data.internalName); loadPlugin(downloaded, fresh) }
                     .onFailure { failures[data.internalName] = IllegalStateException("Its file is missing and couldn't be downloaded again (${it.message ?: it}). Use Reinstall.") }
             }
-            _progress.value = _progress.value.let { it.copy(done = it.done + 1) }
+            _progress.update { it.copy(done = it.done + 1) }
         }
 
         // Prioritize the extension backing the saved Home source, then schedule every
@@ -128,7 +129,7 @@ object PluginManager {
 
         // Resolve the legacy saved provider ID after the parallel restore; do not serialize
         // the whole startup scan just to discover which extension owns it.
-        if (savedProvider.isNotBlank() && savedProvider != "__feed__" && savedPlugin.isBlank()) {
+        if (savedProvider.isNotBlank() && savedProvider != "__feed__") {
             Engine.providers().firstOrNull { it.name.equals(savedProvider, true) }?.let { provider ->
                 loaded.values.firstOrNull { plugin -> plugin.providers.any { it === provider } }
                     ?.let { Settings.lastHomePlugin = it.data.internalName }
