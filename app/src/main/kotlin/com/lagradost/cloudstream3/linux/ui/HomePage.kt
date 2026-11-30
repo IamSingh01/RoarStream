@@ -25,7 +25,6 @@ import javafx.scene.layout.VBox
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -315,7 +314,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
             }
             val mixed = source.apis.size > 1
-            Engine.home(source.apis).onStart { PluginManager.homeContentRequestStarted() }.collect { row ->
+            Engine.home(source.apis).collect { row ->
                 val items = row.list.list
                 if (items.isEmpty()) return@collect
                 slowLoadTimer.cancel()
