@@ -8,6 +8,8 @@ import com.lagradost.cloudstream3.linux.SearchPageResult
 import com.lagradost.cloudstream3.linux.ViewAllSearchSession
 import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.SearchHistory
+import com.lagradost.cloudstream3.linux.MacSearchRelevance
+import com.lagradost.cloudstream3.linux.Os
 import javafx.animation.PauseTransition
 import javafx.geometry.Pos
 import javafx.scene.control.ComboBox
@@ -246,13 +248,15 @@ class SearchPage : StackPane(), Refreshable {
         var answered = 0
         var found = 0
         val empty = mutableListOf<String>()
+        val failed = mutableListOf<String>()
         fun updateStatus() {
             val done = answered == targets.size
             status.children.setAll(listOfNotNull(
                 if (!done) ProgressIndicator().apply { setPrefSize(16.0, 16.0) } else null,
                 label(
-                    if (done) "$found result(s) from ${targets.size - empty.size} of ${targets.size} provider(s)" +
-                        (if (empty.isNotEmpty()) " · nothing from ${empty.joinToString()}" else "")
+                    if (done) "$found relevant result(s) from ${targets.size - empty.size - failed.size} of ${targets.size} provider(s)" +
+                        (if (empty.isNotEmpty()) " · no matches: ${empty.joinToString()}" else "") +
+                        (if (failed.isNotEmpty()) " · failed: ${failed.joinToString()}" else "")
                     else "Searching ${targets.size} provider(s)… $answered answered, $found result(s)",
                     "muted",
                 ).apply { isWrapText = true },
@@ -262,16 +266,22 @@ class SearchPage : StackPane(), Refreshable {
         job = ui.launch {
             Engine.search(query, targets).collect { batch ->
                 answered++
-                if (batch.results.isEmpty()) {
-                    empty += batch.api.name
+                // Keep the relevance adjustment confined to the macOS build. Other desktop
+                // platforms retain the provider's original ordering and complete result set.
+                val providerResults = if (Os.isMac) {
+                    MacSearchRelevance.rank(query, batch.results) { it.name }
+                } else batch.results
+
+                if (providerResults.isEmpty()) {
+                    if (batch.error != null) failed += batch.api.name else empty += batch.api.name
                 } else {
-                    found += batch.results.size
+                    found += providerResults.size
                     results.children += Shelf(
                         batch.api.name,
-                        onViewAll = { Nav.window.push(SearchResultsPage(batch.api, query, batch.results, batch.hasNext)) },
-                        trailing = label("${batch.results.size}", "tag"),
+                        onViewAll = { Nav.window.push(SearchResultsPage(batch.api, query, providerResults, batch.hasNext)) },
+                        trailing = label("${providerResults.size}", "tag"),
                     ).apply {
-                        batch.results.forEach { item -> add(PosterCard.of(item) { Nav.open(batch.api, item) }) }
+                        providerResults.forEach { item -> add(PosterCard.of(item) { Nav.open(batch.api, item) }) }
                     }
                 }
                 updateStatus()
@@ -306,7 +316,11 @@ internal class SearchResultsPage private constructor(
         firstHasNext: Boolean,
     ) : this(api, query, firstPage, firstHasNext, { nextPage ->
         val response = api.search(query, nextPage) ?: error("Provider returned no search response")
-        SearchPageResult(ContentFilter.filter(response.items), response.hasNext)
+        val items = ContentFilter.filter(response.items)
+        SearchPageResult(
+            if (Os.isMac) MacSearchRelevance.rank(query, items) { it.name } else items,
+            response.hasNext,
+        )
     })
 
     companion object {
