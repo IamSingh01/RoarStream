@@ -279,6 +279,15 @@ class SearchPage : StackPane(), Refreshable {
                 } else batch.results
 
                 if (providerResults.isEmpty()) {
+                    if (Os.isMac && batch.error == null && batch.hasNext) {
+                        // Page one may contain only noisy matches. Keep a route to later pages
+                        // so a relevant title isn't hidden by the provider's first page.
+                        results.children += Shelf(
+                            batch.api.name,
+                            onViewAll = { Nav.window.push(SearchResultsPage(batch.api, query, emptyList(), true)) },
+                            trailing = label("More pages", "tag"),
+                        )
+                    }
                     if (Os.isMac && batch.error != null) failed += batch.api.name else empty += batch.api.name
                 } else {
                     found += providerResults.size
@@ -292,7 +301,7 @@ class SearchPage : StackPane(), Refreshable {
                 }
                 updateStatus()
             }
-            if (found == 0) results.children.setAll(
+            if (found == 0 && (!Os.isMac || results.children.isEmpty())) results.children.setAll(
                 if (!com.lagradost.cloudstream3.linux.Network.online()) offlineState { run(query) }
                 else emptyState(Icons.SEARCH, "No results for \"$query\"", "Try a different spelling, or check that the extensions' sites are reachable (Settings → DNS)."))
         }
