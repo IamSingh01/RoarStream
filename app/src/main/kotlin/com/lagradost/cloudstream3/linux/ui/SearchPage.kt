@@ -10,9 +10,11 @@ import com.lagradost.cloudstream3.linux.ViewAllSearchSession
 import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.SearchHistory
 import javafx.animation.PauseTransition
+import javafx.application.Platform
 import javafx.geometry.Pos
 import javafx.scene.control.ComboBox
 import javafx.scene.control.ProgressIndicator
+import javafx.scene.control.ScrollPane
 import javafx.scene.control.TextField
 import javafx.scene.layout.FlowPane
 import javafx.scene.layout.StackPane
@@ -48,6 +50,8 @@ class SearchPage : StackPane(), Refreshable {
     private val sourceSelection = GlobalSearchSourceSelection<MainAPI>(emptyList()) { it.name }
     private val status = hbox(10.0)
     private val results = VBox(30.0)
+    private lateinit var searchScroll: ScrollPane
+    private var savedScrollValue = 0.0
     private var job: Job? = null
     // Suggestions drop down while typing (like the official app); Enter or a pick runs the search.
     private val suggestBox = VBox(2.0).apply { styleClass += "suggest-box"; isVisible = false; isManaged = false; maxWidth = 760.0 }
@@ -115,7 +119,24 @@ class SearchPage : StackPane(), Refreshable {
             suggestBox,
             status,
         )
-        children += pageScroll(vbox(26.0, top, results).pad(22.0, 36.0, 40.0, 36.0))
+        searchScroll = pageScroll(vbox(26.0, top, results).pad(22.0, 36.0, 40.0, 36.0)).apply {
+            // Capture the position before this cached page is detached, then restore it
+            // after JavaFX reattaches and lays out the page.
+            sceneProperty().addListener { _, oldScene, newScene ->
+                if (newScene == null) {
+                    savedScrollValue = vvalue
+                } else if (oldScene == null) {
+                    Platform.runLater {
+                        if (scene != null) {
+                            applyCss()
+                            layout()
+                            vvalue = savedScrollValue
+                        }
+                    }
+                }
+            }
+        }
+        children += searchScroll
         ui.launch { PluginManager.version.collect { refreshProviders() } }
     }
 
@@ -147,8 +168,14 @@ class SearchPage : StackPane(), Refreshable {
 
     override fun onShow() {
         if (results.children.isEmpty() && field.text.isBlank()) showRecent()
-        // Do not steal focus when returning from a media page: focusing the field
-        // makes JavaFX scroll this page back to the top.
+        // Do not steal focus when returning from a media page.
+        Platform.runLater {
+            if (searchScroll.scene != null) {
+                searchScroll.applyCss()
+                searchScroll.layout()
+                searchScroll.vvalue = savedScrollValue
+            }
+        }
     }
 
     /** Recent searches (this profile's), one click to search again; the welcome text when there are none. */
