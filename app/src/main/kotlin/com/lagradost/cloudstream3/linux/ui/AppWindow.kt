@@ -397,9 +397,11 @@ class AppWindow(val stage: Stage) : StackPane() {
                 // Mark installed-extension restoration complete before optional add-on
                 // discovery. Home can now stop its startup wait while add-on work continues.
                 PluginManager.completeInitialLoad()
-                // Home is now free to render using its selected source. Restore all
-                // other installed extensions in the background and expose progress
-                // through the non-blocking "Loading extensions" status pill.
+                // Do not start the remaining extensions until Home has actually begun
+                // collecting the saved source's catalog flow. This gives that first
+                // content request priority while the splash is still visible.
+                PluginManager.awaitHomeContentRequestStarted()
+                // Restore all other installed extensions concurrently in the background.
                 runCatching { PluginManager.loadRemaining() }
                 (splash as? SplashScreen)?.status("Opening RoarStream…")
                 runCatching { com.lagradost.cloudstream3.linux.StremioAddons.preinstall() }
