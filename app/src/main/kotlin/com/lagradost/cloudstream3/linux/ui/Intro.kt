@@ -9,7 +9,6 @@ import javafx.animation.KeyValue
 import javafx.animation.ParallelTransition
 import javafx.animation.PauseTransition
 import javafx.animation.ScaleTransition
-import javafx.animation.RotateTransition
 import javafx.animation.SequentialTransition
 import javafx.animation.Timeline
 import javafx.animation.TranslateTransition
@@ -83,79 +82,28 @@ class FlipBook(private val frames: List<Image>, size: Double, private val frameM
  */
 class SplashScreen : StackPane() {
     private val statusLabel = label("Starting…", "splash-status")
-    private val logo = Logo(220.0)
-    private val orbitAnimations = mutableListOf<Animation>()
+
+    // There is no intro animation to wait for; startup continues as soon as extensions load.
+    val finished: Boolean = true
 
     init {
         styleClass += "splash"
         style = "-fx-background-color: black;"
-
-        // A cinematic orbital loader: two glowing rings sweep around the RoarStream mark.
-        val orbit = StackPane().apply {
-            minWidth = 390.0; prefWidth = 390.0; maxWidth = 390.0
-            minHeight = 390.0; prefHeight = 390.0; maxHeight = 390.0
-            isMouseTransparent = true
-        }
-        fun orbitalRing(radius: Double, colour: String, dotColour: String, duration: Double, reverse: Boolean): Pane {
-            val ring = Pane().apply {
-                minWidth = 390.0; prefWidth = 390.0; maxWidth = 390.0
-                minHeight = 390.0; prefHeight = 390.0; maxHeight = 390.0
-                isMouseTransparent = true
-            }
-            ring.children.add(Circle(195.0, 195.0, radius).apply {
-                fill = Color.TRANSPARENT
-                stroke = Color.web(colour, 0.62)
-                strokeWidth = 1.35
-                effect = DropShadow(16.0, Color.web(colour, 0.45))
-            })
-            ring.children.add(Circle(195.0, 195.0 - radius, 4.5).apply {
-                fill = Color.web(dotColour)
-                effect = DropShadow(14.0, Color.web(dotColour, 0.9))
-            })
-            RotateTransition(Duration.seconds(duration), ring).apply {
-                byAngle = if (reverse) -360.0 else 360.0
-                cycleCount = Animation.INDEFINITE
-                interpolator = Interpolator.LINEAR
-                play()
-                orbitAnimations += this
-            }
-            return ring
-        }
-
-        val rings = StackPane(
-            orbitalRing(166.0, "#6C63FF", "#A99FFF", 8.0, false),
-            orbitalRing(184.0, "#20D6C7", "#70F4E8", 13.0, true),
-        )
-        val mark = StackPane(logo, rings).apply {
-            alignment = Pos.CENTER
-            effect = DropShadow(34.0, Color.web("#6C63FF", 0.24))
-        }
-        val breathe = ScaleTransition(Duration.seconds(2.2), logo).apply {
-            fromX = 0.975; fromY = 0.975; toX = 1.035; toY = 1.035
-            isAutoReverse = true
-            cycleCount = Animation.INDEFINITE
-            interpolator = Interpolator.EASE_BOTH
-            play()
-            orbitAnimations += this
-        }
+        val logo = Logo(280.0)
         val credit = label("Created by ${AppInfo.CREDIT}", "splash-credit")
-        val centre = vbox(18.0, mark, credit).apply {
+        val centre = vbox(28.0, logo, credit).apply {
             alignment = Pos.CENTER
             isMouseTransparent = true
         }
-        val bottom = vbox(10.0, statusLabel).apply {
+        val bottom = vbox(8.0, statusLabel).apply {
             alignment = Pos.BOTTOM_CENTER
             isMouseTransparent = true
-            padding = Insets(0.0, 0.0, 34.0, 0.0)
+            padding = javafx.geometry.Insets(0.0, 0.0, 28.0, 0.0)
         }
         children.addAll(centre, bottom)
-
-        // Stop every animation as soon as the splash leaves the scene.
-        sceneProperty().addListener { _, _, scene ->
-            if (scene == null) orbitAnimations.forEach { it.stop() }
-            else orbitAnimations.forEach { it.play() }
-        }
     }
+
+    fun whenFinished(block: () -> Unit) = block()
 
     fun status(text: String) {
         statusLabel.text = text
