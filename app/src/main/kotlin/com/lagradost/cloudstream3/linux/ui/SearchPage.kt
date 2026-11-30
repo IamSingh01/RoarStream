@@ -78,6 +78,10 @@ class SearchPage : StackPane(), Refreshable {
     private var picking = false
     private var changingSource = false
 
+    private companion object {
+        const val ALL_EXTENSIONS = "All extensions"
+    }
+
     init {
         val searchIcon = icon(Icons.SEARCH, 20.0).apply { styleClass += "faint-icon" }
         val clearButton = button(null, Icons.CLOSE, "btn-ghost", "btn-small") {
