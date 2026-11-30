@@ -92,16 +92,21 @@ object PluginManager {
         Platform.init()
         _initialLoadComplete.value = false
         val savedProvider = Settings.lastHomeProvider.orEmpty()
-        val savedPlugin = Settings.lastHomePlugin
-        // Restore the extension backing the saved Home source first; remaining extensions follow.
-        val all = installed().sortedBy { data ->
-            when {
-                savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true) -> 0
-                savedProvider.isNotBlank() && (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true)) -> 1
-                else -> 2
-            }
+        val selectedIds = (Settings.lastHomePlugins + Settings.lastHomePlugin)
+            .filter { it.isNotBlank() }.toSet()
+        val installed = installed()
+        // Restore only the extension(s) backing the saved Home source. Other installed
+        // extensions are deliberately left untouched until the user selects/uses them.
+        val selected = installed.filter { data ->
+            data.internalName in selectedIds ||
+                (selectedIds.isEmpty() && savedProvider.isNotBlank() &&
+                    (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true)))
+        }.ifEmpty {
+            // First launch / legacy preference: start one installed extension, not the
+            // entire installation. Its provider becomes the initial Home source.
+            if (savedProvider.isBlank() && selectedIds.isEmpty()) installed.take(1) else emptyList()
         }
-        _progress.value = LoadProgress(0, all.size)
+        _progress.value = LoadProgress(0, selected.size)
         suspend fun loadOne(data: PluginData) = async(Engine.dispatcher) {
             val file = File(data.filePath)
             if (file.exists()) loadPlugin(file, data)
@@ -114,28 +119,16 @@ object PluginManager {
             _progress.update { it.copy(done = it.done + 1) }
         }
 
-        // Prioritize the extension backing the saved Home source, then schedule every
-        // remaining extension immediately. The old compatibility fallback loaded extensions
-        // one-by-one until it found a matching provider, making large installations painfully
-        // slow even though each extension's translation can run independently.
-        val saved = all.firstOrNull { data ->
-            savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true)
-        } ?: all.firstOrNull { data ->
-            savedProvider.isNotBlank() &&
-                (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true))
-        }
-        saved?.let { loadOne(it).await() }
-        all.filterNot { it.internalName == saved?.internalName }.map { loadOne(it) }.awaitAll()
+        selected.map { loadOne(it) }.awaitAll()
 
-        // Resolve the legacy saved provider ID after the parallel restore; do not serialize
-        // the whole startup scan just to discover which extension owns it.
+        // Resolve the legacy saved provider ID from the selected extension(s).
         if (savedProvider.isNotBlank() && savedProvider != "__feed__") {
             Engine.providers().firstOrNull { it.name.equals(savedProvider, true) }?.let { provider ->
                 loaded.values.firstOrNull { plugin -> plugin.providers.any { it === provider } }
                     ?.let { Settings.lastHomePlugin = it.data.internalName }
             }
         }
-        System.err.println("I/plugins: loaded ${loaded.size}/${all.size} extensions")
+        System.err.println("I/plugins: restored ${selected.size} Home extension(s); ${installed.size - selected.size} other installed extension(s) deferred")
         // The desktop marks initial loading complete only after built-in Stremio add-ons
         // have also been restored. A 0/0 progress value is never treated as readiness.
         changed()
