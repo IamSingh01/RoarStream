@@ -25,6 +25,7 @@ import javafx.scene.layout.VBox
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -296,6 +297,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             // Do not leave skeleton cards spinning indefinitely. This timer only changes
             // the UI; the provider request continues and a late response can still populate Home.
             val slowLoadTimer = launch {
+                // Startup extension restoration can take longer than a normal catalog
+                // request. Do not label the source as failed while providers are still loading.
+                PluginManager.initialLoadComplete.first { it }
                 delay(HOME_FIRST_CONTENT_TIMEOUT_MS)
                 if (sections.isEmpty() && loading) {
                     loading = false
