@@ -104,7 +104,7 @@ object PluginManager {
         }.ifEmpty {
             // First launch / legacy preference: start one installed extension, not the
             // entire installation. Its provider becomes the initial Home source.
-            if (savedProvider.isBlank() && selectedIds.isEmpty()) installed.take(1) else emptyList()
+            if ((savedProvider.isBlank() || savedProvider == "__feed__") && selectedIds.isEmpty()) installed.take(1) else emptyList()
         }
         _progress.value = LoadProgress(0, selected.size)
         suspend fun loadOne(data: PluginData) = async(Engine.dispatcher) {
