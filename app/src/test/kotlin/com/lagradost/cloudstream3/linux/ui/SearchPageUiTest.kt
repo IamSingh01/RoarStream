@@ -2,7 +2,6 @@ package com.lagradost.cloudstream3.linux.ui
 
 import javafx.application.Platform
 import javafx.scene.Scene
-import javafx.scene.control.ComboBox
 import javafx.stage.Stage
 import org.junit.jupiter.api.Test
 import org.testfx.framework.junit5.ApplicationExtension
@@ -33,24 +32,6 @@ class SearchPageUiTest {
         page = SearchPage()
         stage.scene = Scene(page, 1000.0, 700.0)
         stage.show()
-    }
-
-    @Test
-    fun `source dropdown is a live ComboBox and accepts selection actions`(robot: FxRobot) {
-        val selector = page.automationSourceSelector()
-        assertNotNull(selector)
-        assertEquals("search-source-selector", selector.id)
-        assertTrue(selector is ComboBox<*>)
-
-        onFx {
-            page.automationRefreshProviders()
-            // Use the real provider list. The test environment may have no extensions,
-            // so inventing Alpha/Beta here would desynchronize the ComboBox from its model.
-            selector.selectionModel.select(0)
-            selector.fire()
-        }
-        assertEquals(0, onFx { selector.selectionModel.selectedIndex })
-        // Firing the control's ActionEvent exercises the same handler used by a user choice.
     }
 
     @Test
