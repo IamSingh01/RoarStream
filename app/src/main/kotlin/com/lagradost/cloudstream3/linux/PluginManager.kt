@@ -16,6 +16,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -61,7 +63,18 @@ object PluginManager {
 
     // Home must not choose a fallback provider until the first installed-extension scan has finished.
     private val _initialLoadComplete = MutableStateFlow(false)
+    private val _homeContentRequestStarted = MutableStateFlow(false)
     val initialLoadComplete: StateFlow<Boolean> = _initialLoadComplete
+
+    /** Home calls this when collection of the saved source's catalog flow begins. */
+    fun homeContentRequestStarted() {
+        _homeContentRequestStarted.value = true
+    }
+
+    /** Give Home a chance to start its first catalog request before restoring other extensions. */
+    suspend fun awaitHomeContentRequestStarted() {
+        withTimeoutOrNull(2_000) { _homeContentRequestStarted.first { it } }
+    }
 
     private fun changed() {
         _version.value++
@@ -91,6 +104,7 @@ object PluginManager {
     suspend fun loadAll(): Map<String, Throwable> = coroutineScope {
         Platform.init()
         _initialLoadComplete.value = false
+        _homeContentRequestStarted.value = false
         val savedProvider = Settings.lastHomeProvider.orEmpty()
         val selectedIds = (Settings.lastHomePlugins + Settings.lastHomePlugin)
             .filter { it.isNotBlank() }.toSet()
