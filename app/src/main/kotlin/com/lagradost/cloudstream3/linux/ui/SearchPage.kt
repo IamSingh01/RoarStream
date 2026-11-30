@@ -29,22 +29,6 @@ class SearchPage : StackPane(), Refreshable {
         styleClass.setAll("text-field", "search-field")
         promptText = "Search movies, series, anime…"
     }
-    internal val extensionSelector = ComboBox<String>().apply {
-        id = "search-extension-selector"
-        styleClass += "source-selector"
-        promptText = "All extensions"
-        prefWidth = 190.0
-        minWidth = 170.0
-        setOnAction {
-            if (!changingExtension) {
-                selectedExtensionId = extensionOptions.getOrNull(selectionModel.selectedIndex - 1)?.id
-                sourceSelection.selectProvider(null)
-                refreshSourceOptions()
-                promptText()
-                run()
-            }
-        }
-    }
     internal val sourceSelector = ComboBox<String>().apply {
         id = "search-source-selector"
         styleClass += "source-selector"
@@ -59,11 +43,7 @@ class SearchPage : StackPane(), Refreshable {
             }
         }
     }
-    private data class ExtensionChoice(val id: String, val name: String, val providers: List<MainAPI>)
     private var apis: List<MainAPI> = emptyList()
-    private var extensionOptions: List<ExtensionChoice> = emptyList()
-    private var selectedExtensionId: String? = null
-    private var changingExtension = false
     private val sourceSelection = GlobalSearchSourceSelection<MainAPI>(emptyList()) { it.name }
     private val status = hbox(10.0)
     private val results = VBox(30.0)
@@ -77,10 +57,6 @@ class SearchPage : StackPane(), Refreshable {
     private var lastQuery = ""
     private var picking = false
     private var changingSource = false
-
-    private companion object {
-        const val ALL_EXTENSIONS = "All extensions"
-    }
 
     init {
         val searchIcon = icon(Icons.SEARCH, 20.0).apply { styleClass += "faint-icon" }
@@ -134,7 +110,7 @@ class SearchPage : StackPane(), Refreshable {
         field.focusedProperty().addListener { _, _, f -> if (!f) PauseTransition(Duration.millis(150.0)).apply { setOnFinished { hideSuggestions() } }.play() }
         val top = vbox(12.0,
             label("Search", "h2"),
-            hbox(12.0, fieldBox, extensionSelector, sourceSelector),
+            hbox(12.0, fieldBox, sourceSelector),
             suggestBox,
             status,
         )
@@ -149,20 +125,11 @@ class SearchPage : StackPane(), Refreshable {
 
     /** Stable JavaFX controls exposed for headless integration tests; not part of end-user navigation. */
     internal fun automationSourceSelector(): ComboBox<String> = sourceSelector
-    internal fun automationExtensionSelector(): ComboBox<String> = extensionSelector
     internal fun automationSearchField(): TextField = field
     internal fun automationRefreshProviders() = refreshProviders()
 
     /** Search only [provider] (Home's Search button), or every extension (null). Runs again if there's a search. */
     fun scopeTo(provider: String?) {
-        val owner = provider?.let { name -> extensionOptions.firstOrNull { option -> option.providers.any { it.name == name } } }
-        selectedExtensionId = owner?.id
-        changingExtension = true
-        extensionSelector.items.setAll(listOf(ALL_EXTENSIONS) + extensionOptions.map { it.name })
-        extensionSelector.selectionModel.select(owner?.let { extensionOptions.indexOf(it) + 1 } ?: 0)
-        changingExtension = false
-        sourceSelection.selectProvider(null)
-        refreshSourceOptions()
         sourceSelection.selectProvider(provider)
         changingSource = true
         sourceSelector.selectionModel.select(sourceSelection.options.indexOf(sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES))
@@ -173,31 +140,8 @@ class SearchPage : StackPane(), Refreshable {
     }
 
     private fun promptText() {
-        val scoped = selectedExtensionId?.let { id -> extensionOptions.firstOrNull { it.id == id } }
-        val one = sourceSelection.selectedName
-        field.promptText = when {
-            one != null -> "Search in $one…"
-            scoped != null -> "Search in ${scoped.name}…"
-            else -> "Search movies, series, anime…"
-        }
-    }
-
-    private fun selectedProviders(): List<MainAPI> =
-        selectedExtensionId?.let { id ->
-            // A selected parent extension can search only its own registered providers.
-            // An extension with no providers stays empty; never fall back to other extensions.
-            extensionOptions.firstOrNull { it.id == id }?.providers.orEmpty()
-        } ?: apis
-
-    private fun refreshSourceOptions() {
-        sourceSelection.refresh(selectedProviders())
-        val names = sourceSelection.options
-        changingSource = true
-        sourceSelector.items.setAll(names)
-        sourceSelector.selectionModel.select(
-            names.indexOf(sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES).coerceAtLeast(0)
-        )
-        changingSource = false
+        val one = sourceSelection.selectedName?.let { name -> apis.firstOrNull { it.name == name } }
+        field.promptText = if (one != null) "Search in ${one.name}…" else "Search movies, series, anime…"
     }
 
     override fun onShow() {
@@ -268,37 +212,12 @@ class SearchPage : StackPane(), Refreshable {
 
     private fun refreshProviders() {
         apis = Engine.providers()
-        // The parent selector is sourced from installed-extension records, never from
-        // providers. Resolve each installed extension to its loaded plugin by internalName,
-        // then attach only providers registered by that plugin's own file.
-        val loadedByInternalName = PluginManager.loaded.values.associateBy { it.data.internalName }
-        extensionOptions = PluginManager.installed()
-            .map { data ->
-                val plugin = loadedByInternalName[data.internalName]
-                val ownProviders = plugin?.let { loaded ->
-                    apis.filter { provider -> provider.sourcePlugin == loaded.instance.filename }
-                }.orEmpty()
-                ExtensionChoice(
-                    data.internalName,
-                    data.name?.takeIf { it.isNotBlank() }
-                        ?: plugin?.manifest?.name?.takeIf { it.isNotBlank() }
-                        ?: data.internalName,
-                    ownProviders,
-                )
-            }
-            .sortedBy { it.name.lowercase() }
-        if (selectedExtensionId != null && extensionOptions.none { it.id == selectedExtensionId }) {
-            selectedExtensionId = null
-            sourceSelection.selectProvider(null)
-        }
-        changingExtension = true
-        val extensionNames = listOf(ALL_EXTENSIONS) + extensionOptions.map { it.name }
-        extensionSelector.items.setAll(extensionNames)
-        extensionSelector.selectionModel.select(
-            extensionOptions.indexOfFirst { it.id == selectedExtensionId }.let { if (it < 0) 0 else it + 1 }
-        )
-        changingExtension = false
-        refreshSourceOptions()
+        sourceSelection.refresh(apis)
+        val names = sourceSelection.options
+        changingSource = true
+        sourceSelector.items.setAll(names)
+        sourceSelector.selectionModel.select(names.indexOf(sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES).coerceAtLeast(0))
+        changingSource = false
         promptText()
     }
 
