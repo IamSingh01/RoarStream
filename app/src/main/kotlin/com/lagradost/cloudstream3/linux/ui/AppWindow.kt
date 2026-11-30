@@ -387,19 +387,8 @@ class AppWindow(val stage: Stage) : StackPane() {
             // provider registration and can paint that provider's persisted catalog cache
             // without waiting for the slowest extension in the installation.
             val loading = launch {
-                val failures = try {
-                    withContext(Engine.dispatcher) { PluginManager.loadAll() }
-                } catch (t: Throwable) {
-                    System.err.println("Failed to restore extensions: ${t.message ?: t}")
-                    Toasts.show("Extension startup encountered an error: ${t.message ?: t}", seconds = 8.0)
-                    emptyMap()
-                }
-                // Mark installed-extension restoration complete before optional add-on
-                // discovery. Home can now stop its startup wait while add-on work continues.
+                val failures = withContext(Engine.dispatcher) { PluginManager.loadAll() }
                 PluginManager.completeInitialLoad()
-                // Restore all other installed extensions concurrently in the background.
-                runCatching { PluginManager.loadRemaining() }
-                (splash as? SplashScreen)?.status("Opening RoarStream…")
                 runCatching { com.lagradost.cloudstream3.linux.StremioAddons.preinstall() }
                 PluginManager.bumpVersion()
                 com.lagradost.cloudstream3.linux.CloudBackup.startAuto()
@@ -408,11 +397,8 @@ class AppWindow(val stage: Stage) : StackPane() {
                 }
             }
 
-            // Keep the splash for a short minimum, but never reveal Home before extensions
-            // and the initial add-on restore have completed.
+            // Keep the splash only briefly; extension loading is already underway.
             delay((1100 - (System.currentTimeMillis() - shownAt)).coerceAtLeast(0))
-            // Do not wait for extension restoration here: it continues in the background
-            // while Home renders cached content and progressively receives providers.
             if (Profiles.all().size > 1 && (Profiles.askOnStart || Profiles.current.pin != null) && System.getenv("CS_SCREENSHOT") == null) {
                 showOverlay(ProfilePicker(startup = true))
             }
