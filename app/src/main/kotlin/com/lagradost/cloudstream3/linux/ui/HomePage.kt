@@ -314,7 +314,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
             }
             val mixed = source.apis.size > 1
-            Engine.home(source.apis).collect { row ->
+            Engine.home(source.apis).onStart { PluginManager.homeContentRequestStarted() }.collect { row ->
                 val items = row.list.list
                 if (items.isEmpty()) return@collect
                 slowLoadTimer.cancel()
