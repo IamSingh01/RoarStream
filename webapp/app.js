@@ -555,49 +555,155 @@ async function offerLocalRestore() {
 
 // ---------- search ----------
 
+// Only Stremio catalog endpoints that explicitly advertise search are executable
+// in this browser. CloudStream extensions require the native app or a server.
+function searchCatalogs() {
+  return addons().flatMap((addon) => (addon.manifest.catalogs || [])
+    .filter((catalog) => {
+      const extras = [...(catalog.extra || []), ...(catalog.extraSupported || []).map((name) => ({ name }))];
+      return extras.some((extra) => extra.name === "search");
+    })
+    .map((catalog) => ({ addon, catalog })));
+}
+
+function searchText(value) {
+  return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+function searchScore(meta, query) {
+  const q = searchText(query);
+  const name = searchText(meta.name);
+  if (!name || !q) return 0;
+  if (name === q) return 100;
+  if (name.startsWith(q)) return 80;
+  if (name.split(/[^a-z0-9]+/).some((word) => word.startsWith(q))) return 65;
+  if (name.includes(q)) return 50;
+  const terms = q.split(/\s+/).filter(Boolean);
+  const matched = terms.filter((term) => name.includes(term)).length;
+  return terms.length && matched === terms.length ? 35 : matched ? 10 + matched / terms.length * 10 : 0;
+}
+
+function searchMetaKey(meta) {
+  return meta.imdb_id || meta.id || (String(meta.type || "") + ":" + searchText(meta.name));
+}
+
+function mergeSearchResults(entries, query) {
+  const merged = new Map();
+  for (const entry of entries) {
+    for (const meta of entry.metas) {
+      if (!meta || !meta.name || !meta.id) continue;
+      const score = searchScore(meta, query);
+      if (score < 35) continue;
+      const key = searchMetaKey(meta);
+      const current = merged.get(key);
+      if (current) {
+        if (!current.sources.some((source) => source.id === entry.addon.manifest.id)) {
+          current.sources.push({ id: entry.addon.manifest.id, name: entry.addon.manifest.name });
+        }
+        if (!current.meta.poster && meta.poster) current.meta = meta;
+        current.score = Math.max(current.score, score);
+      } else {
+        merged.set(key, { meta, score, addon: entry.addon, sources: [{ id: entry.addon.manifest.id, name: entry.addon.manifest.name }] });
+      }
+    }
+  }
+  return [...merged.values()].sort((a, b) => b.score - a.score || searchText(a.meta.name).localeCompare(searchText(b.meta.name)));
+}
+
 async function search(params) {
+  const query = String(params.q || "").trim();
   $view.innerHTML = `<div class="page"><div class="bar"><h1>Search</h1></div>
-    <form><input class="field" type="search" name="q" placeholder="Movies, series, anime…" value="${esc(params.q || "")}" enterkeyhint="search" autocomplete="off"></form>
+    <form><input class="field" type="search" name="q" placeholder="Movies, series, anime…" value="${esc(query)}" enterkeyhint="search" autocomplete="off"></form>
     <div id="results"></div></div>`;
   const form = $view.querySelector("form");
   const results = $view.querySelector("#results");
-  form.addEventListener("submit", (e) => { e.preventDefault(); form.q.blur(); location.hash = `#/search?${qs({ q: form.q.value.trim() })}`; });
-  // Suggestions while typing (Cinemeta titles), like the apps; a tap searches.
-  const box = document.createElement("div");
-  box.className = "suggest-box"; box.hidden = true;
-  form.appendChild(box);
-  let timer, seq = 0;
-  form.q.addEventListener("input", () => {
-    clearTimeout(timer);
-    const q = form.q.value.trim();
-    if (q.length < 2) { box.hidden = true; return; }
-    timer = setTimeout(async () => {
-      const mine = ++seq;
-      const names = (await Promise.all(["movie", "series"].map((t) =>
-        fetchJson(`https://v3-cinemeta.strem.io/catalog/${t}/top/search=${encodeURIComponent(q)}.json`, 8000).then((r) => (r.metas || []).map((m) => m.name)).catch(() => []))))
-        .flat().filter(Boolean);
-      if (mine !== seq) return;
-      const list = [...new Set(names.sort((a, b) => (b.toLowerCase().startsWith(q.toLowerCase())) - (a.toLowerCase().startsWith(q.toLowerCase()))))].slice(0, 8);
-      box.innerHTML = list.map((n) => `<button type="button" class="option">${esc(n)}</button>`).join("");
-      box.hidden = !list.length;
-      box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { form.q.value = b.textContent; box.hidden = true; form.requestSubmit(); }));
-    }, 250);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const nextQuery = form.q.value.trim();
+    form.q.blur();
+    if (nextQuery !== query) location.hash = `#/search?${qs({ q: nextQuery })}`;
+    else search({ q: nextQuery });
   });
-  if (!params.q) { form.q.focus(); results.innerHTML = `<div class="empty">Searches every add-on that can search.</div>`; return; }
-  const targets = addons().flatMap((a) => (a.manifest.catalogs || []).filter((c) => (c.extra || []).some((e) => e.name === "search") || (c.extraSupported || []).includes("search")).map((c) => ({ a, c })));
-  if (!targets.length) { results.innerHTML = `<div class="empty"><b>No add-on can search</b>Add one in More.</div>`; return; }
-  let pending = targets.length, found = 0;
-  results.innerHTML = `<p class="muted small" id="status">Searching…</p><div id="rows"></div>`;
+
+  // Suggestions query the same installed sources as the results page, not Cinemeta alone.
+  const suggestionBox = document.createElement("div");
+  suggestionBox.className = "suggest-box";
+  suggestionBox.hidden = true;
+  form.appendChild(suggestionBox);
+  let suggestionTimer;
+  let suggestionSequence = 0;
+  form.q.addEventListener("input", () => {
+    clearTimeout(suggestionTimer);
+    const typed = form.q.value.trim();
+    if (typed.length < 2) { suggestionSequence++; suggestionBox.hidden = true; return; }
+    suggestionTimer = setTimeout(async () => {
+      const sequence = ++suggestionSequence;
+      const targets = searchCatalogs();
+      const batches = await Promise.all(targets.map(async ({ addon, catalog }) => {
+        try {
+          const response = await res(addon, "catalog", catalog.type, catalog.id, `search=${encodeURIComponent(typed)}`);
+          return (response.metas || []).map((meta) => ({ meta, addon }));
+        } catch { return []; }
+      }));
+      if (sequence !== suggestionSequence) return;
+      const unique = new Map();
+      for (const { meta } of batches.flat()) {
+        if (!meta || !meta.name || searchScore(meta, typed) < 35) continue;
+        const key = searchMetaKey(meta);
+        if (!unique.has(key)) unique.set(key, meta.name);
+      }
+      const suggestions = [...unique.values()].slice(0, 8);
+      suggestionBox.innerHTML = suggestions.map((name) => `<button type="button" class="option">${esc(name)}</button>`).join("");
+      suggestionBox.hidden = !suggestions.length;
+      suggestionBox.querySelectorAll("button").forEach((button) => button.addEventListener("click", () => {
+        form.q.value = button.textContent; suggestionBox.hidden = true; form.requestSubmit();
+      }));
+    }, 300);
+  });
+
+  const targets = searchCatalogs();
+  if (!query) {
+    form.q.focus();
+    const searchableAddons = new Set(targets.map((target) => target.addon.manifest.id));
+    const unsupported = addons().length - searchableAddons.size;
+    results.innerHTML = `<div class="empty">Searches all ${targets.length} searchable catalog(s) across your installed Stremio add-ons.
+      ${unsupported > 0 ? `<br><span class="small">${unsupported} installed add-on(s) do not expose a searchable catalog in this browser.</span>` : ""}
+      <br><span class="small">CloudStream extensions require the Stream Goat app or a compatible server.</span></div>`;
+    return;
+  }
+  if (!targets.length) {
+    results.innerHTML = `<div class="empty"><b>No searchable catalogs available</b>Install Stremio add-ons that support catalog search in More. CloudStream extensions cannot run directly in this browser.</div>`;
+    return;
+  }
+
+  results.innerHTML = `<p class="muted small" id="status">Searching ${targets.length} catalog(s)…</p><div id="rows"></div>`;
+  const status = results.querySelector("#status");
   const rows = results.querySelector("#rows");
-  await Promise.all(targets.map(async ({ a, c }) => {
+  let completed = 0;
+  let failed = 0;
+  const entries = [];
+  await Promise.all(targets.map(async ({ addon, catalog }) => {
     try {
-      const metas = (await res(a, "catalog", c.type, c.id, `search=${encodeURIComponent(params.q)}`)).metas || [];
-      if (metas.length) { found += metas.length; rows.insertAdjacentHTML("beforeend", shelf(`${a.manifest.name} · ${c.name || typeName(c.type)}`, metas.slice(0, 40).map((m) => item(m, a)))); }
-    } catch { /* this add-on failed; the others still show */ }
-    pending--;
-    const st = results.querySelector("#status");
-    if (st) st.textContent = pending ? `Searching… ${pending} left` : found ? "" : `Nothing found for “${params.q}”.`;
+      const response = await res(addon, "catalog", catalog.type, catalog.id, `search=${encodeURIComponent(query)}`);
+      entries.push({ addon, catalog, metas: response.metas || [] });
+    } catch (error) {
+      failed++;
+      entries.push({ addon, catalog, metas: [], error: error.message || "Search failed" });
+    } finally {
+      completed++;
+      if (status && status.isConnected) status.textContent = `Searching… ${completed}/${targets.length} catalogs checked`;
+    }
   }));
+
+  if (!results.isConnected || location.hash !== `#/search?${qs({ q: query })}`) return;
+  const ranked = mergeSearchResults(entries.filter((entry) => !entry.error), query);
+  rows.innerHTML = ranked.length
+    ? shelf(`Best matches · ${ranked.length}`, ranked.map((result) => item(result.meta, result.addon)))
+    : `<div class="empty"><b>No relevant results for “${esc(query)}”</b>Try a shorter title or check whether your add-ons support this type of search.</div>`;
+  const sourceCount = new Set(targets.map((target) => target.addon.manifest.id)).size;
+  status.textContent = failed
+    ? `Checked ${completed}/${targets.length} catalogs across ${sourceCount} add-on(s). ${failed} catalog(s) failed; results may be incomplete.`
+    : `Searched all ${completed} catalogs across ${sourceCount} add-on(s).`;
 }
 
 // ---------- title page ----------
