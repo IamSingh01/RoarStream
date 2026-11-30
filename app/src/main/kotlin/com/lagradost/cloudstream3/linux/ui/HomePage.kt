@@ -99,6 +99,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 if (ready) refreshProviders(force = true)
             }
         }
+        // Keep the Home loading indicator and its progress text in sync with extension restore.
+        ui.launch {
+            PluginManager.progress.collect { render() }
+        }
         Library.onChange { ui.launch { if (scene != null) renderContinue() } }
         // Catalog edits rebuild the available sources, but must not discard the user's selection.
         Catalogs.onChange { ui.launch { refreshProviders(force = true) } }
@@ -341,13 +345,38 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         render()
     }
 
+    private fun startupLoadingState(): Node {
+        val progress = PluginManager.progress.value
+        val detail = if (progress.total > 0) {
+            "Loading extensions ${progress.done} of ${progress.total}…"
+        } else {
+            "Preparing your extensions…"
+        }
+        return StackPane(
+            vbox(18.0,
+                ProgressIndicator().apply {
+                    setPrefSize(52.0, 52.0)
+                    setMaxSize(52.0, 52.0)
+                },
+                label("Getting your Home ready", "section-title"),
+                label(detail, "muted"),
+                label("Your content will appear as providers finish loading.", "small-muted"),
+            ).apply {
+                alignment = Pos.CENTER
+                isMouseTransparent = true
+            }
+        ).apply {
+            alignment = Pos.CENTER
+            minHeight = 360.0
+        }
+    }
+
     private fun render() {
         val nodes = mutableListOf<Node>()
         val ready = PluginManager.initialLoadComplete.value
         val noProviders = providers.isEmpty() && ready && !PluginManager.progress.value.running
         when {
-            !ready && current == null && sections.isEmpty() -> nodes += emptyState(Icons.EXTENSION, "Restoring your Home source",
-                "RoarStream is still loading your installed extensions. Your saved source may appear as soon as its extension is ready.")
+            !ready && current == null && sections.isEmpty() -> nodes += startupLoadingState()
             noProviders && Profiles.isKids -> nodes += emptyState(Icons.FACE, "Nothing here yet",
                 "Ask a grown-up to allow some extensions for this profile (Manage profiles → edit → Allowed extensions).")
             noProviders -> nodes += emptyState(
