@@ -54,6 +54,23 @@ class SearchPageUiTest {
     }
 
     @Test
+    fun `extension dropdown is separate from the source dropdown`() {
+        val extensionSelector = page.automationExtensionSelector()
+        val sourceSelector = page.automationSourceSelector()
+        assertEquals("search-extension-selector", extensionSelector.id)
+        assertEquals("search-source-selector", sourceSelector.id)
+        assertTrue(extensionSelector !== sourceSelector)
+
+        onFx {
+            page.automationRefreshProviders()
+            assertEquals("All extensions", extensionSelector.items.first())
+            assertEquals("All sources", sourceSelector.items.first())
+            extensionSelector.selectionModel.select(0)
+            extensionSelector.fire()
+        }
+    }
+
+    @Test
     fun `search field supports typing and submit before View All is opened`(robot: FxRobot) {
         val field = page.automationSearchField()
         assertEquals("search-query-field", field.id)
