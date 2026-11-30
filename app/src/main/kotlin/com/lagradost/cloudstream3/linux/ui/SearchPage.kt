@@ -146,7 +146,8 @@ class SearchPage : StackPane(), Refreshable {
 
     override fun onShow() {
         if (results.children.isEmpty() && field.text.isBlank()) showRecent()
-        javafx.application.Platform.runLater { field.requestFocus() }
+        // Do not steal focus when returning from a media page: focusing the field
+        // makes JavaFX scroll this page back to the top.
     }
 
     /** Recent searches (this profile's), one click to search again; the welcome text when there are none. */
@@ -306,7 +307,7 @@ internal class SearchResultsPage private constructor(
         firstHasNext: Boolean,
     ) : this(api, query, firstPage, firstHasNext, { nextPage ->
         val response = api.search(query, nextPage) ?: error("Provider returned no search response")
-        SearchPageResult(ContentFilter.filter(response.items), response.hasNext)
+        SearchPageResult(SearchRelevance.filter(query, ContentFilter.filter(response.items)) { it.name }, response.hasNext)
     })
 
     companion object {
