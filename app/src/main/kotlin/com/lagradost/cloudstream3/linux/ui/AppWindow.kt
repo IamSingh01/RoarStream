@@ -388,8 +388,11 @@ class AppWindow(val stage: Stage) : StackPane() {
             // without waiting for the slowest extension in the installation.
             val loading = launch {
                 val failures = withContext(Engine.dispatcher) { PluginManager.loadAll() }
-                PluginManager.completeInitialLoad()
+                // Restore add-ons before telling Home that startup is ready. Otherwise Home
+                // can briefly show an empty/failed state while add-on providers are registering.
+                (splash as? SplashScreen)?.status("Finishing extension setup…")
                 runCatching { com.lagradost.cloudstream3.linux.StremioAddons.preinstall() }
+                PluginManager.completeInitialLoad()
                 PluginManager.bumpVersion()
                 com.lagradost.cloudstream3.linux.CloudBackup.startAuto()
                 if (failures.isNotEmpty()) {
@@ -397,8 +400,10 @@ class AppWindow(val stage: Stage) : StackPane() {
                 }
             }
 
-            // Keep the splash only briefly; extension loading is already underway.
+            // Keep the splash for a short minimum, but never reveal Home before extensions
+            // and the initial add-on restore have completed.
             delay((1100 - (System.currentTimeMillis() - shownAt)).coerceAtLeast(0))
+            loading.join()
             if (Profiles.all().size > 1 && (Profiles.askOnStart || Profiles.current.pin != null) && System.getenv("CS_SCREENSHOT") == null) {
                 showOverlay(ProfilePicker(startup = true))
             }
