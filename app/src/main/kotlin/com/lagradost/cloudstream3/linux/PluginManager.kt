@@ -113,36 +113,27 @@ object PluginManager {
             _progress.value = _progress.value.let { it.copy(done = it.done + 1) }
         }
 
-        // Do not even schedule the other extensions until the saved Home extension has
-        // registered its providers. This makes the selected source usable as early as possible.
-        val restoredBeforeParallel = mutableSetOf<String>()
+        // Prioritize the extension backing the saved Home source, then schedule every
+        // remaining extension immediately. The old compatibility fallback loaded extensions
+        // one-by-one until it found a matching provider, making large installations painfully
+        // slow even though each extension's translation can run independently.
         val saved = all.firstOrNull { data ->
             savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true)
         } ?: all.firstOrNull { data ->
             savedProvider.isNotBlank() &&
                 (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true))
         }
+        saved?.let { loadOne(it).await() }
+        all.filterNot { it.internalName == saved?.internalName }.map { loadOne(it) }.awaitAll()
 
-        // Newer installs have an exact plugin ID. For older installs, that ID did not
-        // exist yet, so load extensions one at a time until the saved provider registers;
-        // remember the owning extension so every later startup can restore it directly.
-        saved?.let {
-            loadOne(it).await()
-            restoredBeforeParallel += it.internalName
-        }
-        if (savedProvider.isNotBlank() && savedProvider != "__feed__" &&
-            Engine.providers().none { it.name.equals(savedProvider, true) }) {
-            for (data in all) {
-                if (data.internalName in restoredBeforeParallel) continue
-                loadOne(data).await()
-                restoredBeforeParallel += data.internalName
-                if (Engine.providers().any { it.name.equals(savedProvider, true) }) {
-                    Settings.lastHomePlugin = data.internalName
-                    break
-                }
+        // Resolve the legacy saved provider ID after the parallel restore; do not serialize
+        // the whole startup scan just to discover which extension owns it.
+        if (savedProvider.isNotBlank() && savedProvider != "__feed__" && savedPlugin.isBlank()) {
+            Engine.providers().firstOrNull { it.name.equals(savedProvider, true) }?.let { provider ->
+                loaded.values.firstOrNull { plugin -> plugin.providers.any { it === provider } }
+                    ?.let { Settings.lastHomePlugin = it.data.internalName }
             }
         }
-        all.filterNot { it.internalName in restoredBeforeParallel }.map { loadOne(it) }.awaitAll()
         System.err.println("I/plugins: loaded ${loaded.size}/${all.size} extensions")
         // The desktop marks initial loading complete only after built-in Stremio add-ons
         // have also been restored. A 0/0 progress value is never treated as readiness.
