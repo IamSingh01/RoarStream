@@ -396,9 +396,6 @@ class ExtensionsPage : StackPane(), Refreshable {
         // Provider progress can emit repeatedly while a user is scrolling. If the visible
         // nodes have not changed, don't detach/re-add them: that causes layout jitter.
         if (grid.children.size == nodes.size && grid.children.indices.all { grid.children[it] === nodes[it] }) return
-        val content = scroll.content as? Region
-        val viewport = scroll.viewportBounds.height
-        val oldOffset = if (content != null) scroll.vvalue * (content.height - viewport).coerceAtLeast(0.0) else 0.0
         // Reconcile by node identity instead of setAll(): unchanged cards stay attached,
         // preserving image loads, focus and the user's current scroll interaction.
         nodes.forEachIndexed { index, node ->
@@ -414,15 +411,10 @@ class ExtensionsPage : StackPane(), Refreshable {
             }
         }
         while (grid.children.size > nodes.size) grid.children.removeAt(grid.children.lastIndex)
-        javafx.application.Platform.runLater {
-            val nextContent = scroll.content as? Region ?: return@runLater
-            nextContent.applyCss()
-            nextContent.layout()
-            scroll.layout()
-            val range = (nextContent.height - scroll.viewportBounds.height).coerceAtLeast(0.0)
-            if (range > 0.0) scroll.vvalue = (oldOffset / range).coerceIn(0.0, 1.0)
-            // Do not steal focus from the search field or the action the user just used.
-        }
+        // Keep the existing ScrollPane viewport. Forcing CSS/layout synchronously after
+        // every filter/provider update blocks the JavaFX pulse used for smooth scrolling.
+        // The content node itself is unchanged, so JavaFX can lay out the updated grid
+        // naturally on the next pulse without detaching cards or resetting the viewport.
     }
 
     private fun languageName(code: String) =
