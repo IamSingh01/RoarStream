@@ -69,6 +69,11 @@ class ExtensionsPage : StackPane(), Refreshable {
     private var rows: List<ExtRow> = emptyList()
     private val grid = FlowPane(14.0, 14.0)
     private lateinit var scroll: ScrollPane
+    // Build extension cards in small batches instead of creating every installed extension
+    // as soon as the page opens. Additional batches are added as the user scrolls down.
+    private val initialCardCount = 24
+    private val cardBatchSize = 24
+    private var renderedCardCount = initialCardCount
     // Reuse card nodes across provider-state updates instead of rebuilding dozens of controls.
     private val cardCache = mutableMapOf<String, VBox>()
     private val stats = label("", "muted")
@@ -173,6 +178,12 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
         val page = VBox(18.0, kind, body).pad(22.0, 36.0, 32.0, 36.0)
         scroll = pageScroll(page)
+        scroll.vvalueProperty().addListener { _, _, value ->
+            if (value.toDouble() >= 0.90 && renderedCardCount < rows.size) {
+                renderedCardCount = (renderedCardCount + cardBatchSize).coerceAtMost(rows.size)
+                renderGrid()
+            }
+        }
         children += scroll
         ui.launch { PluginManager.version.collect { applyFilter() } }
     }
@@ -380,10 +391,10 @@ class ExtensionsPage : StackPane(), Refreshable {
             (if (hiddenAdult > 0) " · $hiddenAdult adult (NSFW) hidden, see Settings → Profiles" else "")
     }
 
-    /** Render the complete filtered extension catalogue; no hidden pages or Show more button. */
+    /** Render only the loaded portion of the catalogue; scrolling appends the next batch. */
     private fun renderGrid() {
         val w = cardWidth()
-        val nodes = rows.map { row ->
+        val nodes = rows.take(renderedCardCount).map { row ->
             cardCache.getOrPut(cardKey(row)) { card(row) }.apply { prefWidth = w }
         }.toMutableList<Node>()
         if (rows.isEmpty()) nodes += label(
