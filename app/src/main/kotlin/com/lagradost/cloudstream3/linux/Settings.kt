@@ -179,6 +179,11 @@ object Settings {
         get() = string("download_folder", "")
         set(v) = put("download_folder", v)
 
+    /** User-defined order of sources in the Home source dropdown. */
+    var homeSourceOrder: List<String>
+        get() = string("home_source_order", "").split('|').filter { it.isNotBlank() }
+        set(v) = put("home_source_order", v.joinToString("|"))
+
     var lastHomeProvider: String?
         // Keep the Home source app-wide. Older builds stored it in profile_settings.
         // The previous startup race could overwrite the new app-wide key with Cinemeta
