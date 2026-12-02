@@ -729,7 +729,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                 appendLine("Succeeded (${working.size})")
                 appendLine(working.joinToString("\n").ifBlank { "None" })
                 appendLine()
-                appendLine("Failed (${failed.size})"
+                appendLine("Failed (${failed.size})")
                 appendLine(failed.joinToString("\n").ifBlank { "None" })
                 appendLine()
                 appendLine("Not applicable (${skipped.size})")
