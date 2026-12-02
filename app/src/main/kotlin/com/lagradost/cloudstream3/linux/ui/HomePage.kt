@@ -757,7 +757,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     seasons != null && seasons > 1 -> children += label("$seasons Seasons", "hero-meta-item")
                     episodes != null && episodes.size > 1 -> children += label("${episodes.size} Episodes", "hero-meta-item")
                     (r?.duration ?: 0) > 0 -> children += label(r!!.duration!!.let { d -> if (d >= 60) "${d / 60}h ${d % 60}m" else "${d}m" }, "hero-meta-item")
-                }                (r?.contentRating ?: ex?.contentRating)?.takeIf { it.isNotBlank() }?.let { children += label(it, "hero-rating") }
+                }
+                (r?.contentRating ?: ex?.contentRating)?.takeIf { it.isNotBlank() }?.let { children += label(it, "hero-rating") }
                 when {
                     ex?.tmdbVote != null -> children += label("TMDB %.1f".format(ex.tmdbVote), "hero-meta-item")
                     ex?.imdbRating != null -> children += label("IMDb %.1f".format(ex.imdbRating), "hero-meta-item")
