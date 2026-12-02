@@ -253,14 +253,23 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         fun buildRows() {
             sourceRows.clear()
             orderedSources.forEach { src ->
-                val plugin = src.apis.singleOrNull()?.let { api ->
-                    PluginManager.loaded.values.firstOrNull { loaded -> loaded.providers.any { it === api } }
+                val plugin = PluginManager.loaded.values.firstOrNull { loaded ->
+                    loaded.providers.any { provider -> src.apis.any { it === provider } }
                 }
                 val repositoryLabel = plugin?.data?.repositoryUrl?.let { url ->
                     runCatching {
                         val uri = java.net.URI(url)
-                        (uri.path.trimEnd('/').substringAfterLast('/').ifBlank { uri.host ?: url })
-                            .replace('-', ' ').replace('_', ' ')
+                        val segments = uri.path.trim('/').split('/').filter { it.isNotBlank() }
+                        val repoName = if (segments.lastOrNull()?.equals("repo.json", ignoreCase = true) == true) {
+                            when {
+                                uri.host.equals("raw.githubusercontent.com", ignoreCase = true) && segments.size >= 2 -> segments[1]
+                                segments.size >= 2 -> segments[1]
+                                else -> uri.host ?: url
+                            }
+                        } else {
+                            segments.lastOrNull() ?: uri.host ?: url
+                        }
+                        repoName.replace('-', ' ').replace('_', ' ')
                             .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
                     }.getOrDefault(url)
                 }
