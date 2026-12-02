@@ -172,7 +172,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val filter = TextField().apply {
             promptText = "Search sources…"
             styleClass += "popover-search"
-            prefWidth = 300.0
+            prefWidth = 390.0
+            minWidth = 390.0
             isFocusTraversable = true
         }
         val list = VBox(2.0)
@@ -255,12 +256,29 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun buildRows() {
             sourceRows.clear()
+            val loadedPlugins = PluginManager.loaded.values.toList()
             orderedSources.forEach { src ->
+                val plugin = if (src.key == FEED) null else loadedPlugins.firstOrNull { loaded ->
+                    loaded.providers.any { provider -> src.apis.any { it === provider } }
+                }
+                val repositoryLabel = plugin?.data?.repositoryUrl?.let { url ->
+                    runCatching {
+                        val uri = java.net.URI(url)
+                        val segments = uri.path.trim('/').split('/').filter { it.isNotBlank() }
+                        val repoName = if (segments.lastOrNull()?.equals("repo.json", ignoreCase = true) == true) {
+                            segments.getOrNull(1) ?: uri.host ?: url
+                        } else {
+                            segments.lastOrNull() ?: uri.host ?: url
+                        }
+                        repoName.replace('-', ' ').replace('_', ' ')
+                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                    }.getOrDefault(url)
+                }
                 val row = Popover.row(
                     if (src.key == FEED) icon(Icons.APPS, 18.0)
                     else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
                     src.label,
-                    if (src.key == FEED) "${src.apis.size} extensions" else null,
+                    if (src.key == FEED) "${src.apis.size} extensions" else repositoryLabel,
                     selected = src == current,
                 ) { select(src) }.apply {
                     userData = src.key
@@ -421,8 +439,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         Popover.show(sourceButton, VBox(8.0, *rows.toTypedArray()).apply {
             styleClass += "popover"
             padding = javafx.geometry.Insets(10.0)
-            prefWidth = 320.0
-            maxWidth = 320.0
+            prefWidth = 420.0
+            minWidth = 420.0
+            maxWidth = 420.0
         })
         // Reopen the picker with the active source visible instead of resetting to the top.
         javafx.application.Platform.runLater {
