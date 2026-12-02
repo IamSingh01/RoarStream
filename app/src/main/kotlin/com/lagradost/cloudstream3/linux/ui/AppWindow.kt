@@ -121,6 +121,8 @@ class AppWindow(val stage: Stage) : StackPane() {
     private val playerLayer = StackPane().apply { isPickOnBounds = false }
     private val navItems = mutableMapOf<Tab, Node>()
     private val pages = mutableMapOf<Tab, Node>()
+    // A tab's page instance is retained; initialize its visible state only on first visit.
+    private val initializedTabs = mutableSetOf<Tab>()
     private val backStack = ArrayDeque<Node>()
     private var splash: Node? = null
     var currentTab = Tab.HOME
@@ -226,6 +228,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         backStack.clear()
         pages.values.forEach { (it as? Disposable)?.dispose() }
         pages.clear()
+        initializedTabs.clear()
         Theme.changed()
         Vlc.optionsChanged(Playback.active != null)
         renderRail()
@@ -273,14 +276,22 @@ class AppWindow(val stage: Stage) : StackPane() {
     fun show(tab: Tab) {
         if (Profiles.isKids && !tab.forKids) return
         if (tab == Tab.LIVE && !LiveTv.availableToProfile) return
+        // Clicking the already active navbar item must not rebuild or reload its page.
+        if (tab == currentTab && backStack.isEmpty() && content.children.firstOrNull() === pages[tab]) return
         backStack.forEach { (it as? Disposable)?.dispose() }
         backStack.clear()
         navItems[currentTab]?.styleClass?.remove("active")
         currentTab = tab
         navItems[tab]?.styleClass?.add("active")
+        val wasInitialized = tab in initializedTabs
         val node = page(tab)
         setContent(node)
-        (node as? Refreshable)?.onShow()
+        // Page instances (and their controls, scroll offsets, selections and in-flight work)
+        // stay alive between navbar visits. onShow is an initial-entry hook, not a reload hook.
+        if (!wasInitialized) {
+            initializedTabs += tab
+            (node as? Refreshable)?.onShow()
+        }
     }
 
     /** Shows a page under the top bar; Home's banner runs underneath it, other pages start below. */
