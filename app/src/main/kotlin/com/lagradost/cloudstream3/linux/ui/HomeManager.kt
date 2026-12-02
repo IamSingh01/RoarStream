@@ -185,12 +185,15 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
             val names = visible.map { it.name }.toMutableList()
             val dropped = from != null && from in names && from != api.name
             if (dropped) {
-                val moving = names.remove(from!!)
-                val target = names.indexOf(api.name).coerceAtLeast(0)
-                names.add(target, moving)
-                val remaining = providerOrder.filterNot { it in names }
-                providerOrder.clear()
-                providerOrder.addAll(names + remaining)
+                val sourceIndex = names.indexOf(from!!)
+                if (sourceIndex >= 0) {
+                    val moving = names.removeAt(sourceIndex)
+                    val target = names.indexOf(api.name).coerceAtLeast(0)
+                    names.add(target, moving)
+                    val remaining = providerOrder.filterNot { it in names }
+                    providerOrder.clear()
+                    providerOrder.addAll(names + remaining)
+                }
             }
             e.isDropCompleted = dropped
             e.consume()
