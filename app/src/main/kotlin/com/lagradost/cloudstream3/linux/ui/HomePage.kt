@@ -264,7 +264,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                             .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
                     }.getOrDefault(url)
                 }
-                val isNew = plugin?.data?.internalName in unopenedPluginIds
+                val isNew = plugin?.data?.internalName?.let { it in unopenedPluginIds } == true
                 val row = Popover.row(
                     if (src.key == FEED) icon(Icons.APPS, 18.0)
                     else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
