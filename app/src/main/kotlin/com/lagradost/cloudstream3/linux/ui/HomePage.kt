@@ -374,6 +374,20 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             prefWidth = 320.0
             maxWidth = 320.0
         })
+        // Reopen the picker with the active source visible instead of resetting to the top.
+        javafx.application.Platform.runLater {
+            listScroll.applyCss()
+            listScroll.layout()
+            list.applyCss()
+            list.layout()
+            val activeRow = sourceRows.firstOrNull { it.userData == current?.key && it.isVisible && it.isManaged }
+            if (activeRow != null) {
+                val maxScroll = ((list.height - listScroll.viewportBounds.height).coerceAtLeast(1.0))
+                val rowCenter = activeRow.boundsInParent.minY + activeRow.boundsInParent.height / 2.0
+                listScroll.vvalue = ((rowCenter - listScroll.viewportBounds.height / 2.0) / maxScroll).coerceIn(0.0, 1.0)
+                activeRow.requestFocus()
+            }
+        }
         filter.requestFocus()
     }
 
