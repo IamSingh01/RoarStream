@@ -9,6 +9,11 @@ import javafx.geometry.Pos
 import javafx.scene.control.Alert
 import javafx.scene.control.ButtonType
 import javafx.scene.control.Button
+import javafx.scene.control.ContextMenu
+import javafx.scene.control.MenuItem
+import javafx.animation.FadeTransition
+import javafx.animation.ScaleTransition
+import javafx.animation.ParallelTransition
 import javafx.scene.input.MouseButton
 import javafx.scene.input.MouseEvent
 import javafx.util.Duration
@@ -92,7 +97,7 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
             if (multiFeed) feedOrder() else null,
             folders,
             if (providerFolder == 0) chips else label("Sources moved here are kept in this NSFW folder.", "muted"),
-            if (shown.isEmpty()) label(if (providerFolder == 1) "The NSFW folder is empty. Hold a source for 5 seconds in Default to add it." else "No sources in this folder.", "muted") else grid,
+            if (shown.isEmpty()) label(if (providerFolder == 1) "The NSFW folder is empty. Right-click a source in Default to add it here." else "No sources in this folder.", "muted") else grid,
         ))
         footer.children.setAll(button("Cancel", null, "btn-ghost") { Nav.window.closeOverlay() }, saveButton())
     }
@@ -172,6 +177,21 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
         card.addEventHandler(MouseEvent.MOUSE_PRESSED) {
             if (it.button == MouseButton.PRIMARY && !isActionButton(it.target)) {
                 hold.playFromStart()
+            } else if (it.button == MouseButton.SECONDARY && !isActionButton(it.target)) {
+                hold.stop()
+                val action = MenuItem(if (providerFolder == 0) "Add to NSFW" else "Move to Default")
+                action.setOnAction {
+                    if (providerFolder == 0) {
+                        nsfwProviders.add(api.name)
+                        providerFolder = 1
+                    } else {
+                        nsfwProviders.remove(api.name)
+                        providerFolder = 0
+                    }
+                    showProviders()
+                }
+                ContextMenu(action).show(card, it.screenX, it.screenY)
+                it.consume()
             }
         }
         card.addEventHandler(MouseEvent.MOUSE_RELEASED) { hold.stop() }
@@ -209,7 +229,19 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
             }
             e.isDropCompleted = dropped
             e.consume()
-            showProviders()
+            if (dropped) {
+                showProviders()
+                // Give reordered cards a short fade/scale entrance so the change is perceptible.
+                body.lookupAll(".provider-card").forEach { node ->
+                    node.opacity = 0.72
+                    node.scaleX = 0.97
+                    node.scaleY = 0.97
+                    ParallelTransition(
+                        FadeTransition(Duration.millis(180.0), node).apply { toValue = 1.0 },
+                        ScaleTransition(Duration.millis(180.0), node).apply { toX = 1.0; toY = 1.0 }
+                    ).play()
+                }
+            }
         }
         return card
     }
