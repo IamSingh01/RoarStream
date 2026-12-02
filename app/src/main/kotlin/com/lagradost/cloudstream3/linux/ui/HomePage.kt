@@ -119,7 +119,19 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         Catalogs.onChange { ui.launch { refreshProviders(force = true) } }
     }
 
-    override fun topBarActions(): List<Node> = listOf(sourceButton)
+    private val refreshButton = button("", Icons.REFRESH, "topbar-source") { refresh() }.apply {
+        id = "home-refresh"
+        tooltip("Refresh Home (⌘R)")
+    }
+
+    override fun topBarActions(): List<Node> = listOf(refreshButton, sourceButton)
+
+    /** Reload the selected Home source while keeping the current shelves visible. */
+    fun refresh() {
+        val active = current
+        if (active != null) select(active, force = true, preserveSnapshot = true)
+        else refreshProviders(force = true)
+    }
 
     private fun updateTopBar() {
         if (scene == null) return
