@@ -39,7 +39,7 @@ import javax.imageio.ImageIO
  */
 object Images {
     private val scale: Double by lazy { runCatching { Screen.getPrimary().outputScaleX }.getOrDefault(1.0) }
-    private val permits = Semaphore(12)
+    private val permits = Semaphore(8)
     private val memory = object : LinkedHashMap<String, Image>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Image>) = size > 500
     }
@@ -76,7 +76,7 @@ object Images {
             synchronized(memory) { memory[key] = image }
             if (view.userData == key) {
                 show(view, image, w, h)
-                FadeTransition(Duration.millis(220.0), view).apply { fromValue = 0.0; toValue = 1.0 }.play()
+                FadeTransition(Duration.millis(120.0), view).apply { fromValue = 0.0; toValue = 1.0 }.play()
             }
         }
         view.properties[JOB] = job
