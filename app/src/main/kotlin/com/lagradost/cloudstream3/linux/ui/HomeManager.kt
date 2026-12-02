@@ -112,26 +112,12 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
             id = "tune-" + api.name.filter { it.isLetterOrDigit() }
             addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { it.consume() }
         }
-        val card = hbox(12.0, *listOfNotNull(badge, text, spacer(), position,
-            if (providerFolder == 1) button("Remove", null, "btn-ghost", "btn-small") {
-                nsfwProviders.remove(api.name); showProviders()
-            } else null, tune).toTypedArray()).apply {
-            styleClass += "provider-card"
-            if (active) styleClass += "selected"
-            prefWidth = 290.0
-            onClick {
-                if (held) { held = false; return@onClick }
-                if (multiFeed) { if (!feed.remove(api.name)) feed += api.name } else picked = api.name
-                showProviders()
-            }
-        }
-
-        // A deliberate five-second press on the source name/badge opens an explicit
-        // confirmation. The timer is cancelled as soon as the user starts dragging.
-        var held = false
+        // Keep gesture state outside the click handler so a completed long-press
+        // cannot also toggle the provider when the mouse is released.
+        var suppressNextClick = false
         val hold = PauseTransition(Duration.seconds(5.0))
         hold.setOnFinished {
-            held = true
+            suppressNextClick = true
             val choice = Alert(Alert.AlertType.CONFIRMATION,
                 "Add ${api.name} to the NSFW folder?", ButtonType.CANCEL, ButtonType.OK).apply {
                 title = "Add to NSFW"
@@ -143,12 +129,40 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
                 showProviders()
             }
         }
+
+        val card = hbox(12.0, *listOfNotNull(badge, text, spacer(), position,
+            if (providerFolder == 1) button("Remove", null, "btn-ghost", "btn-small") {
+                nsfwProviders.remove(api.name)
+                showProviders()
+            } else null, tune).toTypedArray()).apply {
+            styleClass += "provider-card"
+            if (active) styleClass += "selected"
+            prefWidth = 290.0
+            onClick {
+                if (suppressNextClick) {
+                    suppressNextClick = false
+                } else {
+                    if (multiFeed) {
+                        if (!feed.remove(api.name)) feed += api.name
+                    } else {
+                        picked = api.name
+                    }
+                    showProviders()
+                }
+            }
+        }
+
+        // A deliberate five-second press on the source badge/name opens confirmation.
+        // Releasing or beginning a drag cancels the timer; moving between name labels
+        // does not accidentally cancel it.
         listOf<Node>(badge, text).forEach { target ->
-            target.addEventHandler(MouseEvent.MOUSE_PRESSED) { if (it.button == MouseButton.PRIMARY) hold.playFromStart() }
+            target.addEventHandler(MouseEvent.MOUSE_PRESSED) {
+                if (it.button == MouseButton.PRIMARY) hold.playFromStart()
+            }
             target.addEventHandler(MouseEvent.MOUSE_RELEASED) { hold.stop() }
-            target.addEventHandler(MouseEvent.MOUSE_EXITED) { hold.stop() }
             target.addEventHandler(MouseEvent.DRAG_DETECTED) { hold.stop() }
         }
+        card.addEventHandler(MouseEvent.MOUSE_RELEASED) { hold.stop() }
         card.setOnDragDetected { e ->
             hold.stop()
             card.startDragAndDrop(TransferMode.MOVE)
