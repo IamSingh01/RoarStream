@@ -158,8 +158,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val list = VBox(2.0)
         val sourceRows = mutableListOf<Node>()
         val folderList = VBox(3.0).apply {
-            padding = javafx.geometry.Insets(8.0)
-            style = "-fx-background-color: rgba(10, 12, 32, 0.62); -fx-background-radius: 12; -fx-border-color: rgba(160, 170, 220, 0.22); -fx-border-radius: 12;"
+            padding = javafx.geometry.Insets(9.0)
+            style = "-fx-background-color: rgba(25, 92, 112, 0.48); -fx-background-radius: 13; -fx-border-color: rgba(92, 211, 220, 0.42); -fx-border-width: 1.2; -fx-border-radius: 13;"
         }
         val folderContainer = VBox(6.0).apply {
             padding = javafx.geometry.Insets(0.0, 0.0, 8.0, 0.0)
@@ -176,49 +176,58 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 .replace("\\\\.", ".")
                 .replace("\\.", ".")
                 .trimEnd('/')
-            val parts = normalized.split('/')
-            // cloudstreamrepo://raw.githubusercontent.com/phisher98/<repo>/builds/<name>.json
-            // The repository and JSON filename vary; the owner and builds path are fixed.
-            val phisherRepo = parts.size == 5 &&
+            val parts = normalized.split('/').filter { it.isNotBlank() }
+
+            // The repo slug and JSON filename are intentionally wildcards (CXXX).
+            val fromPhisher98 = parts.size == 5 &&
                 parts[0] == "raw.githubusercontent.com" &&
                 parts[1] == "phisher98" &&
                 parts[3] == "builds" &&
                 parts[4].endsWith(".json")
-            val gizliKeyifRepo = normalized ==
+
+            val fromKraptor = parts.size == 8 &&
+                parts[0] == "raw.githubusercontent.com" &&
+                parts[1] == "kraptor123" &&
+                parts[2] == "cs-gizlikeyif" &&
+                parts[3] == "refs" &&
+                parts[4] == "heads" &&
+                parts[5] == "master" &&
+                parts[6] == "repo.json" // canonical path may be shorter; checked below too
+
+            val exactKraptor = normalized ==
                 "raw.githubusercontent.com/kraptor123/cs-gizlikeyif/refs/heads/master/repo.json"
-            return phisherRepo || gizliKeyifRepo
+            return fromPhisher98 || fromKraptor || exactKraptor
         }
 
-        // Resolve each registered provider back to the installed extension record that owns it.
-        // This avoids relying on the provider's display name or on a repository's plugin naming.
-        val repositoryByPluginFile = PluginManager.loaded.values.associate { loaded ->
-            loaded.instance.filename to loaded.data.repositoryUrl
-        }
-        val repositoryByProviderName = PluginManager.loaded.values
-            .flatMap { loaded ->
-                loaded.providers.map { provider ->
-                    provider.name to repositoryByPluginFile[provider.sourcePlugin]
-                }
-            }.toMap()
+        // PluginData.repositoryUrl is persisted at install time. Match each provider's
+        // sourcePlugin file path to that exact installed record; never infer ownership by
+        // provider display name (names can collide and caused unrelated sources to be grouped).
+        val targetPluginFiles = PluginManager.installed()
+            .filter { isTargetRepository(it.repositoryUrl) }
+            .map { java.io.File(it.filePath).absolutePath }
+            .toSet()
         val folderSourceKeys = sources.filter { source ->
             source.key != FEED && source.apis.any { api ->
-                isTargetRepository(repositoryByProviderName[api.name])
+                java.io.File(api.sourcePlugin).absolutePath in targetPluginFiles
             }
         }.map { it.key }.toSet()
 
         lateinit var renderSourceRows: () -> Unit
+        val folderArrow = label("▾", "muted")
         val folderHeader = javafx.scene.layout.HBox(10.0).apply {
             alignment = javafx.geometry.Pos.CENTER_LEFT
-            padding = javafx.geometry.Insets(10.0, 12.0, 10.0, 12.0)
-            styleClass += "popover-row"
+            padding = javafx.geometry.Insets(11.0, 12.0, 11.0, 12.0)
+            style = "-fx-background-color: rgba(34, 115, 132, 0.62); -fx-background-radius: 11; -fx-border-color: rgba(110, 225, 230, 0.38); -fx-border-radius: 11;"
             isFocusTraversable = true
-            children += label("▾", "muted")
+            cursor = javafx.scene.Cursor.HAND
+            children += folderArrow
             children += label("folder", "popover-row-title")
             children += javafx.scene.layout.Region().apply { javafx.scene.layout.HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
             children += label("${folderSourceKeys.size} sources", "muted")
             addEventHandler(MouseEvent.MOUSE_CLICKED) { event ->
                 if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
                     folderExpanded = !folderExpanded
+                    folderArrow.text = if (folderExpanded) "▾" else "▸"
                     renderSourceRows()
                     event.consume()
                 }
