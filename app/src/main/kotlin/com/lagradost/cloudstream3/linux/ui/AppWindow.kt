@@ -121,8 +121,6 @@ class AppWindow(val stage: Stage) : StackPane() {
     private val playerLayer = StackPane().apply { isPickOnBounds = false }
     private val navItems = mutableMapOf<Tab, Node>()
     private val pages = mutableMapOf<Tab, Node>()
-    // A tab's page instance is retained; initialize its visible state only on first visit.
-    private val initializedTabs = mutableSetOf<Tab>()
     private val backStack = ArrayDeque<Node>()
     private var splash: Node? = null
     var currentTab = Tab.HOME
@@ -228,7 +226,6 @@ class AppWindow(val stage: Stage) : StackPane() {
         backStack.clear()
         pages.values.forEach { (it as? Disposable)?.dispose() }
         pages.clear()
-        initializedTabs.clear()
         Theme.changed()
         Vlc.optionsChanged(Playback.active != null)
         renderRail()
@@ -283,15 +280,12 @@ class AppWindow(val stage: Stage) : StackPane() {
         navItems[currentTab]?.styleClass?.remove("active")
         currentTab = tab
         navItems[tab]?.styleClass?.add("active")
-        val wasInitialized = tab in initializedTabs
         val node = page(tab)
         setContent(node)
-        // Page instances (and their controls, scroll offsets, selections and in-flight work)
-        // stay alive between navbar visits. onShow is an initial-entry hook, not a reload hook.
-        if (!wasInitialized) {
-            initializedTabs += tab
-            (node as? Refreshable)?.onShow()
-        }
+        // Keep the page instance and its state, but re-run its visibility hook on every
+        // actual navigation. Home is first constructed before the Stage is attached, so
+        // its initial onShow may render too early; revisiting must rebind/render it.
+        (node as? Refreshable)?.onShow()
     }
 
     /** Rebind page-owned top-bar controls after a page is attached to the scene. */
