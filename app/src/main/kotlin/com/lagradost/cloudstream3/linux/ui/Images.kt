@@ -136,6 +136,8 @@ object Images {
 
     /** Disk cache first; otherwise waits for a download slot, unless the poster is no longer [wanted] by then. */
     private suspend fun fetch(url: String, headers: Map<String, String>?, w: Double, h: Double, wanted: () -> Boolean): Image? = try {
+        val decodedKey = "decoded:$url@${w.toInt()}x${h.toInt()}"
+        synchronized(memory) { memory[decodedKey] }?.let { return it }
         val bytes = readCached(url) ?: downloadLocks.computeIfAbsent(url) { Mutex() }.withLock {
             // Another card may have completed this exact image while we waited.
             readCached(url) ?: permits.withPermit {
@@ -143,7 +145,12 @@ object Images {
                 downloadSized(url, headers, w)?.also { writeCached(url, it) }
             }
         } ?: return null
-        decode(bytes, w, h)
+        downloadLocks.computeIfAbsent(decodedKey) { Mutex() }.withLock {
+            // Share the decoded JavaFX image too, not just the downloaded bytes.
+            synchronized(memory) { memory[decodedKey] } ?: decode(bytes, w, h)?.also {
+                synchronized(memory) { memory[decodedKey] = it }
+            }
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
