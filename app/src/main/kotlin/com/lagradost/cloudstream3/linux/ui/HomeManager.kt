@@ -120,6 +120,7 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
             if (active) styleClass += "selected"
             prefWidth = 290.0
             onClick {
+                if (held) { held = false; return@onClick }
                 if (multiFeed) { if (!feed.remove(api.name)) feed += api.name } else picked = api.name
                 showProviders()
             }
