@@ -161,7 +161,11 @@ object PluginManager {
         loaded[file.absolutePath]?.let { return@runCatching it }
 
         // .jar = cross-platform build, already JVM bytecode. .cs3 = Dalvik, translate first.
+        val translationStarted = System.nanoTime()
         val jar = if (file.extension == "jar") file else DexTranslator.translate(file)
+        if (file.extension != "jar") {
+            System.err.println("I/plugins: ${file.name} translation ${(System.nanoTime() - translationStarted) / 1_000_000} ms")
+        }
         val loader = PluginClassLoader(jar, file)
         try {
             val manifest = loader.getResourceAsStream("manifest.json")?.use {
@@ -179,9 +183,11 @@ object PluginManager {
             android.content.res.AssetManager.register(file)
             (instance as? Plugin)?.let { if (manifest.requiresResources || it.resources == null) it.resources = Resources(android.content.res.AssetManager(file)) }
 
+            val registrationStarted = System.nanoTime()
             synchronized(registerLock) {
                 if (instance is Plugin) instance.load(Platform.context) else instance.load()
             }
+            System.err.println("I/plugins: ${file.name} registration ${(System.nanoTime() - registrationStarted) / 1_000_000} ms")
 
             LoadedPlugin(data.copy(version = manifest.version ?: data.version), manifest, instance, loader).also {
                 loaded[file.absolutePath] = it
