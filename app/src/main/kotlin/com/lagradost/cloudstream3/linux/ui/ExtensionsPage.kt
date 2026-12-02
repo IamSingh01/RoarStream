@@ -93,7 +93,7 @@ class ExtensionsPage : StackPane(), Refreshable {
     private lateinit var testButton: Button
     private lateinit var updateAllButton: Button
     private lateinit var lastResultsButton: Button
-    private var lastTestReport: String? = null
+    private var lastTestReport: Triple<List<String>, List<String>, List<String>>? = null
     private var testIconRotation: RotateTransition? = null
     private var updateIconRotation: RotateTransition? = null
     private val busy = mutableSetOf<String>()
@@ -676,13 +676,38 @@ class ExtensionsPage : StackPane(), Refreshable {
      */
     private fun showLastTestResults() {
         val report = lastTestReport ?: return
+        showTestResults(report.first, report.second, report.third, "Most recent extension test")
+    }
+    private fun showTestResults(working: List<String>, failed: List<String>, skipped: List<String>, heading: String) {
+        fun section(title: String, entries: List<String>, style: String): VBox {
+            val rows = entries.map { entry ->
+                label(entry.removePrefix("• "), style, "small").apply {
+                    isWrapText = true
+                    maxWidth = 680.0
+                    padding = Insets(7.0, 10.0, 7.0, 24.0)
+                }
+            }
+            return vbox(7.0, label("$title (${entries.size})", "bold"),
+                *(if (rows.isEmpty()) arrayOf(label("None", "muted", "small")) else rows.toTypedArray()))
+        }
+        val content = VBox(18.0,
+            section("PASSED", working, "good-text"),
+            section("FAILED", failed, "error-text"),
+            section("NOT APPLICABLE", skipped, "muted"),
+            label("Each catalog provider received a search request for test. An empty result counts as a successful response.", "faint", "small").apply { isWrapText = true; maxWidth = 680.0 }
+        ).apply { padding = Insets(14.0); minWidth = 520.0 }
         Alert(Alert.AlertType.INFORMATION).apply {
-            title = "Last extension test results"
-            headerText = "Most recent test"
-            contentText = report
+            title = "Extension test results"
+            headerText = heading
+            dialogPane.content = ScrollPane(content).apply {
+                isFitToWidth = true
+                prefViewportHeight = 440.0
+                prefViewportWidth = 700.0
+            }
             dialogPane.stylesheets += ExtensionsPage::class.java.getResource("/ui/theme.css")!!.toExternalForm()
         }.showAndWait()
     }
+
     private fun testExtensions() {
         val installed = PluginManager.installed()
         if (installed.isEmpty()) { Toasts.show("No installed extensions to test"); return }
@@ -725,48 +750,11 @@ class ExtensionsPage : StackPane(), Refreshable {
                     else -> failed += "• $name — ${errors[data.internalName]?.joinToString("; ") ?: "no provider response"}"
                 }
             }
-            lastTestReport = buildString {
-                appendLine("Succeeded (${working.size})")
-                appendLine(working.joinToString("\n").ifBlank { "None" })
-                appendLine()
-                appendLine("Failed (${failed.size})")
-                appendLine(failed.joinToString("\n").ifBlank { "None" })
-                appendLine()
-                appendLine("Not applicable (${skipped.size})")
-                appendLine(skipped.joinToString("\n").ifBlank { "None" })
-                appendLine()
-                append("Each catalog provider received a search request for test. An empty result counts as a successful response.")
-            }
+            lastTestReport = Triple(working.toList(), failed.toList(), skipped.toList())
             javafx.application.Platform.runLater { lastResultsButton.isDisable = false }
-            stats.text = "Extension test complete · ${working.size} working · ${failed.size} failed · ${skipped.size} not applicable"
+            stats.text = "Extension test complete · ${working.size} passed · ${failed.size} failed · ${skipped.size} not applicable"
             javafx.application.Platform.runLater {
-                fun resultSection(title: String, entries: List<String>, style: String): VBox {
-                    val heading = label("$title (${entries.size})", "bold")
-                    val rows = entries.map { entry ->
-                        label(entry.removePrefix("• "), style, "small").apply {
-                            isWrapText = true
-                            maxWidth = 680.0
-                            padding = Insets(5.0, 8.0, 5.0, 8.0)
-                        }
-                    }
-                    return vbox(6.0, heading, *(if (rows.isEmpty()) arrayOf(label("None", "muted", "small")) else rows.toTypedArray()))
-                }
-                val content = VBox(14.0,
-                    resultSection("Succeeded", working, "good-text"),
-                    resultSection("Failed", failed, "error-text"),
-                    resultSection("Not applicable", skipped, "muted"),
-                    label("Each catalog provider received a search request for \"test\". An empty result counts as a successful response.", "faint", "small").apply { isWrapText = true; maxWidth = 680.0 }
-                ).apply { padding = Insets(12.0); minWidth = 520.0 }
-                Alert(Alert.AlertType.INFORMATION).apply {
-                    title = "Extension test results"
-                    headerText = "Tested ${installed.size} installed extensions · ${working.size} succeeded · ${failed.size} failed"
-                    dialogPane.content = ScrollPane(content).apply {
-                        isFitToWidth = true
-                        prefViewportHeight = 440.0
-                        prefViewportWidth = 700.0
-                    }
-                    dialogPane.stylesheets += ExtensionsPage::class.java.getResource("/ui/theme.css")!!.toExternalForm()
-                }.showAndWait()
+                showTestResults(working, failed, skipped, "Tested ${installed.size} extensions · ${working.size} passed · ${failed.size} failed")
             }
             } finally {
                 stopIconRotation(testIconRotation)
@@ -825,14 +813,19 @@ class ExtensionsPage : StackPane(), Refreshable {
         // Keep the originating repository visible even when an installed extension is
         // no longer present in the current repository catalogue.
         fun repositoryLabel(url: String?): String? = url?.let { value ->
-            RepositoryManager.getRepositories().firstOrNull { it.url == value }?.name
+            RepositoryManager.getRepositories().firstOrNull { it.url.trimEnd('/') == value.trimEnd('/') }?.name
                 ?: value.substringAfter("://").substringBefore("/").takeIf { it.isNotBlank() }
         }
+        val installedWrapper = row.installed?.let { installed ->
+            available.firstOrNull { it.plugin.internalName.equals(installed.internalName, true) }
+        }
+        val sourceName = row.wrapper?.repositoryData?.name
+            ?: installedWrapper?.repositoryData?.name
+            ?: repositoryLabel(row.installed?.repositoryUrl ?: row.wrapper?.repositoryData?.url)
         val source = when {
-            row.installed != null && !row.installed.isOnline -> "Local install"
-            row.installed != null -> repositoryLabel(row.installed.repositoryUrl)?.let { "Installed from: $it" }
-                ?: "Installed · source unknown"
-            else -> repositoryLabel(row.wrapper?.repositoryData?.url)?.let { "Source: $it" }
+            row.installed != null && !row.installed.isOnline -> sourceName?.let { "Installed from: $it (local file)" } ?: "Local install · repository unknown"
+            row.installed != null -> sourceName?.let { "Repository: $it" } ?: "Repository: unknown"
+            else -> sourceName?.let { "Repository: $it" } ?: "Repository: unknown"
         }
         val wrapperRepoUrl = row.wrapper?.repositoryData?.url
         val availableFrom = row.wrapper?.repositoryData?.name
