@@ -75,6 +75,7 @@ class ExtensionsPage : StackPane(), Refreshable {
     private var rows: List<ExtRow> = emptyList()
     private val grid = FlowPane(14.0, 14.0)
     private lateinit var scroll: ScrollPane
+    private var scrollRestoreGeneration = 0L
     // Build extension cards in small batches instead of creating every installed extension
     // as soon as the page opens. Additional batches are added as the user scrolls down.
     private val pageSize = 30
@@ -330,7 +331,29 @@ class ExtensionsPage : StackPane(), Refreshable {
         })
     }
 
+    /**
+     * Grid updates (especially install/uninstall) change the ScrollPane content height.
+     * Preserve the user's pixel offset and restore it after JavaFX has laid out the new cards.
+     */
+    private fun restoreScrollAfterGridUpdate(previousY: Double, generation: Long) {
+        javafx.application.Platform.runLater {
+            if (generation != scrollRestoreGeneration || !::scroll.isInitialized) return@runLater
+            val contentHeight = scroll.content?.layoutBounds?.height ?: return@runLater
+            val maxScroll = (contentHeight - scroll.viewportBounds.height).coerceAtLeast(0.0)
+            scroll.vvalue = if (maxScroll > 0.0) {
+                (previousY / maxScroll).coerceIn(0.0, 1.0)
+            } else {
+                scroll.vmin
+            }
+        }
+    }
+
     private fun applyFilter(resetPage: Boolean = false) {
+        val previousContentHeight = if (::scroll.isInitialized) scroll.content?.layoutBounds?.height ?: 0.0 else 0.0
+        val previousY = if (::scroll.isInitialized) {
+            scroll.vvalue * (previousContentHeight - scroll.viewportBounds.height).coerceAtLeast(0.0)
+        } else 0.0
+        val restoreGeneration = ++scrollRestoreGeneration
         val installed = PluginManager.installed()
         val byName = installed.associateBy { it.internalName }
         val selectedRepoLabel = repoFilter.value
@@ -391,6 +414,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         // finish loading during startup. Install/uninstall/update paths invalidate affected cards.
         renderGrid()
         renderPageControls()
+        restoreScrollAfterGridUpdate(previousY, restoreGeneration)
         val loaded = Engine.allProviders().size
         if (!loadingRepos) stats.text = "${available.size} available · ${installed.size} installed · $loaded providers loaded" +
             (PluginManager.failures.size.takeIf { it > 0 }?.let { " · $it failed" } ?: "") +
