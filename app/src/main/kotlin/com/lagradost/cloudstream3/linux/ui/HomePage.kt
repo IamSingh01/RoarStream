@@ -12,6 +12,7 @@ import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.Settings
 import javafx.animation.AnimationTimer
 import javafx.animation.PauseTransition
+import javafx.animation.RotateTransition
 import javafx.animation.TranslateTransition
 import javafx.animation.Interpolator
 import javafx.geometry.Pos
@@ -173,6 +174,30 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         lateinit var listScroll: ScrollPane
         lateinit var autoScrollTimer: AnimationTimer
         var dragSceneY = Double.NaN
+        var editMode = false
+        val wobbleAnimations = mutableMapOf<Node, RotateTransition>()
+
+        fun setEditMode(enabled: Boolean) {
+            if (editMode == enabled) return
+            editMode = enabled
+            if (enabled) {
+                sourceRows.forEachIndexed { index, row ->
+                    val wobble = RotateTransition(Duration.millis(115.0), row).apply {
+                        fromAngle = -0.85
+                        toAngle = 0.85
+                        cycleCount = javafx.animation.Animation.INDEFINITE
+                        isAutoReverse = true
+                        delay = Duration.millis((index % 4) * 22.0)
+                    }
+                    wobbleAnimations[row] = wobble
+                    wobble.play()
+                }
+            } else {
+                wobbleAnimations.values.forEach { it.stop() }
+                wobbleAnimations.clear()
+                sourceRows.forEach { it.rotate = 0.0 }
+            }
+        }
 
         lateinit var renderSourceRows: () -> Unit
         renderSourceRows = { list.children.setAll(sourceRows) }
@@ -251,6 +276,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 val hold = PauseTransition(Duration.millis(480.0)).apply {
                     setOnFinished {
                         holdArmed = true
+                        setEditMode(true)
                         row.style = "-fx-background-color: rgba(255,255,255,0.16); -fx-background-radius: 12; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.28), 12, 0.18, 0, 3);"
                         row.scaleX = 1.025
                         row.scaleY = 1.025
@@ -264,6 +290,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 row.addEventHandler(MouseEvent.MOUSE_RELEASED) {
                     hold.stop()
+                    if (holdArmed && draggingSourceKey == null) {
+                        setEditMode(false)
+                        holdArmed = false
+                    }
                     if (!holdArmed) {
                         row.style = ""
                         row.scaleX = 1.0
@@ -302,6 +332,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     dragSceneY = Double.NaN
                     draggingSourceKey = null
                     holdArmed = false
+                    setEditMode(false)
                     row.style = ""
                     row.scaleX = 1.0
                     row.scaleY = 1.0
