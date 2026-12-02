@@ -312,13 +312,11 @@ class AppWindow(val stage: Stage) : StackPane() {
         // The initial Home can be attached while startup/splash layout is still settling.
         // Reapply its page-owned controls after the scene pulse so they are not lost during boot.
         Platform.runLater {
-            if (content.children.firstOrNull() === node && currentTab == tabFor(node)) {
+            if (content.children.firstOrNull() === node) {
                 topBar.pageChanged(node, currentTab)
             }
         }
     }
-
-    private fun tabFor(node: Node): Tab? = pages.entries.firstOrNull { it.value === node }?.key
 
     /** Home's Search button: searches only the extension Home shows; elsewhere, every extension. */
     fun searchFrom(tab: Tab) {
