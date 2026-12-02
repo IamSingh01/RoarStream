@@ -28,6 +28,7 @@ import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import javafx.stage.FileChooser
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
@@ -128,6 +129,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         val header = hbox(12.0,
             vbox(4.0, label("Extensions", "h2"), stats),
             spacer(),
+            button("Test extensions", Icons.CHECK, "btn-ghost") { testExtensions() },
             button("Update all", Icons.REFRESH, "btn-ghost") { updateAll() },
             button("Install from file", Icons.FILE, "btn-ghost") { sideload() },
         )
@@ -633,6 +635,73 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
     }
 
+    /**
+     * Probe installed CloudStream extensions without changing their installation.
+     * A provider is working when its search API completes without throwing/timing out;
+     * an empty result is still a valid response from a site.
+     */
+    private fun testExtensions() {
+        val installed = PluginManager.installed()
+        if (installed.isEmpty()) { Toasts.show("No installed extensions to test"); return }
+        stats.text = "Testing ${installed.size} installed extensions…"
+        ui.launch {
+            val loadedByName = PluginManager.loaded.values.associateBy { it.data.internalName }
+            val providersByName = installed.associate { data -> data.internalName to loadedByName[data.internalName]?.providers.orEmpty() }
+            val allApis = providersByName.values.flatten().distinctBy { it.name }
+            val outcomes = mutableMapOf<String, MutableList<String>>()
+            val errors = mutableMapOf<String, MutableList<String>>()
+            if (allApis.isNotEmpty()) {
+                Engine.search("test", allApis).collect { batch ->
+                    val owner = providersByName.entries.firstOrNull { (_, apis) -> apis.any { it === batch.api } }?.key
+                    if (owner != null) {
+                        if (batch.error == null) outcomes.getOrPut(owner) { mutableListOf() } += batch.api.name
+                        else errors.getOrPut(owner) { mutableListOf() } += "${batch.api.name}: ${batch.error.message ?: batch.error.javaClass.simpleName}"
+                    }
+                }
+            }
+            val working = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+            val skipped = mutableListOf<String>()
+            installed.forEach { data ->
+                val name = data.name ?: data.internalName
+                val loadFailure = PluginManager.failures[data.internalName]
+                val providers = providersByName[data.internalName].orEmpty()
+                when {
+                    loadFailure != null -> failed += "• $name — failed to load: ${loadFailure.message ?: loadFailure}"
+                    providers.isEmpty() && loadedByName[data.internalName] != null -> skipped += "• $name — loaded, but no catalog provider to test"
+                    providers.isEmpty() -> failed += "• $name — not loaded (no provider registered)"
+                    outcomes[data.internalName].orEmpty().isNotEmpty() -> {
+                        val ok = outcomes[data.internalName].orEmpty()
+                        val bad = errors[data.internalName].orEmpty()
+                        if (bad.isEmpty()) working += "• $name — ${ok.size}/${providers.size} provider(s) responding"
+                        else failed += "• $name — partial: ${ok.size}/${providers.size} responding\n  ${bad.joinToString("\n  ")}"
+                    }
+                    else -> failed += "• $name — ${errors[data.internalName]?.joinToString("; ") ?: "no provider response"}"
+                }
+            }
+            val report = buildString {
+                appendLine("Working (${working.size})")
+                appendLine(working.joinToString("\n").ifBlank { "None" })
+                appendLine()
+                appendLine("Failed (${failed.size})")
+                appendLine(failed.joinToString("\n").ifBlank { "None" })
+                appendLine()
+                appendLine("Not applicable (${skipped.size})")
+                append(skipped.joinToString("\n").ifBlank { "None" })
+                appendLine()
+                appendLine("Test: each catalog provider received a search request for \"test\". An empty result counts as a successful response.")
+            }
+            stats.text = "Extension test complete · ${working.size} working · ${failed.size} failed · ${skipped.size} not applicable"
+            javafx.application.Platform.runLater {
+                Alert(Alert.AlertType.INFORMATION).apply {
+                    title = "Extension test results"
+                    headerText = "Tested ${installed.size} installed extensions"
+                    contentText = report
+                    dialogPane.stylesheets += ExtensionsPage::class.java.getResource("/ui/theme.css")!!.toExternalForm()
+                }.showAndWait()
+            }
+        }
+    }
     private fun updateAll() {
         ui.launch {
             Toasts.show("Checking for updates…")
