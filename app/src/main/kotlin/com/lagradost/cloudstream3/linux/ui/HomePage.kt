@@ -154,7 +154,49 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val list = VBox(2.0)
         val sourceRows = mutableListOf<Node>()
+        val folderList = VBox(2.0)
+        val folderContainer = VBox(4.0)
+        var folderExpanded = true
         var draggingSourceKey: String? = null
+
+        fun isTargetRepository(url: String?): Boolean {
+            if (url.isNullOrBlank()) return false
+            val normalized = url.trim().lowercase()
+                .removePrefix("cloudstreamrepo://")
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .replace("\\\\.", ".")
+                .trimEnd('/')
+            val phisherRepo = normalized.startsWith("raw.githubusercontent.com/phisher98/") &&
+                normalized.contains("/builds/") && normalized.endsWith(".json")
+            val gizliKeyifRepo = normalized == "raw.githubusercontent.com/kraptor123/cs-gizlikeyif/refs/heads/master/repo.json"
+            return phisherRepo || gizliKeyifRepo
+        }
+
+        val sourceRepository = PluginManager.loaded.values
+            .flatMap { loaded -> loaded.providers.map { provider -> provider.name to loaded.data.repositoryUrl } }
+            .toMap()
+        val folderSourceKeys = sources.filter { source ->
+            source.key != FEED && source.apis.any { api -> isTargetRepository(sourceRepository[api.name]) }
+        }.map { it.key }.toSet()
+
+        val folderHeader = Popover.row(label("▾", "muted"), "folder", "${folderSourceKeys.size} sources") {
+            folderExpanded = !folderExpanded
+            renderSourceRows()
+        }
+
+        fun renderSourceRows() {
+            val folderRows = sourceRows.filter { (it.userData as? String) in folderSourceKeys }
+            val regularRows = sourceRows.filterNot { (it.userData as? String) in folderSourceKeys }
+            folderList.children.setAll(folderRows)
+            folderList.isVisible = folderExpanded
+            folderList.isManaged = folderExpanded
+            folderHeader.isVisible = folderRows.isNotEmpty()
+            folderHeader.isManaged = folderRows.isNotEmpty()
+            folderContainer.children.setAll(folderHeader, folderList)
+            list.children.setAll(listOf(folderContainer) + regularRows)
+            folderHeader.opacity = 1.0
+        }
 
         fun applyFilter() {
             val query = filter.text.trim()
@@ -165,10 +207,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 row.isVisible = visible
                 row.isManaged = visible
             }
+            renderSourceRows()
+            folderHeader.isVisible = folderList.children.any { it.isVisible }
+            folderHeader.isManaged = folderHeader.isVisible
         }
 
         fun animateRows(oldPositions: Map<Node, Int>) {
-            list.children.setAll(sourceRows)
+            renderSourceRows()
             javafx.application.Platform.runLater {
                 sourceRows.forEachIndexed { index, row ->
                     val oldIndex = oldPositions[row] ?: index
@@ -301,7 +346,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 sourceRows += row
             }
-            list.children.setAll(sourceRows)
+            renderSourceRows()
             applyFilter()
         }
 
