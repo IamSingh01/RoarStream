@@ -127,11 +127,15 @@ object Engine {
     }
 
     suspend fun homePage(api: MainAPI, section: MainPageData, page: Int): HomePageResponse? = withContext(dispatcher) {
+        val started = System.nanoTime()
         try {
-            withTimeoutOrNull(api.getMainPageTimeoutMs ?: DEFAULT_TIMEOUT) {
+            val response = withTimeoutOrNull(api.getMainPageTimeoutMs ?: DEFAULT_TIMEOUT) {
                 api.getMainPage(page, MainPageRequest(section.name, section.data, section.horizontalImages))
             }
+            System.err.println("I/providers: ${api.name} / ${section.name} page ${page} ${(System.nanoTime() - started) / 1_000_000} ms ${if (response == null) "timeout/empty" else "ok"}")
+            response
         } catch (t: Throwable) {
+            System.err.println("I/providers: ${api.name} / ${section.name} page ${page} failed after ${(System.nanoTime() - started) / 1_000_000} ms")
             log(api, "home '${section.name}'", t)
             null
         }
