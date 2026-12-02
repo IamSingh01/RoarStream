@@ -64,17 +64,22 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val filterField = TextField().apply { promptText = "Filter extensions" }
     private val language = ComboBox<String>().apply { items.setAll("All languages"); selectionModel.select(0) }
     private val repoFilter = ComboBox<String>().apply { items.setAll("All repositories"); selectionModel.select(0) }
-    private val view = ChipGroup { applyFilter(resetPage = false) }
+    private val view = ChipGroup { selected ->
+        if (selected != 0) {
+            showAllExtensions = false
+            currentPage = 0
+        }
+        applyFilter(resetPage = false)
+    }
     private val types = ChipGroup { applyFilter(resetPage = false) }
     private var rows: List<ExtRow> = emptyList()
     private val grid = FlowPane(14.0, 14.0)
     private lateinit var scroll: ScrollPane
     // Build extension cards in small batches instead of creating every installed extension
     // as soon as the page opens. Additional batches are added as the user scrolls down.
-    private val initialCardCount = 24
-    private val cardBatchSize = 12
-    private var renderedCardCount = initialCardCount
-    private var appendingCardBatch = false
+    private val pageSize = 50
+    private var currentPage = 0
+    private var showAllExtensions = false
     // Reuse card nodes across provider-state updates instead of rebuilding dozens of controls.
     private val cardCache = mutableMapOf<String, VBox>()
     private val stats = label("", "muted")
@@ -130,7 +135,8 @@ class ExtensionsPage : StackPane(), Refreshable {
         repoField.setOnAction { addRepository(repoField.text) }
         val repoCard = vbox(10.0, label("REPOSITORIES", "section-label"), addRow, repoList).apply { styleClass += "card" }
 
-        view.setItems(listOf("All", "Installed", "Updates"))
+        view.setItems(listOf("All", "Installed", "Not installed", "Updates"))
+        view.select(1, notify = false)
         types.setItems(TYPE_FILTERS.map { it.first })
         // Keep the current scroll position while filtering as the user types.
         filterField.textProperty().addListener { _, _, _ -> applyFilter(resetPage = false) }
@@ -169,7 +175,8 @@ class ExtensionsPage : StackPane(), Refreshable {
         // Cards share the row evenly: as many ~300px columns as fit.
         grid.widthProperty().addListener { _, _, _ -> sizeCards() }
 
-        val extensions = VBox(18.0, header, repoCard, filterRow, statusRow, types, grid)
+        val pageControls = hbox(8.0).apply { alignment = Pos.CENTER }
+        val extensions = VBox(18.0, header, repoCard, filterRow, statusRow, types, grid, pageControls)
         val addons = StremioPane()
         val body = StackPane(extensions)
         // Two kinds of sources: CloudStream extensions (repositories) and Stremio add-ons (manifest URLs).
@@ -179,9 +186,6 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
         val page = VBox(18.0, kind, body).pad(22.0, 36.0, 32.0, 36.0)
         scroll = pageScroll(page)
-        scroll.vvalueProperty().addListener { _, _, value ->
-            if (value.toDouble() >= 0.75) appendNextCardBatch()
-        }
         children += scroll
         ui.launch { PluginManager.version.collect { applyFilter() } }
     }
@@ -373,48 +377,78 @@ class ExtensionsPage : StackPane(), Refreshable {
                 (typeSet == null || row.wrapper?.plugin?.tvTypes.orEmpty().any { it in typeSet }) &&
                 when (view.selected) {
                     1 -> row.installed != null
-                    2 -> row.hasUpdate
+                    2 -> row.installed == null
+                    3 -> row.hasUpdate
                     else -> true
                 }
         }.sortedWith(compareBy({ it.installed == null }, { it.name.lowercase() }))
+        val pageCount = (this.rows.size + pageSize - 1) / pageSize
+        currentPage = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         // Filter and state changes preserve the current viewport; only explicit navigation
         // should ever move the user to the top.
         // Keep existing card nodes while providers register. Recreating ImageViews on every
         // PluginManager.version event cancels their in-flight icon downloads, so icons never
         // finish loading during startup. Install/uninstall/update paths invalidate affected cards.
         renderGrid()
+        renderPageControls()
         val loaded = Engine.allProviders().size
         if (!loadingRepos) stats.text = "${available.size} available · ${installed.size} installed · $loaded providers loaded" +
             (PluginManager.failures.size.takeIf { it > 0 }?.let { " · $it failed" } ?: "") +
             (if (hiddenAdult > 0) " · $hiddenAdult adult (NSFW) hidden, see Settings → Profiles" else "")
     }
 
-    /**
-     * Append the next small batch without reconciling every previously rendered card.
-     * Re-running renderGrid() at each scroll threshold made the work grow with the total
-     * number of cards already visited, which caused progressively larger scroll hitches.
-     */
-    private fun appendNextCardBatch() {
-        if (appendingCardBatch || renderedCardCount >= rows.size) return
-        appendingCardBatch = true
-        try {
-            val end = (renderedCardCount + cardBatchSize).coerceAtMost(rows.size)
-            val width = cardWidth()
-            for (index in renderedCardCount until end) {
-                val row = rows[index]
-                val node = cardCache.getOrPut(cardKey(row)) { card(row) }.apply { prefWidth = width }
-                grid.children.add(node)
+    private fun renderPageControls() {
+        val controls = (grid.parent as? VBox)?.children?.lastOrNull() as? HBox ?: return
+        controls.children.clear()
+        if (view.selected != 0 || rows.isEmpty()) return
+
+        val pageCount = (rows.size + pageSize - 1) / pageSize
+        controls.children += label(
+            if (showAllExtensions) "Showing all ${rows.size} extensions" else
+                "Page ${currentPage + 1} of $pageCount · ${rows.size} extensions",
+            "muted", "small"
+        )
+        if (!showAllExtensions) {
+            controls.children += button("‹", null, "btn-ghost", "btn-small") {
+                if (currentPage > 0) {
+                    currentPage--
+                    renderGrid()
+                    renderPageControls()
+                }
+            }.apply { isDisable = currentPage == 0 }
+            val first = (currentPage / 7) * 7
+            val last = minOf(first + 7, pageCount)
+            for (page in first until last) {
+                controls.children += button((page + 1).toString(), null,
+                    if (page == currentPage) "btn-accent" else "btn-ghost", "btn-small") {
+                    currentPage = page
+                    renderGrid()
+                    renderPageControls()
+                }
             }
-            renderedCardCount = end
-        } finally {
-            appendingCardBatch = false
+            controls.children += button("›", null, "btn-ghost", "btn-small") {
+                if (currentPage < pageCount - 1) {
+                    currentPage++
+                    renderGrid()
+                    renderPageControls()
+                }
+            }.apply { isDisable = currentPage >= pageCount - 1 }
+        }
+        controls.children += button(if (showAllExtensions) "Show 50" else "Show all", null, "btn-ghost", "btn-small") {
+            showAllExtensions = !showAllExtensions
+            currentPage = 0
+            renderGrid()
+            renderPageControls()
         }
     }
 
-    /** Render only the loaded portion of the catalogue; scrolling appends the next batch. */
+    /** Render one page of the catalogue; the All tab can optionally show every result. */
     private fun renderGrid() {
         val w = cardWidth()
-        val nodes = rows.take(renderedCardCount).map { row ->
+        val visibleRows = if (view.selected == 0 && !showAllExtensions) {
+            rows.drop(currentPage * pageSize).take(pageSize)
+        } else rows
+        val nodes = visibleRows.map { row ->
             cardCache.getOrPut(cardKey(row)) { card(row) }.apply { prefWidth = w }
         }.toMutableList<Node>()
         if (rows.isEmpty()) nodes += label(
@@ -424,11 +458,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                 else -> "No extensions match these filters"
             }, "muted"
         )
-        // Provider progress can emit repeatedly while a user is scrolling. If the visible
-        // nodes have not changed, don't detach/re-add them: that causes layout jitter.
         if (grid.children.size == nodes.size && grid.children.indices.all { grid.children[it] === nodes[it] }) return
-        // Reconcile by node identity instead of setAll(): unchanged cards stay attached,
-        // preserving image loads, focus and the user's current scroll interaction.
         nodes.forEachIndexed { index, node ->
             val currentIndex = grid.children.indexOf(node)
             when {
@@ -442,10 +472,6 @@ class ExtensionsPage : StackPane(), Refreshable {
             }
         }
         while (grid.children.size > nodes.size) grid.children.removeAt(grid.children.lastIndex)
-        // Keep the existing ScrollPane viewport. Forcing CSS/layout synchronously after
-        // every filter/provider update blocks the JavaFX pulse used for smooth scrolling.
-        // The content node itself is unchanged, so JavaFX can lay out the updated grid
-        // naturally on the next pulse without detaching cards or resetting the viewport.
     }
 
     private fun languageName(code: String) =
