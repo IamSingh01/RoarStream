@@ -4,19 +4,7 @@ import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.TvType
 import com.lagradost.cloudstream3.linux.Catalogs
 import com.lagradost.cloudstream3.linux.Settings
-import javafx.animation.PauseTransition
 import javafx.geometry.Pos
-import javafx.scene.control.Alert
-import javafx.scene.control.ButtonType
-import javafx.scene.control.Button
-import javafx.scene.control.ContextMenu
-import javafx.scene.control.MenuItem
-import javafx.animation.FadeTransition
-import javafx.animation.ScaleTransition
-import javafx.animation.ParallelTransition
-import javafx.scene.input.MouseButton
-import javafx.scene.input.MouseEvent
-import javafx.util.Duration
 import javafx.scene.Node
 import javafx.scene.input.ClipboardContent
 import javafx.scene.input.TransferMode
@@ -36,9 +24,6 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
     private val feed = Catalogs.feedProviders(providers).map { it.name }.toMutableList()
     private var picked: String? = null
     private var typeFilter = 0
-    private var providerFolder = 0 // 0 = Default, 1 = NSFW
-    private val nsfwProviders = Settings.homeNsfwProviders.toMutableSet()
-    private val providerOrder = (Settings.homeProviderOrder + providers.map { it.name }).distinct().toMutableList()
     private val title = label("", "h2")
     private val subtitle = label("", "muted")
     private val body = VBox(14.0)
@@ -82,27 +67,20 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
         val feedSwitch = hbox(12.0, vbox(2.0, label("Combine extensions into one feed", "bold"),
             label("Show catalogs from several extensions together on Home", "faint", "small")), spacer(),
             Switch(multiFeed) { multiFeed = it; showProviders() })
-        val folders = hbox(8.0,
-            button("Default", null, if (providerFolder == 0) "btn-accent" else "btn-ghost") { providerFolder = 0; showProviders() },
-            button("NSFW", null, if (providerFolder == 1) "btn-accent" else "btn-ghost") { providerFolder = 1; showProviders() },
-        )
         val chips = ChipGroup { typeFilter = it; showProviders() }.apply { setItems(types.map { it.first }, typeFilter) }
         val wanted = types[typeFilter].second
-        val ordered = providers.sortedBy { providerOrder.indexOf(it.name).let { i -> if (i < 0) Int.MAX_VALUE else i } }
-        val shown = ordered.filter { (it.name in nsfwProviders) == (providerFolder == 1) }
-            .filter { wanted == null || it.supportedTypes.any { t -> t in wanted } }
-        val grid = FlowPane(12.0, 12.0).apply { children.setAll(shown.map { providerCard(it, shown) }) }
+        val shown = providers.filter { wanted == null || it.supportedTypes.any { t -> t in wanted } }
+        val grid = FlowPane(12.0, 12.0).apply { children.setAll(shown.map { providerCard(it) }) }
         body.children.setAll(listOfNotNull(
             feedSwitch.apply { styleClass += "card-row" },
             if (multiFeed) feedOrder() else null,
-            folders,
-            if (providerFolder == 0) chips else label("Sources moved here are kept in this NSFW folder.", "muted"),
-            if (shown.isEmpty()) label(if (providerFolder == 1) "The NSFW folder is empty. Right-click a source in Default to add it here." else "No sources in this folder.", "muted") else grid,
+            chips,
+            if (shown.isEmpty()) label("No installed extension offers this type.", "muted") else grid,
         ))
         footer.children.setAll(button("Cancel", null, "btn-ghost") { Nav.window.closeOverlay() }, saveButton())
     }
 
-    private fun providerCard(api: MainAPI, visible: List<MainAPI>): Node {
+    private fun providerCard(api: MainAPI): Node {
         val all = entries(api)
         val on = all.count { it.enabled }
         val inFeed = api.name in feed
@@ -118,132 +96,15 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
             id = "tune-" + api.name.filter { it.isLetterOrDigit() }
             addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { it.consume() }
         }
-        // Keep gesture state outside the click handler so a completed long-press
-        // cannot also toggle the provider when the mouse is released.
-        var suppressNextClick = false
-        val hold = PauseTransition(Duration.seconds(5.0))
-        hold.setOnFinished {
-            // Do not open a nested modal event loop from the card's mouse handler.
-            suppressNextClick = true
-            val confirmation = Alert(Alert.AlertType.CONFIRMATION,
-                "Add ${api.name} to the NSFW folder?", ButtonType.CANCEL, ButtonType.OK).apply {
-                title = "Add to NSFW"
-                headerText = "Move source to NSFW?"
-            }
-            confirmation.setOnHidden {
-                val accepted = confirmation.result == ButtonType.OK
-                suppressNextClick = false
-                if (accepted) {
-                    nsfwProviders.add(api.name)
-                    providerFolder = 1
-                    showProviders()
-                }
-            }
-            confirmation.show()
-        }
-
-        val card = hbox(12.0, *listOfNotNull(badge, text, spacer(), position,
-            if (providerFolder == 1) button("Remove", null, "btn-ghost", "btn-small") {
-                nsfwProviders.remove(api.name)
-                showProviders()
-            } else null, tune).toTypedArray()).apply {
+        return hbox(12.0, *listOfNotNull(badge, text, spacer(), position, tune).toTypedArray()).apply {
             styleClass += "provider-card"
             if (active) styleClass += "selected"
             prefWidth = 290.0
             onClick {
-                if (suppressNextClick) {
-                    suppressNextClick = false
-                } else {
-                    if (multiFeed) {
-                        if (!feed.remove(api.name)) feed += api.name
-                    } else {
-                        picked = api.name
-                    }
-                    showProviders()
-                }
-            }
-        }
-
-        // Long-press anywhere on the provider card (except its action buttons).
-        // Drag detection cancels the timer, so sorting never triggers the NSFW prompt.
-        fun isActionButton(target: Any?): Boolean {
-            var node = target as? Node
-            while (node != null && node !== card) {
-                if (node is Button) return true
-                node = node.parent
-            }
-            return false
-        }
-        card.addEventHandler(MouseEvent.MOUSE_PRESSED) {
-            if (it.button == MouseButton.PRIMARY && !isActionButton(it.target)) {
-                hold.playFromStart()
-            } else if (it.button == MouseButton.SECONDARY && !isActionButton(it.target)) {
-                hold.stop()
-                val action = MenuItem(if (providerFolder == 0) "Add to NSFW" else "Move to Default")
-                action.setOnAction {
-                    if (providerFolder == 0) {
-                        nsfwProviders.add(api.name)
-                        providerFolder = 1
-                    } else {
-                        nsfwProviders.remove(api.name)
-                        providerFolder = 0
-                    }
-                    showProviders()
-                }
-                ContextMenu(action).show(card, it.screenX, it.screenY)
-                it.consume()
-            }
-        }
-        card.addEventHandler(MouseEvent.MOUSE_RELEASED) { hold.stop() }
-        card.addEventHandler(MouseEvent.DRAG_DETECTED) { e ->
-            hold.stop()
-            if (!isActionButton(e.target)) {
-                card.startDragAndDrop(TransferMode.MOVE)
-                    .setContent(ClipboardContent().apply { putString(api.name) })
-                e.consume()
-            }
-        }
-        card.setOnDragOver { e ->
-            val draggedName = if (e.dragboard.hasString()) e.dragboard.string else null
-            if (draggedName != null && draggedName in visible.map { it.name } && draggedName != api.name) {
-                e.acceptTransferModes(TransferMode.MOVE)
-            }
-            e.consume()
-        }
-        card.setOnDragEntered { if (it.gestureSource != card) card.styleClass += "drop-target" }
-        card.setOnDragExited { card.styleClass.remove("drop-target") }
-        card.setOnDragDropped { e ->
-            val from = e.dragboard.string
-            val names = visible.map { it.name }.toMutableList()
-            val dropped = from != null && from in names && from != api.name
-            if (dropped) {
-                val sourceIndex = names.indexOf(from!!)
-                if (sourceIndex >= 0) {
-                    val moving = names.removeAt(sourceIndex)
-                    val target = names.indexOf(api.name).coerceAtLeast(0)
-                    names.add(target, moving)
-                    val remaining = providerOrder.filterNot { it in names }
-                    providerOrder.clear()
-                    providerOrder.addAll(names + remaining)
-                }
-            }
-            e.isDropCompleted = dropped
-            e.consume()
-            if (dropped) {
+                if (multiFeed) { if (!feed.remove(api.name)) feed += api.name } else picked = api.name
                 showProviders()
-                // Give reordered cards a short fade/scale entrance so the change is perceptible.
-                body.lookupAll(".provider-card").forEach { node ->
-                    node.opacity = 0.72
-                    node.scaleX = 0.97
-                    node.scaleY = 0.97
-                    ParallelTransition(
-                        FadeTransition(Duration.millis(180.0), node).apply { toValue = 1.0 },
-                        ScaleTransition(Duration.millis(180.0), node).apply { toX = 1.0; toY = 1.0 }
-                    ).play()
-                }
             }
         }
-        return card
     }
 
     /** The feed's extensions in order, with arrows to move them. */
@@ -333,8 +194,6 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
     private fun saveButton() = button("Save & close", Icons.CHECK, "btn-accent") {
         picked?.let { Settings.lastHomeProvider = it }
         if (multiFeed && feed.isNotEmpty()) Settings.lastHomeProvider = HomePage.FEED
-        Settings.homeNsfwProviders = nsfwProviders
-        Settings.homeProviderOrder = providerOrder
         Catalogs.saveAll(edits, multiFeed, feed)
         Nav.window.closeOverlay()
     }
