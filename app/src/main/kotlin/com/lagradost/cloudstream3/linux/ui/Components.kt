@@ -24,9 +24,14 @@ import javafx.scene.layout.VBox
 import javafx.scene.shape.Rectangle
 import javafx.util.Duration
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 const val POSTER_W = 152.0
 const val POSTER_H = 228.0
+
+// Poster metadata can fan out across every Home shelf at once. Keep that work bounded.
+private val posterMetadataPermits = Semaphore(3)
 
 fun roundedClip(node: Region, radius: Double) {
     val clip = Rectangle()
@@ -97,7 +102,7 @@ class PosterCard(
                 sceneProperty().addListener { _, _, scene ->
                     if (scene == null || started) return@addListener
                     started = true
-                    ui.launch { rating()?.let { badge.text = it; badge.isVisible = true } }
+                    ui.launch { posterMetadataPermits.withPermit { rating()?.let { badge.text = it; badge.isVisible = true } } }
                 }
             }
             children += Region().apply { styleClass += "poster-ring"; setMinSize(width, height) }
@@ -107,7 +112,7 @@ class PosterCard(
             frame.sceneProperty().addListener { _, _, scene ->
                 if (scene == null || looked) return@addListener
                 looked = true
-                ui.launch { runCatching { stamp() }.getOrNull()?.let { frame.children += if (it.big) stampMark(it.label, width) else stampBadge(it) } }
+                ui.launch { posterMetadataPermits.withPermit { runCatching { stamp() }.getOrNull()?.let { frame.children += if (it.big) stampMark(it.label, width) else stampBadge(it) } } }
             }
         }
         roundedClip(frame, 10.0)
