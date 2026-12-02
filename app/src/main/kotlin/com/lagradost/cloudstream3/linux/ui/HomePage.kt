@@ -157,98 +157,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val list = VBox(2.0)
         val sourceRows = mutableListOf<Node>()
-        val folderList = VBox(3.0).apply {
-            padding = javafx.geometry.Insets(9.0)
-            style = "-fx-background-color: rgba(25, 92, 112, 0.48); -fx-background-radius: 13; -fx-border-color: rgba(92, 211, 220, 0.42); -fx-border-width: 1.2; -fx-border-radius: 13;"
-        }
-        val folderContainer = VBox(6.0).apply {
-            padding = javafx.geometry.Insets(0.0, 0.0, 8.0, 0.0)
-        }
-        var folderExpanded = true
         var draggingSourceKey: String? = null
 
-        fun isTargetRepository(url: String?): Boolean {
-            if (url.isNullOrBlank()) return false
-            val normalized = url.trim().lowercase()
-                .removePrefix("cloudstreamrepo://")
-                .removePrefix("https://")
-                .removePrefix("http://")
-                .replace("\\\\.", ".")
-                .replace("\\.", ".")
-                .trimEnd('/')
-            val parts = normalized.split('/').filter { it.isNotBlank() }
-
-            // The repo slug and JSON filename are intentionally wildcards (CXXX).
-            val fromPhisher98 = parts.size == 5 &&
-                parts[0] == "raw.githubusercontent.com" &&
-                parts[1] == "phisher98" &&
-                parts[3] == "builds" &&
-                parts[4].endsWith(".json")
-
-            val fromKraptor = parts.size == 8 &&
-                parts[0] == "raw.githubusercontent.com" &&
-                parts[1] == "kraptor123" &&
-                parts[2] == "cs-gizlikeyif" &&
-                parts[3] == "refs" &&
-                parts[4] == "heads" &&
-                parts[5] == "master" &&
-                parts[6] == "repo.json" // canonical path may be shorter; checked below too
-
-            val exactKraptor = normalized ==
-                "raw.githubusercontent.com/kraptor123/cs-gizlikeyif/refs/heads/master/repo.json"
-            return fromPhisher98 || fromKraptor || exactKraptor
-        }
-
-        // PluginData.repositoryUrl is persisted at install time. Match each provider's
-        // sourcePlugin file path to that exact installed record; never infer ownership by
-        // provider display name (names can collide and caused unrelated sources to be grouped).
-        // Use the already-loaded plugin records here. Reading the persisted installed-plugin
-        // JSON while opening a UI popover can throw if an older profile has stale data; the
-        // loaded records are already validated by PluginManager and are sufficient for Home.
-        val targetPluginFiles = PluginManager.loaded.values
-            .filter { isTargetRepository(it.data.repositoryUrl) }
-            .map { java.io.File(it.data.filePath).absolutePath }
-            .toSet()
-        val folderSourceKeys = sources.filter { source ->
-            source.key != FEED && source.apis.any { api ->
-                java.io.File(api.sourcePlugin).absolutePath in targetPluginFiles
-            }
-        }.map { it.key }.toSet()
-
         lateinit var renderSourceRows: () -> Unit
-        val folderArrow = label("▾", "muted")
-        val folderHeader = javafx.scene.layout.HBox(10.0).apply {
-            alignment = javafx.geometry.Pos.CENTER_LEFT
-            padding = javafx.geometry.Insets(11.0, 12.0, 11.0, 12.0)
-            style = "-fx-background-color: rgba(34, 115, 132, 0.62); -fx-background-radius: 11; -fx-border-color: rgba(110, 225, 230, 0.38); -fx-border-radius: 11;"
-            isFocusTraversable = true
-            cursor = javafx.scene.Cursor.HAND
-            children += folderArrow
-            children += label("folder", "popover-row-title")
-            children += javafx.scene.layout.Region().apply { javafx.scene.layout.HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            children += label("${folderSourceKeys.size} sources", "muted")
-            addEventHandler(MouseEvent.MOUSE_CLICKED) { event ->
-                if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
-                    folderExpanded = !folderExpanded
-                    folderArrow.text = if (folderExpanded) "▾" else "▸"
-                    renderSourceRows()
-                    event.consume()
-                }
-            }
-        }
-
-        renderSourceRows = {
-            val folderRows = sourceRows.filter { (it.userData as? String) in folderSourceKeys }
-            val regularRows = sourceRows.filterNot { (it.userData as? String) in folderSourceKeys }
-            folderList.children.setAll(folderRows)
-            folderList.isVisible = folderExpanded
-            folderList.isManaged = folderExpanded
-            folderHeader.isVisible = folderRows.isNotEmpty()
-            folderHeader.isManaged = folderRows.isNotEmpty()
-            folderContainer.children.setAll(folderHeader, folderList)
-            list.children.setAll((if (folderRows.isNotEmpty()) listOf(folderContainer) else emptyList()) + regularRows)
-            folderHeader.opacity = 1.0
-        }
+        renderSourceRows = { list.children.setAll(sourceRows) }
 
         fun applyFilter() {
             val query = filter.text.trim()
@@ -260,8 +172,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 row.isManaged = visible
             }
             renderSourceRows()
-            folderHeader.isVisible = folderList.children.any { it.isVisible }
-            folderHeader.isManaged = folderHeader.isVisible
         }
 
         fun animateRows(oldPositions: Map<Node, Int>) {
