@@ -92,6 +92,8 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val stats = label("", "muted")
     private lateinit var testButton: Button
     private lateinit var updateAllButton: Button
+    private lateinit var lastResultsButton: Button
+    private var lastTestReport: String? = null
     private var testIconRotation: RotateTransition? = null
     private var updateIconRotation: RotateTransition? = null
     private val busy = mutableSetOf<String>()
@@ -139,6 +141,7 @@ class ExtensionsPage : StackPane(), Refreshable {
             vbox(4.0, label("Extensions", "h2"), stats),
             spacer(),
             button("Test extensions", Icons.REFRESH, "btn-ghost") { testExtensions() }.also { testButton = it },
+            button("Last results", Icons.CHECK, "btn-ghost") { showLastTestResults() }.also { lastResultsButton = it; it.isDisable = true },
             button("Update all", Icons.REFRESH, "btn-ghost") { updateAll() }.also { updateAllButton = it },
             button("Install from file", Icons.FILE, "btn-ghost") { sideload() },
         )
@@ -671,6 +674,15 @@ class ExtensionsPage : StackPane(), Refreshable {
      * A provider is working when its search API completes without throwing/timing out;
      * an empty result is still a valid response from a site.
      */
+    private fun showLastTestResults() {
+        val report = lastTestReport ?: return
+        Alert(Alert.AlertType.INFORMATION).apply {
+            title = "Last extension test results"
+            headerText = "Most recent test"
+            contentText = report
+            dialogPane.stylesheets += ExtensionsPage::class.java.getResource("/ui/theme.css")!!.toExternalForm()
+        }.showAndWait()
+    }
     private fun testExtensions() {
         val installed = PluginManager.installed()
         if (installed.isEmpty()) { Toasts.show("No installed extensions to test"); return }
@@ -713,6 +725,19 @@ class ExtensionsPage : StackPane(), Refreshable {
                     else -> failed += "• $name — ${errors[data.internalName]?.joinToString("; ") ?: "no provider response"}"
                 }
             }
+            lastTestReport = buildString {
+                appendLine("Succeeded (${working.size})")
+                appendLine(working.joinToString("\n").ifBlank { "None" })
+                appendLine()
+                appendLine("Failed (${failed.size})"
+                appendLine(failed.joinToString("\n").ifBlank { "None" })
+                appendLine()
+                appendLine("Not applicable (${skipped.size})")
+                appendLine(skipped.joinToString("\n").ifBlank { "None" })
+                appendLine()
+                append("Each catalog provider received a search request for test. An empty result counts as a successful response.")
+            }
+            javafx.application.Platform.runLater { lastResultsButton.isDisable = false }
             stats.text = "Extension test complete · ${working.size} working · ${failed.size} failed · ${skipped.size} not applicable"
             javafx.application.Platform.runLater {
                 fun resultSection(title: String, entries: List<String>, style: String): VBox {
