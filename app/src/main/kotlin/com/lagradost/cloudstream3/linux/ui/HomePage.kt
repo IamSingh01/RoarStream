@@ -202,9 +202,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // PluginData.repositoryUrl is persisted at install time. Match each provider's
         // sourcePlugin file path to that exact installed record; never infer ownership by
         // provider display name (names can collide and caused unrelated sources to be grouped).
-        val targetPluginFiles = PluginManager.installed()
-            .filter { isTargetRepository(it.repositoryUrl) }
-            .map { java.io.File(it.filePath).absolutePath }
+        // Use the already-loaded plugin records here. Reading the persisted installed-plugin
+        // JSON while opening a UI popover can throw if an older profile has stale data; the
+        // loaded records are already validated by PluginManager and are sufficient for Home.
+        val targetPluginFiles = PluginManager.loaded.values
+            .filter { isTargetRepository(it.data.repositoryUrl) }
+            .map { java.io.File(it.data.filePath).absolutePath }
             .toSet()
         val folderSourceKeys = sources.filter { source ->
             source.key != FEED && source.apis.any { api ->
