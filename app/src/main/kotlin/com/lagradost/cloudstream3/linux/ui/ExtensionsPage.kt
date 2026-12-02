@@ -199,7 +199,21 @@ class ExtensionsPage : StackPane(), Refreshable {
         val page = VBox(18.0, kind, body).pad(22.0, 36.0, 32.0, 36.0)
         scroll = pageScroll(page)
         children += scroll
-        ui.launch { PluginManager.version.collect { applyFilter() } }
+        // Provider registration emits PluginManager.version repeatedly during installation.
+        // Refreshing the entire catalogue for every emission makes the grid flicker and
+        // competes with the user's scroll position. Card/status changes are committed by
+        // the install/uninstall completion paths; here only refresh the lightweight count.
+        ui.launch {
+            PluginManager.version.collect {
+                val installedCount = PluginManager.installed().size
+                val loadedCount = Engine.allProviders().size
+                val failures = PluginManager.failures.size
+                if (!loadingRepos) {
+                    stats.text = "${available.size} available · ${installedCount} installed · ${loadedCount} providers loaded" +
+                        (failures.takeIf { it > 0 }?.let { " · ${it} failed" } ?: "")
+                }
+            }
+        }
     }
 
     private fun cardWidth(): Double {
@@ -582,7 +596,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                 if (!busy.add(name)) continue
                 busyAction[name] = "Installing"
                 invalidateCards(name)
-                applyFilter(resetPage = false)
+                applyFilter(resetPage = false, preserveScroll = true)
                 try {
                     val result = withContext(Engine.dispatcher) { PluginManager.install(wrapper) }
                     if (result.isSuccess) installedCount++
