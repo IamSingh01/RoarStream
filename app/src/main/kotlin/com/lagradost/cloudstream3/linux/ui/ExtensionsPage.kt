@@ -166,7 +166,7 @@ class ExtensionsPage : StackPane(), Refreshable {
             tooltip("Clear search")
             isVisible = false
             isManaged = false
-            style = "-fx-background-radius: 18; -fx-min-width: 28; -fx-pref-width: 28; -fx-min-height: 28; -fx-pref-height: 28;"
+            style = "-fx-background-color: transparent; -fx-border-color: transparent; -fx-background-radius: 18; -fx-min-width: 28; -fx-pref-width: 28; -fx-min-height: 28; -fx-pref-height: 28; -fx-font-size: 18px; -fx-padding: 0;"
         }
         filterField.textProperty().addListener { _, _, value ->
             val hasQuery = !value.isNullOrBlank()
@@ -346,24 +346,17 @@ class ExtensionsPage : StackPane(), Refreshable {
      * Grid updates (especially install/uninstall) change the ScrollPane content height.
      * Preserve the user's pixel offset and restore it after JavaFX has laid out the new cards.
      */
-    private fun restoreScrollAfterGridUpdate(previousY: Double, generation: Long) {
+    private fun restoreScrollAfterGridUpdate(previousValue: Double, generation: Long) {
         javafx.application.Platform.runLater {
             if (generation != scrollRestoreGeneration || !::scroll.isInitialized) return@runLater
-            val contentHeight = scroll.content?.layoutBounds?.height ?: return@runLater
-            val maxScroll = (contentHeight - scroll.viewportBounds.height).coerceAtLeast(0.0)
-            scroll.vvalue = if (maxScroll > 0.0) {
-                (previousY / maxScroll).coerceIn(0.0, 1.0)
-            } else {
-                scroll.vmin
-            }
+            // Preserve the ScrollPane's normalized position. Recomputing from an old
+            // pixel offset is unreliable when installing/uninstalling changes grid height.
+            scroll.vvalue = previousValue.coerceIn(scroll.vmin, scroll.vmax)
         }
     }
 
     private fun applyFilter(resetPage: Boolean = false) {
-        val previousContentHeight = if (::scroll.isInitialized) scroll.content?.layoutBounds?.height ?: 0.0 else 0.0
-        val previousY = if (::scroll.isInitialized) {
-            scroll.vvalue * (previousContentHeight - scroll.viewportBounds.height).coerceAtLeast(0.0)
-        } else 0.0
+        val previousValue = if (::scroll.isInitialized) scroll.vvalue else 0.0
         val restoreGeneration = ++scrollRestoreGeneration
         val installed = PluginManager.installed()
         val byName = installed.associateBy { it.internalName }
@@ -425,7 +418,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         // finish loading during startup. Install/uninstall/update paths invalidate affected cards.
         renderGrid()
         renderPageControls()
-        restoreScrollAfterGridUpdate(previousY, restoreGeneration)
+        restoreScrollAfterGridUpdate(previousValue, restoreGeneration)
         val loaded = Engine.allProviders().size
         if (!loadingRepos) stats.text = "${available.size} available · ${installed.size} installed · $loaded providers loaded" +
             (PluginManager.failures.size.takeIf { it > 0 }?.let { " · $it failed" } ?: "") +
