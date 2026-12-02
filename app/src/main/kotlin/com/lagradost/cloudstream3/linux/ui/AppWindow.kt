@@ -309,7 +309,16 @@ class AppWindow(val stage: Stage) : StackPane() {
         content.padding = if (fullBleed) Insets.EMPTY else Insets(TopBar.HEIGHT, 0.0, 0.0, 0.0)
         topBar.setSolid(!fullBleed)
         topBar.pageChanged(node, currentTab)
+        // The initial Home can be attached while startup/splash layout is still settling.
+        // Reapply its page-owned controls after the scene pulse so they are not lost during boot.
+        Platform.runLater {
+            if (content.children.firstOrNull() === node && currentTab == tabFor(node)) {
+                topBar.pageChanged(node, currentTab)
+            }
+        }
     }
+
+    private fun tabFor(node: Node): Tab? = pages.entries.firstOrNull { it.value === node }?.key
 
     /** Home's Search button: searches only the extension Home shows; elsewhere, every extension. */
     fun searchFrom(tab: Tab) {
@@ -471,7 +480,15 @@ class AppWindow(val stage: Stage) : StackPane() {
         statusPill.isVisible = PluginManager.progress.value.running
         FadeTransition(Duration.millis(320.0), node).apply {
             toValue = 0.0
-            setOnFinished { children.remove(node) }
+            setOnFinished {
+                children.remove(node)
+                // Splash removal is the final startup layout change; restore the active
+                // page's controls once the Home screen is fully uncovered.
+                Platform.runLater {
+                    val visible = content.children.firstOrNull()
+                    if (visible != null) topBar.pageChanged(visible, currentTab)
+                }
+            }
         }.play()
     }
 }
