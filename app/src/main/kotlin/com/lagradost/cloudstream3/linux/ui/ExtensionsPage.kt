@@ -355,9 +355,9 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
     }
 
-    private fun applyFilter(resetPage: Boolean = false) {
-        val previousValue = if (::scroll.isInitialized) scroll.vvalue else 0.0
-        val restoreGeneration = ++scrollRestoreGeneration
+    private fun applyFilter(resetPage: Boolean = false, preserveScroll: Boolean = false) {
+        val previousValue = if (preserveScroll && ::scroll.isInitialized) scroll.vvalue else null
+        val restoreGeneration = if (preserveScroll) ++scrollRestoreGeneration else scrollRestoreGeneration
         val installed = PluginManager.installed()
         val byName = installed.associateBy { it.internalName }
         val selectedRepoLabel = repoFilter.value
@@ -418,7 +418,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         // finish loading during startup. Install/uninstall/update paths invalidate affected cards.
         renderGrid()
         renderPageControls()
-        restoreScrollAfterGridUpdate(previousValue, restoreGeneration)
+        if (previousValue != null) restoreScrollAfterGridUpdate(previousValue, restoreGeneration)
         val loaded = Engine.allProviders().size
         if (!loadingRepos) stats.text = "${available.size} available · ${installed.size} installed · $loaded providers loaded" +
             (PluginManager.failures.size.takeIf { it > 0 }?.let { " · $it failed" } ?: "") +
@@ -547,7 +547,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         if (!busy.add(name)) return
         busyAction[name] = "Installing"
         invalidateCards(name)
-        applyFilter(resetPage = false)
+        applyFilter(resetPage = false, preserveScroll = true)
         ui.launch {
             try {
                 val result = withContext(Engine.dispatcher) { PluginManager.install(wrapper) }
@@ -565,7 +565,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                 invalidateCards(name)
                 // Rebuild the row from the persisted installed records and current repository
                 // metadata; don't leave an old Install/Uninstall control on the card.
-                applyFilter()
+                applyFilter(preserveScroll = true)
             }
         }
     }
@@ -593,7 +593,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                     busy.remove(name)
                     busyAction.remove(name)
                     invalidateCards(name)
-                    applyFilter(resetPage = false)
+                    applyFilter(resetPage = false, preserveScroll = true)
                 }
             }
             Toasts.show("Installed $installedCount of ${candidates.size} extensions")
@@ -609,7 +609,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         invalidateCards(name)
         stats.text = "Uninstalling ${row.name}…"
         Toasts.show("Uninstalling ${row.name}…")
-        applyFilter(resetPage = false)
+        applyFilter(resetPage = false, preserveScroll = true)
 
         ui.launch {
             val result = runCatching {
@@ -627,7 +627,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                 busy.remove(name)
                 busyAction.remove(name)
                 invalidateCards(name)
-                applyFilter(resetPage = false)
+                applyFilter(resetPage = false, preserveScroll = true)
                 result.onSuccess {
                     Toasts.show("Uninstalled ${row.name}")
                 }.onFailure { error ->
@@ -842,7 +842,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                     if (!busy.add(name)) return@button
                     busyAction[name] = "Reinstalling"
                     invalidateCards(name)
-                    applyFilter(resetPage = false)
+                    applyFilter(resetPage = false, preserveScroll = true)
                     ui.launch {
                         try {
                             val r = withContext(Engine.dispatcher) { PluginManager.reinstall(name) }
@@ -854,7 +854,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                             busy.remove(name)
                             busyAction.remove(name)
                             invalidateCards(name)
-                            applyFilter(resetPage = false)
+                            applyFilter(resetPage = false, preserveScroll = true)
                         }
                     }
                 }
