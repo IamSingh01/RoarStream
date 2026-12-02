@@ -399,7 +399,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         Shelf(list.name, trailing = label(provider, "tag")).apply {
             list.list.forEach { item ->
                 add(PosterCard.of(item) {
-                    val api = Engine.provider(provider)                    if (api != null) Nav.open(api, item)
+                    val api = Engine.provider(provider)
+                    if (api != null) Nav.open(api, item)
                     else Toasts.show("$provider is still starting. Try again in a moment.")
                 })
             }
