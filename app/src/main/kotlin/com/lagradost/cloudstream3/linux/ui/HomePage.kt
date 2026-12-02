@@ -62,6 +62,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private val heroHolder = StackPane().apply { minWidth = 0.0 }
     private val body = VBox(34.0).apply { pad(0.0, 40.0, 48.0, 40.0) }
     private val scroll = pageScroll(VBox(heroHolder, body))
+    private var savedScrollValue = 0.0
     private val sections = TreeMap<Int, Node>()
     private var providers: List<MainAPI> = emptyList()
     private var sources: List<Source> = emptyList()
@@ -84,6 +85,14 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     init {
         children += scroll
+        // Keep Home's scroll position when navigation temporarily detaches this page.
+        scroll.sceneProperty().addListener { _, oldScene, newScene ->
+            if (newScene == null) {
+                savedScrollValue = scroll.vvalue
+            } else if (oldScene == null) {
+                restoreScrollPosition()
+            }
+        }
         // Restore the previous session's cards from profile storage before extensions register.
         restoreSnapshot()
         // The top bar turns solid once the banner has scrolled away beneath it.
@@ -115,6 +124,18 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         renderContinue()
         render()
         hero?.resume()
+        // Re-rendering Home can change the content height; restore after JavaFX lays it out.
+        restoreScrollPosition()
+    }
+
+    private fun restoreScrollPosition() {
+        javafx.application.Platform.runLater {
+            if (scroll.scene != null) {
+                scroll.applyCss()
+                scroll.layout()
+                scroll.vvalue = savedScrollValue
+            }
+        }
     }
 
     private fun showSourceMenu() {
