@@ -158,6 +158,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val list = VBox(2.0)
         val sourceRows = mutableListOf<Node>()
         var draggingSourceKey: String? = null
+        lateinit var listScroll: ScrollPane
+        lateinit var autoScrollTimer: AnimationTimer
+        var dragSceneY = Double.NaN
 
         lateinit var renderSourceRows: () -> Unit
         renderSourceRows = { list.children.setAll(sourceRows) }
@@ -177,8 +180,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         fun animateRows(oldPositions: Map<Node, Int>) {
             renderSourceRows()
             javafx.application.Platform.runLater {
-                sourceRows.forEachIndexed { index, row ->
-                    val oldIndex = oldPositions[row] ?: index
+                sourceRows.forEachIndexed { index, row ->                    val oldIndex = oldPositions[row] ?: index
                     val offset = (oldIndex - index) * 50.0
                     row.translateY = offset
                     row.opacity = 0.88
@@ -265,6 +267,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 row.setOnDragOver { event ->
                     val key = draggingSourceKey
+                    if (key != null) {
+                        dragSceneY = event.sceneY
+                        autoScrollTimer.start()
+                    }
                     if (key != null && key != src.key && orderedSources.any { it.key == key }) {
                         event.acceptTransferModes(TransferMode.MOVE)
                     }
@@ -279,6 +285,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     row.style = if (holdArmed) "-fx-background-color: rgba(255,255,255,0.16); -fx-background-radius: 12;" else ""
                 }
                 row.setOnDragDone {
+                    autoScrollTimer.stop()
+                    dragSceneY = Double.NaN
                     draggingSourceKey = null
                     holdArmed = false
                     row.style = ""
@@ -303,6 +311,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         moved.scaleY = 1.0
                         animateRows(oldPositions)
                     }
+                    autoScrollTimer.stop()
+                    dragSceneY = Double.NaN
                     event.isDropCompleted = success
                     event.consume()
                 }
@@ -314,7 +324,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         buildRows()
         filter.textProperty().addListener { _, _, _ -> applyFilter() }
-        val listScroll = ScrollPane(list).apply {
+        listScroll = ScrollPane(list).apply {
             isFitToWidth = true
             isPannable = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
@@ -322,6 +332,37 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             prefViewportHeight = (Nav.window.height - 250.0).coerceIn(180.0, 460.0)
             maxHeight = prefViewportHeight
             styleClass += "popover-source-scroll"
+        }
+        autoScrollTimer = object : AnimationTimer() {
+            override fun handle(now: Long) {
+                val bounds = listScroll.localToScene(listScroll.boundsInLocal) ?: return
+                val edge = 54.0
+                val direction = when {
+                    dragSceneY < bounds.minY + edge -> -1
+                    dragSceneY > bounds.maxY - edge -> 1
+                    else -> 0
+                }
+                if (direction == 0) return
+                val contentHeight = (listScroll.content as? Region)?.height ?: return
+                val maxScroll = (contentHeight - listScroll.viewportBounds.height).coerceAtLeast(1.0)
+                // Scroll by a small number of screen pixels per frame; accelerate near the edge.
+                val distance = when {
+                    dragSceneY < bounds.minY + 18.0 -> 18.0
+                    dragSceneY > bounds.maxY - 18.0 -> 18.0
+                    else -> 10.0
+                }
+                listScroll.vvalue = (listScroll.vvalue + direction * distance / maxScroll).coerceIn(0.0, 1.0)
+            }
+        }
+        listScroll.setOnDragOver { event ->
+            if (draggingSourceKey != null) {
+                dragSceneY = event.sceneY
+                autoScrollTimer.start()
+            }
+        }
+        listScroll.setOnDragExited {
+            autoScrollTimer.stop()
+            dragSceneY = Double.NaN
         }
         val rows = mutableListOf<Node>(filter, listScroll)
         if (!Profiles.isKids) rows += Popover.row(icon(Icons.TUNE, 18.0), "Customize home…") { Nav.window.showOverlay(HomeManager(providers, null)) }
@@ -357,8 +398,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         Shelf(list.name, trailing = label(provider, "tag")).apply {
             list.list.forEach { item ->
                 add(PosterCard.of(item) {
-                    val api = Engine.provider(provider)
-                    if (api != null) Nav.open(api, item)
+                    val api = Engine.provider(provider)                    if (api != null) Nav.open(api, item)
                     else Toasts.show("$provider is still starting. Try again in a moment.")
                 })
             }
@@ -537,8 +577,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         } else if (current != null && sections.isEmpty()) {
             val all = current?.apis.orEmpty()
             nodes += if (all.isNotEmpty() && all.all { Catalogs.enabled(it).isEmpty() }) emptyState(Icons.TUNE, "All catalogs are hidden",
-                "You turned off every catalog for ${current?.label}.",
-                button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
+                "You turned off every catalog for ${current?.label}.",                button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
             else if (offline) offlineState { current?.let { select(it, force = true) } }
             else emptyState(Icons.INFO, "Nothing here", "${current?.label} returned no home sections. Its site may be down or blocked — try Settings → Network & DNS, or use Search.")
         }
@@ -717,8 +756,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     seasons != null && seasons > 1 -> children += label("$seasons Seasons", "hero-meta-item")
                     episodes != null && episodes.size > 1 -> children += label("${episodes.size} Episodes", "hero-meta-item")
                     (r?.duration ?: 0) > 0 -> children += label(r!!.duration!!.let { d -> if (d >= 60) "${d / 60}h ${d % 60}m" else "${d}m" }, "hero-meta-item")
-                }
-                (r?.contentRating ?: ex?.contentRating)?.takeIf { it.isNotBlank() }?.let { children += label(it, "hero-rating") }
+                }                (r?.contentRating ?: ex?.contentRating)?.takeIf { it.isNotBlank() }?.let { children += label(it, "hero-rating") }
                 when {
                     ex?.tmdbVote != null -> children += label("TMDB %.1f".format(ex.tmdbVote), "hero-meta-item")
                     ex?.imdbRating != null -> children += label("IMDb %.1f".format(ex.imdbRating), "hero-meta-item")
