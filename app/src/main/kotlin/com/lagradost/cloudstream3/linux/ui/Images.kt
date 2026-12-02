@@ -17,8 +17,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.javafx.JavaFx
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.ByteArrayInputStream
@@ -40,6 +43,9 @@ import javax.imageio.ImageIO
 object Images {
     private val scale: Double by lazy { runCatching { Screen.getPrimary().outputScaleX }.getOrDefault(1.0) }
     private val permits = Semaphore(8)
+    // Concurrent cards often request the same poster before its first download finishes.
+    // One URL lock lets the first request populate disk cache; waiters reuse those bytes.
+    private val downloadLocks = ConcurrentHashMap<String, Mutex>()
     private val memory = object : LinkedHashMap<String, Image>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Image>) = size > 500
     }
@@ -130,9 +136,12 @@ object Images {
 
     /** Disk cache first; otherwise waits for a download slot, unless the poster is no longer [wanted] by then. */
     private suspend fun fetch(url: String, headers: Map<String, String>?, w: Double, h: Double, wanted: () -> Boolean): Image? = try {
-        val bytes = readCached(url) ?: permits.withPermit {
-            if (!withContext(Dispatchers.JavaFx) { wanted() }) return null
-            downloadSized(url, headers, w)?.also { writeCached(url, it) }
+        val bytes = readCached(url) ?: downloadLocks.computeIfAbsent(url) { Mutex() }.withLock {
+            // Another card may have completed this exact image while we waited.
+            readCached(url) ?: permits.withPermit {
+                if (!withContext(Dispatchers.JavaFx) { wanted() }) return null
+                downloadSized(url, headers, w)?.also { writeCached(url, it) }
+            }
         } ?: return null
         decode(bytes, w, h)
     } catch (e: CancellationException) {
