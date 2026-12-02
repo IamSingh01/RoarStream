@@ -294,6 +294,11 @@ class AppWindow(val stage: Stage) : StackPane() {
         }
     }
 
+    /** Rebind page-owned top-bar controls after a page is attached to the scene. */
+    fun refreshTopBarActions(node: Node) {
+        if (content.children.firstOrNull() === node) topBar.pageChanged(node, currentTab)
+    }
+
     /** Shows a page under the top bar; Home's banner runs underneath it, other pages start below. */
     private fun setContent(node: Node) {
         content.children.setAll(node)
