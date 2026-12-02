@@ -180,7 +180,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         fun animateRows(oldPositions: Map<Node, Int>) {
             renderSourceRows()
             javafx.application.Platform.runLater {
-                sourceRows.forEachIndexed { index, row ->                    val oldIndex = oldPositions[row] ?: index
+                sourceRows.forEachIndexed { index, row ->
+                    val oldIndex = oldPositions[row] ?: index
                     val offset = (oldIndex - index) * 50.0
                     row.translateY = offset
                     row.opacity = 0.88
