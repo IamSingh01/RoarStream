@@ -11,6 +11,9 @@ import com.lagradost.cloudstream3.linux.Library
 import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.Settings
 import javafx.animation.AnimationTimer
+import javafx.animation.PauseTransition
+import javafx.animation.TranslateTransition
+import javafx.animation.Interpolator
 import javafx.geometry.Pos
 import javafx.scene.Node
 import javafx.scene.control.ProgressIndicator
@@ -29,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import java.util.TreeMap
+import javafx.util.Duration
 
 private const val HOME_FIRST_CONTENT_TIMEOUT_MS = 10_000L
 
@@ -139,24 +143,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     private fun showSourceMenu() {
-        val sourceRows = sources.map { src ->
-            val row = Popover.row(if (src.key == FEED) icon(Icons.APPS, 18.0) else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
-                src.label, if (src.key == FEED) "${src.apis.size} extensions" else null, selected = src == current) { select(src) }
-            if (!Profiles.isKids) {
-                // Edit this extension's catalogs (or the feed) without selecting a different source.
-                val tune = StackPane(icon(Icons.TUNE, 16.0)).apply {
-                    styleClass += "popover-tune"
-                    tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
-                    setOnMouseClicked {
-                        it.consume()
-                        Nav.window.closeOverlay()
-                        Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
-                    }
-                }
-                (row as javafx.scene.layout.HBox).children += tune
-            }
-            row
-        }
+        val orderedSources = (Settings.homeSourceOrder.mapNotNull { key -> sources.firstOrNull { it.key == key } } +
+            sources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
 
         val filter = TextField().apply {
             promptText = "Search sources…"
@@ -164,20 +152,145 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             prefWidth = 300.0
             isFocusTraversable = true
         }
-        val list = VBox(2.0).apply {
-            if (sourceRows.isEmpty()) {
-                children += label("No Home sources are available yet. Install an extension with Home catalogs, then it will appear here.", "muted")
-                    .apply { isWrapText = true; maxWidth = 280.0 }
-            } else children.addAll(sourceRows)
-        }
-        filter.textProperty().addListener { _, _, value ->
-            val query = value.trim()
-            sourceRows.forEachIndexed { index, row ->
-                val visible = sources[index].label.contains(query, ignoreCase = true)
+        val list = VBox(2.0)
+        val sourceRows = mutableListOf<Node>()
+
+        fun applyFilter() {
+            val query = filter.text.trim()
+            sourceRows.forEach { row ->
+                val key = row.userData as? String
+                val source = orderedSources.firstOrNull { it.key == key }
+                val visible = source != null && source.label.contains(query, ignoreCase = true)
                 row.isVisible = visible
                 row.isManaged = visible
             }
         }
+
+        fun animateRows(moved: Node, oldIndex: Int, newIndex: Int) {
+            list.children.setAll(sourceRows)
+            javafx.application.Platform.runLater {
+                sourceRows.forEachIndexed { index, row ->
+                    val delta = (oldIndex - index) * 50.0
+                    row.translateY = if (row === moved) (newIndex - oldIndex) * 50.0 else 0.0
+                    if (row === moved) {
+                        TranslateTransition(Duration.millis(260.0), row).apply {
+                            fromY = (oldIndex - newIndex) * 50.0
+                            toY = 0.0
+                            interpolator = Interpolator.EASE_BOTH
+                            play()
+                        }
+                    } else {
+                        row.opacity = 0.72
+                        javafx.animation.FadeTransition(Duration.millis(220.0), row).apply {
+                            fromValue = 0.72
+                            toValue = 1.0
+                            interpolator = Interpolator.EASE_OUT
+                            play()
+                        }
+                    }
+                }
+            }
+        }
+
+        fun buildRows() {
+            sourceRows.clear()
+            orderedSources.forEach { src ->
+                val row = Popover.row(
+                    if (src.key == FEED) icon(Icons.APPS, 18.0)
+                    else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
+                    src.label,
+                    if (src.key == FEED) "${src.apis.size} extensions" else null,
+                    selected = src == current,
+                ) { select(src) }.apply {
+                    userData = src.key
+                    styleClass += "source-sort-row"
+                }
+                if (!Profiles.isKids) {
+                    val tune = StackPane(icon(Icons.TUNE, 16.0)).apply {
+                        styleClass += "popover-tune"
+                        tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
+                        setOnMouseClicked {
+                            it.consume()
+                            Nav.window.closeOverlay()
+                            Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
+                        }
+                    }
+                    (row as javafx.scene.layout.HBox).children += tune
+                }
+
+                var holdArmed = false
+                val hold = PauseTransition(Duration.millis(480.0)).apply {
+                    setOnFinished {
+                        holdArmed = true
+                        row.style = "-fx-background-color: rgba(255,255,255,0.16); -fx-background-radius: 12; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.28), 12, 0.18, 0, 3);"
+                        row.scaleX = 1.025
+                        row.scaleY = 1.025
+                    }
+                }
+                row.addEventHandler(MouseEvent.MOUSE_PRESSED) { event ->
+                    if (event.button == javafx.scene.input.MouseButton.PRIMARY && event.target !is javafx.scene.control.Button) {
+                        holdArmed = false
+                        hold.playFromStart()
+                    }
+                }
+                row.addEventHandler(MouseEvent.MOUSE_RELEASED) {
+                    hold.stop()
+                    if (!holdArmed) {
+                        row.style = ""
+                        row.scaleX = 1.0
+                        row.scaleY = 1.0
+                    }
+                }
+                row.setOnDragDetected { event ->
+                    if (holdArmed) {
+                        row.startDragAndDrop(TransferMode.MOVE)
+                            .setContent(ClipboardContent().apply { putString(src.key) })
+                        event.consume()
+                    }
+                }
+                row.setOnDragOver { event ->
+                    val key = if (event.dragboard.hasString()) event.dragboard.string else null
+                    if (holdArmed && key != null && key != src.key && orderedSources.any { it.key == key }) {
+                        event.acceptTransferModes(TransferMode.MOVE)
+                    }
+                    event.consume()
+                }
+                row.setOnDragEntered { event ->
+                    if (event.dragboard.hasString() && event.dragboard.string != src.key) {
+                        row.style = "-fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 12;"
+                    }
+                }
+                row.setOnDragExited {
+                    row.style = if (holdArmed) "-fx-background-color: rgba(255,255,255,0.16); -fx-background-radius: 12;" else ""
+                }
+                row.setOnDragDropped { event ->
+                    val key = event.dragboard.string
+                    val oldIndex = orderedSources.indexOfFirst { it.key == key }
+                    val newIndex = orderedSources.indexOfFirst { it.key == src.key }
+                    val moved = sourceRows.firstOrNull { it.userData == key }
+                    val success = oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex && moved != null
+                    if (success) {
+                        val item = orderedSources.removeAt(oldIndex)
+                        orderedSources.add(newIndex, item)
+                        sourceRows.remove(moved)
+                        sourceRows.add(newIndex, moved)
+                        Settings.homeSourceOrder = orderedSources.map { it.key }
+                        moved.style = ""
+                        moved.scaleX = 1.0
+                        moved.scaleY = 1.0
+                        animateRows(moved, oldIndex, newIndex)
+                    }
+                    event.isDropCompleted = success
+                    event.consume()
+                }
+                sourceRows += row
+            }
+            list.children.setAll(sourceRows)
+            applyFilter()
+        }
+
+        buildRows()
+        filter.textProperty().addListener { _, _, _ -> applyFilter() }
         val listScroll = ScrollPane(list).apply {
             isFitToWidth = true
             isPannable = true
