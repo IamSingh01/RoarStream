@@ -16,6 +16,9 @@ import javafx.animation.TranslateTransition
 import javafx.animation.Interpolator
 import javafx.geometry.Pos
 import javafx.scene.Node
+import javafx.scene.input.ClipboardContent
+import javafx.scene.input.MouseEvent
+import javafx.scene.input.TransferMode
 import javafx.scene.control.ProgressIndicator
 import javafx.scene.control.ScrollPane
 import javafx.scene.control.TextField
