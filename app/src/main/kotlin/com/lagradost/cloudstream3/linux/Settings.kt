@@ -206,6 +206,18 @@ object Settings {
         get() = prefs.getString("last_home_plugin", "") ?: ""
         set(v) { prefs.edit().putString("last_home_plugin", v).commit() }
 
+    /** Home customisation: providers moved into the NSFW folder. */
+    var homeNsfwProviders: Set<String>
+        get() = prefs.getString("home_nsfw_providers", "").orEmpty()
+            .split('|').filter { it.isNotBlank() }.toSet()
+        set(v) { prefs.edit().putString("home_nsfw_providers", v.joinToString("|")).apply() }
+
+    /** User-defined order of providers in Home customisation. */
+    var homeProviderOrder: List<String>
+        get() = prefs.getString("home_provider_order", "").orEmpty()
+            .split('|').filter { it.isNotBlank() }
+        set(v) { prefs.edit().putString("home_provider_order", v.joinToString("|")).apply() }
+
     /** Extension languages to show (lowercase codes such as "en", "hi"); empty = all, like the official app. */
     var extensionLanguages: Set<String>
         get() = string("extension_languages", "").split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
