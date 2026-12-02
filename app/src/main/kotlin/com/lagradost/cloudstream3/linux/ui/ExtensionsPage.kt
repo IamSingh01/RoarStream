@@ -72,8 +72,9 @@ class ExtensionsPage : StackPane(), Refreshable {
     // Build extension cards in small batches instead of creating every installed extension
     // as soon as the page opens. Additional batches are added as the user scrolls down.
     private val initialCardCount = 24
-    private val cardBatchSize = 24
+    private val cardBatchSize = 12
     private var renderedCardCount = initialCardCount
+    private var appendingCardBatch = false
     // Reuse card nodes across provider-state updates instead of rebuilding dozens of controls.
     private val cardCache = mutableMapOf<String, VBox>()
     private val stats = label("", "muted")
@@ -179,10 +180,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         val page = VBox(18.0, kind, body).pad(22.0, 36.0, 32.0, 36.0)
         scroll = pageScroll(page)
         scroll.vvalueProperty().addListener { _, _, value ->
-            if (value.toDouble() >= 0.90 && renderedCardCount < rows.size) {
-                renderedCardCount = (renderedCardCount + cardBatchSize).coerceAtMost(rows.size)
-                renderGrid()
-            }
+            if (value.toDouble() >= 0.75) appendNextCardBatch()
         }
         children += scroll
         ui.launch { PluginManager.version.collect { applyFilter() } }
@@ -389,6 +387,28 @@ class ExtensionsPage : StackPane(), Refreshable {
         if (!loadingRepos) stats.text = "${available.size} available · ${installed.size} installed · $loaded providers loaded" +
             (PluginManager.failures.size.takeIf { it > 0 }?.let { " · $it failed" } ?: "") +
             (if (hiddenAdult > 0) " · $hiddenAdult adult (NSFW) hidden, see Settings → Profiles" else "")
+    }
+
+    /**
+     * Append the next small batch without reconciling every previously rendered card.
+     * Re-running renderGrid() at each scroll threshold made the work grow with the total
+     * number of cards already visited, which caused progressively larger scroll hitches.
+     */
+    private fun appendNextCardBatch() {
+        if (appendingCardBatch || renderedCardCount >= rows.size) return
+        appendingCardBatch = true
+        try {
+            val end = (renderedCardCount + cardBatchSize).coerceAtMost(rows.size)
+            val width = cardWidth()
+            for (index in renderedCardCount until end) {
+                val row = rows[index]
+                val node = cardCache.getOrPut(cardKey(row)) { card(row) }.apply { prefWidth = width }
+                grid.children.add(node)
+            }
+            renderedCardCount = end
+        } finally {
+            appendingCardBatch = false
+        }
     }
 
     /** Render only the loaded portion of the catalogue; scrolling appends the next batch. */
