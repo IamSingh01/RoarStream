@@ -163,6 +163,11 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
             target.addEventHandler(MouseEvent.DRAG_DETECTED) { hold.stop() }
         }
         card.addEventHandler(MouseEvent.MOUSE_RELEASED) { hold.stop() }
+        // If JavaFX does not deliver a click after the modal confirmation, clear the
+        // stale suppression on the next genuine press so it cannot swallow a later tap.
+        card.addEventHandler(MouseEvent.MOUSE_PRESSED) {
+            if (suppressNextClick) suppressNextClick = false
+        }
         card.setOnDragDetected { e ->
             hold.stop()
             card.startDragAndDrop(TransferMode.MOVE)
@@ -178,15 +183,16 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
         card.setOnDragDropped { e ->
             val from = e.dragboard.string
             val names = visible.map { it.name }.toMutableList()
-            if (from != null && from in names) {
-                val moving = names.remove(from)
+            val dropped = from != null && from in names && from != api.name
+            if (dropped) {
+                val moving = names.remove(from!!)
                 val target = names.indexOf(api.name).coerceAtLeast(0)
                 names.add(target, moving)
                 val remaining = providerOrder.filterNot { it in names }
                 providerOrder.clear()
                 providerOrder.addAll(names + remaining)
             }
-            e.isDropCompleted = from != null
+            e.isDropCompleted = dropped
             e.consume()
             showProviders()
         }
