@@ -185,9 +185,22 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }.map { it.key }.toSet()
 
         lateinit var renderSourceRows: () -> Unit
-        val folderHeader = Popover.row(label("▾", "muted"), "folder", "${folderSourceKeys.size} sources") {
-            folderExpanded = !folderExpanded
-            renderSourceRows()
+        val folderHeader = javafx.scene.layout.HBox(10.0).apply {
+            alignment = javafx.geometry.Pos.CENTER_LEFT
+            padding = javafx.geometry.Insets(10.0, 12.0, 10.0, 12.0)
+            styleClass += "popover-row"
+            isFocusTraversable = true
+            children += label("▾", "muted")
+            children += label("folder", "popover-row-title")
+            children += javafx.scene.layout.Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+            children += label("${folderSourceKeys.size} sources", "muted")
+            addEventHandler(MouseEvent.MOUSE_CLICKED) { event ->
+                if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
+                    folderExpanded = !folderExpanded
+                    renderSourceRows()
+                    event.consume()
+                }
+            }
         }
 
         renderSourceRows = {
