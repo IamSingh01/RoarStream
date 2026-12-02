@@ -10,10 +10,14 @@ import com.lagradost.cloudstream3.linux.LiveTv
 import com.lagradost.cloudstream3.linux.StremioAddons
 import com.lagradost.cloudstream3.linux.StremioApi
 import com.lagradost.cloudstream3.linux.statusName
+import javafx.animation.Animation
+import javafx.animation.Interpolator
+import javafx.animation.RotateTransition
 import javafx.geometry.Pos
 import javafx.geometry.Insets
 import javafx.scene.Node
 import javafx.scene.control.Alert
+import javafx.scene.control.Button
 import javafx.scene.control.ButtonType
 import javafx.scene.control.ComboBox
 import javafx.scene.control.ProgressIndicator
@@ -27,6 +31,7 @@ import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import javafx.stage.FileChooser
+import javafx.util.Duration
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
@@ -85,6 +90,10 @@ class ExtensionsPage : StackPane(), Refreshable {
     // Reuse card nodes across provider-state updates instead of rebuilding dozens of controls.
     private val cardCache = mutableMapOf<String, VBox>()
     private val stats = label("", "muted")
+    private lateinit var testButton: Button
+    private lateinit var updateAllButton: Button
+    private var testIconRotation: RotateTransition? = null
+    private var updateIconRotation: RotateTransition? = null
     private val busy = mutableSetOf<String>()
     private val busyAction = mutableMapOf<String, String>()
     private var available: List<PluginWrapper> = emptyList()
@@ -129,8 +138,8 @@ class ExtensionsPage : StackPane(), Refreshable {
         val header = hbox(12.0,
             vbox(4.0, label("Extensions", "h2"), stats),
             spacer(),
-            button("Test extensions", Icons.REFRESH, "btn-ghost") { testExtensions() },
-            button("Update all", Icons.REFRESH, "btn-ghost") { updateAll() },
+            button("Test extensions", Icons.REFRESH, "btn-ghost") { testExtensions() }.also { testButton = it },
+            button("Update all", Icons.REFRESH, "btn-ghost") { updateAll() }.also { updateAllButton = it },
             button("Install from file", Icons.FILE, "btn-ghost") { sideload() },
         )
         growWide(repoField)
@@ -635,6 +644,21 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
     }
 
+    private fun startIconRotation(button: Button): RotateTransition? {
+        val graphic = button.graphic ?: return null
+        return RotateTransition(Duration.millis(850.0), graphic).apply {
+            byAngle = 360.0
+            cycleCount = Animation.INDEFINITE
+            interpolator = Interpolator.LINEAR
+            play()
+        }
+    }
+
+    private fun stopIconRotation(rotation: RotateTransition?) {
+        rotation?.stop()
+        rotation?.node?.rotate = 0.0
+    }
+
     /**
      * Probe installed CloudStream extensions without changing their installation.
      * A provider is working when its search API completes without throwing/timing out;
@@ -644,7 +668,10 @@ class ExtensionsPage : StackPane(), Refreshable {
         val installed = PluginManager.installed()
         if (installed.isEmpty()) { Toasts.show("No installed extensions to test"); return }
         stats.text = "Testing ${installed.size} installed extensions…"
+        testButton.isDisable = true
+        testIconRotation = startIconRotation(testButton)
         ui.launch {
+            try {
             val loadedByName = PluginManager.loaded.values.associateBy { it.data.internalName }
             val providersByName = installed.associate { data -> data.internalName to loadedByName[data.internalName]?.providers.orEmpty() }
             val allApis = providersByName.values.flatten().distinct()
@@ -679,30 +706,47 @@ class ExtensionsPage : StackPane(), Refreshable {
                     else -> failed += "• $name — ${errors[data.internalName]?.joinToString("; ") ?: "no provider response"}"
                 }
             }
-            val report = buildString {
-                appendLine("Working (${working.size})")
-                appendLine(working.joinToString("\n").ifBlank { "None" })
-                appendLine()
-                appendLine("Failed (${failed.size})")
-                appendLine(failed.joinToString("\n").ifBlank { "None" })
-                appendLine()
-                appendLine("Not applicable (${skipped.size})")
-                append(skipped.joinToString("\n").ifBlank { "None" })
-                appendLine()
-                appendLine("Test: each catalog provider received a search request for \"test\". An empty result counts as a successful response.")
-            }
             stats.text = "Extension test complete · ${working.size} working · ${failed.size} failed · ${skipped.size} not applicable"
             javafx.application.Platform.runLater {
+                fun resultSection(title: String, entries: List<String>, style: String): VBox {
+                    val heading = label("$title (${entries.size})", "bold")
+                    val rows = entries.map { entry ->
+                        label(entry.removePrefix("• "), style, "small").apply {
+                            isWrapText = true
+                            maxWidth = 680.0
+                            padding = Insets(5.0, 8.0, 5.0, 8.0)
+                        }
+                    }
+                    return vbox(6.0, heading, *(if (rows.isEmpty()) arrayOf(label("None", "muted", "small")) else rows.toTypedArray()))
+                }
+                val content = VBox(14.0,
+                    resultSection("Succeeded", working, "good-text"),
+                    resultSection("Failed", failed, "error-text"),
+                    resultSection("Not applicable", skipped, "muted"),
+                    label("Each catalog provider received a search request for \"test\". An empty result counts as a successful response.", "faint", "small").apply { isWrapText = true; maxWidth = 680.0 }
+                ).apply { padding = Insets(12.0); minWidth = 520.0 }
                 Alert(Alert.AlertType.INFORMATION).apply {
                     title = "Extension test results"
-                    headerText = "Tested ${installed.size} installed extensions"
-                    contentText = report
+                    headerText = "Tested ${installed.size} installed extensions · ${working.size} succeeded · ${failed.size} failed"
+                    dialogPane.content = ScrollPane(content).apply {
+                        isFitToWidth = true
+                        prefViewportHeight = 440.0
+                        prefViewportWidth = 700.0
+                    }
                     dialogPane.stylesheets += ExtensionsPage::class.java.getResource("/ui/theme.css")!!.toExternalForm()
                 }.showAndWait()
+            }
+            } finally {
+                stopIconRotation(testIconRotation)
+                testIconRotation = null
+                testButton.isDisable = false
             }
         }
     }
     private fun updateAll() {
+        if (updateAllButton.isDisable) return
+        updateAllButton.isDisable = true
+        updateIconRotation = startIconRotation(updateAllButton)
         ui.launch {
             Toasts.show("Checking for updates…")
             try {
@@ -712,6 +756,10 @@ class ExtensionsPage : StackPane(), Refreshable {
                 Toasts.show(if (updated.isEmpty()) "No extensions needed an update" else "Updated ${updated.joinToString()}")
             } catch (t: Throwable) {
                 Toasts.show("Update failed: ${t.message ?: t}", seconds = 8.0)
+            } finally {
+                stopIconRotation(updateIconRotation)
+                updateIconRotation = null
+                updateAllButton.isDisable = false
             }
         }
     }
