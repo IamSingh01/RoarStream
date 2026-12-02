@@ -118,17 +118,23 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
         var suppressNextClick = false
         val hold = PauseTransition(Duration.seconds(5.0))
         hold.setOnFinished {
+            // Do not open a nested modal event loop from the card's mouse handler.
             suppressNextClick = true
-            val choice = Alert(Alert.AlertType.CONFIRMATION,
+            val confirmation = Alert(Alert.AlertType.CONFIRMATION,
                 "Add ${api.name} to the NSFW folder?", ButtonType.CANCEL, ButtonType.OK).apply {
                 title = "Add to NSFW"
                 headerText = "Move source to NSFW?"
-            }.showAndWait()
-            if (choice.orElse(ButtonType.CANCEL) == ButtonType.OK) {
-                nsfwProviders.add(api.name)
-                providerFolder = 1
-                showProviders()
             }
+            confirmation.setOnHidden {
+                val accepted = confirmation.result == ButtonType.OK
+                suppressNextClick = false
+                if (accepted) {
+                    nsfwProviders.add(api.name)
+                    providerFolder = 1
+                    showProviders()
+                }
+            }
+            confirmation.show()
         }
 
         val card = hbox(12.0, *listOfNotNull(badge, text, spacer(), position,
