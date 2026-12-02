@@ -184,12 +184,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             source.key != FEED && source.apis.any { api -> isTargetRepository(sourceRepository[api.name]) }
         }.map { it.key }.toSet()
 
+        lateinit var renderSourceRows: () -> Unit
         val folderHeader = Popover.row(label("▾", "muted"), "folder", "${folderSourceKeys.size} sources") {
             folderExpanded = !folderExpanded
             renderSourceRows()
         }
 
-        fun renderSourceRows() {
+        renderSourceRows = {
             val folderRows = sourceRows.filter { (it.userData as? String) in folderSourceKeys }
             val regularRows = sourceRows.filterNot { (it.userData as? String) in folderSourceKeys }
             folderList.children.setAll(folderRows)
