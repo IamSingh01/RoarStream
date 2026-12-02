@@ -129,7 +129,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         val header = hbox(12.0,
             vbox(4.0, label("Extensions", "h2"), stats),
             spacer(),
-            button("Test extensions", Icons.CHECK, "btn-ghost") { testExtensions() },
+            button("Test extensions", Icons.REFRESH, "btn-ghost") { testExtensions() },
             button("Update all", Icons.REFRESH, "btn-ghost") { updateAll() },
             button("Install from file", Icons.FILE, "btn-ghost") { sideload() },
         )
@@ -647,7 +647,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         ui.launch {
             val loadedByName = PluginManager.loaded.values.associateBy { it.data.internalName }
             val providersByName = installed.associate { data -> data.internalName to loadedByName[data.internalName]?.providers.orEmpty() }
-            val allApis = providersByName.values.flatten().distinctBy { it.name }
+            val allApis = providersByName.values.flatten().distinct()
             val outcomes = mutableMapOf<String, MutableList<String>>()
             val errors = mutableMapOf<String, MutableList<String>>()
             if (allApis.isNotEmpty()) {
