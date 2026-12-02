@@ -94,6 +94,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     init {
         children += scroll
         // Keep Home's scroll position when navigation temporarily detaches this page.
+        sceneProperty().addListener { _, _, newScene ->
+            if (newScene != null) {
+                javafx.application.Platform.runLater {
+                    Nav.window.refreshTopBarActions(this)
+                }
+            }
+        }
         scroll.sceneProperty().addListener { _, oldScene, newScene ->
             if (newScene == null) {
                 savedScrollValue = scroll.vvalue
