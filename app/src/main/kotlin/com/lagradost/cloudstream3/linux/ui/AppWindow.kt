@@ -162,6 +162,10 @@ class AppWindow(val stage: Stage) : StackPane() {
             }
             (playerLayer.children.firstOrNull() as? PlayerKeys)?.let { it.handle(e); return@addEventFilter }
             when {
+                Os.isMac && e.isMetaDown && !e.isShiftDown && e.code == KeyCode.R && currentTab == Tab.HOME -> {
+                    (pages[Tab.HOME] as? HomePage)?.refresh()
+                    e.consume()
+                }
                 e.code == KeyCode.ESCAPE -> { if (closeOverlay() || back()) e.consume() }
                 e.code == KeyCode.F11 || (Os.isMac && e.code == KeyCode.F && e.isControlDown && e.isMetaDown) ->
                     { stage.isFullScreen = !stage.isFullScreen; e.consume() }
