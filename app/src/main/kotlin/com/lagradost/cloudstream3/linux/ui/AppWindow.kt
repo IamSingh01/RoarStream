@@ -338,7 +338,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         (top as? Disposable)?.dispose()
         val node = backStack.lastOrNull() ?: page(currentTab)
         setContent(node)
-        (node as? Refreshable)?.onShow()
+        if (node !== pages[currentTab]) (node as? Refreshable)?.onShow()
         return true
     }
 
@@ -373,7 +373,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         overlay.isVisible = true
         wallpaper.isVisible = true
         val visible = backStack.lastOrNull() ?: pages[currentTab]
-        (visible as? Refreshable)?.onShow()
+        if (visible !== pages[currentTab]) (visible as? Refreshable)?.onShow()
     }
 
     fun startup(repoLink: String?) {
