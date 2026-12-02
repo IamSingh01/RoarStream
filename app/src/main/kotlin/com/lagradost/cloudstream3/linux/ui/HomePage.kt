@@ -192,7 +192,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             isFocusTraversable = true
             children += label("▾", "muted")
             children += label("folder", "popover-row-title")
-            children += javafx.scene.layout.Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+            children += javafx.scene.layout.Region().apply { javafx.scene.layout.HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
             children += label("${folderSourceKeys.size} sources", "muted")
             addEventHandler(MouseEvent.MOUSE_CLICKED) { event ->
                 if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
