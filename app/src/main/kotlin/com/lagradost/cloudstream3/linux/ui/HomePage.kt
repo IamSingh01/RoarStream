@@ -166,6 +166,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 .removePrefix("https://")
                 .removePrefix("http://")
                 .replace("\\\\.", ".")
+                .replace("\\.", ".")
                 .trimEnd('/')
             val phisherRepo = normalized.startsWith("raw.githubusercontent.com/phisher98/") &&
                 normalized.contains("/builds/") && normalized.endsWith(".json")
