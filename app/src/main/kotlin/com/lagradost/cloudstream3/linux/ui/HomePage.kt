@@ -74,10 +74,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private val sections = TreeMap<Int, Node>()
     private var providers: List<MainAPI> = emptyList()
     private var sources: List<Source> = emptyList()
-    // Extensions present when Home is created are existing; later installs get a NEW marker
-    // until the user opens that source once.
-    private val knownPluginIds = PluginManager.installed().mapTo(mutableSetOf()) { it.internalName }
-    private val unopenedPluginIds = mutableSetOf<String>()
     private var current: Source? = null
 
     /** The one extension Home shows, for its Search button (null for a combined view). */
@@ -253,26 +249,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         fun buildRows() {
             sourceRows.clear()
             orderedSources.forEach { src ->
-                val plugin = src.apis.singleOrNull()?.let { api ->
-                    PluginManager.loaded.values.firstOrNull { loaded -> loaded.providers.any { it === api } }
-                }
-                val repositoryLabel = plugin?.data?.repositoryUrl?.let { url ->
-                    runCatching {
-                        val uri = java.net.URI(url)
-                        val segments = uri.path.trim('/').split('/').filter { it.isNotBlank() }
-                        val repoName = if (segments.lastOrNull() == "repo.json" && segments.size >= 2) segments[1] else {
-                            segments.lastOrNull()?.takeIf { it != "repo.json" } ?: uri.host ?: url
-                        }
-                        repoName.replace('-', ' ').replace('_', ' ')
-                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-                    }.getOrDefault(url)
-                }
-                val isNew = plugin?.data?.internalName?.let { it in unopenedPluginIds } == true
                 val row = Popover.row(
                     if (src.key == FEED) icon(Icons.APPS, 18.0)
                     else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
-                    src.label + if (isNew) "   NEW" else "",
-                    repositoryLabel ?: if (src.key == FEED) "${src.apis.size} extensions" else null,
+                    src.label,
+                    if (src.key == FEED) "${src.apis.size} extensions" else null,
                     selected = src == current,
                 ) { select(src) }.apply {
                     userData = src.key
@@ -485,10 +466,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private fun refreshProviders(force: Boolean = false) {
         // Provider registration is incremental: resolve the saved source as soon as it
         // appears instead of waiting for every installed extension to finish loading.
-        val installedNow = PluginManager.installed()
-        installedNow.forEach { data ->
-            if (knownPluginIds.add(data.internalName)) unopenedPluginIds += data.internalName
-        }
         val fresh = Engine.providers().filter { it.hasMainPage }
         val feed = Catalogs.feedProviders(fresh).takeIf { Catalogs.multiFeed && it.isNotEmpty() }
         val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) + fresh.map { Source(it.name, it.name, listOf(it)) }
@@ -544,11 +521,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         sourceButton.text = source.label
         sourceButton.isVisible = sources.size > 1 || source.key == FEED
         Settings.lastHomeProvider = source.key
-        // Opening a source acknowledges its NEW marker.
-        source.apis.singleOrNull()?.let { api ->
-            PluginManager.loaded.values.firstOrNull { plugin -> plugin.providers.any { it === api } }
-                ?.data?.internalName?.let { unopenedPluginIds.remove(it) }
-        }
         source.apis.singleOrNull()?.let { api ->
             PluginManager.loaded.values.firstOrNull { plugin -> plugin.providers.any { it === api } }
                 ?.data?.internalName?.let { Settings.lastHomePlugin = it }
