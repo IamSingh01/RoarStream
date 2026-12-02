@@ -154,6 +154,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val list = VBox(2.0)
         val sourceRows = mutableListOf<Node>()
+        var draggingSourceKey: String? = null
 
         fun applyFilter() {
             val query = filter.text.trim()
@@ -166,27 +167,33 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
         }
 
-        fun animateRows(moved: Node, oldIndex: Int, newIndex: Int) {
+        fun animateRows(oldPositions: Map<Node, Int>) {
             list.children.setAll(sourceRows)
             javafx.application.Platform.runLater {
                 sourceRows.forEachIndexed { index, row ->
-                    val delta = (oldIndex - index) * 50.0
-                    row.translateY = if (row === moved) (newIndex - oldIndex) * 50.0 else 0.0
-                    if (row === moved) {
-                        TranslateTransition(Duration.millis(260.0), row).apply {
-                            fromY = (oldIndex - newIndex) * 50.0
-                            toY = 0.0
-                            interpolator = Interpolator.EASE_BOTH
-                            play()
-                        }
-                    } else {
-                        row.opacity = 0.72
-                        javafx.animation.FadeTransition(Duration.millis(220.0), row).apply {
-                            fromValue = 0.72
-                            toValue = 1.0
-                            interpolator = Interpolator.EASE_OUT
-                            play()
-                        }
+                    val oldIndex = oldPositions[row] ?: index
+                    val offset = (oldIndex - index) * 50.0
+                    row.translateY = offset
+                    row.opacity = 0.88
+                    TranslateTransition(Duration.millis(280.0), row).apply {
+                        fromY = offset
+                        toY = 0.0
+                        interpolator = Interpolator.EASE_BOTH
+                        play()
+                    }
+                    javafx.animation.FadeTransition(Duration.millis(240.0), row).apply {
+                        fromValue = 0.88
+                        toValue = 1.0
+                        interpolator = Interpolator.EASE_OUT
+                        play()
+                    }
+                    javafx.animation.ScaleTransition(Duration.millis(220.0), row).apply {
+                        fromX = 0.985
+                        fromY = 0.985
+                        toX = 1.0
+                        toY = 1.0
+                        interpolator = Interpolator.EASE_OUT
+                        play()
                     }
                 }
             }
@@ -243,14 +250,15 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 row.setOnDragDetected { event ->
                     if (holdArmed) {
+                        draggingSourceKey = src.key
                         row.startDragAndDrop(TransferMode.MOVE)
                             .setContent(ClipboardContent().apply { putString(src.key) })
                         event.consume()
                     }
                 }
                 row.setOnDragOver { event ->
-                    val key = if (event.dragboard.hasString()) event.dragboard.string else null
-                    if (holdArmed && key != null && key != src.key && orderedSources.any { it.key == key }) {
+                    val key = draggingSourceKey
+                    if (key != null && key != src.key && orderedSources.any { it.key == key }) {
                         event.acceptTransferModes(TransferMode.MOVE)
                     }
                     event.consume()
@@ -263,13 +271,21 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 row.setOnDragExited {
                     row.style = if (holdArmed) "-fx-background-color: rgba(255,255,255,0.16); -fx-background-radius: 12;" else ""
                 }
+                row.setOnDragDone {
+                    draggingSourceKey = null
+                    holdArmed = false
+                    row.style = ""
+                    row.scaleX = 1.0
+                    row.scaleY = 1.0
+                }
                 row.setOnDragDropped { event ->
-                    val key = event.dragboard.string
+                    val key = draggingSourceKey ?: event.dragboard.string
                     val oldIndex = orderedSources.indexOfFirst { it.key == key }
                     val newIndex = orderedSources.indexOfFirst { it.key == src.key }
                     val moved = sourceRows.firstOrNull { it.userData == key }
                     val success = oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex && moved != null
                     if (success) {
+                        val oldPositions = sourceRows.withIndex().associate { it.value to it.index }
                         val item = orderedSources.removeAt(oldIndex)
                         orderedSources.add(newIndex, item)
                         sourceRows.remove(moved)
@@ -278,7 +294,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         moved.style = ""
                         moved.scaleX = 1.0
                         moved.scaleY = 1.0
-                        animateRows(moved, oldIndex, newIndex)
+                        animateRows(oldPositions)
                     }
                     event.isDropCompleted = success
                     event.consume()
