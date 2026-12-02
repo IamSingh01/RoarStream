@@ -8,6 +8,7 @@ import javafx.animation.PauseTransition
 import javafx.geometry.Pos
 import javafx.scene.control.Alert
 import javafx.scene.control.ButtonType
+import javafx.scene.control.Button
 import javafx.scene.input.MouseButton
 import javafx.scene.input.MouseEvent
 import javafx.util.Duration
@@ -152,30 +153,35 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
             }
         }
 
-        // A deliberate five-second press on the source badge/name opens confirmation.
-        // Releasing or beginning a drag cancels the timer; moving between name labels
-        // does not accidentally cancel it.
-        listOf<Node>(badge, text).forEach { target ->
-            target.addEventHandler(MouseEvent.MOUSE_PRESSED) {
-                if (it.button == MouseButton.PRIMARY) hold.playFromStart()
+        // Long-press anywhere on the provider card (except its action buttons).
+        // Drag detection cancels the timer, so sorting never triggers the NSFW prompt.
+        fun isActionButton(target: Any?): Boolean {
+            var node = target as? Node
+            while (node != null && node !== card) {
+                if (node is Button) return true
+                node = node.parent
             }
-            target.addEventHandler(MouseEvent.MOUSE_RELEASED) { hold.stop() }
-            target.addEventHandler(MouseEvent.DRAG_DETECTED) { hold.stop() }
+            return false
+        }
+        card.addEventHandler(MouseEvent.MOUSE_PRESSED) {
+            if (it.button == MouseButton.PRIMARY && !isActionButton(it.target)) {
+                hold.playFromStart()
+            }
         }
         card.addEventHandler(MouseEvent.MOUSE_RELEASED) { hold.stop() }
-        // If JavaFX does not deliver a click after the modal confirmation, clear the
-        // stale suppression on the next genuine press so it cannot swallow a later tap.
-        card.addEventHandler(MouseEvent.MOUSE_PRESSED) {
-            if (suppressNextClick) suppressNextClick = false
-        }
-        card.setOnDragDetected { e ->
+        card.addEventHandler(MouseEvent.DRAG_DETECTED) { e ->
             hold.stop()
-            card.startDragAndDrop(TransferMode.MOVE)
-                .setContent(ClipboardContent().apply { putString(api.name) })
-            e.consume()
+            if (!isActionButton(e.target)) {
+                card.startDragAndDrop(TransferMode.MOVE)
+                    .setContent(ClipboardContent().apply { putString(api.name) })
+                e.consume()
+            }
         }
         card.setOnDragOver { e ->
-            if (e.dragboard.hasString() && e.gestureSource != card) e.acceptTransferModes(TransferMode.MOVE)
+            val draggedName = if (e.dragboard.hasString()) e.dragboard.string else null
+            if (draggedName != null && draggedName in visible.map { it.name } && draggedName != api.name) {
+                e.acceptTransferModes(TransferMode.MOVE)
+            }
             e.consume()
         }
         card.setOnDragEntered { if (it.gestureSource != card) card.styleClass += "drop-target" }
