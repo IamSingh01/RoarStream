@@ -703,7 +703,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             renderDots()
             if (items.size > 1) timer.play()
             // Fetch details for the first slides ahead of time.
-            items.take(3).forEach { fetch(it) }
+            items.take(2).forEach { fetch(it) }
         }
 
         private fun onScreen(): Boolean =
