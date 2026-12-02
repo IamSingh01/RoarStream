@@ -63,8 +63,12 @@ object Engine {
     init { ContentFilter.syncAdult() }
     private val threads = AtomicInteger()
 
-    /** Extension code runs on its own pool so a misbehaving extension cannot starve the UI or IO. */
-    val dispatcher = Executors.newFixedThreadPool(64) { r ->
+    /**
+     * Keep extension work off the UI/IO threads without creating dozens of competing
+     * workers on lower-core desktop machines. Network requests remain concurrent, but
+     * CPU-heavy .cs3 translation and provider code use a bounded worker pool.
+     */
+    val dispatcher = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors().coerceIn(4, 12)) { r ->
         Thread(r, "extension-${threads.incrementAndGet()}").apply { isDaemon = true }
     }.asCoroutineDispatcher()
 

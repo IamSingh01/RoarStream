@@ -597,8 +597,32 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             else if (offline) offlineState { current?.let { select(it, force = true) } }
             else emptyState(Icons.INFO, "Nothing here", "${current?.label} returned no home sections. Its site may be down or blocked — try Settings → Network & DNS, or use Search.")
         }
-        body.children.setAll(nodes)
+        updateBodyChildren(nodes)
         javafx.application.Platform.runLater { updateTopBar() }
+    }
+
+    /**
+     * Reconcile the visible shelves instead of clearing and re-adding every child on
+     * each catalog response. Keeping the unchanged prefix and suffix attached avoids
+     * needless scene-graph churn and preserves the existing cards while new rows arrive.
+     */
+    private fun updateBodyChildren(nodes: List<Node>) {
+        val children = body.children
+        var prefix = 0
+        while (prefix < children.size && prefix < nodes.size && children[prefix] === nodes[prefix]) {
+            prefix++
+        }
+
+        var oldEnd = children.size - 1
+        var newEnd = nodes.size - 1
+        while (oldEnd >= prefix && newEnd >= prefix && children[oldEnd] === nodes[newEnd]) {
+            oldEnd--
+            newEnd--
+        }
+
+        if (oldEnd < prefix && newEnd < prefix) return
+        if (oldEnd >= prefix) children.subList(prefix, oldEnd + 1).clear()
+        if (newEnd >= prefix) children.addAll(prefix, nodes.subList(prefix, newEnd + 1))
     }
 
     private fun shelf(row: Engine.HomeSection, mixed: Boolean): Node {
