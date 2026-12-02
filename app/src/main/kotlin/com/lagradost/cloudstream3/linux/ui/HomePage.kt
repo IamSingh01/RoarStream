@@ -157,8 +157,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val list = VBox(2.0)
         val sourceRows = mutableListOf<Node>()
-        val folderList = VBox(2.0)
-        val folderContainer = VBox(4.0)
+        val folderList = VBox(3.0).apply {
+            padding = javafx.geometry.Insets(8.0)
+            style = "-fx-background-color: rgba(10, 12, 32, 0.62); -fx-background-radius: 12; -fx-border-color: rgba(160, 170, 220, 0.22); -fx-border-radius: 12;"
+        }
+        val folderContainer = VBox(6.0).apply {
+            padding = javafx.geometry.Insets(0.0, 0.0, 8.0, 0.0)
+        }
         var folderExpanded = true
         var draggingSourceKey: String? = null
 
@@ -171,17 +176,34 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 .replace("\\\\.", ".")
                 .replace("\\.", ".")
                 .trimEnd('/')
-            val phisherRepo = normalized.startsWith("raw.githubusercontent.com/phisher98/") &&
-                normalized.contains("/builds/") && normalized.endsWith(".json")
-            val gizliKeyifRepo = normalized == "raw.githubusercontent.com/kraptor123/cs-gizlikeyif/refs/heads/master/repo.json"
+            val parts = normalized.split('/')
+            // cloudstreamrepo://raw.githubusercontent.com/phisher98/<repo>/builds/<name>.json
+            // The repository and JSON filename vary; the owner and builds path are fixed.
+            val phisherRepo = parts.size == 5 &&
+                parts[0] == "raw.githubusercontent.com" &&
+                parts[1] == "phisher98" &&
+                parts[3] == "builds" &&
+                parts[4].endsWith(".json")
+            val gizliKeyifRepo = normalized ==
+                "raw.githubusercontent.com/kraptor123/cs-gizlikeyif/refs/heads/master/repo.json"
             return phisherRepo || gizliKeyifRepo
         }
 
-        val sourceRepository = PluginManager.loaded.values
-            .flatMap { loaded -> loaded.providers.map { provider -> provider.name to loaded.data.repositoryUrl } }
-            .toMap()
+        // Resolve each registered provider back to the installed extension record that owns it.
+        // This avoids relying on the provider's display name or on a repository's plugin naming.
+        val repositoryByPluginFile = PluginManager.loaded.values.associate { loaded ->
+            loaded.instance.filename to loaded.data.repositoryUrl
+        }
+        val repositoryByProviderName = PluginManager.loaded.values
+            .flatMap { loaded ->
+                loaded.providers.map { provider ->
+                    provider.name to repositoryByPluginFile[provider.sourcePlugin]
+                }
+            }.toMap()
         val folderSourceKeys = sources.filter { source ->
-            source.key != FEED && source.apis.any { api -> isTargetRepository(sourceRepository[api.name]) }
+            source.key != FEED && source.apis.any { api ->
+                isTargetRepository(repositoryByProviderName[api.name])
+            }
         }.map { it.key }.toSet()
 
         lateinit var renderSourceRows: () -> Unit
@@ -212,7 +234,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             folderHeader.isVisible = folderRows.isNotEmpty()
             folderHeader.isManaged = folderRows.isNotEmpty()
             folderContainer.children.setAll(folderHeader, folderList)
-            list.children.setAll(listOf(folderContainer) + regularRows)
+            list.children.setAll((if (folderRows.isNotEmpty()) listOf(folderContainer) else emptyList()) + regularRows)
             folderHeader.opacity = 1.0
         }
 
