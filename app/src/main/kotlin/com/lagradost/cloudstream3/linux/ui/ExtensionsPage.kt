@@ -77,7 +77,7 @@ class ExtensionsPage : StackPane(), Refreshable {
     private lateinit var scroll: ScrollPane
     // Build extension cards in small batches instead of creating every installed extension
     // as soon as the page opens. Additional batches are added as the user scrolls down.
-    private val pageSize = 50
+    private val pageSize = 30
     private var currentPage = 0
     private var showAllExtensions = false
     // Reuse card nodes across provider-state updates instead of rebuilding dozens of controls.
@@ -400,7 +400,7 @@ class ExtensionsPage : StackPane(), Refreshable {
     private fun renderPageControls() {
         val controls = (grid.parent as? VBox)?.children?.lastOrNull() as? HBox ?: return
         controls.children.clear()
-        if (view.selected != 0 || rows.isEmpty()) return
+        if (rows.isEmpty()) return
 
         val pageCount = (rows.size + pageSize - 1) / pageSize
         controls.children += label(
@@ -408,7 +408,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                 "Page ${currentPage + 1} of $pageCount · ${rows.size} extensions",
             "muted", "small"
         )
-        if (!showAllExtensions) {
+        if (!showAllExtensions || view.selected != 0) {
             controls.children += button("‹", null, "btn-ghost", "btn-small") {
                 if (currentPage > 0) {
                     currentPage--
@@ -434,18 +434,20 @@ class ExtensionsPage : StackPane(), Refreshable {
                 }
             }.apply { isDisable = currentPage >= pageCount - 1 }
         }
-        controls.children += button(if (showAllExtensions) "Show 50" else "Show all", null, "btn-ghost", "btn-small") {
-            showAllExtensions = !showAllExtensions
-            currentPage = 0
-            renderGrid()
-            renderPageControls()
+        if (view.selected == 0) {
+            controls.children += button(if (showAllExtensions) "Show 30" else "Show all", null, "btn-ghost", "btn-small") {
+                showAllExtensions = !showAllExtensions
+                currentPage = 0
+                renderGrid()
+                renderPageControls()
+            }
         }
     }
 
     /** Render one page of the catalogue; the All tab can optionally show every result. */
     private fun renderGrid() {
         val w = cardWidth()
-        val visibleRows = if (view.selected == 0 && !showAllExtensions) {
+        val visibleRows = if (view.selected != 0 || !showAllExtensions) {
             rows.drop(currentPage * pageSize).take(pageSize)
         } else rows
         val nodes = visibleRows.map { row ->
