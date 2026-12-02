@@ -387,9 +387,13 @@ class AppWindow(val stage: Stage) : StackPane() {
             // provider registration and can paint that provider's persisted catalog cache
             // without waiting for the slowest extension in the installation.
             val loading = launch {
+                val pluginLoadStarted = System.nanoTime()
                 val failures = withContext(Engine.dispatcher) { PluginManager.loadAll() }
+                System.err.println("I/startup: extension loading ${(System.nanoTime() - pluginLoadStarted) / 1_000_000} ms")
                 PluginManager.completeInitialLoad()
+                val addonsStarted = System.nanoTime()
                 runCatching { com.lagradost.cloudstream3.linux.StremioAddons.preinstall() }
+                System.err.println("I/startup: Stremio add-on restore ${(System.nanoTime() - addonsStarted) / 1_000_000} ms")
                 PluginManager.bumpVersion()
                 com.lagradost.cloudstream3.linux.CloudBackup.startAuto()
                 if (failures.isNotEmpty()) {
