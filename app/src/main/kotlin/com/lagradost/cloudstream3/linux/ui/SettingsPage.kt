@@ -542,7 +542,45 @@ class SettingsPage : StackPane(), Refreshable {
                 button(null, Icons.REFRESH, "btn-ghost", "btn-small") { field.clear(); save() }.tooltip("Use the default address"),
             ))
         }
+        val exportList = {
+            buildString {
+                appendLine("RoarStream installed provider address list")
+                appendLine("Generated: ${java.time.LocalDateTime.now()}")
+                appendLine("Providers: ${apis.size}")
+                appendLine()
+                apis.sortedBy { it.name.lowercase() }.forEachIndexed { index, api ->
+                    val original = SiteOverrides.original(api)
+                    val current = SiteOverrides.get(api)?.takeIf { it.isNotBlank() } ?: original
+                    appendLine("${index + 1}. ${api.name}")
+                    appendLine("   Extension: ${api.sourcePlugin}")
+                    appendLine("   Address: $current")
+                    if (current != original) appendLine("   Default address: $original")
+                    appendLine("   Provider class: ${api.javaClass.name}")
+                    appendLine()
+                }
+            }
+        }
+        val exportControls = hbox(8.0,
+            button("Copy provider list", Icons.COPY, "btn-ghost", "btn-small") {
+                val content = javafx.scene.input.ClipboardContent().apply { putString(exportList()) }
+                javafx.scene.input.Clipboard.getSystemClipboard().setContent(content)
+                Toasts.show("Provider list copied — paste it into this chat")
+            },
+            button("Save provider list", Icons.DOWNLOAD, "btn-ghost", "btn-small") {
+                val chooser = FileChooser().apply {
+                    title = "Save RoarStream provider list"
+                    initialFileName = "roarstream-provider-list.txt"
+                    extensionFilters += FileChooser.ExtensionFilter("Text files", "*.txt")
+                }
+                chooser.showSaveDialog(scene?.window)?.let { file ->
+                    runCatching { file.writeText(exportList()) }
+                        .onSuccess { Toasts.show("Provider list saved: ${file.name}") }
+                        .onFailure { Toasts.show("Couldn't save provider list: ${it.message}", seconds = 8.0) }
+                }
+            },
+        )
         return section("Site addresses",
+            row("Share your installed provider list", "Copy the complete list to paste here, or save it as a text file and attach it to the chat. Includes each provider's active address and its default address when overridden.", exportControls),
             row("When a site moves", "Streaming sites often change domain before their extension is updated. Enter the new address (e.g. https://newsite.example) to keep using the extension.", Region()),
             *rows.ifEmpty { listOf(label("No extensions installed.", "muted")) }.toTypedArray(),
         )
