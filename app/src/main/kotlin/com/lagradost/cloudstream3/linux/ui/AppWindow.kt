@@ -150,8 +150,10 @@ class AppWindow(val stage: Stage) : StackPane() {
             pad(0.0, 0.0, 28.0, 0.0)
         }
         Toasts.host = toastHost
-        StackPane.setAlignment(statusPill, Pos.TOP_RIGHT)
-        StackPane.setMargin(statusPill, Insets(16.0, 22.0, 0.0, 0.0))
+        // Keep startup progress between the source selector and search/profile controls.
+        // Anchoring it to the far right made it overlap the top-bar actions.
+        StackPane.setAlignment(statusPill, Pos.TOP_LEFT)
+        StackPane.setMargin(statusPill, Insets(16.0, 0.0, 0.0, 360.0))
         // Static splash only; no animated waves or intro sequence on any launch.
         splash = SplashScreen()
         children.addAll(wallpaper, layout, statusPill, overlay, toastHost, playerLayer, splash)
