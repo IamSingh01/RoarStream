@@ -30,6 +30,7 @@ import javafx.scene.layout.VBox
 import javafx.scene.paint.Color
 import javafx.stage.Stage
 import javafx.util.Duration
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -418,14 +419,23 @@ class AppWindow(val stage: Stage) : StackPane() {
             // provider registration and can paint that provider's persisted catalog cache
             // without waiting for the slowest extension in the installation.
             val loading = launch {
+                // Restore Stremio add-ons at the same time as extensions. A saved Home source
+                // may be a Stremio catalog; waiting for every CloudStream extension first
+                // unnecessarily leaves that source idle behind the splash screen.
+                val addonsStarted = System.nanoTime()
+                val addonRestore = async {
+                    runCatching { com.lagradost.cloudstream3.linux.StremioAddons.preinstall() }
+                        .also { result ->
+                            result.onFailure { System.err.println("W/startup: Stremio add-on restore failed: $it") }
+                            System.err.println("I/startup: Stremio add-on restore ${(System.nanoTime() - addonsStarted) / 1_000_000} ms; added=${result.getOrDefault(emptyList()).size}")
+                        }
+                }
+
                 val pluginLoadStarted = System.nanoTime()
                 System.err.println("I/startup: extension loading started")
                 val failures = withContext(Engine.dispatcher) { PluginManager.loadAll() }
                 System.err.println("I/startup: extension loading ${(System.nanoTime() - pluginLoadStarted) / 1_000_000} ms; providers=${Engine.providers().size}")
-                val addonsStarted = System.nanoTime()
-                val addonRestore = runCatching { com.lagradost.cloudstream3.linux.StremioAddons.preinstall() }
-                addonRestore.onFailure { System.err.println("W/startup: Stremio add-on restore failed: $it") }
-                System.err.println("I/startup: Stremio add-on restore ${(System.nanoTime() - addonsStarted) / 1_000_000} ms; added=${addonRestore.getOrDefault(emptyList()).size}")
+                val restoredAddons = addonRestore.await()
                 // Home uses this flag to decide when it is safe to show the final empty state.
                 // Set it only after both extension and built-in Stremio restoration have finished.
                 PluginManager.completeInitialLoad()
