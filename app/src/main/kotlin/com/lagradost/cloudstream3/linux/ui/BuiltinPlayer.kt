@@ -233,7 +233,6 @@ class BuiltinPlayer(
             spacer(),
             clock,
             sourceChip,
-            if (com.lagradost.cloudstream3.linux.Os.isMac) button("Mini player", null, "btn-ghost", "btn-small") { enterMiniPlayer() } else spacer(),
         ).apply { styleClass += "player-top" }
 
         val left = hbox(4.0,
@@ -254,6 +253,9 @@ class BuiltinPlayer(
             iconButton(Icons.ASPECT, "Picture: zoom, anime enhance, HDR (Z)") { showZoom() },
             iconButton(Icons.CAMERA, "Screenshot (Shift+S)") { screenshot() },
             iconButton(Icons.FULLSCREEN, "Full screen (F)") { toggleFullscreen() },
+            if (com.lagradost.cloudstream3.linux.Os.isMac)
+                iconButton(Icons.PICTURE_IN_PICTURE, "Picture in picture") { enterMiniPlayer() }
+            else spacer(),
         )
         bottom = VBox(6.0, seek, hbox(8.0, left, spacer(), right)).apply { styleClass += "player-bottom" }
 
@@ -656,40 +658,44 @@ class BuiltinPlayer(
         val main = Nav.window.stage
         if (main.isFullScreen) main.isFullScreen = false
 
-        val root = VBox(8.0).apply {
+        val root = VBox(6.0).apply {
             styleClass += "mini-player-root"
-            padding = javafx.geometry.Insets(10.0)
-            style = "-fx-background-color: #111111;"
+            padding = javafx.geometry.Insets(8.0)
+            style = "-fx-background-color: #090909;"
         }
-        val controls = HBox(8.0).apply {
+        val controls = HBox(6.0).apply {
             alignment = Pos.CENTER
             styleClass += "mini-player-controls"
+            padding = javafx.geometry.Insets(2.0, 0.0, 0.0, 0.0)
         }
-        fun miniButton(text: String, action: () -> Unit) = button(text, null, "btn-ghost", "btn-small") {
-            action()
-        }
+        fun miniButton(icon: String, tooltip: String, action: () -> Unit) =
+            iconButton(icon, tooltip, "mini-player-control") { action() }
+
         controls.children.addAll(
-            miniButton("−10s") { skip(-10_000) },
-            miniButton("Play / Pause") { togglePause() },
-            miniButton("+10s") { skip(10_000) },
-            miniButton("${engine.rate()}×") {
+            miniButton(Icons.REPLAY_10, "Back 10 seconds") { skip(-10_000) },
+            miniButton(Icons.PLAY, "Play or pause") { togglePause() },
+            miniButton(Icons.FORWARD_10, "Forward 10 seconds") { skip(10_000) },
+            button("${engine.rate()}×", Icons.SPEED, "btn-ghost", "btn-small", "mini-player-speed") {
                 val rates = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
                 val index = rates.indexOfFirst { abs(it - engine.rate()) < 0.01f }
                 val nextRate = rates[(index + 1).coerceAtLeast(0) % rates.size]
                 setRate(nextRate)
                 miniSpeedButton?.text = "${nextRate}×"
             }.also { miniSpeedButton = it },
-            miniButton("Return") { restoreFromMiniPlayer() },
-            miniButton("×") { quit() },
+            miniButton(Icons.BACK, "Return to player") { restoreFromMiniPlayer() },
+            miniButton(Icons.CLOSE, "Close playback") { quit() },
         )
+
         // A JavaFX Node can have only one parent; detach it from the full player before docking it.
         children.remove(video)
         root.children.addAll(video, controls)
         val floating = Stage(StageStyle.UTILITY).apply {
-            title = "RoarStream · $title"
+            title = "RoarStream"
             isAlwaysOnTop = true
             isResizable = true
-            scene = Scene(root, 520.0, 330.0).apply {
+            minWidth = 360.0
+            minHeight = 240.0
+            scene = Scene(root, 480.0, 300.0).apply {
                 stylesheets.addAll(main.scene.stylesheets)
             }
             setOnCloseRequest { event ->
@@ -702,8 +708,8 @@ class BuiltinPlayer(
         // Hide the main window while the video is in its floating window; don't stop playback.
         floating.show()
         main.hide()
-        floating.width = 520.0
-        floating.height = 330.0
+        floating.width = 480.0
+        floating.height = 300.0
     }
 
     private fun restoreFromMiniPlayer() {
