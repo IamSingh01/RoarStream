@@ -81,6 +81,28 @@ class GlobalSearchFlowTest {
         assertEquals(2, attempts)
     }
     @Test
+    fun `View All session uses the shared 100-page safety limit`() = runBlocking {
+        var calls = 0
+        val session = ViewAllSearchSession(
+            firstPage = listOf(1),
+            firstHasNext = true,
+            keyOf = { it },
+        ) { page ->
+            calls++
+            SearchPageResult(listOf(page), hasNext = true)
+        }
+
+        while (session.hasNext) {
+            assertTrue(session.loadNext())
+        }
+
+        assertEquals(99, calls)
+        assertEquals(100, session.items.size)
+        assertFalse(session.hasNext)
+        assertFalse(session.loadNext())
+    }
+
+    @Test
     fun `1000 independent search sessions complete without cross talk`() = runBlocking {
         val flows = (0 until 1_000).map { user ->
             async {
