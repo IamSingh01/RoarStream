@@ -761,9 +761,12 @@ class BuiltinPlayer(
             }
         }
 
-        // Drag the PiP by grabbing anywhere on the video, excluding its controls.
-        var dragOffsetX = 0.0
-        var dragOffsetY = 0.0
+        // Drag from anywhere in the PiP to reposition it. A click still reaches
+        // the underlying control; the window only moves after a small drag threshold.
+        var dragStartX = 0.0
+        var dragStartY = 0.0
+        var dragWindowX = 0.0
+        var dragWindowY = 0.0
         var movingWindow = false
         var resizeGripNode: Node? = null
         fun isInside(node: Node?, parent: Node): Boolean {
@@ -777,39 +780,42 @@ class BuiltinPlayer(
         root.addEventFilter(MouseEvent.MOUSE_PRESSED) { event ->
             val target = event.target as? Node
             movingWindow = event.button == MouseButton.PRIMARY &&
-                target != null &&
-                !isInside(target, topOverlay) &&
-                !isInside(target, bottomOverlay) &&
-                resizeGripNode?.let { !isInside(target, it) } != false
+                target != null && resizeGripNode?.let { !isInside(target, it) } != false
             if (movingWindow) {
-                dragOffsetX = event.screenX - floating.x
-                dragOffsetY = event.screenY - floating.y
+                dragStartX = event.screenX
+                dragStartY = event.screenY
+                dragWindowX = floating.x
+                dragWindowY = floating.y
             }
         }
         root.addEventFilter(MouseEvent.MOUSE_DRAGGED) { event ->
-            if (movingWindow && event.isPrimaryButtonDown &&
-                (resizeGripNode == null || !isInside(event.target as? Node, resizeGripNode!!))) {
-                floating.x = event.screenX - dragOffsetX
-                floating.y = event.screenY - dragOffsetY
-                event.consume()
+            if (movingWindow && event.isPrimaryButtonDown) {
+                val dx = event.screenX - dragStartX
+                val dy = event.screenY - dragStartY
+                if (abs(dx) + abs(dy) > 3.0) {
+                    floating.x = dragWindowX + dx
+                    floating.y = dragWindowY + dy
+                    event.consume()
+                }
             }
         }
         root.addEventFilter(MouseEvent.MOUSE_RELEASED) { movingWindow = false }
 
-        // A visible, reliably hit-testable bottom-right grip resizes the undecorated window.
+        // Bottom-left grip: dragging left/right resizes width while keeping the
+        // opposite edge fixed; dragging down/up changes the height.
         val resizeGrip = Region().apply {
-            minWidth = 22.0
-            minHeight = 22.0
-            prefWidth = 22.0
-            prefHeight = 22.0
-            maxWidth = 22.0
-            maxHeight = 22.0
-            cursor = Cursor.SE_RESIZE
-            style = "-fx-background-color: rgba(255,255,255,0.22); -fx-background-radius: 3 0 0 0;"
+            minWidth = 24.0
+            minHeight = 24.0
+            prefWidth = 24.0
+            prefHeight = 24.0
+            maxWidth = 24.0
+            maxHeight = 24.0
+            cursor = Cursor.SW_RESIZE
+            style = "-fx-background-color: rgba(255,255,255,0.28); -fx-background-radius: 0 3 0 0;"
         }
         resizeGripNode = resizeGrip
         val resizeOverlay = StackPane(resizeGrip).apply {
-            alignment = Pos.BOTTOM_RIGHT
+            alignment = Pos.BOTTOM_LEFT
             isPickOnBounds = false
             maxWidth = Double.MAX_VALUE
             maxHeight = Double.MAX_VALUE
@@ -819,16 +825,20 @@ class BuiltinPlayer(
         var resizeStartY = 0.0
         var resizeStartWidth = 0.0
         var resizeStartHeight = 0.0
+        var resizeRight = 0.0
         resizeGrip.setOnMousePressed { event ->
             resizeStartX = event.screenX
             resizeStartY = event.screenY
             resizeStartWidth = floating.width
             resizeStartHeight = floating.height
+            resizeRight = floating.x + floating.width
             revealMiniControls()
             event.consume()
         }
         resizeGrip.setOnMouseDragged { event ->
-            floating.width = (resizeStartWidth + event.screenX - resizeStartX).coerceAtLeast(320.0)
+            val newWidth = (resizeStartWidth - (event.screenX - resizeStartX)).coerceAtLeast(320.0)
+            floating.width = newWidth
+            floating.x = resizeRight - newWidth
             floating.height = (resizeStartHeight + event.screenY - resizeStartY).coerceAtLeast(180.0)
             revealMiniControls()
             event.consume()
