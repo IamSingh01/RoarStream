@@ -174,9 +174,12 @@ class PersistentCookieJar(private val file: File) : CookieJar {
 
     private fun key(c: Cookie) = "${c.domain}|${c.path}|${c.name}"
 
+    /** Keep the cookie and its persistence flag in sync across concurrent OkHttp calls. */
+    @Synchronized
     private fun put(cookie: Cookie, persist: Boolean) {
-        store[key(cookie)] = cookie
-        persistent[key(cookie)] = persist
+        val key = key(cookie)
+        store[key] = cookie
+        persistent[key] = persist
     }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -184,12 +187,20 @@ class PersistentCookieJar(private val file: File) : CookieJar {
         if (cookies.any { it.persistent }) save()
     }
 
-    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+    override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(this) {
         val now = System.currentTimeMillis()
-        store.entries.removeIf { it.value.expiresAt < now }
-        return store.values.filter { it.matches(url) }
+        // Remove the companion metadata only when the matching expired cookie was removed.
+        // Synchronization prevents a concurrent Set-Cookie from replacing it between the
+        // cookie removal and metadata cleanup.
+        store.entries.removeIf { (key, cookie) ->
+            cookie.expiresAt < now && store.remove(key, cookie).also { removed ->
+                if (removed) persistent.remove(key)
+            }
+        }
+        store.values.filter { it.matches(url) }
     }
 
+    @Synchronized
     fun clear() {
         store.clear()
         persistent.clear()
