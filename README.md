@@ -1,160 +1,54 @@
-# RoarStream
-
-<p align="center"><img src="app/src/main/resources/ui/icon.png" width="128" alt="RoarStream white lion emblem on black"></p>
-
-<p align="center"><b>Movies, series, anime and Live TV on Android phones, tablets and TV, Windows, Mac, Linux and the web.</b><br>
-Developed by <b>Aman Singh</b></p>
-
-![RoarStream: Home](docs/screenshots/home.jpg)
-
-> **Testing notes (11.0.0).** The Mac and Linux apps are built and checked automatically but haven't been tested by hand yet, so please report anything odd. On Windows the first launch after installing can be slow and laggy for a minute while the app sets itself up and loads an earlier backup; give it a moment and it runs smoothly after that.
-
-> **Disclaimer.** RoarStream is only a media player and organiser. It does not host, provide, link to or endorse any movies, shows, channels or other content, and it ships with no content sources. You add your own extensions, add-ons and playlists and are responsible for having the rights to whatever you play. Titles, posters and logos belong to their owners and appear in the screenshots only to show how the app looks.
-
-RoarStream runs **CloudStream extensions and Stremio add-ons**, from the same repositories the official CloudStream
-Android app uses, with no changes to the extensions. *(Formerly "CloudStream for Linux"; your extensions, profiles,
-library and downloads carry over.)*
-
-> [!NOTE]
-> **This is a personal project, and it isn't perfect.** I add features and fix things over time, so some parts may
-> not work as expected yet. If something breaks or you have an idea, please
-> **[report it / create an issue](https://github.com/IamSingh01/stream-goat/issues/new)**. In the app you can also use
-> *Report a glitch* (Settings → About, shake your phone, or F12 on a computer), which fills in your version, device and a screenshot for you.
-
 <p align="center">
-<a href="https://sherazi5110.github.io/stream-goat/"><img src="https://img.shields.io/badge/Website-e11d48?style=for-the-badge" alt="Website"></a>
-<a href="https://github.com/IamSingh01/stream-goat/releases/latest"><img src="https://img.shields.io/badge/Download-16a34a?style=for-the-badge&logo=github&logoColor=white" alt="Download"></a>
-<a href="https://sherazi5110.github.io/stream-goat/app/"><img src="https://img.shields.io/badge/Open%20the%20web%20version-2563eb?style=for-the-badge" alt="Open the web version"></a>
-<a href="INSTALL.md"><img src="https://img.shields.io/badge/Full%20install%20guide-7c3aed?style=for-the-badge" alt="Full install guide"></a>
-<a href="https://discord.gg/PUmEQzJSa"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
-<a href="https://github.com/IamSingh01/stream-goat/releases/tag/test-build"><img src="https://img.shields.io/badge/Test%20pre--release-f59e0b?style=for-the-badge" alt="Test pre-release"></a>
+  <img src="https://raw.githubusercontent.com/IamSingh01/RoarStream/audit/performance-safe-cleanup/packaging/macos/appicon.png" width="144" alt="RoarStream logo">
 </p>
 
+<h1 align="center">RoarStream</h1>
 
-## What it does
+<p align="center">
+  <strong>Stream Goat for Intel Macs.</strong><br>
+  A macOS-focused build for Intel (x86_64) Macs, targeting macOS 11 Big Sur and newer.
+</p>
 
-> **New in 11.0.0:** a big **WATCHED** stamp and Continue / New episodes badges matched across every extension,
-> **one Google Drive backup** that keeps phone, TV and computer in sync, a **TV remote** that stays where you are (Back
-> returns to the same place, every button reachable), and sound for **Dolby / DTS** films on every phone.
-> [All changes](docs/releases/11.0.0.md) · 10.0.1 brought the **mpv** player on computers and small updates inside the
-> app ([10.0.1 changes](docs/releases/10.0.1.md)).
+<p align="center">
+  <a href="https://github.com/IamSingh01/RoarStream/releases/latest"><img src="https://img.shields.io/github/v/release/IamSingh01/RoarStream?style=for-the-badge&logo=apple&logoColor=white" alt="Latest release"></a>
+  <a href="https://github.com/IamSingh01/RoarStream"><img src="https://img.shields.io/github/license/IamSingh01/RoarStream?style=for-the-badge" alt="License"></a>
+</p>
 
-- **One app on every screen:** Android phones, tablets and TV, Windows, Mac, Linux and the web, with the same look.
-- **Your own sources:** CloudStream extensions and repositories, Stremio add-ons, and Live TV from M3U playlists,
-  Xtream Codes logins or the free iptv-org lists by country. The app comes with none: you add what you use.
-- **Live TV** with a TV guide, favourites, region-lock detection and an automatic check that hides channels with broken
-  links.
-- **Sports and music:** live scores for every big sport with news, and a music section with moods, playlists, liked
-  songs and recommendations. YouTube's TV app (ads removed) has its own tab.
-- **Two players (ExoPlayer and VLC):** subtitles from the source or online, subtitle style and sync, audio sync, translation of
-  subtitles, skip intro, next-episode countdown, anime enhance and HDR.
-- **Downloads** for offline watching, with fast multi-connection downloading and quality choice.
-- **Profiles** with animal pictures, PINs and kids profiles.
-- **Look:** themes including Liquid Glass, accent colours, the goat logo in rainbow or your theme colour, and a start
-  animation over glowing waves.
-- **Sync and backup:** WeTrakr scrobbling (now watching and watched at 80%), Google Drive backup every few minutes, and
-  a backup file that moves between devices; restoring brings back your extensions too.
-- **Metadata:** TMDB ratings, backdrops, cast and trailers, IMDb ratings and AniList scores.
-- **Report a glitch:** shake the phone, press F12 (⌘⇧R on a Mac) or use the menu. It opens a filled-in GitHub issue
-  with a screenshot; nothing is sent by the app. If the app closed unexpectedly, it offers the report next time.
+> **Device compatibility:** This repository is specifically for **Intel-based Macs (x86_64)**. For Android phones/tablets/TV, Windows, Linux, web, Apple Silicon Macs, and other devices, use the [main Stream Goat repository](https://github.com/sherazi5110/stream-goat) instead.
 
-## Screenshots
+RoarStream brings the Stream Goat experience to Intel Macs. It is designed for macOS 11+ and supports CloudStream extensions and Stremio add-ons. You add and manage your own sources; the app does not bundle media content.
 
-| | |
-|---|---|
-| ![Home](docs/screenshots/home.jpg) | ![Start animation](docs/screenshots/intro.jpg) |
-| ![Sports: live scores](docs/screenshots/sports.jpg) | ![Music, with the player beside the list](docs/screenshots/music.jpg) |
-| ![Live TV](docs/screenshots/livetv.jpg) | ![YouTube](docs/screenshots/youtube.jpg) |
-| ![Updates inside the app](docs/screenshots/update.jpg) | ![Updates and backup](docs/screenshots/settings-updates.jpg) |
-| ![About](docs/screenshots/about.jpg) | |
+## Download
 
-## Download for your device
+Get the latest Intel Mac build from **[Releases](https://github.com/IamSingh01/RoarStream/releases/latest)**.
 
-Every file is on the **[latest release](https://github.com/IamSingh01/stream-goat/releases/latest)** page.
+1. Download the latest `.dmg` release asset for Intel Macs.
+2. Open the disk image.
+3. Drag RoarStream into Applications.
+4. Launch it from Applications.
 
-### Windows 10 and 11
+If macOS blocks the app because it is not notarized, use **System Settings → Privacy & Security → Open Anyway** only if you trust the build and its source.
 
-| File | What it is |
-|---|---|
-| `roarstream-windows-<version>.msi` | **Installer** (recommended). Installs for your user, no admin password; Start-menu and desktop shortcuts. |
-| `roarstream-windows-<version>-portable.zip` | **Portable**: unzip anywhere (even a USB stick) and run `RoarStream\RoarStream.exe`. |
+## Features
 
-Java and **VLC are included**, so there's nothing else to install. The installer isn't code-signed yet: if Windows says
-*"Windows protected your PC"*, click **More info → Run anyway**. Your data lives in `%APPDATA%\RoarStream`; installing
-a newer `.msi` updates in place. [More: INSTALL.md → Windows](INSTALL.md)
+- Movies, series, anime and Live TV interface.
+- CloudStream extensions and Stremio add-ons.
+- Home-screen source selection and saved-provider restoration.
+- Media playback, subtitles and playback controls.
+- Library, profiles and app settings.
 
-### Android phones, tablets and Android TV
+Feature availability can vary by source, extension, media format and build.
 
-| File | For |
-|---|---|
-| `roarstream-android-arm64-v8a.apk` | Most phones and tablets from the last ~8 years |
-| `roarstream-android-armeabi-v7a.apk` | Android TV, Google TV, Fire TV Stick and most TV boxes (the Google TV Streamer can also use arm64-v8a) |
-| `roarstream-android-universal.apk` | Not sure? This one runs everywhere (larger download) |
+## Other devices
 
-Open the `.apk` on the device and allow *Install unknown apps* when asked. On a TV (Fire TV Stick, Google TV, Android TV, TV boxes), install the **Downloader** app and
-type the code **4564305** (TV version) or **2193283** (universal, any device), or use `adb install`. Both codes always
-get the newest version. The app has a touch layout for phones and a remote-friendly layout for TV (a mouse works too),
-ExoPlayer and VLC, and real **HDR** on HDR screens. **Updating:** 10.0.0 and later install new versions from inside the
-app (Settings → Updates and backup); coming from 9.x, uninstall once first (back up, then restore). [More: INSTALL.md → Android](INSTALL.md#android-phones-tablets-and-android-tv)
+This repository is the Intel Mac-specific build. For all other supported platforms and their installation instructions, visit:
 
-**Google Play Protect warning or block:** on some devices Play Protect says RoarStream "can install harmful apps",
-blocks the install or its updates, or later disables or removes the app by itself (it "disappears" from the TV). That's
-because RoarStream isn't on the Play Store, installs its own updates (Android's "install unknown apps" permission) and
-downloads extensions, like CloudStream; Play Protect flags apps that work this way. The app is open source: its code is
-here for anyone to read. To install it anyway:
-1. At the warning, press **More details → Install anyway**.
-2. Still blocked, or the app keeps disappearing? Turn off Play Protect's scanning, then install again:
-   **phone/tablet:** Play Store → profile picture → Play Protect → ⚙ → turn off *Scan apps with Play Protect*;
-   **Google TV / Android TV:** Play Store → profile → Settings → Google Play Protect → turn off scanning.
-3. App gone from the TV? Settings → Apps → See all apps: if it's there but disabled, press **Enable**; otherwise install it again.
+**[Stream Goat — main repository](https://github.com/sherazi5110/stream-goat)**
 
-Turning Play Protect off is your choice (it also stops checking other apps); turned back on, it may disable or remove
-RoarStream again. Only download RoarStream from this GitHub page or [the website](https://sherazi5110.github.io/stream-goat/).
+## Disclaimer
 
-### Mac (Apple Silicon and Intel)
-
-| File | For |
-|---|---|
-| `roarstream-macos-arm64-<version>.dmg` | Macs with Apple Silicon (M1 or newer). |
-| `roarstream-macos-x86_64-<version>.dmg` | Intel Macs. |
-
-The app isn't signed with an Apple certificate yet: the first time, macOS blocks it. Open **System Settings → Privacy &
-Security**, scroll down and click **Open Anyway** (once).
-
-### Web version
-
-No install: open **[the web version](https://sherazi5110.github.io/stream-goat/app/)** in any browser, or add it to
-your iPhone's home screen. It plays Stremio add-ons with a full player.
-
-### Linux
-
-| File | For |
-|---|---|
-| `roarstream-linux_<version>_amd64.deb` | Ubuntu, Debian, Mint, Pop!_OS, Zorin, ChromeOS: `sudo apt install ./roarstream-linux_<version>_amd64.deb` |
-| `roarstream-linux.flatpak` | Any distro with Flatpak (Fedora, Arch, openSUSE, Steam Deck): `flatpak install --user roarstream-linux.flatpak` |
-| `roarstream-linux-<tag>.tar` | Any Linux with Java 21 and VLC already installed |
-
-The `.deb` and Flatpak bring everything they need (VLC is installed with the `.deb`). The package is still named
-`RoarStream`, with the new app identity and data migration from older installs. Run it as **RoarStream** from your app menu, or
-`roarstream` in a terminal. [More: INSTALL.md → Linux](INSTALL.md)
-
-## More
-
-- [INSTALL.md](INSTALL.md): installing on every system, and building from source.
-- [docs/](docs/): setup guides (Google Drive, WeTrakr, server mode) and release notes.
-- Questions and ideas: the [Discord](https://discord.gg/PUmEQzJSa) or [GitHub issues](https://github.com/IamSingh01/stream-goat/issues).
-
-## Support
-
-RoarStream is free, with no ads and no tracking.
-
-
-[![Join the Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/PUmEQzJSa)
+RoarStream is a media player and organiser. It does not host, provide, link to or endorse movies, shows, channels or other media. It ships without content sources. You are responsible for the extensions, add-ons, playlists and content you choose to use, including ensuring you have the necessary rights.
 
 ## License
 
-GPL-3.0, the same as CloudStream, whose library sources this project compiles.
-
-The built-in player uses [libVLC](https://www.videolan.org/vlc/libvlc.html) (LGPL-2.1, from your system's VLC packages) through [vlcj](https://github.com/caprica/vlcj) (GPL-3.0). Online subtitles come from the OpenSubtitles Stremio addon.
-
-Developed by Aman Singh.
+GPL-3.0. See [LICENSE](LICENSE) for details.
