@@ -224,8 +224,8 @@ class HistoryCard(
         roundedClip(frame, 10.0)
         children += frame
         val removeIcon = icon(Icons.CLOSE, 14.0).apply {
-            // Keep the glyph bright and visible over both dark and light poster artwork.
-            style = "-fx-background-color: white;"
+            // Preserve the icon's CSS shape; only the fill color is overridden by its class.
+            styleClass += "history-remove-icon"
             isMouseTransparent = true
         }
         val remove = StackPane(removeIcon).apply {
