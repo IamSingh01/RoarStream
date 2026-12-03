@@ -207,8 +207,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val list = VBox(0.0)
         val sourceRows = mutableListOf<Node>()
-        val reorderControls = mutableListOf<Pair<Node, Node>>()
         var editMode = false
+        var draggingKey: String? = null
         lateinit var doneButton: Node
 
         fun renderSourceRows() {
@@ -223,15 +223,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun setEditMode(enabled: Boolean) {
             editMode = enabled
-            reorderControls.forEach { (up, down) ->
-                up.isVisible = enabled
-                up.isManaged = enabled
-                down.isVisible = enabled
-                down.isManaged = enabled
-            }
-            sourceRows.forEach { row ->
-                row.style = if (enabled) "-fx-background-color: rgba(255,255,255,0.055); -fx-background-radius: 9;" else ""
-            }
             doneButton.isVisible = enabled
             doneButton.isManaged = enabled
         }
@@ -248,36 +239,23 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             renderSourceRows()
         }
 
-        fun moveSource(key: String, delta: Int) {
-            val oldIndex = orderedSources.indexOfFirst { it.key == key }
-            val newIndex = oldIndex + delta
-            if (oldIndex !in orderedSources.indices || newIndex !in orderedSources.indices) return
-            val source = orderedSources.removeAt(oldIndex)
-            orderedSources.add(newIndex, source)
-            val row = sourceRows.removeAt(oldIndex)
-            sourceRows.add(newIndex, row)
+        fun moveSourceTo(sourceKey: String, targetKey: String) {
+            val from = orderedSources.indexOfFirst { it.key == sourceKey }
+            val to = orderedSources.indexOfFirst { it.key == targetKey }
+            if (from !in orderedSources.indices || to !in orderedSources.indices || from == to) return
+
+            val source = orderedSources.removeAt(from)
+            orderedSources.add(to, source)
+            val row = sourceRows.removeAt(from)
+            sourceRows.add(to, row)
             Settings.homeSourceOrder = orderedSources.map { it.key }
             renderSourceRows()
         }
 
-        fun reorderControl(iconPath: String, hint: String, action: () -> Unit): Node =
-            StackPane(icon(iconPath, 15.0)).apply {
-                styleClass += "source-sort-control"
-                tooltip(hint)
-                isVisible = false
-                isManaged = false
-                setOnMousePressed { it.consume() }
-                setOnMouseClicked {
-                    it.consume()
-                    action()
-                }
-            }
-
         fun buildRows() {
             sourceRows.clear()
-            reorderControls.clear()
             val loadedPlugins = PluginManager.loaded.values.toList()
-            orderedSources.forEachIndexed { index, src ->
+            orderedSources.forEach { src ->
                 val plugin = if (src.key == FEED) null else loadedPlugins.firstOrNull { loaded ->
                     loaded.providers.any { provider -> src.apis.any { it === provider } }
                 }
@@ -300,31 +278,30 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     src.label,
                     if (src.key == FEED) "${src.apis.size} extensions" else repositoryLabel,
                     selected = src == current,
-                ) { if (!editMode) select(src) }.apply {
+                ) { if (!editMode && draggingKey == null) select(src) }.apply {
                     userData = src.key
                     styleClass += "source-sort-row"
                 }
-                val up = reorderControl(Icons.ARROW_UP, "Move ${src.label} up") { moveSource(src.key, -1) }
-                val down = reorderControl(Icons.ARROW_DOWN, "Move ${src.label} down") { moveSource(src.key, 1) }
-                reorderControls += up to down
 
-                val rightSide = javafx.scene.layout.HBox(5.0).apply {
+                val rightSide = javafx.scene.layout.HBox(9.0).apply {
                     alignment = Pos.CENTER_RIGHT
-                    children += up
-                    children += down
-                }
-                if (!Profiles.isKids) {
-                    val tune = StackPane(icon(Icons.TUNE, 16.0)).apply {
-                        styleClass += "popover-tune"
-                        tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
-                        setOnMousePressed { it.consume() }
-                        setOnMouseClicked {
-                            it.consume()
-                            Nav.window.closeOverlay()
-                            Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
+                    if (!Profiles.isKids) {
+                        children += StackPane(icon(Icons.TUNE, 16.0)).apply {
+                            styleClass += "popover-tune"
+                            tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
+                            setOnMousePressed { it.consume() }
+                            setOnMouseClicked {
+                                it.consume()
+                                Nav.window.closeOverlay()
+                                Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
+                            }
                         }
                     }
-                    rightSide.children.add(0, tune)
+                    children += label("☰", "muted").apply {
+                        style = "-fx-font-size: 17px; -fx-padding: 0 5 0 8;"
+                        tooltip("Long-press a source, then drag to reorder")
+                        isMouseTransparent = true
+                    }
                 }
                 (row as javafx.scene.layout.HBox).children += rightSide
 
@@ -332,7 +309,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 var longPressed = false
                 hold.setOnFinished {
                     longPressed = true
+                    draggingKey = src.key
                     setEditMode(true)
+                    row.opacity = 0.72
                 }
                 row.addEventHandler(MouseEvent.MOUSE_PRESSED) { event ->
                     if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
@@ -340,10 +319,26 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         hold.playFromStart()
                     }
                 }
+                row.addEventHandler(MouseEvent.MOUSE_DRAGGED) { event ->
+                    val activeKey = draggingKey
+                    if (activeKey != null) {
+                        event.consume()
+                        val target = sourceRows
+                            .filter { it.isVisible && it.isManaged }
+                            .firstOrNull { candidate ->
+                                val bounds = candidate.boundsInScene
+                                event.sceneY >= bounds.minY && event.sceneY <= bounds.maxY
+                            }
+                            ?.userData as? String
+                        if (target != null) moveSourceTo(activeKey, target)
+                    }
+                }
                 row.addEventHandler(MouseEvent.MOUSE_RELEASED) { event ->
                     hold.stop()
-                    if (longPressed) {
+                    if (longPressed || draggingKey != null) {
                         event.consume()
+                        sourceRows.firstOrNull { it.userData == draggingKey }?.opacity = 1.0
+                        draggingKey = null
                         longPressed = false
                     }
                 }
@@ -379,7 +374,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             minWidth = 420.0
             maxWidth = 420.0
         })
-        // Reopen the picker with the active source visible instead of resetting to the top.
         javafx.application.Platform.runLater {
             listScroll.applyCss()
             listScroll.layout()
@@ -387,7 +381,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             list.layout()
             val activeRow = sourceRows.firstOrNull { it.userData == current?.key && it.isVisible && it.isManaged }
             if (activeRow != null) {
-                val maxScroll = ((list.height - listScroll.viewportBounds.height).coerceAtLeast(1.0))
+                val maxScroll = (list.height - listScroll.viewportBounds.height).coerceAtLeast(1.0)
                 val rowCenter = activeRow.boundsInParent.minY + activeRow.boundsInParent.height / 2.0
                 listScroll.vvalue = ((rowCenter - listScroll.viewportBounds.height / 2.0) / maxScroll).coerceIn(0.0, 1.0)
                 activeRow.requestFocus()
