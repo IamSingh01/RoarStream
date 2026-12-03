@@ -168,6 +168,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         else refreshProviders(force = true)
     }
 
+    /** Startup recovery without cancelling a Home request that is already in progress. */
+    fun ensureStartupReady() {
+        if (current == null || (sections.isEmpty() && !loading)) {
+            refreshProviders(force = true)
+        }
+    }
+
     private fun updateTopBar() {
         if (scene == null) return
         val offset = scroll.vvalue * ((scroll.content as Region).height - scroll.viewportBounds.height).coerceAtLeast(0.0)
