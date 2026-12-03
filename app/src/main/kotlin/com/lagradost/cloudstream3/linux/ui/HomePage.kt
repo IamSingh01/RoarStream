@@ -589,13 +589,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     Nav.open(e.apiName, e.url, e.name, e.posterUrl)
                 })
             }
-            add(vbox(2.0,
-                label("Show", "link-button"),
-                label("all", "link-button"),
-            ).apply {
-                alignment = Pos.CENTER
+            add(Button("Show\nall").apply {
                 styleClass += "history-show-all"
-                onClick { Nav.window.push(HistoryPage()) }
+                isFocusTraversable = false
+                setOnAction { Nav.window.push(HistoryPage()) }
             })
         }
         render()
