@@ -38,6 +38,9 @@ import javafx.scene.layout.Priority
 import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
+import javafx.scene.Scene
+import javafx.stage.Stage
+import javafx.stage.StageStyle
 import javafx.stage.FileChooser
 import javafx.util.Duration
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +85,9 @@ class BuiltinPlayer(
     private val next = all.getOrNull(all.indexOfFirst { it.data == playable.data } + 1)?.takeIf { it.dub == playable.dub }
     private val title = Playback.title(response, playable, all.size)
     private val video = VideoView()
+    /** Separate always-on-top macOS mini-player window. The same VideoView is reparented, not recreated. */
+    private var miniStage: Stage? = null
+    private var miniRoot: VBox? = null
     private val events = Events()
     /** The player playing now: the Stream Goat player (streams) or VLC (Live TV, files, torrents…), see [kindFor]. */
     private var engine: PlayerEngine = makeEngine(kindFor(current))
@@ -226,6 +232,7 @@ class BuiltinPlayer(
             spacer(),
             clock,
             sourceChip,
+            button("Mini player", null, "btn-ghost", "btn-small") { enterMiniPlayer() },
         ).apply { styleClass += "player-top" }
 
         val left = hbox(4.0,
@@ -381,6 +388,14 @@ class BuiltinPlayer(
         video.close()
         scene?.cursor = Cursor.DEFAULT
         if (Nav.window.stage.isFullScreen) Nav.window.stage.isFullScreen = false
+        // Tear down the floating window without invoking its user-close restore handler.
+        miniStage?.let { stage ->
+            stage.setOnCloseRequest(null)
+            stage.hide()
+        }
+        miniStage = null
+        miniRoot?.children?.remove(video)
+        miniRoot = null
         Nav.window.exitPlayer(this)
         Playback.active = null
         // stop() waits for VLC's threads; never block the UI on it.
@@ -627,6 +642,76 @@ class BuiltinPlayer(
     }
 
     // ---------- playback controls ----------
+
+
+    /**
+     * macOS mini-player: a compact, always-on-top native JavaFX window.
+     * JavaFX has no public native macOS AVKit PiP API, so this is a floating mini-window,
+     * not a claim of system-managed video PiP. Playback continues in the same decoder.
+     */
+    private fun enterMiniPlayer() {
+        if (finished || miniStage != null) return
+        val main = Nav.window.stage
+        if (main.isFullScreen) main.isFullScreen = false
+
+        val root = VBox(8.0).apply {
+            styleClass += "mini-player-root"
+            padding = javafx.geometry.Insets(10.0)
+            style = "-fx-background-color: #111111;"
+        }
+        val controls = HBox(8.0).apply {
+            alignment = Pos.CENTER
+            styleClass += "mini-player-controls"
+        }
+        fun miniButton(text: String, action: () -> Unit) = button(text, null, "btn-ghost", "btn-small") {
+            action()
+        }
+        controls.children.addAll(
+            miniButton("−10s") { skip(-10_000) },
+            miniButton(if (playing) "Pause" else "Play") { togglePause() },
+            miniButton("+10s") { skip(10_000) },
+            miniButton("Speed") { showSpeed() },
+            miniButton("Return") { restoreFromMiniPlayer() },
+            miniButton("×") { quit() },
+        )
+        root.children.addAll(video, controls)
+        val floating = Stage(StageStyle.UTILITY).apply {
+            title = "RoarStream · $title"
+            isAlwaysOnTop = true
+            isResizable = true
+            scene = Scene(root, 520.0, 330.0).apply {
+                stylesheets.addAll(main.scene.stylesheets)
+            }
+            setOnCloseRequest { event ->
+                event.consume()
+                restoreFromMiniPlayer()
+            }
+        }
+        miniRoot = root
+        miniStage = floating
+        // Hide the main window while the video is in its floating window; don't stop playback.
+        floating.show()
+        main.hide()
+        floating.width = 520.0
+        floating.height = 330.0
+    }
+
+    private fun restoreFromMiniPlayer() {
+        val floating = miniStage ?: return
+        val root = miniRoot
+        root?.children?.remove(video)
+        miniStage = null
+        miniRoot = null
+        floating.setOnCloseRequest(null)
+        floating.hide()
+        if (!finished) {
+            if (!children.contains(video)) children.add(0, video)
+            Nav.window.stage.show()
+            Nav.window.stage.toFront()
+            requestFocus()
+            showControls()
+        }
+    }
 
     private fun togglePause() {
         if (engine.isPlaying) engine.pause() else engine.play()
