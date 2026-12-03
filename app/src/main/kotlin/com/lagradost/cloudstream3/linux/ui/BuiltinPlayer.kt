@@ -695,24 +695,23 @@ class BuiltinPlayer(
             }.also { miniSpeedButton = it },
         )
 
-        // The close affordance sits over the video at the upper-left, not in a title bar.
-        // Keep close independent from the generic mini-button reveal callback: the
-        // action hides this stage, so no further UI work should run against it.
-        val close = button(null, Icons.CLOSE, "btn-ghost", "btn-small", "mini-player-close") {
-            restoreFromMiniPlayer()
-        }.apply {
-            tooltip("Return to RoarStream")
-            isFocusTraversable = false
-            minWidth = 36.0
-            minHeight = 36.0
-            style = "-fx-background-color: rgba(0,0,0,0.72); -fx-background-radius: 50;"
-        }
-        // Both overlays fill the video surface so their alignment is relative to the
-        // actual window edges, not the controls' preferred-size bounds.
+        // The close control has its own direct action; do not route it through the
+        // generic control helper, which also schedules auto-hide after each click.
+        val close = button(null, Icons.CLOSE, "btn-ghost", "btn-small", "mini-player-close") {}
+            .apply {
+                tooltip("Return to RoarStream")
+                isFocusTraversable = false
+                minWidth = 36.0
+                minHeight = 36.0
+                style = "-fx-background-color: rgba(0,0,0,0.78); -fx-background-radius: 50;"
+                setOnAction { restoreFromMiniPlayer() }
+            }
         val topOverlay = StackPane(close).apply {
             alignment = Pos.TOP_LEFT
-            padding = javafx.geometry.Insets(10.0)
-            isPickOnBounds = true
+            padding = javafx.geometry.Insets(8.0)
+            // Only the close button itself receives input; the transparent overlay
+            // must not cover the video or block the bottom transport controls.
+            isPickOnBounds = false
             maxWidth = Double.MAX_VALUE
             maxHeight = Double.MAX_VALUE
         }
@@ -724,7 +723,7 @@ class BuiltinPlayer(
             maxHeight = Double.MAX_VALUE
         }
 
-        // A JavaFX Node can have only one parent; detach the same video view before overlaying controls.
+        // Reparent the existing VideoView; playback and decoder are not restarted.
         children.remove(video)
         root.children.setAll(video, topOverlay, bottomOverlay)
 
@@ -749,12 +748,12 @@ class BuiltinPlayer(
         val floating = Stage(StageStyle.UNDECORATED).apply {
             title = "RoarStream"
             isAlwaysOnTop = true
-            isResizable = true
+            isResizable = false // custom edge grip below handles resizing consistently
             minWidth = 320.0
             minHeight = 180.0
             scene = Scene(root, 480.0, 270.0).apply {
                 stylesheets.addAll(main.scene.stylesheets)
-                fill = javafx.scene.paint.Color.TRANSPARENT
+                fill = javafx.scene.paint.Color.BLACK
             }
             setOnCloseRequest { event ->
                 event.consume()
@@ -762,21 +761,51 @@ class BuiltinPlayer(
             }
         }
 
-        // Undecorated stages have no native title-bar resize border. Provide a
-        // discreet bottom-right drag grip while keeping the IINA-style clean frame.
+        // Drag the PiP by grabbing anywhere on the video, excluding its controls.
+        var dragOffsetX = 0.0
+        var dragOffsetY = 0.0
+        var movingWindow = false
+        fun isInside(node: Node?, parent: Node): Boolean {
+            var current = node
+            while (current != null) {
+                if (current === parent) return true
+                current = current.parent
+            }
+            return false
+        }
+        root.addEventFilter(MouseEvent.MOUSE_PRESSED) { event ->
+            val target = event.target as? Node
+            movingWindow = event.button == MouseButton.PRIMARY &&
+                target != null &&
+                !isInside(target, topOverlay) &&
+                !isInside(target, bottomOverlay)
+            if (movingWindow) {
+                dragOffsetX = event.screenX - floating.x
+                dragOffsetY = event.screenY - floating.y
+            }
+        }
+        root.addEventFilter(MouseEvent.MOUSE_DRAGGED) { event ->
+            if (movingWindow && event.isPrimaryButtonDown) {
+                floating.x = event.screenX - dragOffsetX
+                floating.y = event.screenY - dragOffsetY
+                event.consume()
+            }
+        }
+        root.addEventFilter(MouseEvent.MOUSE_RELEASED) { movingWindow = false }
+
+        // A visible, reliably hit-testable bottom-right grip resizes the undecorated window.
         val resizeGrip = Region().apply {
-            minWidth = 18.0
-            minHeight = 18.0
-            prefWidth = 18.0
-            prefHeight = 18.0
-            maxWidth = 18.0
-            maxHeight = 18.0
+            minWidth = 22.0
+            minHeight = 22.0
+            prefWidth = 22.0
+            prefHeight = 22.0
+            maxWidth = 22.0
+            maxHeight = 22.0
             cursor = Cursor.SE_RESIZE
-            style = "-fx-background-color: transparent;"
+            style = "-fx-background-color: rgba(255,255,255,0.22); -fx-background-radius: 3 0 0 0;"
         }
         val resizeOverlay = StackPane(resizeGrip).apply {
             alignment = Pos.BOTTOM_RIGHT
-            padding = javafx.geometry.Insets(0.0, 2.0, 2.0, 0.0)
             isPickOnBounds = false
             maxWidth = Double.MAX_VALUE
             maxHeight = Double.MAX_VALUE
@@ -811,9 +840,10 @@ class BuiltinPlayer(
             }
         }
         floating.show()
+        // Start near the main player rather than forcing the PiP to the screen centre.
+        floating.x = main.x + (main.width - 480.0) / 2.0
+        floating.y = main.y + (main.height - 270.0) / 2.0
         main.hide()
-        floating.width = 480.0
-        floating.height = 270.0
         revealMiniControls()
     }
 
