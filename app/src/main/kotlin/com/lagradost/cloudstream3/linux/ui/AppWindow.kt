@@ -206,7 +206,14 @@ class AppWindow(val stage: Stage) : StackPane() {
             val item = StackPane(icon(tab.icon, 22.0)).apply {
                 styleClass += "rail-item"
                 if (tab == currentTab) styleClass += "active"
-                onClick { if (tab == Tab.SEARCH) searchFrom(tab) else show(tab) }
+                // Navigate on the initial primary press. Waiting for MOUSE_CLICKED can
+                // lose activation when the rail is overlaid/re-laid out during startup.
+                setOnMousePressed { event ->
+                    if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
+                        event.consume()
+                        if (tab == Tab.SEARCH) searchFrom(tab) else show(tab)
+                    }
+                }
                 tooltip(tab.label)
             }
             navItems[tab] = item
