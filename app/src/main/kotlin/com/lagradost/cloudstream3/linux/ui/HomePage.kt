@@ -253,6 +253,27 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             control("↑", "Move up") { it - 1 }
             control("↓", "Move down") { it + 1 }
             control("⇊", "Move to bottom") { orderedSources.lastIndex }
+
+            val position = TextField().apply {
+                promptText = "No."
+                prefWidth = 48.0
+                minWidth = 48.0
+                maxWidth = 48.0
+                alignment = Pos.CENTER
+                tooltip("Enter a position (1–\${orderedSources.size}) and press Enter")
+                setOnMousePressed { it.consume() }
+                setOnMouseClicked { it.consume() }
+                setOnAction {
+                    val requested = text.trim().toIntOrNull()
+                    if (requested == null || requested !in 1..orderedSources.size) {
+                        Toasts.show("Enter a position from 1 to \${orderedSources.size}")
+                    } else {
+                        moveSource(key, requested - 1)
+                        clear()
+                    }
+                }
+            }
+            children += position
         }
 
         orderedSources.forEach { src ->
