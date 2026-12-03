@@ -909,3 +909,6 @@
     -fx-background-color: linear-gradient(to bottom, rgba(14,10,32,0.92), rgba(14,10,32,0.70) 70%, rgba(14,10,32,0.0));
     -fx-border-color: transparent;
 }
+
+/* History card remove control: retain the shaped close glyph on frosted glass. */
+.history-remove-icon { -fx-background-color: white; }
