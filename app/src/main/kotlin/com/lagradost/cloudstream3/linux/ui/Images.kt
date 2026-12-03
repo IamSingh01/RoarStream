@@ -249,10 +249,13 @@ object Images {
  * only after the final caller exits, so a new caller cannot accidentally bypass an
  * existing waiter and start duplicate work for the same key.
  */
-private class KeyedMutex {
+internal class KeyedMutex {
     private data class Entry(val mutex: Mutex = Mutex(), var users: Int = 0)
 
     private val entries = HashMap<String, Entry>()
+
+    internal val retainedKeyCount: Int
+        get() = synchronized(entries) { entries.size }
 
     suspend fun <T> withLock(key: String, action: suspend () -> T): T {
         val entry = synchronized(entries) {
