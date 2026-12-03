@@ -209,6 +209,25 @@
 .shelf-arrow:hover .icon { -fx-background-color: white; }
 .link-button { -fx-text-fill: -cs-muted; -fx-cursor: hand; -fx-font-weight: bold; -fx-font-size: 12px; }
 .link-button:hover { -fx-text-fill: -cs-accent; }
+.history-show-all {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-text-fill: -cs-muted;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-cursor: hand;
+}
+.history-show-all:hover {
+    -fx-background-color: transparent;
+    -fx-text-fill: -cs-accent;
+}
+.history-show-all:focused {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
 .toast .link-button { -fx-text-fill: -cs-accent; }
 
 .skeleton { -fx-background-color: -cs-surface-2; -fx-background-radius: 10; }
