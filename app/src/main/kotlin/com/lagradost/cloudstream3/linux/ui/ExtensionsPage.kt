@@ -691,21 +691,47 @@ class ExtensionsPage : StackPane(), Refreshable {
             return vbox(7.0, label("$title (${entries.size})", "bold"),
                 *(if (rows.isEmpty()) arrayOf(label("None", "muted", "small")) else rows.toTypedArray()))
         }
-        val content = VBox(18.0,
+        val fullReport = buildString {
+            appendLine("RoarStream extension diagnostics")
+            appendLine(heading)
+            appendLine("Passed: ${working.size} | Failed: ${failed.size} | Not applicable: ${skipped.size}")
+            appendLine()
+            listOf("PASSED" to working, "FAILED" to failed, "NOT APPLICABLE" to skipped).forEach { (name, entries) ->
+                appendLine("=== $name (${entries.size}) ===")
+                if (entries.isEmpty()) appendLine("None")
+                else entries.forEach { appendLine(it.removePrefix("• ")) }
+                appendLine()
+            }
+            appendLine("Catalog providers are tested with a search request. IPTV sources are force-refreshed and stream URLs are probed. A reachable URL does not guarantee codec or DRM playback; those failures require a real player session.")
+        }
+        val copyButton = Button("Copy all report").apply {
+            styleClass += "btn-ghost"
+            setOnAction {
+                val clipboard = javafx.scene.input.ClipboardContent().apply { putString(fullReport) }
+                javafx.scene.input.Clipboard.getSystemClipboard().setContent(clipboard)
+                Toasts.show("Complete diagnostics copied to clipboard")
+            }
+        }
+        val content = VBox(16.0,
+            HBox(10.0, label("Complete test report", "bold"), spacer(), copyButton).apply { alignment = Pos.CENTER_LEFT },
             section("PASSED", working, "good-text"),
             section("FAILED", failed, "error-text"),
             section("NOT APPLICABLE", skipped, "muted"),
             label("Catalog providers are tested with a search request. IPTV sources are force-refreshed and their stream URLs are probed. A reachable URL does not guarantee its codec or DRM will play; playback failures still need a real player session.", "faint", "small").apply { isWrapText = true; maxWidth = 680.0 }
         ).apply { padding = Insets(14.0); minWidth = 520.0 }
+        val scroll = ScrollPane(content).apply {
+            isFitToWidth = true
+            prefViewportHeight = 440.0
+            prefViewportWidth = 700.0
+            style = "-fx-background: transparent; -fx-background-color: transparent;"
+        }
         Alert(Alert.AlertType.INFORMATION).apply {
             title = "Extension test results"
             headerText = heading
-            dialogPane.content = ScrollPane(content).apply {
-                isFitToWidth = true
-                prefViewportHeight = 440.0
-                prefViewportWidth = 700.0
-            }
+            dialogPane.content = scroll
             dialogPane.stylesheets += ExtensionsPage::class.java.getResource("/ui/theme.css")!!.toExternalForm()
+            dialogPane.style = "-fx-background-color: -cs-bg;"
+            dialogPane.lookupButton(ButtonType.OK)?.styleClass?.add("btn-accent")
         }.showAndWait()
     }
 
