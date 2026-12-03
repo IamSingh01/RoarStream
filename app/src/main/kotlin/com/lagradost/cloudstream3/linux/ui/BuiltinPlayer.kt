@@ -696,17 +696,23 @@ class BuiltinPlayer(
         )
 
         // The close affordance sits over the video at the upper-left, not in a title bar.
-        val close = miniButton(Icons.CLOSE, "Close picture-in-picture and return") {
+        // Keep close independent from the generic mini-button reveal callback: the
+        // action hides this stage, so no further UI work should run against it.
+        val close = button(null, Icons.CLOSE, "btn-ghost", "btn-small", "mini-player-close") {
             restoreFromMiniPlayer()
         }.apply {
-            style = "-fx-background-color: rgba(0,0,0,0.68); -fx-background-radius: 50;"
+            tooltip("Return to RoarStream")
+            isFocusTraversable = false
+            minWidth = 36.0
+            minHeight = 36.0
+            style = "-fx-background-color: rgba(0,0,0,0.72); -fx-background-radius: 50;"
         }
         // Both overlays fill the video surface so their alignment is relative to the
         // actual window edges, not the controls' preferred-size bounds.
         val topOverlay = StackPane(close).apply {
             alignment = Pos.TOP_LEFT
             padding = javafx.geometry.Insets(10.0)
-            isPickOnBounds = false
+            isPickOnBounds = true
             maxWidth = Double.MAX_VALUE
             maxHeight = Double.MAX_VALUE
         }
@@ -796,6 +802,14 @@ class BuiltinPlayer(
         }
         miniRoot = root
         miniStage = floating
+        // Keyboard escape is a reliable return path even if a window-manager or
+        // overlay hit-test prevents the close icon from receiving a mouse click.
+        floating.scene.addEventFilter(KeyEvent.KEY_PRESSED) { event ->
+            if (event.code == KeyCode.ESCAPE || event.code == KeyCode.BACK_SPACE) {
+                restoreFromMiniPlayer()
+                event.consume()
+            }
+        }
         floating.show()
         main.hide()
         floating.width = 480.0
