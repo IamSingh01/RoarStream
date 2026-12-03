@@ -258,6 +258,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 list.applyCss()
                 list.layout()
                 sourceRows.forEach { movedRow ->
+                    // Keep the actively dragged row attached to the pointer; animate only
+                    // the surrounding rows into their newly opened positions.
+                    if (movedRow.userData == draggingKey) return@forEach
                     val oldY = oldPositions[movedRow] ?: return@forEach
                     val newY = movedRow.localToScene(movedRow.boundsInLocal).minY
                     val delta = oldY - newY
@@ -274,7 +277,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun updateDragTarget(sceneY: Double) {
             val activeKey = draggingKey ?: return
-            val target = sourceRows.filter { it.isVisible && it.isManaged }
+            // The dragged row is a floating item: use the other rows as drop targets.
+            val target = sourceRows.filter { it.isVisible && it.isManaged && it.userData != activeKey }
                 .minByOrNull { candidate ->
                     val bounds = candidate.localToScene(candidate.boundsInLocal)
                     kotlin.math.abs(sceneY - (bounds.minY + bounds.height / 2.0))
@@ -375,8 +379,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         }
                     }
                     handle.setOnMouseDragged { event ->
-                        if (draggingKey != null) {
+                        val activeKey = draggingKey
+                        if (activeKey != null) {
                             event.consume()
+                            val row = sourceRows.firstOrNull { it.userData == activeKey }
+                            // Move the selected row continuously with the pointer instead of
+                            // leaving it behind while the pointer travels over the list.
+                            row?.translateY = (row?.translateY ?: 0.0) + (event.sceneY - dragPointerY)
                             dragPointerY = event.sceneY
                             updateDragTarget(event.sceneY)
                         }
@@ -385,7 +394,14 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         if (draggingKey != null) {
                             event.consume()
                             dragAutoScroll.stop()
-                            sourceRows.firstOrNull { it.userData == draggingKey }?.opacity = 1.0
+                            val draggedRow = sourceRows.firstOrNull { it.userData == draggingKey }
+                            draggedRow?.opacity = 1.0
+                            draggedRow?.let { row ->
+                                TranslateTransition(Duration.millis(110.0), row).apply {
+                                    toY = 0.0
+                                    play()
+                                }
+                            }
                             draggingKey = null
                         }
                     }
