@@ -223,8 +223,14 @@ class HistoryCard(
             .also { StackPane.setAlignment(it, Pos.BOTTOM_LEFT) }
         roundedClip(frame, 10.0)
         children += frame
-        val remove = StackPane(icon(Icons.CLOSE, 14.0)).apply {
-            style = "-fx-background-color: rgba(0,0,0,0.78); -fx-background-radius: 50%;"
+        val removeIcon = icon(Icons.CLOSE, 14.0).apply {
+            // Explicitly use the active theme's foreground; icon shapes otherwise
+            // inherit a dark default that disappears on dark poster artwork.
+            style = "-fx-background-color: -cs-text;"
+        }
+        val remove = StackPane(removeIcon).apply {
+            // Theme tokens keep the action legible in dark, AMOLED, glass and light modes.
+            style = "-fx-background-color: -cs-surface-3; -fx-background-radius: 50%; -fx-border-color: -cs-line; -fx-border-radius: 50%; -fx-border-width: 1;"
             setMinSize(28.0, 28.0); setMaxSize(28.0, 28.0)
             StackPane.setAlignment(this, Pos.TOP_RIGHT)
             StackPane.setMargin(this, javafx.geometry.Insets(8.0))
