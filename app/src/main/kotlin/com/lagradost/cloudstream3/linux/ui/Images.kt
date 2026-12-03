@@ -21,7 +21,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.ByteArrayInputStream
@@ -33,7 +32,7 @@ import javax.imageio.ImageIO
 
 /**
  * Poster/backdrop loading that keeps scrolling smooth:
- * - downloads through the shared OkHttp client (DNS-over-HTTPS, poster headers), max 12 at once
+ * - downloads through the shared OkHttp client (DNS-over-HTTPS, poster headers), max 8 at once
  * - on a slow connection: the disk cache is read without waiting for a download slot, posters that
  *   left the screen (page closed, card reused) give their slot up, TMDB images are fetched at the
  *   size shown instead of "original", and a failed download is retried once
@@ -44,8 +43,9 @@ object Images {
     private val scale: Double by lazy { runCatching { Screen.getPrimary().outputScaleX }.getOrDefault(1.0) }
     private val permits = Semaphore(8)
     // Concurrent cards often request the same poster before its first download finishes.
-    // One URL lock lets the first request populate disk cache; waiters reuse those bytes.
-    private val downloadLocks = ConcurrentHashMap<String, Mutex>()
+    // Entries are reference-counted so a lock is removed only after its owner and all waiters
+    // have left. This keeps single-flight behaviour without retaining every URL forever.
+    private val downloadLocks = KeyedMutex()
     private val memory = object : LinkedHashMap<String, Image>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Image>) = size > 500
     }
@@ -138,14 +138,14 @@ object Images {
     private suspend fun fetch(url: String, headers: Map<String, String>?, w: Double, h: Double, wanted: () -> Boolean): Image? = try {
         val decodedKey = "decoded:$url@${w.toInt()}x${h.toInt()}"
         synchronized(memory) { memory[decodedKey] }?.let { return it }
-        val bytes = readCached(url) ?: downloadLocks.computeIfAbsent(url) { Mutex() }.withLock {
+        val bytes = readCached(url) ?: downloadLocks.withLock(url) {
             // Another card may have completed this exact image while we waited.
             readCached(url) ?: permits.withPermit {
                 if (!withContext(Dispatchers.JavaFx) { wanted() }) return null
                 downloadSized(url, headers, w)?.also { writeCached(url, it) }
             }
         } ?: return null
-        downloadLocks.computeIfAbsent(decodedKey) { Mutex() }.withLock {
+        downloadLocks.withLock(decodedKey) {
             // Share the decoded JavaFX image too, not just the downloaded bytes.
             synchronized(memory) { memory[decodedKey] } ?: decode(bytes, w, h)?.also {
                 synchronized(memory) { memory[decodedKey] = it }
@@ -238,5 +238,35 @@ object Images {
 
     private fun writeCached(url: String, bytes: ByteArray) {
         runCatching { cacheFile(url).writeBytes(bytes) }
+    }
+}
+
+
+/**
+ * A mutex per in-flight key, without an unbounded key-to-mutex map.
+ *
+ * The reference count includes the lock owner and queued waiters. The entry is removed
+ * only after the final caller exits, so a new caller cannot accidentally bypass an
+ * existing waiter and start duplicate work for the same key.
+ */
+private class KeyedMutex {
+    private data class Entry(val mutex: Mutex = Mutex(), var users: Int = 0)
+
+    private val entries = HashMap<String, Entry>()
+
+    suspend fun <T> withLock(key: String, action: suspend () -> T): T {
+        val entry = synchronized(entries) {
+            entries.getOrPut(key) { Entry() }.also { it.users++ }
+        }
+        try {
+            return entry.mutex.withLock { action() }
+        } finally {
+            synchronized(entries) {
+                entry.users--
+                if (entry.users == 0 && !entry.mutex.isLocked && entries[key] === entry) {
+                    entries.remove(key)
+                }
+            }
+        }
     }
 }
