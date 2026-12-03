@@ -209,6 +209,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val sourceRows = mutableListOf<Node>()
         val reorderControls = mutableListOf<Pair<Node, Node>>()
         var editMode = false
+        lateinit var doneButton: Node
 
         fun renderSourceRows() {
             val visibleRows = sourceRows.filter { it.isVisible && it.isManaged }
@@ -272,7 +273,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
             }
 
-        lateinit var doneButton: Node
         fun buildRows() {
             sourceRows.clear()
             reorderControls.clear()
