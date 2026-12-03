@@ -621,7 +621,7 @@ class SettingsPage : StackPane(), Refreshable {
                 else -> "Installed, but not found in the loaded registry"
             }
             row(name, status, label(if (failure != null) "Failed" else if (loaded) "Loaded" else "Not loaded",
-                if (failure != null) "tag-danger" else "tag"))
+                "tag"))
         }
         return vbox(18.0,
             section("Site addresses",
