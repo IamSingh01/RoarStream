@@ -912,3 +912,30 @@
 
 /* History card remove control: retain the shaped close glyph on frosted glass. */
 .history-remove-icon { -fx-background-color: white; }
+
+
+/* ---------- extension diagnostics windows ---------- */
+.diagnostic-window {
+    -fx-background-color: -cs-bg;
+}
+.diagnostic-window > .label { -fx-text-fill: -cs-text; }
+.diagnostic-scroll, .diagnostic-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+.diagnostic-section {
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 12;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 12;
+    -fx-padding: 14;
+}
+.diagnostic-row {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 8;
+    -fx-border-color: transparent transparent -cs-line transparent;
+    -fx-border-width: 0 0 1 0;
+}
+.diagnostic-row:hover {
+    -fx-background-color: -cs-surface-3;
+}
