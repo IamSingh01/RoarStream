@@ -182,6 +182,7 @@ class PersistentCookieJar(private val file: File) : CookieJar {
         persistent[key] = persist
     }
 
+    @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         cookies.forEach { put(it, it.persistent) }
         if (cookies.any { it.persistent }) save()
