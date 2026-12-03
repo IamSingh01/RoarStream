@@ -77,7 +77,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var job: Job? = null
     private var hero: Hero? = null
     private var heroIndex = Int.MAX_VALUE
-    private var continueShelf: Node? = null
     private var historyShelf: Node? = null
     private var loading = false
     private var loadingTimedOut = false
@@ -575,23 +574,20 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     private fun renderContinue() {
-        val items = Library.continueWatching()
-        continueShelf = if (items.isEmpty()) null else Shelf("Continue Watching").apply {
-            items.take(20).forEach { e ->
-                add(WideCard(e.name, e.episodeLabel ?: "${(e.duration - e.position).div(60).toInt()} min left", e.posterUrl, e.progress,
-                    continueActions(e)) { Nav.open(e.apiName, e.url, e.name, e.posterUrl) })
-            }
-        }
-
-        // Recently Watched is for completed items only. In-progress items belong
-        // exclusively to Continue Watching so the same episode never appears twice.
-        val recent = Library.history().filter { it.finished }
-        historyShelf = if (recent.isEmpty()) null else Shelf("Recently Watched").apply {
-            recent.take(20).forEach { e ->
+        val recent = Library.history()
+        historyShelf = if (recent.isEmpty()) null else Shelf(
+            "History",
+            trailing = button("Clear", Icons.CLOSE, "btn-ghost") {
+                Library.clearHistory()
+                Toasts.show("Watch history cleared")
+            },
+        ).apply {
+            recent.take(30).forEach { e ->
                 val detail = e.episodeLabel ?: if (e.finished) "Watched" else
-                    "${((e.duration - e.position).coerceAtLeast(0.0) / 60).toInt()} min left"
-                add(WideCard(e.name, detail, e.posterUrl, e.progress,
-                    continueActions(e)) { Nav.open(e.apiName, e.url, e.name, e.posterUrl) })
+                    "In progress · ${((e.duration - e.position).coerceAtLeast(0.0) / 60).toInt()} min left"
+                add(HistoryCard(e.name, detail, e.posterUrl, e.progress) {
+                    Nav.open(e.apiName, e.url, e.name, e.posterUrl)
+                })
             }
         }
         render()
@@ -621,7 +617,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             heroHolder.children.setAll(Region().apply { minHeight = TopBar.HEIGHT + 12 })
             VBox.setMargin(body, javafx.geometry.Insets.EMPTY)
         }
-        continueShelf?.let { nodes += it }
         historyShelf?.let { nodes += it }
         nodes += sections.values
         // A provider missing during incremental startup is not necessarily unavailable:
