@@ -55,7 +55,7 @@ class ViewAllSearchSession<T, K>(
     val items: List<T> get() = mutableItems.toList()
     private var page = 1
     private var pagination = SearchPaginationState(hasNext = firstHasNext)
-    val hasNext: Boolean get() = pagination.hasNext && !pagination.loading && pagination.pagesFetched < 100
+    val hasNext: Boolean get() = pagination.canLoadNext
 
     suspend fun loadNext(): Boolean {
         if (!pagination.canLoadNext) return false
