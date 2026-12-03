@@ -143,6 +143,15 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         Library.onChange { ui.launch { if (scene != null) renderContinue() } }
         // Catalog edits rebuild the available sources, but must not discard the user's selection.
         Catalogs.onChange { ui.launch { refreshProviders(force = true) } }
+        // One bounded discovery retry catches a missed/late provider-registration notification
+        // without repeatedly restarting provider network requests.
+        ui.launch {
+            delay(15_000)
+            if (scene != null && current == null && sections.isEmpty()) {
+                homeTrace("startup recovery probe: no source selected after 15s; rediscovering providers")
+                refreshProviders(force = true)
+            }
+        }
     }
 
     private val refreshButton = button("", Icons.REFRESH, "topbar-source") { refresh() }.apply {
@@ -529,6 +538,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 sourceButton.text = active.label
                 sourceButton.isVisible = sources.size > 1 || active.key == FEED
                 render()
+                // The final startup-ready signal is also a recovery point: if an earlier
+                // attempt failed before producing any shelf, retry the selected source once.
+                if (force && sections.isEmpty() && !loading) {
+                    homeTrace("retrying selected source after provider registry refresh: ${active.key}")
+                    select(active, force = true, preserveSnapshot = true)
+                }
                 return
             }
         }
