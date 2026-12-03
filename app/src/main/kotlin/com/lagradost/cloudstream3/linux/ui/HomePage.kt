@@ -472,7 +472,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
 
         val wanted = Settings.lastHomeProvider
-        val preferred = sources.indexOfFirst { it.key == wanted }
+        val preferred = sources.indexOfFirst { it.key == wanted && it.hasHomePage }
 
         when {
             preferred >= 0 -> select(sources[preferred], force = true, preserveSnapshot = true)
