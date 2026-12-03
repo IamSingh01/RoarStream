@@ -529,6 +529,17 @@ class SettingsPage : StackPane(), Refreshable {
     /** Point an extension at a new domain when its site moves (until the extension is updated). */
     private fun siteAddresses(): Node {
         val apis = Engine.allProviders().filter { it.mainUrl.startsWith("http") && it !is StremioApi }
+        val installed = PluginManager.installed().sortedBy { (it.name ?: it.internalName).lowercase() }
+        val registrations = installed.map { data ->
+            val plugin = PluginManager.loaded.values.firstOrNull { it.data.internalName == data.internalName }
+            val providers = plugin?.providers.orEmpty()
+            val failure = PluginManager.failures[data.internalName]
+            Triple(data, providers, failure)
+        }
+        fun describeFailure(failure: Throwable): String {
+            val root = generateSequence(failure) { it.cause }.last()
+            return "${root.javaClass.simpleName}: ${root.message ?: "No error message"}"
+        }
         val rows = apis.map { api ->
             val original = SiteOverrides.original(api)
             val field = TextField(SiteOverrides.get(api) ?: "").apply { promptText = original; prefWidth = 300.0 }
@@ -544,15 +555,36 @@ class SettingsPage : StackPane(), Refreshable {
         }
         val exportList = {
             buildString {
-                appendLine("RoarStream installed provider address list")
+                appendLine("RoarStream extension registration report")
                 appendLine("Generated: ${java.time.LocalDateTime.now()}")
-                appendLine("Providers: ${apis.size}")
+                appendLine("Installed extensions: ${registrations.size}")
+                appendLine("Registered providers: ${apis.size}")
+                appendLine()
+                registrations.forEachIndexed { index, (data, providers, failure) ->
+                    appendLine("${index + 1}. ${data.name ?: data.internalName} (${data.internalName})")
+                    when {
+                        failure != null -> {
+                            appendLine("   Status: LOAD FAILED")
+                            appendLine("   Error: ${describeFailure(failure)}")
+                        }
+                        PluginManager.loaded.values.any { it.data.internalName == data.internalName } && providers.isEmpty() ->
+                            appendLine("   Status: LOADED — no MainAPI providers registered (may be extractor-only)")
+                        providers.isNotEmpty() -> {
+                            appendLine("   Status: LOADED")
+                            appendLine("   Providers: ${providers.joinToString { it.name }}")
+                        }
+                        else -> appendLine("   Status: INSTALLED — not present in the loaded registry")
+                    }
+                    appendLine("   File: ${data.filePath}")
+                    appendLine()
+                }
+                appendLine("REGISTERED PROVIDER ADDRESSES")
                 appendLine()
                 apis.sortedBy { it.name.lowercase() }.forEachIndexed { index, api ->
                     val original = SiteOverrides.original(api)
                     val current = SiteOverrides.get(api)?.takeIf { it.isNotBlank() } ?: original
                     appendLine("${index + 1}. ${api.name}")
-                    appendLine("   Extension: ${api.sourcePlugin}")
+                    appendLine("   Extension file: ${api.sourcePlugin}")
                     appendLine("   Address: $current")
                     if (current != original) appendLine("   Default address: $original")
                     appendLine("   Provider class: ${api.javaClass.name}")
@@ -561,28 +593,46 @@ class SettingsPage : StackPane(), Refreshable {
             }
         }
         val exportControls = hbox(8.0,
-            button("Copy provider list", Icons.COPY, "btn-ghost", "btn-small") {
+            button("Copy provider list & diagnostics", Icons.COPY, "btn-ghost", "btn-small") {
                 val content = javafx.scene.input.ClipboardContent().apply { putString(exportList()) }
                 javafx.scene.input.Clipboard.getSystemClipboard().setContent(content)
-                Toasts.show("Provider list copied — paste it into this chat")
+                Toasts.show("Provider diagnostics copied — paste them into this chat")
             },
-            button("Save provider list", Icons.DOWNLOAD, "btn-ghost", "btn-small") {
+            button("Save provider report", Icons.DOWNLOAD, "btn-ghost", "btn-small") {
                 val chooser = FileChooser().apply {
-                    title = "Save RoarStream provider list"
-                    initialFileName = "roarstream-provider-list.txt"
+                    title = "Save RoarStream provider diagnostics"
+                    initialFileName = "roarstream-provider-diagnostics.txt"
                     extensionFilters += FileChooser.ExtensionFilter("Text files", "*.txt")
                 }
                 chooser.showSaveDialog(scene?.window)?.let { file ->
                     runCatching { file.writeText(exportList()) }
-                        .onSuccess { Toasts.show("Provider list saved: ${file.name}") }
-                        .onFailure { Toasts.show("Couldn't save provider list: ${it.message}", seconds = 8.0) }
+                        .onSuccess { Toasts.show("Provider report saved: ${file.name}") }
+                        .onFailure { Toasts.show("Couldn't save provider report: ${it.message}", seconds = 8.0) }
                 }
             },
         )
-        return section("Site addresses",
-            row("Share your installed provider list", "Copy the complete list to paste here, or save it as a text file and attach it to the chat. Includes each provider's active address and its default address when overridden.", exportControls),
-            row("When a site moves", "Streaming sites often change domain before their extension is updated. Enter the new address (e.g. https://newsite.example) to keep using the extension.", Region()),
-            *rows.ifEmpty { listOf(label("No extensions installed.", "muted")) }.toTypedArray(),
+        val diagnosticRows = registrations.map { (data, providers, failure) ->
+            val name = data.name ?: data.internalName
+            val loaded = PluginManager.loaded.values.any { it.data.internalName == data.internalName }
+            val status = when {
+                failure != null -> "LOAD FAILED · ${describeFailure(failure)}"
+                loaded && providers.isEmpty() -> "Loaded, but registered no MainAPI providers (possibly extractor-only)"
+                providers.isNotEmpty() -> "Loaded · ${providers.size} provider(s): ${providers.joinToString { it.name }}"
+                else -> "Installed, but not found in the loaded registry"
+            }
+            row(name, status, label(if (failure != null) "Failed" else if (loaded) "Loaded" else "Not loaded",
+                if (failure != null) "tag-danger" else "tag"))
+        }
+        return vbox(18.0,
+            section("Site addresses",
+                row("Share your installed provider list", "Copy or save the full registration report. It includes every installed extension, load errors, registered provider names, active addresses and defaults when overridden.", exportControls),
+                row("When a site moves", "Streaming sites often change domain before their extension is updated. Enter the new address (e.g. https://newsite.example) to keep using the extension.", Region()),
+                *rows.ifEmpty { listOf(label("No registered site providers.", "muted")) }.toTypedArray(),
+            ),
+            section("Extension registration diagnostics",
+                label("This compares the installed extension records with the providers actually registered in RoarStream. Extensions can legitimately load without MainAPI providers (for example, extractor-only extensions).", "muted").apply { isWrapText = true; maxWidth = 760.0 },
+                *diagnosticRows.ifEmpty { listOf(label("No installed extensions found.", "muted")) }.toTypedArray(),
+            ),
         )
     }
 
