@@ -580,6 +580,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             "History",
             trailing = label("Clear", "link-button").onClick {
                 Library.clearHistory()
+                historyShelf = null
+                render()
                 Toasts.show("Watch history cleared")
             },
         ).apply {
