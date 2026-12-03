@@ -366,7 +366,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val menuRows = mutableListOf<Node>(filter, listScroll)
         if (!Profiles.isKids) menuRows += Popover.row(icon(Icons.TUNE, 18.0), "Customize home…") { Nav.window.showOverlay(HomeManager(providers, null)) }
-        menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Reload") { current?.let { select(it, force = true) } }
+        menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Refresh extension list") {
+            Nav.window.closeOverlay()
+            refreshProviders(force = true)
+            javafx.application.Platform.runLater { showSourceMenu() }
+        }
         Popover.show(sourceButton, VBox(8.0, *menuRows.toTypedArray()).apply {
             styleClass += "popover"
             padding = javafx.geometry.Insets(10.0)
@@ -374,6 +378,20 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             minWidth = 500.0
             maxWidth = 500.0
         })
+        // Open the picker at the currently selected extension, not at the top of
+        // the user's manually arranged list. Recalculate after JavaFX has laid it out.
+        val selectedIndex = orderedSources.indexOfFirst { it.key == current?.key }
+        if (selectedIndex >= 0) {
+            javafx.application.Platform.runLater {
+                listScroll.applyCss()
+                listScroll.layout()
+                val selectedRow = rows.getOrNull(selectedIndex)
+                val scrollableHeight = list.height - listScroll.viewportBounds.height
+                if (selectedRow != null && scrollableHeight > 0.0) {
+                    listScroll.vvalue = (selectedRow.layoutY / scrollableHeight).coerceIn(0.0, 1.0)
+                }
+            }
+        }
         filter.requestFocus()
     }
 
