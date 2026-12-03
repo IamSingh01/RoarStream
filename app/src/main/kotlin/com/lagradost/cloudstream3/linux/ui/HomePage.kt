@@ -209,12 +209,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val list = VBox(0.0)
         val sourceRows = mutableListOf<Node>()
-        var editMode = false
         var draggingKey: String? = null
-        var dragPointerY = 0.0
-        var dragPointerOffsetY = 0.0
+        var dragSceneY = Double.NaN
         lateinit var doneButton: Node
         lateinit var listScroll: ScrollPane
+        lateinit var autoScrollTimer: AnimationTimer
 
         fun renderSourceRows() {
             val visibleRows = sourceRows.filter { it.isVisible && it.isManaged }
@@ -224,12 +223,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 if (index < visibleRows.lastIndex) children += Popover.separator()
             }
             list.children.setAll(children)
-        }
-
-        fun setEditMode(enabled: Boolean) {
-            editMode = enabled
-            doneButton.isVisible = enabled
-            doneButton.isManaged = enabled
         }
 
         fun applyFilter() {
@@ -244,92 +237,25 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             renderSourceRows()
         }
 
-        fun moveSourceTo(sourceKey: String, targetKey: String) {
+        fun finishDrag() {
+            autoScrollTimer.stop()
+            dragSceneY = Double.NaN
+            draggingKey = null
+            sourceRows.forEach { it.opacity = 1.0; it.style = "" }
+        }
+
+        fun reorder(sourceKey: String, targetKey: String): Boolean {
             val from = orderedSources.indexOfFirst { it.key == sourceKey }
             val to = orderedSources.indexOfFirst { it.key == targetKey }
-            if (from !in orderedSources.indices || to !in orderedSources.indices || from == to) return
-
-            val oldPositions = sourceRows.associateWith { it.localToScene(it.boundsInLocal).minY }
+            if (from !in orderedSources.indices || to !in orderedSources.indices || from == to) return false
+            val moved = sourceRows.firstOrNull { it.userData == sourceKey } ?: return false
             val source = orderedSources.removeAt(from)
             orderedSources.add(to, source)
-            val row = sourceRows.removeAt(from)
-            sourceRows.add(to, row)
+            sourceRows.remove(moved)
+            sourceRows.add(to, moved)
             Settings.homeSourceOrder = orderedSources.map { it.key }
             renderSourceRows()
-            javafx.application.Platform.runLater {
-                list.applyCss()
-                list.layout()
-                sourceRows.forEach { movedRow ->
-                    // Keep the actively dragged row attached to the pointer; animate only
-                    // the surrounding rows into their newly opened positions.
-                    if (movedRow.userData == draggingKey) return@forEach
-                    val oldY = oldPositions[movedRow] ?: return@forEach
-                    val newY = movedRow.localToScene(movedRow.boundsInLocal).minY
-                    val delta = oldY - newY
-                    if (kotlin.math.abs(delta) > 1.0) {
-                        movedRow.translateY = delta
-                        TranslateTransition(Duration.millis(135.0), movedRow).apply {
-                            toY = 0.0
-                            play()
-                        }
-                    }
-                }
-            }
-        }
-
-        fun updateDragTarget(sceneY: Double) {
-            val activeKey = draggingKey ?: return
-            // Insert according to the pointer's actual position relative to each row's
-            // midpoint. Nearest-row targeting can flip backwards as the list reflows.
-            val remaining = sourceRows.filter {
-                it.isVisible && it.isManaged && it.userData != activeKey
-            }
-            if (remaining.isEmpty()) return
-            val beforeCount = remaining.count { candidate ->
-                val bounds = candidate.localToScene(candidate.boundsInLocal)
-                sceneY > bounds.minY + bounds.height / 2.0
-            }
-            val draggedIndex = sourceRows.indexOfFirst { it.userData == activeKey }
-            val visibleIndices = sourceRows.indices.filter { index ->
-                sourceRows[index].isVisible && sourceRows[index].isManaged
-            }
-            val targetIndex = when {
-                beforeCount <= 0 -> visibleIndices.firstOrNull() ?: return
-                beforeCount >= remaining.size -> (visibleIndices.lastOrNull() ?: return)
-                else -> {
-                    val anchor = remaining[beforeCount]
-                    sourceRows.indexOf(anchor)
-                }
-            }
-            if (draggedIndex < 0 || targetIndex < 0) return
-            val insertIndex = if (beforeCount >= remaining.size) targetIndex else targetIndex
-            if (draggedIndex != insertIndex) {
-                val source = orderedSources.removeAt(draggedIndex)
-                orderedSources.add(insertIndex.coerceIn(0, orderedSources.size), source)
-                val row = sourceRows.removeAt(draggedIndex)
-                sourceRows.add(insertIndex.coerceIn(0, sourceRows.size), row)
-                Settings.homeSourceOrder = orderedSources.map { it.key }
-                renderSourceRows()
-            }
-        }
-
-        val dragAutoScroll = object : AnimationTimer() {
-            override fun handle(now: Long) {
-                if (draggingKey == null) return
-                val viewport = listScroll.localToScene(listScroll.boundsInLocal)
-                val edge = 42.0
-                val step = when {
-                    dragPointerY < viewport.minY + edge -> -0.012
-                    dragPointerY > viewport.maxY - edge -> 0.012
-                    else -> 0.0
-                }
-                if (step != 0.0) {
-                    listScroll.vvalue = (listScroll.vvalue + step).coerceIn(0.0, 1.0)
-                    list.applyCss()
-                    list.layout()
-                    updateDragTarget(dragPointerY)
-                }
-            }
+            return true
         }
 
         fun buildRows() {
@@ -393,53 +319,43 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                     val handle = label("☰", "muted").apply {
                         style = "-fx-font-size: 17px; -fx-padding: 7 8 7 10; -fx-cursor: hand;"
-                        tooltip("Hold and drag to reorder")
+                        tooltip("Drag to reorder")
                     }
-                    handle.setOnMousePressed { event ->
+                    // Native JavaFX drag image follows the pointer. The source row stays
+                    // in normal layout; no manually translated/floating row can drift.
+                    handle.setOnDragDetected { event ->
                         if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
-                            event.consume()
                             draggingKey = src.key
-                            dragPointerY = event.sceneY
-                            val rowTop = row.localToScene(row.boundsInLocal).minY
-                            dragPointerOffsetY = event.sceneY - rowTop
-                            setEditMode(true)
-                            row.opacity = 0.72
-                            dragAutoScroll.start()
-                        }
-                    }
-                    handle.setOnMouseDragged { event ->
-                        val activeKey = draggingKey
-                        if (activeKey != null) {
+                            row.opacity = 0.65
+                            val board = handle.startDragAndDrop(javafx.scene.input.TransferMode.MOVE)
+                            board.setContent(javafx.scene.input.ClipboardContent().apply { putString(src.key) })
                             event.consume()
-                            val row = sourceRows.firstOrNull { it.userData == activeKey }
-                            dragPointerY = event.sceneY
-                            // Position from the pointer's fixed grab offset and the row's
-                            // un-translated layout position. This prevents cumulative drift
-                            // when the row is reinserted above or below its previous slot.
-                            row?.let {
-                                val parent = it.parent
-                                val layoutTop = parent.localToScene(it.layoutX, it.layoutY).y
-                                it.translateY = event.sceneY - dragPointerOffsetY - layoutTop
-                            }
-                            updateDragTarget(event.sceneY)
                         }
                     }
-                    handle.setOnMouseReleased { event ->
-                        if (draggingKey != null) {
-                            event.consume()
-                            dragAutoScroll.stop()
-                            val draggedRow = sourceRows.firstOrNull { it.userData == draggingKey }
-                            draggedRow?.opacity = 1.0
-                            draggedRow?.let { row ->
-                                TranslateTransition(Duration.millis(110.0), row).apply {
-                                    toY = 0.0
-                                    play()
-                                }
-                            }
-                            draggingKey = null
-                        }
-                    }
+                    handle.setOnDragDone { finishDrag() }
                     handle.setOnMouseClicked { it.consume() }
+                    row.setOnDragOver { event ->
+                        val key = draggingKey
+                        if (key != null && key != src.key) {
+                            event.acceptTransferModes(javafx.scene.input.TransferMode.MOVE)
+                            dragSceneY = event.sceneY
+                            autoScrollTimer.start()
+                        }
+                        event.consume()
+                    }
+                    row.setOnDragDropped { event ->
+                        val key = draggingKey ?: event.dragboard.string
+                        val success = key != null && reorder(key, src.key)
+                        event.isDropCompleted = success
+                        finishDrag()
+                        event.consume()
+                    }
+                    row.setOnDragEntered {
+                        if (draggingKey != null && draggingKey != src.key) {
+                            row.style = "-fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 10;"
+                        }
+                    }
+                    row.setOnDragExited { row.style = "" }
                     children += handle
                 }
                 (row as javafx.scene.layout.HBox).children += rightSide
@@ -450,7 +366,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             applyFilter()
         }
 
-        doneButton = button("Done", Icons.CHECK, "btn-ghost") { setEditMode(false) }.apply {
+        doneButton = button("Done", Icons.CHECK, "btn-ghost") { finishDrag() }.apply {
             isVisible = false
             isManaged = false
         }
@@ -464,6 +380,34 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             prefViewportHeight = (Nav.window.height - 250.0).coerceIn(180.0, 460.0)
             maxHeight = prefViewportHeight
             styleClass += "popover-source-scroll"
+        }
+        autoScrollTimer = object : AnimationTimer() {
+            override fun handle(now: Long) {
+                val y = dragSceneY
+                if (!y.isFinite()) return
+                val bounds = listScroll.localToScene(listScroll.boundsInLocal)
+                val edge = 54.0
+                val direction = when {
+                    y < bounds.minY + edge -> -1
+                    y > bounds.maxY - edge -> 1
+                    else -> 0
+                }
+                if (direction == 0) return
+                val contentHeight = (listScroll.content as? Region)?.height ?: return
+                val maxScroll = (contentHeight - listScroll.viewportBounds.height).coerceAtLeast(1.0)
+                val distance = if (y < bounds.minY + 18.0 || y > bounds.maxY - 18.0) 18.0 else 10.0
+                listScroll.vvalue = (listScroll.vvalue + direction * distance / maxScroll).coerceIn(0.0, 1.0)
+            }
+        }
+        listScroll.setOnDragOver { event ->
+            if (draggingKey != null) {
+                dragSceneY = event.sceneY
+                autoScrollTimer.start()
+            }
+        }
+        listScroll.setOnDragExited {
+            if (draggingKey == null) autoScrollTimer.stop()
+            dragSceneY = Double.NaN
         }
         val rows = mutableListOf<Node>(filter, listScroll)
         if (!Profiles.isKids) rows += Popover.row(icon(Icons.TUNE, 18.0), "Customize home…") { Nav.window.showOverlay(HomeManager(providers, null)) }
