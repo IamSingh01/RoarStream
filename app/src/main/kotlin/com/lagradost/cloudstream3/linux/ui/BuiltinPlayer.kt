@@ -685,6 +685,12 @@ class BuiltinPlayer(
             miniButton(Icons.REPLAY_10, "Back 10 seconds") { skip(-10_000) },
             miniButton(Icons.PLAY, "Play or pause") { togglePause() },
             miniButton(Icons.FORWARD_10, "Forward 10 seconds") { skip(10_000) },
+            button("Return", Icons.CLOSE, "btn-ghost", "btn-small", "mini-player-return") {
+                restoreFromMiniPlayer()
+            }.apply {
+                tooltip("Close PiP and return to RoarStream")
+                isFocusTraversable = false
+            },
             button("${engine.rate()}×", Icons.SPEED, "btn-ghost", "btn-small", "mini-player-speed") {
                 val rates = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
                 val index = rates.indexOfFirst { abs(it - engine.rate()) < 0.01f }
@@ -695,44 +701,24 @@ class BuiltinPlayer(
             }.also { miniSpeedButton = it },
         )
 
-        // The close control has its own direct action; do not route it through the
-        // generic control helper, which also schedules auto-hide after each click.
-        val close = button(null, Icons.CLOSE, "btn-ghost", "btn-small", "mini-player-close") {}
-            .apply {
-                tooltip("Close picture-in-picture")
-                isFocusTraversable = false
-                minWidth = 36.0
-                minHeight = 36.0
-                style = "-fx-background-color: rgba(0,0,0,0.78); -fx-background-radius: 50;"
-                setOnAction { restoreFromMiniPlayer() }
-            }
-        val topOverlay = StackPane(close).apply {
-            alignment = Pos.TOP_LEFT
-            padding = javafx.geometry.Insets(8.0)
-            // Only the close button itself receives input; the transparent overlay
-            // must not cover the video or block the bottom transport controls.
-            isPickOnBounds = false
-            maxWidth = Double.MAX_VALUE
-            maxHeight = Double.MAX_VALUE
-        }
-        // Put the controls directly in the root StackPane so its bottom alignment
-        // is relative to the full PiP window, not a content-sized overlay.
+        // Keep the pill at its preferred size; otherwise StackPane stretches the
+        // HBox across the video and its translucent background dims the whole window.
+        controls.maxWidth = Region.USE_PREF_SIZE
+        controls.maxHeight = Region.USE_PREF_SIZE
         StackPane.setAlignment(controls, Pos.BOTTOM_CENTER)
         StackPane.setMargin(controls, javafx.geometry.Insets(0.0, 8.0, 12.0, 8.0))
 
         // Reparent the existing VideoView; playback and decoder are not restarted.
         children.remove(video)
-        root.children.setAll(video, topOverlay, controls)
+        root.children.setAll(video, controls)
 
         val miniHideTimer = PauseTransition(Duration.seconds(1.2)).apply {
             setOnFinished {
-                topOverlay.isVisible = false
                 controls.isVisible = false
                 root.scene?.cursor = Cursor.NONE
             }
         }
         fun revealMiniControls() {
-            topOverlay.isVisible = true
             controls.isVisible = true
             root.scene?.cursor = Cursor.DEFAULT
             miniHideTimer.playFromStart()
@@ -842,8 +828,7 @@ class BuiltinPlayer(
         }
         miniRoot = root
         miniStage = floating
-        // Keyboard escape is a reliable return path even if a window-manager or
-        // overlay hit-test prevents the close icon from receiving a mouse click.
+        // Escape also returns to the main player.
         floating.scene.addEventFilter(KeyEvent.KEY_PRESSED) { event ->
             if (event.code == KeyCode.ESCAPE || event.code == KeyCode.BACK_SPACE) {
                 restoreFromMiniPlayer()
