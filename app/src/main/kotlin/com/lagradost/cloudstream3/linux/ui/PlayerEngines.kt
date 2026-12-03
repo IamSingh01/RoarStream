@@ -92,7 +92,7 @@ class VlcEngine(video: VideoView, events: EngineEvents) : PlayerEngine {
         })
     }
 
-    override fun open(url: String, options: List<String>, startAt: Long?): Boolean {
+    override fun open(url: String, options: List<String>, startAt: Long?, headers: Map<String, String>): Boolean {
         val opts = options.toMutableList()
         // Seeking with :start-time works for files and HLS alike, before the first frame.
         startAt?.takeIf { it > 1000 }?.let { opts += ":start-time=${it / 1000.0}" }
