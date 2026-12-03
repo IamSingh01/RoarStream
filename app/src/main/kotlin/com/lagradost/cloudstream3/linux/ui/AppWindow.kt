@@ -504,6 +504,18 @@ class AppWindow(val stage: Stage) : StackPane() {
                 Platform.runLater {
                     val visible = content.children.firstOrNull()
                     if (visible != null) topBar.pageChanged(visible, currentTab)
+
+                    // Re-attach Home after the splash has completely left the scene.
+                    // This mirrors the user's manual workaround (open another tab, then
+                    // return Home) without exposing a visible tab switch or user interaction.
+                    // Explicit refresh also retries the persisted Home source if its provider
+                    // registered while Home was covered by the splash.
+                    if (currentTab == Tab.HOME) {
+                        show(Tab.LIBRARY)
+                        show(Tab.HOME)
+                        (pages[Tab.HOME] as? HomePage)?.refresh()
+                        System.err.println("I/startup: silently reactivated Home after splash")
+                    }
                 }
             }
         }.play()
