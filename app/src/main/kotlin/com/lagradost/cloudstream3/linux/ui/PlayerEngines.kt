@@ -293,7 +293,7 @@ class MpvEngine(private val video: VideoView, private val events: EngineEvents) 
         // Apply extractor headers to the manifest and every media request it generates.
         // A loopback URL proxy can rewrite HLS, but it does not rewrite DASH MPD templates.
         fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, true) }?.value
-        set("user-agent", header("User-Agent") ?: "Mozilla/5.0")
+        set("user-agent", header("User-Agent") ?: "")
         set("referrer", header("Referer") ?: "")
         val extra = headers.entries.filterNot {
             it.key.equals("User-Agent", true) || it.key.equals("Referer", true) ||
