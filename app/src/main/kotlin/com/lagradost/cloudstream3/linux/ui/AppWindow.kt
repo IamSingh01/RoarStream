@@ -435,7 +435,7 @@ class AppWindow(val stage: Stage) : StackPane() {
                 System.err.println("I/startup: extension loading started")
                 val failures = withContext(Engine.dispatcher) { PluginManager.loadAll() }
                 System.err.println("I/startup: extension loading ${(System.nanoTime() - pluginLoadStarted) / 1_000_000} ms; providers=${Engine.providers().size}")
-                val restoredAddons = addonRestore.await()
+                addonRestore.await()
                 // Home uses this flag to decide when it is safe to show the final empty state.
                 // Set it only after both extension and built-in Stremio restoration have finished.
                 PluginManager.completeInitialLoad()
