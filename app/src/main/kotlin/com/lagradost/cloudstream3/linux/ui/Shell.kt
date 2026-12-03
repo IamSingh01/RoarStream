@@ -70,8 +70,8 @@ object Popover {
         }
         panel.styleClass += "popover"
         panel.setOnMouseClicked { it.consume() }
-        panel.applyCss()
-        panel.autosize()
+        // Let the overlay's normal JavaFX layout pulse size and style the panel.
+        // Forcing CSS and autosize synchronously here delays every menu opening.
         layer.children += panel
         val sceneWidth = anchor.scene.width
         panel.layoutY = bounds.maxY + 8
