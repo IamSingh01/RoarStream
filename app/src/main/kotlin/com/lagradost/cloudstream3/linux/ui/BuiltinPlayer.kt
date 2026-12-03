@@ -721,30 +721,25 @@ class BuiltinPlayer(
             maxWidth = Double.MAX_VALUE
             maxHeight = Double.MAX_VALUE
         }
-        val bottomOverlay = StackPane(controls).apply {
-            alignment = Pos.BOTTOM_CENTER
-            padding = javafx.geometry.Insets(0.0, 8.0, 12.0, 8.0)
-            isPickOnBounds = false
-            minWidth = 0.0
-            minHeight = 0.0
-            maxWidth = Double.MAX_VALUE
-            maxHeight = Double.MAX_VALUE
-        }
+        // Put the controls directly in the root StackPane so its bottom alignment
+        // is relative to the full PiP window, not a content-sized overlay.
+        StackPane.setAlignment(controls, Pos.BOTTOM_CENTER)
+        StackPane.setMargin(controls, javafx.geometry.Insets(0.0, 8.0, 12.0, 8.0))
 
         // Reparent the existing VideoView; playback and decoder are not restarted.
         children.remove(video)
-        root.children.setAll(video, topOverlay, bottomOverlay)
+        root.children.setAll(video, topOverlay, controls)
 
         val miniHideTimer = PauseTransition(Duration.seconds(1.2)).apply {
             setOnFinished {
                 topOverlay.isVisible = false
-                bottomOverlay.isVisible = false
+                controls.isVisible = false
                 root.scene?.cursor = Cursor.NONE
             }
         }
         fun revealMiniControls() {
             topOverlay.isVisible = true
-            bottomOverlay.isVisible = true
+            controls.isVisible = true
             root.scene?.cursor = Cursor.DEFAULT
             miniHideTimer.playFromStart()
         }
