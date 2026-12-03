@@ -195,6 +195,39 @@ fun progressBar(value: Double, width: Double, height: Double = 4.0): Node {
 data class CardAction(val icon: String, val tooltip: String, val action: (javafx.scene.Node) -> Unit)
 
 /** 16:9 card with a title overlay, for Continue Watching; [actions] appear at the top right on hover. */
+/** Compact, landscape card for the unified watch history shelf. */
+class HistoryCard(
+    title: String, subtitle: String?, imageUrl: String?, progress: Double?,
+    onOpen: () -> Unit,
+) : StackPane() {
+    init {
+        val w = 320.0
+        val h = 108.0
+        styleClass += "poster-card"
+        setMinSize(w, h); setMaxSize(w, h)
+        val image = ImageView()
+        Images.load(image, imageUrl, w, h)
+        image.isPreserveRatio = false
+        val shade = Region().apply {
+            style = "-fx-background-color: linear-gradient(to bottom, rgba(0,0,0,0.05), rgba(0,0,0,0.82));"
+        }
+        val text = vbox(2.0,
+            label(title, "wide-title").apply { maxWidth = w - 24 },
+            label(subtitle, "wide-sub").apply { maxWidth = w - 24; isVisible = !subtitle.isNullOrBlank() },
+        ).apply { alignment = Pos.BOTTOM_LEFT; pad(0.0, 12.0, 12.0, 12.0) }
+        val frame = StackPane(image, shade, text).apply {
+            styleClass += "poster-frame"
+            setMinSize(w, h); setMaxSize(w, h)
+        }
+        if (progress != null) frame.children += progressBar(progress, w)
+            .also { StackPane.setAlignment(it, Pos.BOTTOM_LEFT) }
+        roundedClip(frame, 10.0)
+        children += frame
+        frame.hoverGrow(1.02)
+        onClick(onOpen)
+    }
+}
+
 class WideCard(
     title: String, subtitle: String?, imageUrl: String?, progress: Double?,
     actions: List<CardAction> = emptyList(), onOpen: () -> Unit,
