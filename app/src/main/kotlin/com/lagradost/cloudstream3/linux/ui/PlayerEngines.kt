@@ -40,7 +40,7 @@ interface EngineEvents {
 interface PlayerEngine {
     val kind: EngineKind
     /** Opens [url] (VLC: with its options), starting at [startAt] ms. False when it can't even start. */
-    fun open(url: String, options: List<String>, startAt: Long?): Boolean
+    fun open(url: String, options: List<String>, startAt: Long?, headers: Map<String, String> = emptyMap()): Boolean
     fun play()
     fun pause()
     fun stop()
@@ -288,8 +288,19 @@ class MpvEngine(private val video: VideoView, private val events: EngineEvents) 
         }
     }
 
-    override fun open(url: String, options: List<String>, startAt: Long?): Boolean {
+    override fun open(url: String, options: List<String>, startAt: Long?, headers: Map<String, String>): Boolean {
         started = false; endedFlag = false; pos = 0
+        // Apply extractor headers to the manifest and every media request it generates.
+        // A loopback URL proxy can rewrite HLS, but it does not rewrite DASH MPD templates.
+        fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, true) }?.value
+        set("user-agent", header("User-Agent") ?: "Mozilla/5.0")
+        set("referrer", header("Referer") ?: "")
+        val extra = headers.entries.filterNot {
+            it.key.equals("User-Agent", true) || it.key.equals("Referer", true) ||
+                it.key.equals("Host", true) || it.key.equals("Content-Length", true) ||
+                it.key.equals("Connection", true) || it.key.equals("Range", true)
+        }
+        set("http-header-fields", extra.joinToString(",") { "${it.key}: ${it.value}" })
         set("start", startAt?.takeIf { it > 1000 }?.let { "%.3f".format(java.util.Locale.ROOT, it / 1000.0) } ?: "none")
         set("pause", "no")
         if (prop("idle-active") != "yes") loading++
