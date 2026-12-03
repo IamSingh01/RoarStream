@@ -202,8 +202,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val filter = TextField().apply {
             promptText = "Search sources…"
             styleClass += "popover-search"
-            prefWidth = 390.0
-            minWidth = 390.0
+            prefWidth = 460.0
+            minWidth = 460.0
             isFocusTraversable = true
         }
         val list = VBox(0.0)
@@ -321,15 +321,29 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                             .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
                     }.getOrDefault(url)
                 }
-                val row = Popover.row(
+                val sourceTitle = label(src.label, "popover-text")
+                val sourceOrigin = label(
+                    if (src.key == FEED) "${src.apis.size} extensions" else repositoryLabel ?: "Extension",
+                    "faint", "small"
+                ).apply { isVisible = true; isManaged = true }
+                val sourceText = VBox(3.0, sourceTitle, sourceOrigin).apply {
+                    alignment = Pos.CENTER_LEFT
+                    minWidth = 0.0
+                    HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+                }
+                val row = javafx.scene.layout.HBox(
+                    10.0,
                     if (src.key == FEED) icon(Icons.APPS, 18.0)
                     else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
-                    src.label,
-                    if (src.key == FEED) "${src.apis.size} extensions" else repositoryLabel,
-                    selected = src == current,
-                ) { if (!editMode && draggingKey == null) select(src) }.apply {
-                    userData = src.key
+                    sourceText
+                ).apply {
+                    alignment = Pos.CENTER_LEFT
+                    styleClass += "popover-row"
                     styleClass += "source-sort-row"
+                    if (src == current) styleClass += "selected"
+                    minHeight = 56.0
+                    userData = src.key
+                    onClick { if (!editMode && draggingKey == null) { Nav.window.closeOverlay(); select(src) } }
                 }
 
                 val rightSide = javafx.scene.layout.HBox(9.0).apply {
@@ -408,9 +422,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         Popover.show(sourceButton, VBox(8.0, *rows.toTypedArray()).apply {
             styleClass += "popover"
             padding = javafx.geometry.Insets(10.0)
-            prefWidth = 420.0
-            minWidth = 420.0
-            maxWidth = 420.0
+            prefWidth = 500.0
+            minWidth = 500.0
+            maxWidth = 500.0
         })
         javafx.application.Platform.runLater {
             listScroll.applyCss()
