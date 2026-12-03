@@ -104,3 +104,70 @@ class LibraryPage : StackPane(), Refreshable {
         @JvmStatic var wantDownloads = false
     }
 }
+
+
+/** Full watch-history page opened from Home's compact History shelf. */
+class HistoryPage : StackPane(), Refreshable {
+    private val body = VBox(12.0)
+
+    init {
+        children += pageScroll(vbox(
+            22.0,
+            hbox(14.0,
+                button(null, Icons.BACK, "btn-ghost") { Nav.window.back() },
+                label("History", "h2"),
+                spacer(),
+                label("Clear", "link-button").onClick {
+                    Library.clearHistory()
+                    Toasts.show("Watch history cleared")
+                },
+            ),
+            body,
+        ).pad(22.0, 36.0, 40.0, 36.0))
+        Library.onChange { ui.launch { if (scene != null) render() } }
+        render()
+    }
+
+    override fun onShow() = render()
+
+    private fun render() {
+        val items = Library.history()
+        if (items.isEmpty()) {
+            body.children.setAll(emptyState(Icons.HISTORY, "No history yet", "Everything you play is listed here."))
+            return
+        }
+        val format = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.systemDefault())
+        val rows = items.map { e ->
+            hbox(14.0,
+                label(format.format(Instant.ofEpochMilli(e.updatedAt)), "faint", "small").apply { minWidth = 92.0 },
+                vbox(2.0,
+                    label(e.name, "bold"),
+                    label(listOfNotNull(e.episodeLabel, e.apiName).joinToString("  ·  "), "muted", "small"),
+                ),
+                spacer(),
+                if (e.finished) label("✓ Watched", "watched-badge") else progressBar(e.progress, 120.0),
+                button(null, if (e.finished) Icons.REPLAY_10 else Icons.CHECK, "btn-ghost", "btn-small") {
+                    if (e.finished) Library.markUnwatched(e.apiName, e.url, listOf(e.episodeData))
+                    else Library.markWatched(e)
+                }.apply {
+                    tooltip(if (e.finished) "Mark as not watched" else "Mark as watched")
+                    addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { it.consume() }
+                },
+                button(null, Icons.DELETE, "btn-ghost", "btn-small") {
+                    Library.removeHistory(e.apiName, e.url)
+                }.apply {
+                    tooltip("Remove from history")
+                    addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { it.consume() }
+                },
+            ).apply {
+                styleClass.addAll("card-row", "hover-row")
+                pad(10.0, 12.0)
+                onClick { Nav.open(e.apiName, e.url, e.name, e.posterUrl) }
+            }
+        }
+        body.children.setAll(VBox(*rows.toTypedArray()).apply {
+            styleClass += "card"
+            pad(6.0)
+        })
+    }
+}
