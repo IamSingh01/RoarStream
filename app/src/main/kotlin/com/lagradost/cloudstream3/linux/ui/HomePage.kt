@@ -442,7 +442,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private fun refreshProviders(force: Boolean = false) {
         // Provider registration is incremental: resolve the saved source as soon as it
         // appears instead of waiting for every installed extension to finish loading.
-        val all = Engine.providers()
+        // The source picker is an installed-provider inventory, not the current profile's
+        // content-filtered provider list. Keep restricted providers visible; content itself
+        // remains filtered by ContentFilter in Engine.home/search.
+        val all = Engine.allProviders()
         val fresh = all.filter { it.hasMainPage }
         homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); names=${all.joinToString { it.name + if (it.hasMainPage) "" else " [LIVE ONLY]" }} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
         val feed = Catalogs.feedProviders(fresh).takeIf { Catalogs.multiFeed && it.isNotEmpty() }
