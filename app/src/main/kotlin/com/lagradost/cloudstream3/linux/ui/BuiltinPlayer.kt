@@ -701,15 +701,21 @@ class BuiltinPlayer(
         }.apply {
             style = "-fx-background-color: rgba(0,0,0,0.68); -fx-background-radius: 50;"
         }
+        // Both overlays fill the video surface so their alignment is relative to the
+        // actual window edges, not the controls' preferred-size bounds.
         val topOverlay = StackPane(close).apply {
             alignment = Pos.TOP_LEFT
             padding = javafx.geometry.Insets(10.0)
             isPickOnBounds = false
+            maxWidth = Double.MAX_VALUE
+            maxHeight = Double.MAX_VALUE
         }
         val bottomOverlay = StackPane(controls).apply {
             alignment = Pos.BOTTOM_CENTER
             padding = javafx.geometry.Insets(0.0, 8.0, 12.0, 8.0)
             isPickOnBounds = false
+            maxWidth = Double.MAX_VALUE
+            maxHeight = Double.MAX_VALUE
         }
 
         // A JavaFX Node can have only one parent; detach the same video view before overlaying controls.
@@ -737,7 +743,9 @@ class BuiltinPlayer(
         val floating = Stage(StageStyle.UNDECORATED).apply {
             title = "RoarStream"
             isAlwaysOnTop = true
-            isResizable = false
+            isResizable = true
+            minWidth = 320.0
+            minHeight = 180.0
             scene = Scene(root, 480.0, 270.0).apply {
                 stylesheets.addAll(main.scene.stylesheets)
                 fill = javafx.scene.paint.Color.TRANSPARENT
@@ -746,6 +754,45 @@ class BuiltinPlayer(
                 event.consume()
                 restoreFromMiniPlayer()
             }
+        }
+
+        // Undecorated stages have no native title-bar resize border. Provide a
+        // discreet bottom-right drag grip while keeping the IINA-style clean frame.
+        val resizeGrip = Region().apply {
+            minWidth = 18.0
+            minHeight = 18.0
+            prefWidth = 18.0
+            prefHeight = 18.0
+            maxWidth = 18.0
+            maxHeight = 18.0
+            cursor = Cursor.SE_RESIZE
+            style = "-fx-background-color: transparent;"
+        }
+        val resizeOverlay = StackPane(resizeGrip).apply {
+            alignment = Pos.BOTTOM_RIGHT
+            padding = javafx.geometry.Insets(0.0, 2.0, 2.0, 0.0)
+            isPickOnBounds = false
+            maxWidth = Double.MAX_VALUE
+            maxHeight = Double.MAX_VALUE
+        }
+        root.children.add(resizeOverlay)
+        var resizeStartX = 0.0
+        var resizeStartY = 0.0
+        var resizeStartWidth = 0.0
+        var resizeStartHeight = 0.0
+        resizeGrip.setOnMousePressed { event ->
+            resizeStartX = event.screenX
+            resizeStartY = event.screenY
+            resizeStartWidth = floating.width
+            resizeStartHeight = floating.height
+            revealMiniControls()
+            event.consume()
+        }
+        resizeGrip.setOnMouseDragged { event ->
+            floating.width = (resizeStartWidth + event.screenX - resizeStartX).coerceAtLeast(320.0)
+            floating.height = (resizeStartHeight + event.screenY - resizeStartY).coerceAtLeast(180.0)
+            revealMiniControls()
+            event.consume()
         }
         miniRoot = root
         miniStage = floating
