@@ -231,6 +231,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             orderedSources.add(to, source)
             val row = rows.removeAt(from)
             rows.add(to, row)
+            rows.forEachIndexed { index, item ->
+                (item as? HBox)?.children?.firstOrNull()?.let { number ->
+                    (number as? javafx.scene.control.Label)?.text = (index + 1).toString()
+                }
+            }
             Settings.homeSourceOrder = orderedSources.map { it.key }
             renderRows()
         }
@@ -305,6 +310,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
             val row = javafx.scene.layout.HBox(
                 10.0,
+                label("${orderedSources.indexOf(src) + 1}", "muted", "small").apply {
+                    minWidth = 24.0
+                    alignment = Pos.CENTER
+                },
                 if (src.key == FEED) icon(Icons.APPS, 18.0)
                 else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
                 sourceText
