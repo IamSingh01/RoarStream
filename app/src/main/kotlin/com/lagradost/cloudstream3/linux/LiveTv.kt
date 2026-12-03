@@ -103,6 +103,18 @@ object LiveTv {
         changed()
     }
 
+    data class SourceTest(val source: Source, val channels: List<Channel>, val error: String? = null)
+
+    /** Force-fetch one configured source for diagnostics without hiding its underlying error. */
+    suspend fun testSource(source: Source): SourceTest = withContext(Dispatchers.IO) {
+        try {
+            SourceTest(source, load(source, force = true))
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            SourceTest(source, emptyList(), "${t.javaClass.simpleName}: ${t.message ?: "no details"}")
+        }
+    }
+
     /** Adds an M3U or Xtream source after checking it answers; returns it with its channel count. */
     suspend fun add(kind: Kind, url: String, name: String? = null, epgUrl: String? = null, user: String? = null, pass: String? = null): Pair<Source, Int> {
         if (kind == Kind.STREMIO) {
