@@ -36,7 +36,6 @@ const icons = {
   speed: '<svg viewBox="0 0 24 24"><path d="M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z"/></svg>',
   hd: '<svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-8 12H9.5v-2h-2v2H6V9h1.5v2.5h2V9H11v6zm2-6h4c.55 0 1 .45 1 1v4c0 .55-.45 1-1 1h-4V9zm1.5 4.5h2v-3h-2v3z"/></svg>',
   pip: '<svg viewBox="0 0 24 24"><path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/></svg>',
-  mini: '<svg viewBox="0 0 24 24"><path d="M2 3h20v18H2V3zm2 2v14h16V5H4zm2 2h12v10H6V7zm2 2v6h8V9H8z"/></svg>',
   fs: '<svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>',
   fsExit: '<svg viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg>',
   info: '<svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg>',
@@ -798,95 +797,6 @@ async function watch(params) {
     </div></div>`;
   const player = $view.querySelector("#player");
   const video = player.querySelector("video");
-  // Floating mini-player dock. The same video node is moved, never recreated,
-  // so playback, subtitles, source selection and saved progress remain intact.
-  let miniDock = null, miniRestoreParent = null, miniRestoreNext = null, miniMode = false;
-  const ensureMiniDock = () => {
-    if (miniDock && miniDock.isConnected) return miniDock;
-    miniDock = document.createElement("section");
-    miniDock.id = "rs-mini-player";
-    miniDock.className = "rs-mini-player";
-    miniDock.hidden = true;
-    miniDock.innerHTML = `
-      <div class="rs-mini-video-slot"></div>
-      <div class="rs-mini-info"><b class="rs-mini-title"></b><span class="rs-mini-status">Playing</span></div>
-      <div class="rs-mini-controls">
-        <button type="button" class="rs-mini-btn" data-mini-action="back" aria-label="Back 10 seconds" title="Back 10 seconds">${icons.rew}</button>
-        <button type="button" class="rs-mini-btn rs-mini-play" data-mini-action="toggle" aria-label="Pause" title="Play or pause">${icons.pause}</button>
-        <button type="button" class="rs-mini-btn" data-mini-action="forward" aria-label="Forward 10 seconds" title="Forward 10 seconds">${icons.fwd}</button>
-        <button type="button" class="rs-mini-btn rs-mini-speed" data-mini-action="speed" aria-label="Playback speed" title="Playback speed">1×</button>
-        <button type="button" class="rs-mini-btn" data-mini-action="pip" aria-label="Picture in picture" title="Picture in picture">${icons.pip}</button>
-        <button type="button" class="rs-mini-btn" data-mini-action="restore" aria-label="Return to player" title="Return to player">${icons.fsExit}</button>
-        <button type="button" class="rs-mini-btn" data-mini-action="close" aria-label="Close mini-player" title="Close">×</button>
-      </div>`;
-    document.body.appendChild(miniDock);
-    return miniDock;
-  };
-  const syncMiniControls = () => {
-    if (!miniDock) return;
-    const toggle = miniDock.querySelector('[data-mini-action="toggle"]');
-    const speed = miniDock.querySelector('[data-mini-action="speed"]');
-    const state = miniDock.querySelector(".rs-mini-status");
-    if (toggle) {
-      toggle.innerHTML = video.paused ? icons.play : icons.pause;
-      toggle.setAttribute("aria-label", video.paused ? "Play" : "Pause");
-      toggle.title = video.paused ? "Play" : "Pause";
-    }
-    if (speed) speed.textContent = `${video.playbackRate}×`;
-    if (state) state.textContent = video.paused ? "Paused" : "Playing";
-    const title = miniDock.querySelector(".rs-mini-title");
-    if (title) title.textContent = $("#ptitle").textContent || "RoarStream";
-  };
-  const restorePlayerFromMini = () => {
-    if (!miniMode || !miniRestoreParent) return;
-    if (miniRestoreNext && miniRestoreNext.parentNode === miniRestoreParent) miniRestoreParent.insertBefore(player, miniRestoreNext);
-    else miniRestoreParent.appendChild(player);
-    player.classList.remove("rs-mini-active");
-    miniDock.hidden = true;
-    miniMode = false;
-    syncMiniControls();
-    poke();
-  };
-  const enterMiniPlayer = () => {
-    if (live || !document.body.contains(video)) return;
-    const dock = ensureMiniDock();
-    if (!miniMode) {
-      miniRestoreParent = player.parentNode;
-      miniRestoreNext = player.nextSibling;
-      dock.querySelector(".rs-mini-video-slot").appendChild(player);
-      miniMode = true;
-    }
-    player.classList.add("rs-mini-active");
-    dock.hidden = false;
-    syncMiniControls();
-  };
-  ensureMiniDock().addEventListener("click", (event) => {
-    const button = event.target.closest("[data-mini-action]");
-    if (!button) return;
-    event.stopPropagation();
-    const action = button.dataset.miniAction;
-    if (action === "back") seekBy(-10);
-    else if (action === "forward") seekBy(10);
-    else if (action === "toggle") togglePlay();
-    else if (action === "restore") restorePlayerFromMini();
-    else if (action === "close") {
-      restorePlayerFromMini();
-      history.length > 1 ? history.back() : (location.hash = "#/home");
-    } else if (action === "pip") {
-      if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
-      else if (document.pictureInPictureEnabled && video.requestPictureInPicture) video.requestPictureInPicture().catch(() => toast("Picture in picture isn't available for this stream"));
-      else toast("Picture in picture isn't supported by this browser");
-    } else if (action === "speed") {
-      const rates = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-      const currentIndex = rates.indexOf(video.playbackRate);
-      video.playbackRate = rates[(currentIndex + 1 + rates.length) % rates.length];
-      syncMiniControls();
-    }
-  });
-  video.addEventListener("play", syncMiniControls);
-  video.addEventListener("pause", syncMiniControls);
-  video.addEventListener("ratechange", syncMiniControls);
-
   const status = player.querySelector("#pstatus");
   const $ = (id) => player.querySelector(id);
   const setStatus = (html) => { status.innerHTML = html; status.hidden = !html; };
@@ -941,28 +851,7 @@ async function watch(params) {
   }
   $("#fs").addEventListener("click", toggleFs);
   document.addEventListener("fullscreenchange", () => { const f = $("#fs"); if (f) f.innerHTML = inFs() ? icons.fsExit : icons.fs; });
-  const supportsVideoPip = !!(document.pictureInPictureEnabled && video.requestPictureInPicture);
-  const supportsWebkitPip = !!(video.webkitSupportsPresentationMode && video.webkitSupportsPresentationMode("picture-in-picture"));
-  if (supportsVideoPip || supportsWebkitPip) {
-    $("#pip").hidden = false;
-    $("#pip").addEventListener("click", () => {
-      if (supportsVideoPip) (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("Picture in picture isn't available for this stream"));
-      else video.webkitSetPresentationMode(video.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture");
-    });
-  }
-  if (!live) {
-    const miniButton = document.createElement("button");
-    miniButton.type = "button";
-    miniButton.className = "pl-btn";
-    miniButton.id = "mini";
-    miniButton.setAttribute("aria-label", "Open mini-player");
-    miniButton.title = "Mini-player";
-    miniButton.innerHTML = icons.mini;
-    $("#fs").insertAdjacentElement("beforebegin", miniButton);
-    miniButton.addEventListener("click", enterMiniPlayer);
-  }
-  video.addEventListener("enterpictureinpicture", syncMiniControls);
-  video.addEventListener("leavepictureinpicture", syncMiniControls);
+  if (document.pictureInPictureEnabled) { $("#pip").hidden = false; $("#pip").addEventListener("click", () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {})); }
 
   // Speed.
   if (!live) $("#speed").addEventListener("click", () => sheet("Playback speed", [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((r) =>
@@ -985,7 +874,7 @@ async function watch(params) {
   };
   document.addEventListener("keydown", keys);
 
-  const leave = () => { saveProgress(); clearInterval(saveTimer); clearInterval(countdown); clearTimeout(stuckTimer); hls && hls.destroy(); document.body.style.overflow = ""; document.removeEventListener("keydown", keys); if (inFs()) document.exitFullscreen().catch(() => {}); if (miniDock) miniDock.remove(); };
+  const leave = () => { saveProgress(); clearInterval(saveTimer); clearInterval(countdown); clearTimeout(stuckTimer); hls && hls.destroy(); document.body.style.overflow = ""; document.removeEventListener("keydown", keys); if (inFs()) document.exitFullscreen().catch(() => {}); };
   $("#close").addEventListener("click", () => { history.length > 1 ? history.back() : (location.hash = "#/home"); });
   window.addEventListener("hashchange", function off() { leave(); window.removeEventListener("hashchange", off); });
   window.addEventListener("pagehide", () => saveProgress());
@@ -999,7 +888,6 @@ async function watch(params) {
     v = videos[i] || videos[0];
     next = i >= 0 && !v.movie ? videos.slice(i + 1).find((x) => (x.season ?? 0) > 0 || (v.season ?? 0) === 0) : null;
     $("#ptitle").textContent = v.movie ? meta.name : `${meta.name} · ${label(v)}`;
-    if (miniDock) miniDock.querySelector(".rs-mini-title").textContent = $("#ptitle").textContent;
     if (next) { const nb = $("#nextBtn"); nb.hidden = false; nb.addEventListener("click", () => goNext()); }
   }
   const videoId = live ? params.id : v.id;
