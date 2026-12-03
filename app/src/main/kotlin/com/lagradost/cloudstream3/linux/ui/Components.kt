@@ -322,7 +322,12 @@ class Shelf(title: String, private val onViewAll: (() -> Unit)? = null, trailing
         viewport.addEventFilter(ScrollEvent.SCROLL) { e ->
             val dx = if (e.isShiftDown) e.deltaY else e.deltaX
             if (dx == 0.0) return@addEventFilter
-            move(target + dx * 2.5)
+            // Trackpads emit many small momentum events. Apply them directly instead of
+            // restarting an animation for every event, which makes every shelf stutter.
+            target = (target + dx * 2.5).coerceIn(-maxOffset(), 0.0)
+            animation?.stop()
+            animation = null
+            row.translateX = target
             e.consume()
         }
         children.addAll(header, stack)
