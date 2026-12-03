@@ -5,6 +5,9 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.mapper
 import com.lagradost.cloudstream3.utils.DataStore.getSharedPrefs
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -129,9 +132,9 @@ object RepositoryManager {
 
         // A repository can publish several independent plugin lists. Do not let one
         // stale URL, timeout, or malformed JSON hide every other list in that repository.
-        val results = kotlinx.coroutines.coroutineScope {
+        val results = coroutineScope {
             repo.pluginLists.distinct().map { url ->
-                kotlinx.coroutines.async(Engine.dispatcher) {
+                async(Engine.dispatcher) {
                     runCatching { parsePlugins(url) }
                         .onFailure { System.err.println("Failed plugin list in ${repositoryData.name} ($url): $it") }
                         .getOrNull()
