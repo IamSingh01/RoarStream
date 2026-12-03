@@ -35,6 +35,7 @@ import javafx.util.Duration
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Locale
 
@@ -694,7 +695,7 @@ class ExtensionsPage : StackPane(), Refreshable {
             section("PASSED", working, "good-text"),
             section("FAILED", failed, "error-text"),
             section("NOT APPLICABLE", skipped, "muted"),
-            label("Each catalog provider received a search request for test. An empty result counts as a successful response.", "faint", "small").apply { isWrapText = true; maxWidth = 680.0 }
+            label("Catalog providers are tested with a search request. IPTV sources are force-refreshed and their stream URLs are probed. A reachable URL does not guarantee its codec or DRM will play; playback failures still need a real player session.", "faint", "small").apply { isWrapText = true; maxWidth = 680.0 }
         ).apply { padding = Insets(14.0); minWidth = 520.0 }
         Alert(Alert.AlertType.INFORMATION).apply {
             title = "Extension test results"
@@ -735,9 +736,12 @@ class ExtensionsPage : StackPane(), Refreshable {
                 if (allApis.isNotEmpty()) {
                     withTimeoutOrNull(90_000) {
                         Engine.search("test", allApis).collect { batch ->
-                            val key = "${batch.api.sourcePlugin}::${batch.api.name}"
-                            providerResults[key] = if (batch.error == null) "PASSED · search responded" else
-                                "FAILED · ${batch.error.javaClass.simpleName}: ${batch.error.message ?: "no details"}"
+                            val owner = providersByName.entries.firstOrNull { (_, apis) -> apis.any { it === batch.api } }?.key
+                            if (owner != null) {
+                                val key = "$owner::${batch.api.name}"
+                                providerResults[key] = if (batch.error == null) "PASSED · search responded" else
+                                    "FAILED · ${batch.error.javaClass.simpleName}: ${batch.error.message ?: "no details"}"
+                            }
                         }
                     }
                 }
