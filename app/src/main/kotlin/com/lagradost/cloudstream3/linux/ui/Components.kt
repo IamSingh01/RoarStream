@@ -287,7 +287,7 @@ class WideCard(
  * A titled horizontal row. Mouse-wheel scrolling passes through to the page, while
  * trackpad horizontal swipes, shift+wheel and the arrow buttons move the row.
  */
-class Shelf(title: String, private val onViewAll: (() -> Unit)? = null, trailing: Node? = null) : VBox(12.0) {
+class Shelf(title: String, private val onViewAll: (() -> Unit)? = null, trailing: Node? = null, private val viewAllLabel: String = "View all") : VBox(12.0) {
     val row = HBox(14.0).apply { alignment = Pos.TOP_LEFT }
     // The viewport is as tall as its row (measured, not bound: a binding lags one layout pass,
     // which left rows squashed when their cards arrived after the first layout).
@@ -301,7 +301,7 @@ class Shelf(title: String, private val onViewAll: (() -> Unit)? = null, trailing
     init {
         val header = HBox(10.0, label(title, "shelf-title"), spacer()).apply { styleClass += "shelf-header" }
         trailing?.let { header.children += it }
-        onViewAll?.let { header.children += label("View all", "link-button").onClick(it) }
+        onViewAll?.let { header.children += label(viewAllLabel, "link-button").onClick(it) }
         val clip = Rectangle()
         clip.widthProperty().bind(viewport.widthProperty())
         clip.heightProperty().bind(viewport.heightProperty().add(30))
