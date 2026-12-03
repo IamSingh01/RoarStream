@@ -96,4 +96,68 @@ class MpvPlaybackTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `mpv forwards extractor headers to DASH manifests and every segment`() {
+        if (!Mpv.available || runCatching { ffmpeg("-version") }.getOrDefault(false).not()) {
+            println("libmpv or ffmpeg not installed; skipping")
+            return
+        }
+        val dir = kotlin.io.path.createTempDirectory("mpv-dash").toFile()
+        assertTrue(ffmpeg("-f", "lavfi", "-i", "testsrc=size=160x90:rate=5", "-t", "12",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "10", "-preset", "ultrafast",
+            "-an", "-f", "dash", "-seg_duration", "2", "-use_template", "1", "-use_timeline", "1",
+            "$dir/manifest.mpd"))
+
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val rejected = java.util.concurrent.atomic.AtomicInteger()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val base = "http://127.0.0.1:${server.address.port}"
+        server.createContext("/") { ex ->
+            requests.incrementAndGet()
+            if (ex.requestHeaders.getFirst("X-CS-Token") != "dash-test") {
+                rejected.incrementAndGet()
+                ex.sendResponseHeaders(403, -1)
+                ex.close()
+            } else {
+                val file = File(dir, ex.requestURI.path.removePrefix("/"))
+                if (!file.isFile) {
+                    ex.sendResponseHeaders(404, -1)
+                    ex.close()
+                } else {
+                    val bytes = file.readBytes()
+                    ex.responseHeaders.add("Content-Type", if (file.extension == "mpd") "application/dash+xml" else "video/iso.segment")
+                    ex.sendResponseHeaders(200, bytes.size.toLong())
+                    ex.responseBody.use { it.write(bytes) }
+                }
+            }
+        }
+        server.start()
+        runCatching { javafx.application.Platform.startup {} }
+        val playing = CountDownLatch(1)
+        val errors = java.util.concurrent.atomic.AtomicInteger()
+        val engine = MpvEngine(VideoView(), object : EngineEvents {
+            override fun playing() = playing.countDown()
+            override fun paused() = Unit
+            override fun buffering(cache: Float) = Unit
+            override fun timeChanged(ms: Long) = Unit
+            override fun lengthChanged(ms: Long) = Unit
+            override fun seekableChanged(seekable: Boolean) = Unit
+            override fun streamAdded(audio: Boolean) = Unit
+            override fun finished() = Unit
+            override fun error() { errors.incrementAndGet() }
+        })
+        try {
+            assertTrue(engine.open("$base/manifest.mpd", emptyList(), null, mapOf("X-CS-Token" to "dash-test")))
+            assertTrue(playing.await(25, TimeUnit.SECONDS), "DASH never started; requests=${requests.get()}, rejected=${rejected.get()}")
+            assertTrue(requests.get() >= 3, "expected MPD plus initialization/media segments; got ${requests.get()}")
+            assertEquals(0, rejected.get(), "mpv did not forward extractor headers to every DASH request")
+            assertEquals(0, errors.get())
+        } finally {
+            engine.release()
+            server.stop(0)
+            dir.deleteRecursively()
+        }
+    }
+
 }
