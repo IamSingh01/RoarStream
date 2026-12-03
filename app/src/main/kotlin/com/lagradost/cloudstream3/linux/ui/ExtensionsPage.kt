@@ -31,6 +31,10 @@ import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import javafx.stage.FileChooser
+import javafx.stage.Stage
+import javafx.stage.Modality
+import javafx.scene.Scene
+import javafx.animation.ScaleTransition
 import javafx.util.Duration
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
@@ -94,6 +98,7 @@ class ExtensionsPage : StackPane(), Refreshable {
     private lateinit var testButton: Button
     private lateinit var updateAllButton: Button
     private lateinit var lastResultsButton: Button
+    private lateinit var loadReportButton: Button
     private var lastTestReport: Triple<List<String>, List<String>, List<String>>? = null
     private var testIconRotation: RotateTransition? = null
     private var updateIconRotation: RotateTransition? = null
@@ -142,6 +147,7 @@ class ExtensionsPage : StackPane(), Refreshable {
             vbox(4.0, label("Extensions", "h2"), stats),
             spacer(),
             button("Test extensions", Icons.REFRESH, "btn-ghost") { testExtensions() }.also { testButton = it },
+            button("Load report", Icons.INFO, "btn-ghost") { showLoadReport() }.also { loadReportButton = it },
             button("Last results", Icons.CHECK, "btn-ghost") { showLastTestResults() }.also { lastResultsButton = it; it.isDisable = true },
             button("Update all", Icons.REFRESH, "btn-ghost") { updateAll() }.also { updateAllButton = it },
             button("Install from file", Icons.FILE, "btn-ghost") { sideload() },
@@ -679,60 +685,125 @@ class ExtensionsPage : StackPane(), Refreshable {
         val report = lastTestReport ?: return
         showTestResults(report.first, report.second, report.third, "Most recent extension test")
     }
-    private fun showTestResults(working: List<String>, failed: List<String>, skipped: List<String>, heading: String) {
-        fun section(title: String, entries: List<String>, style: String): VBox {
-            val rows = entries.map { entry ->
-                label(entry.removePrefix("• "), style, "small").apply {
-                    isWrapText = true
-                    maxWidth = 680.0
-                    padding = Insets(7.0, 10.0, 7.0, 24.0)
-                }
-            }
-            return vbox(7.0, label("$title (${entries.size})", "bold"),
-                *(if (rows.isEmpty()) arrayOf(label("None", "muted", "small")) else rows.toTypedArray()))
+    private fun showLoadReport() {
+        val report = PluginManager.loadReport.value
+        if (report.isEmpty()) {
+            Toasts.show("No extension load report yet. Restart the app to capture startup loading.")
+            return
         }
+        val ordered = report.sortedWith(compareBy< com.lagradost.cloudstream3.linux.ExtensionLoadStatus> {
+            when (it.state) { "Failed" -> 0; "Loading" -> 1; "Queued" -> 2; else -> 3 }
+        }.thenBy { it.name.lowercase() })
+        val loaded = report.count { it.state == "Loaded" }
+        val failed = report.count { it.state == "Failed" }
+        val loading = report.count { it.state == "Loading" }
+        val queued = report.count { it.state == "Queued" }
+        val full = buildString {
+            appendLine("RoarStream extension load report")
+            appendLine("Loaded: $loaded | Failed: $failed | Loading: $loading | Queued: $queued | Total: ${report.size}")
+            ordered.forEach { appendLine("${it.name} | ${it.state} | ${it.detail}") }
+        }
+        val sections = listOf(
+            "FAILED" to ordered.filter { it.state == "Failed" },
+            "LOADING / QUEUED" to ordered.filter { it.state == "Loading" || it.state == "Queued" },
+            "LOADED" to ordered.filter { it.state == "Loaded" },
+        )
+        showReportWindow("Extension load diagnostics", "Startup registration status · $loaded loaded · $failed failed · $loading loading · $queued queued", full) {
+            sections.forEach { (heading, items) ->
+                val color = when (heading) { "FAILED" -> "error-text"; "LOADED" -> "good-text"; else -> "accent-text" }
+                val panel = VBox(7.0,
+                    label("$heading  ·  ${items.size}", "bold").apply { styleClass += color },
+                    *(if (items.isEmpty()) arrayOf(label("None", "muted", "small")) else items.map { item ->
+                        VBox(3.0,
+                            HBox(8.0, label(item.name, "bold"), spacer(), label(item.state.uppercase(),
+                                when (item.state) { "Failed" -> "error-text"; "Loaded" -> "good-text"; else -> "accent-text" }, "small")),
+                            label(item.detail.ifBlank { "No additional details" }, "muted", "small").apply { isWrapText = true }
+                        ).apply { styleClass += "diagnostic-row"; padding = Insets(9.0, 12.0, 9.0, 12.0) }
+                    }.toTypedArray())
+                ).apply { styleClass += "diagnostic-section" }
+                add(panel)
+            }
+        }
+    }
+
+    private fun showTestResults(working: List<String>, failed: List<String>, skipped: List<String>, heading: String) {
         val fullReport = buildString {
             appendLine("RoarStream extension diagnostics")
             appendLine(heading)
             appendLine("Passed: ${working.size} | Failed: ${failed.size} | Not applicable: ${skipped.size}")
-            appendLine()
             listOf("PASSED" to working, "FAILED" to failed, "NOT APPLICABLE" to skipped).forEach { (name, entries) ->
-                appendLine("=== $name (${entries.size}) ===")
-                if (entries.isEmpty()) appendLine("None")
-                else entries.forEach { appendLine(it.removePrefix("• ")) }
                 appendLine()
+                appendLine("=== $name (${entries.size}) ===")
+                if (entries.isEmpty()) appendLine("None") else entries.forEach { appendLine(it.removePrefix("• ")) }
             }
-            appendLine("Catalog providers are tested with a search request. IPTV sources are force-refreshed and stream URLs are probed. A reachable URL does not guarantee codec or DRM playback; those failures require a real player session.")
+            appendLine()
+            appendLine("Catalog providers are tested with a search request. IPTV sources are force-refreshed and stream URLs are probed. A reachable URL does not guarantee codec or DRM playback.")
         }
-        val copyButton = Button("Copy all report").apply {
-            styleClass += "btn-ghost"
+        showReportWindow("Extension test results", heading, fullReport) {
+            fun section(title: String, entries: List<String>, color: String) {
+                val rows = if (entries.isEmpty()) listOf(label("None", "muted", "small")) else entries.map { entry ->
+                    label(entry.removePrefix("• "), "small").apply {
+                        isWrapText = true
+                        maxWidth = 720.0
+                        padding = Insets(8.0, 12.0, 8.0, 18.0)
+                        styleClass += "diagnostic-row"
+                    }
+                }
+                add(VBox(8.0, label("$title  ·  ${entries.size}", "bold").apply { styleClass += color }, *rows.toTypedArray())
+                    .apply { styleClass += "diagnostic-section" })
+            }
+            section("PASSED", working, "good-text")
+            section("FAILED", failed, "error-text")
+            section("NOT APPLICABLE", skipped, "muted")
+            add(label("Catalog providers are tested with a search request. IPTV sources are force-refreshed and stream URLs are probed. A reachable URL does not guarantee codec or DRM playback.", "faint", "small").apply { isWrapText = true; maxWidth = 720.0 })
+        }
+    }
+
+    private fun showReportWindow(title: String, subtitle: String, fullReport: String, buildSections: VBox.() -> Unit) {
+        val stage = Stage().apply {
+            initOwner(scene.window)
+            initModality(Modality.APPLICATION_MODAL)
+            this.title = title
+            minWidth = 720.0
+            minHeight = 560.0
+        }
+        val sections = VBox(14.0).apply { buildSections() }
+        val copy = Button("Copy report").apply {
+            styleClass += "btn-accent"
             setOnAction {
-                val clipboard = javafx.scene.input.ClipboardContent().apply { putString(fullReport) }
-                javafx.scene.input.Clipboard.getSystemClipboard().setContent(clipboard)
-                Toasts.show("Complete diagnostics copied to clipboard")
+                val content = javafx.scene.input.ClipboardContent().apply { putString(fullReport) }
+                javafx.scene.input.Clipboard.getSystemClipboard().setContent(content)
+                val pulse = ScaleTransition(Duration.millis(110.0), this).apply {
+                    fromX = 1.0; fromY = 1.0; toX = 0.94; toY = 0.94; cycleCount = 2; autoReverse = true
+                }
+                pulse.play()
+                text = "Copied ✓"
+                Toasts.show("Report copied to clipboard")
             }
         }
-        val content = VBox(16.0,
-            HBox(10.0, label("Complete test report", "bold"), spacer(), copyButton).apply { alignment = Pos.CENTER_LEFT },
-            section("PASSED", working, "good-text"),
-            section("FAILED", failed, "error-text"),
-            section("NOT APPLICABLE", skipped, "muted"),
-            label("Catalog providers are tested with a search request. IPTV sources are force-refreshed and their stream URLs are probed. A reachable URL does not guarantee its codec or DRM will play; playback failures still need a real player session.", "faint", "small").apply { isWrapText = true; maxWidth = 680.0 }
-        ).apply { padding = Insets(14.0); minWidth = 520.0 }
-        val scroll = ScrollPane(content).apply {
-            isFitToWidth = true
-            prefViewportHeight = 440.0
-            prefViewportWidth = 700.0
-            style = "-fx-background: transparent; -fx-background-color: transparent;"
+        val close = Button("Close").apply {
+            styleClass += "btn-ghost"
+            setOnAction { stage.close() }
         }
-        Alert(Alert.AlertType.INFORMATION).apply {
-            title = "Extension test results"
-            headerText = heading
-            dialogPane.content = scroll
-            dialogPane.stylesheets += ExtensionsPage::class.java.getResource("/ui/theme.css")!!.toExternalForm()
-            dialogPane.style = "-fx-background-color: -cs-bg;"
-            dialogPane.lookupButton(ButtonType.OK)?.styleClass?.add("btn-accent")
-        }.showAndWait()
+        val header = VBox(5.0,
+            label(title, "h2"),
+            label(subtitle, "muted", "small")
+        )
+        val top = HBox(14.0, header, spacer(), copy, close).apply { alignment = Pos.CENTER_LEFT }
+        val scroll = ScrollPane(sections).apply {
+            isFitToWidth = true
+            fitToWidthProperty().set(true)
+            styleClass += "diagnostic-scroll"
+            prefViewportHeight = 440.0
+        }
+        val root = VBox(16.0, top, scroll).apply {
+            styleClass += "diagnostic-window"
+            padding = Insets(24.0)
+        }
+        stage.scene = Scene(root, 820.0, 680.0).apply {
+            stylesheets += ExtensionsPage::class.java.getResource("/ui/theme.css")!!.toExternalForm()
+        }
+        stage.showAndWait()
     }
 
     private fun testExtensions() {
