@@ -583,9 +583,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
         }
 
-        // Keep the complete saved history separate so finished films and episodes
-        // remain visible after they leave Continue Watching.
-        val recent = Library.history()
+        // Recently Watched is for completed items only. In-progress items belong
+        // exclusively to Continue Watching so the same episode never appears twice.
+        val recent = Library.history().filter { it.finished }
         historyShelf = if (recent.isEmpty()) null else Shelf("Recently Watched").apply {
             recent.take(20).forEach { e ->
                 val detail = e.episodeLabel ?: if (e.finished) "Watched" else
