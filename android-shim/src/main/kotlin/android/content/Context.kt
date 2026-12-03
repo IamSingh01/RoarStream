@@ -1,7 +1,6 @@
 package android.content
 
 import android.content.res.Resources
-import android.net.Uri
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -16,8 +15,8 @@ open class Context(val dataDir: File) {
     open fun getCacheDir(): File = File(dataDir, "cache").apply { mkdirs() }
     open fun getExternalFilesDir(type: String?): File? = getFilesDir()
     open fun getApplicationContext(): Context = this
-    private val contentResolver by lazy { ContentResolver(this) }
-    open fun getContentResolver(): ContentResolver = contentResolver
+    private val resolverInstance by lazy { ContentResolver(this) }
+    open fun getContentResolver(): ContentResolver = resolverInstance
     open fun getPackageName(): String = "com.lagradost.cloudstream3"
     open fun getResources(): Resources = Resources.EMPTY
     open fun getString(resId: Int): String = getResources().getString(resId)
