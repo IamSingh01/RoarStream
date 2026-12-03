@@ -1090,7 +1090,7 @@ class BuiltinPlayer(
                 runCatching {
                     val process = ProcessBuilder(
                         "/usr/bin/osascript", "-e",
-                        "POSIX path of (choose application with prompt \\"Choose an external media player\\")",
+                        "POSIX path of (choose application with prompt \"Choose an external media player\")",
                     ).redirectErrorStream(true).start()
                     val output = process.inputStream.bufferedReader().readText().trim()
                     if (process.waitFor() == 0) output.takeIf { it.isNotBlank() } else null
