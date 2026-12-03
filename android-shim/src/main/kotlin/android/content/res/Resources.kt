@@ -1,6 +1,7 @@
 package android.content.res
 
 import java.io.InputStream
+import android.util.DisplayMetrics
 
 /**
  * Plugins built with requiresResources get one of these. Android resource tables (strings, layouts) are not
@@ -12,6 +13,8 @@ open class Resources @JvmOverloads constructor(private val assetManager: AssetMa
     open fun getString(id: Int, vararg formatArgs: Any?): String = ""
     open fun getText(id: Int): CharSequence = getString(id)
     open fun getAssets(): AssetManager = assetManager
+    /** Desktop equivalent of Android display metrics for extensions that inspect screen dimensions. */
+    open fun getDisplayMetrics(): DisplayMetrics = DisplayMetrics.desktop()
     open fun openRawResource(id: Int): InputStream = throw NotFoundException("Resource ID #0x${Integer.toHexString(id)}")
 
     open class NotFoundException(message: String? = null) : RuntimeException(message)
