@@ -141,8 +141,9 @@ object Images {
         val bytes = readCached(url) ?: downloadLocks.withLock(url) {
             // Another card may have completed this exact image while we waited.
             readCached(url) ?: permits.withPermit {
-                if (!withContext(Dispatchers.JavaFx) { wanted() }) return null
-                downloadSized(url, headers, w)?.also { writeCached(url, it) }
+                if (withContext(Dispatchers.JavaFx) { wanted() }) {
+                    downloadSized(url, headers, w)?.also { writeCached(url, it) }
+                } else null
             }
         } ?: return null
         downloadLocks.withLock(decodedKey) {
