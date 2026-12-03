@@ -85,7 +85,17 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var loading = false
     private var loadingTimedOut = false
     private var offline = false
-    private val sourceButton = button("", null, "topbar-source") { showSourceMenu() }.apply {
+    private val diagnosticsStartedAt = System.nanoTime()
+
+    /** Startup diagnostics are mirrored to stderr and the persistent app log. */
+    private fun homeTrace(event: String) {
+        val elapsed = (System.nanoTime() - diagnosticsStartedAt) / 1_000_000
+        val line = "I/home-startup: +${elapsed}ms $event"
+        System.err.println(line)
+        com.lagradost.cloudstream3.linux.Glitch.step(line)
+    }
+
+    private val sourceButton = button("", null, "topbar-source").apply {
         contentDisplay = javafx.scene.control.ContentDisplay.RIGHT
         graphic = icon(Icons.EXPAND, 12.0)
         id = "home-source"
@@ -96,9 +106,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // Keep Home's scroll position when navigation temporarily detaches this page.
         sceneProperty().addListener { _, _, newScene ->
             if (newScene != null) {
+                homeTrace("attached to scene")
                 javafx.application.Platform.runLater {
                     Nav.window.refreshTopBarActions(this)
                 }
+            } else {
+                homeTrace("detached from scene")
             }
         }
         scroll.sceneProperty().addListener { _, oldScene, newScene ->
@@ -110,15 +123,20 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         // Restore the previous session's cards from profile storage before extensions register.
         restoreSnapshot()
+        homeTrace("constructed sceneAttached=${scene != null} cachedShelves=${sections.size} savedSource=${Settings.lastHomeProvider ?: "<default>"}")
         // The top bar turns solid once the banner has scrolled away beneath it.
         scroll.vvalueProperty().addListener { _, _, _ -> updateTopBar() }
         // Refresh as each extension registers. Waiting for initialLoadComplete made
         // the entire Home screen blank until every installed extension had finished.
         ui.launch {
-            PluginManager.version.collect { refreshProviders() }
+            PluginManager.version.collect { version ->
+                homeTrace("provider registry changed version=$version")
+                refreshProviders()
+            }
         }
         ui.launch {
             PluginManager.initialLoadComplete.collect { ready ->
+                homeTrace("initial extension/add-on load complete=$ready")
                 if (ready) refreshProviders(force = true)
             }
         }
@@ -148,6 +166,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     override fun onShow() {
+        homeTrace("onShow providers=${providers.size} sources=${sources.size} selected=${current?.key} shelves=${sections.size} loading=$loading")
         renderContinue()
         render()
         hero?.resume()
@@ -493,6 +512,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // Provider registration is incremental: resolve the saved source as soon as it
         // appears instead of waiting for every installed extension to finish loading.
         val fresh = Engine.providers().filter { it.hasMainPage }
+        homeTrace("refreshProviders force=$force found=${fresh.size} names=${fresh.joinToString { it.name }} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
         val feed = Catalogs.feedProviders(fresh).takeIf { Catalogs.multiFeed && it.isNotEmpty() }
         val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) + fresh.map { Source(it.name, it.name, listOf(it)) }
         if (!force && fresher == sources && current != null) return
@@ -543,6 +563,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     private fun select(source: Source, force: Boolean = false, preserveSnapshot: Boolean = false) {
         if (source == current && !force) return
+        homeTrace("select source=${source.key} apis=${source.apis.joinToString { it.name }} catalogs=${source.apis.sumOf { Catalogs.enabled(it).size }} force=$force preserveSnapshot=$preserveSnapshot")
         current = source
         sourceButton.text = source.label
         sourceButton.isVisible = sources.size > 1 || source.key == FEED
@@ -561,50 +582,72 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         offline = false
         render()
         job = ui.launch {
-            // Let JavaFX paint any restored snapshot before provider/network work starts.
-            suspendCancellableCoroutine<Unit> { continuation ->
-                val firstPaint = object : AnimationTimer() {
-                    private var pulses = 0
-                    override fun handle(now: Long) {
-                        if (++pulses < 2) return
-                        stop()
-                        if (continuation.isActive) continuation.resume(Unit)
+            var slowLoadTimer: Job? = null
+            try {
+                // Let JavaFX paint any restored snapshot before provider/network work starts.
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    val firstPaint = object : AnimationTimer() {
+                        private var pulses = 0
+                        override fun handle(now: Long) {
+                            if (++pulses < 2) return
+                            stop()
+                            if (continuation.isActive) continuation.resume(Unit)
+                        }
+                    }
+                    continuation.invokeOnCancellation { firstPaint.stop() }
+                    firstPaint.start()
+                }
+                homeTrace("first JavaFX paint reached for ${source.key}")
+
+                // Do not leave skeleton cards spinning indefinitely. This timer only changes
+                // the UI; the provider request continues and a late response can still populate Home.
+                slowLoadTimer = launch {
+                    delay(HOME_FIRST_CONTENT_TIMEOUT_MS)
+                    if (sections.isEmpty() && loading) {
+                        homeTrace("first-content timeout source=${source.key} catalogs=${source.apis.sumOf { Catalogs.enabled(it).size }}")
+                        loading = false
+                        loadingTimedOut = true
+                        render()
                     }
                 }
-                continuation.invokeOnCancellation { firstPaint.stop() }
-                firstPaint.start()
-            }
-
-            // Do not leave skeleton cards spinning indefinitely. This timer only changes
-            // the UI; the provider request continues and a late response can still populate Home.
-            val slowLoadTimer = launch {
-                delay(HOME_FIRST_CONTENT_TIMEOUT_MS)
-                if (sections.isEmpty() && loading) {
+                val mixed = source.apis.size > 1
+                var receivedRows = 0
+                Engine.home(source.apis).collect { row ->
+                    val items = row.list.list
+                    if (items.isEmpty()) {
+                        homeTrace("empty catalog row provider=${row.api.name} section=${row.list.name}")
+                        return@collect
+                    }
+                    receivedRows++
+                    if (receivedRows == 1) homeTrace("first catalog row provider=${row.api.name} section=${row.list.name} items=${items.size}")
+                    slowLoadTimer?.cancel()
                     loading = false
-                    loadingTimedOut = true
+                    loadingTimedOut = false
+                    if (row.order <= heroIndex) {
+                        hero?.stop()
+                        hero = Hero(row.api, items.take(if (Settings.heroSlider) 6 else 1), row.list.name)
+                        heroIndex = row.order
+                    }
+                    sections[row.order] = shelf(row.copy(list = row.list.copy(list = items)), mixed)
                     render()
                 }
-            }
-            val mixed = source.apis.size > 1
-            Engine.home(source.apis).collect { row ->
-                val items = row.list.list
-                if (items.isEmpty()) return@collect
-                slowLoadTimer.cancel()
+                homeTrace("catalog flow completed source=${source.key} rows=$receivedRows shelves=${sections.size}")
                 loading = false
                 loadingTimedOut = false
-                if (row.order <= heroIndex) {
-                    hero?.stop()
-                    hero = Hero(row.api, items.take(if (Settings.heroSlider) 6 else 1), row.list.name)
-                    heroIndex = row.order
-                }
-                sections[row.order] = shelf(row.copy(list = row.list.copy(list = items)), mixed)
+                offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                homeTrace("catalog load cancelled source=${source.key}")
+                throw cancelled
+            } catch (failure: Throwable) {
+                homeTrace("catalog load failed source=${source.key}: ${failure.javaClass.simpleName}: ${failure.message}")
+                loading = false
+                loadingTimedOut = false
+                offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
+                render()
+            } finally {
+                slowLoadTimer?.cancel()
             }
-            slowLoadTimer.cancel()
-            loading = false
-            loadingTimedOut = false
-            offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
-            render()
         }
     }
 
