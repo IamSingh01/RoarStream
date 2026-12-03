@@ -202,7 +202,7 @@ class HistoryCard(
 ) : StackPane() {
     init {
         val w = 320.0
-        val h = 140.0
+        val h = 160.0
         styleClass += "poster-card"
         setMinSize(w, h); setMaxSize(w, h)
         val image = ImageView()
