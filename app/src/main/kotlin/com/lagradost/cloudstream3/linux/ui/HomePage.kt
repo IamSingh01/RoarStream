@@ -62,7 +62,7 @@ fun backdrop(url: String?, headers: Map<String, String>? = null, darkness: Doubl
  */
 class HomePage : StackPane(), Refreshable, TopBarActions {
     /** One extension, or the combined feed. */
-    private data class Source(val key: String, val label: String, val apis: List<MainAPI>)
+    private data class Source(val key: String, val label: String, val apis: List<MainAPI>, val hasHomePage: Boolean = true)
 
     private val heroHolder = StackPane().apply { minWidth = 0.0 }
     private val body = VBox(34.0).apply { pad(0.0, 40.0, 48.0, 40.0) }
@@ -304,7 +304,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
             val sourceTitle = label(src.label, "popover-text")
             val sourceOrigin = label(
-                if (src.key == FEED) "${src.apis.size} extensions" else repositoryLabel ?: "Extension",
+                when {
+                    src.key == FEED -> "${src.apis.size} extensions"
+                    !src.hasHomePage -> "LIVE ONLY · available in Live TV"
+                    else -> repositoryLabel ?: "Extension"
+                },
                 "faint", "small"
             )
             val sourceText = VBox(3.0, sourceTitle, sourceOrigin).apply {
@@ -319,16 +323,27 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     alignment = Pos.CENTER
                 },
                 if (src.key == FEED) icon(Icons.APPS, 18.0)
+                else if (!src.hasHomePage) label("LIVE", "provider-badge", "small-badge").apply {
+                    style = "-fx-background-color: rgba(31, 166, 126, 0.24); -fx-text-fill: #75e0bd; -fx-background-radius: 6; -fx-padding: 4 7 4 7;"
+                }
                 else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
                 sourceText
             ).apply {
                 alignment = Pos.CENTER_LEFT
                 styleClass += "popover-row"
                 if (src == current) styleClass += "selected"
+                if (!src.hasHomePage) style = "-fx-background-color: rgba(31, 166, 126, 0.10); -fx-background-radius: 8;"
                 minHeight = 56.0
-                onClick { Nav.window.closeOverlay(); select(src) }
+                onClick {
+                    Nav.window.closeOverlay()
+                    if (src.hasHomePage) select(src)
+                    else {
+                        Nav.window.show(Tab.LIVE)
+                        Toasts.show("${src.label} is a Live TV provider")
+                    }
+                }
             }
-            if (!Profiles.isKids) {
+            if (!Profiles.isKids && src.hasHomePage) {
                 row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
                     styleClass += "popover-tune"
                     tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
@@ -427,10 +442,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private fun refreshProviders(force: Boolean = false) {
         // Provider registration is incremental: resolve the saved source as soon as it
         // appears instead of waiting for every installed extension to finish loading.
-        val fresh = Engine.providers().filter { it.hasMainPage }
-        homeTrace("refreshProviders force=$force found=${fresh.size} names=${fresh.joinToString { it.name }} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
+        val all = Engine.providers()
+        val fresh = all.filter { it.hasMainPage }
+        homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); names=${all.joinToString { it.name + if (it.hasMainPage) "" else " [LIVE ONLY]" }} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
         val feed = Catalogs.feedProviders(fresh).takeIf { Catalogs.multiFeed && it.isNotEmpty() }
-        val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) + fresh.map { Source(it.name, it.name, listOf(it)) }
+        val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) + all.map { Source(it.name, it.name, listOf(it), it.hasMainPage) }
         if (!force && fresher == sources && current != null) return
         val activeKey = current?.key
         providers = fresh
