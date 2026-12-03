@@ -198,9 +198,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     private fun showSourceMenu() {
-        // Re-scan registered providers whenever the picker opens so extensions installed
-        // since the last Home refresh are not hidden by a stale source snapshot.
-        refreshProviders(force = true)
+        // Open immediately from the current source snapshot. Provider discovery can be
+        // expensive while extensions initialise, so it only runs from explicit refresh.
 
         // Respect the order the user previously arranged and persisted in Settings.
         // Missing/new sources are appended without disturbing the saved sequence.
