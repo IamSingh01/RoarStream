@@ -44,6 +44,8 @@ data class LoadProgress(val done: Int, val total: Int) {
     val running: Boolean get() = done < total
 }
 
+data class ExtensionLoadStatus(val internalName: String, val name: String, val state: String, val detail: String = "")
+
 object PluginManager {
     private const val PLUGINS_KEY = "PLUGINS_KEY"
     private val prefs get() = Platform.context.getSharedPrefs()
@@ -53,6 +55,12 @@ object PluginManager {
 
     private val _progress = MutableStateFlow(LoadProgress(0, 0))
     val progress: StateFlow<LoadProgress> = _progress
+    private val _loadReport = MutableStateFlow<List<ExtensionLoadStatus>>(emptyList())
+    val loadReport: StateFlow<List<ExtensionLoadStatus>> = _loadReport
+    private val reportLock = Any()
+    private fun report(status: ExtensionLoadStatus) = synchronized(reportLock) {
+        _loadReport.value = _loadReport.value.filterNot { it.internalName == status.internalName } + status
+    }
 
     /** Bumped whenever the set of providers changes, so screens can refresh. */
     private val _version = MutableStateFlow(0)
@@ -101,15 +109,38 @@ object PluginManager {
             }
         }
         _progress.value = LoadProgress(0, all.size)
+        synchronized(reportLock) {
+            _loadReport.value = all.map { ExtensionLoadStatus(it.internalName, it.name ?: it.internalName, "Queued") }
+        }
         suspend fun loadOne(data: PluginData) = async(Engine.dispatcher) {
+            report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loading", "Preparing extension file"))
             val file = File(data.filePath)
-            if (file.exists()) loadPlugin(file, data)
-            else {
-                // A restored backup (maybe from another device) lists extensions without their files: download them.
-                runCatching { redownload(data) }
-                    .onSuccess { (downloaded, fresh) -> failures.remove(data.internalName); loadPlugin(downloaded, fresh) }
-                    .onFailure { failures[data.internalName] = IllegalStateException("Its file is missing and couldn't be downloaded again (${it.message ?: it}). Use Reinstall.") }
+            val result = if (file.exists()) loadPlugin(file, data) else {
+                runCatching { redownload(data) }.fold(
+                    onSuccess = { (downloaded, fresh) ->
+                        failures.remove(data.internalName)
+                        loadPlugin(downloaded, fresh)
+                    },
+                    onFailure = {
+                        failures[data.internalName] = IllegalStateException("Its file is missing and couldn't be downloaded again (${it.message ?: it}). Use Reinstall.")
+                        Result.failure(it)
+                    },
+                )
             }
+            result.fold(
+                onSuccess = { plugin ->
+                    failures.remove(data.internalName)
+                    val providers = plugin.providers
+                    report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loaded",
+                        if (providers.isEmpty()) "No MainAPI providers registered (may be extractor-only)"
+                        else "${providers.size} provider(s): ${providers.joinToString { it.name }}"))
+                },
+                onFailure = { failure ->
+                    val root = generateSequence(failure) { it.cause }.last()
+                    report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Failed",
+                        "${root.javaClass.simpleName}: ${root.message ?: "No error message"}"))
+                },
+            )
             _progress.value = _progress.value.let { it.copy(done = it.done + 1) }
         }
 
