@@ -87,8 +87,9 @@ class BuiltinPlayer(
     private val video = VideoView()
     /** Separate always-on-top macOS mini-player window. The same VideoView is reparented, not recreated. */
     private var miniStage: Stage? = null
-    private var miniRoot: VBox? = null
+    private var miniRoot: StackPane? = null
     private var miniSpeedButton: javafx.scene.control.Button? = null
+    private var miniControlsReveal: (() -> Unit)? = null
     private val events = Events()
     /** The player playing now: the Stream Goat player (streams) or VLC (Live TV, files, torrents…), see [kindFor]. */
     private var engine: PlayerEngine = makeEngine(kindFor(current))
@@ -653,24 +654,31 @@ class BuiltinPlayer(
      * JavaFX has no public native macOS AVKit PiP API, so this is a floating mini-window,
      * not a claim of system-managed video PiP. Playback continues in the same decoder.
      */
+    /**
+     * macOS floating picture-in-picture window. The video fills the window and
+     * transport controls overlay it, like a conventional media-player PiP.
+     */
     private fun enterMiniPlayer() {
         if (finished || miniStage != null) return
         val main = Nav.window.stage
         if (main.isFullScreen) main.isFullScreen = false
 
-        val root = VBox(6.0).apply {
+        val root = StackPane().apply {
             styleClass += "mini-player-root"
-            padding = javafx.geometry.Insets(8.0)
-            style = "-fx-background-color: #090909;"
+            style = "-fx-background-color: #080808;"
         }
-        val controls = HBox(6.0).apply {
+        val controls = HBox(8.0).apply {
             alignment = Pos.CENTER
-            styleClass += "mini-player-controls"
-            padding = javafx.geometry.Insets(2.0, 0.0, 0.0, 0.0)
+            padding = javafx.geometry.Insets(9.0, 12.0, 10.0, 12.0)
+            style = "-fx-background-color: rgba(0,0,0,0.62); -fx-background-radius: 24;"
         }
-        fun miniButton(icon: String, tooltipText: String, action: () -> Unit) =
-            button(null, icon, "btn-ghost", "btn-small", "mini-player-control") { action() }.apply {
+        fun miniButton(iconPath: String, tooltipText: String, action: () -> Unit) =
+            button(null, iconPath, "btn-ghost", "btn-small", "mini-player-control") {
+                action()
+                showMiniControls()
+            }.apply {
                 tooltip(tooltipText)
+                isFocusTraversable = false
             }
 
         controls.children.addAll(
@@ -683,22 +691,56 @@ class BuiltinPlayer(
                 val nextRate = rates[(index + 1).coerceAtLeast(0) % rates.size]
                 setRate(nextRate)
                 miniSpeedButton?.text = "${nextRate}×"
+                showMiniControls()
             }.also { miniSpeedButton = it },
-            miniButton(Icons.BACK, "Return to player") { restoreFromMiniPlayer() },
-            miniButton(Icons.CLOSE, "Close playback") { quit() },
         )
 
-        // A JavaFX Node can have only one parent; detach it from the full player before docking it.
+        // The close affordance sits over the video at the upper-left, not in a title bar.
+        val close = miniButton(Icons.CLOSE, "Close picture-in-picture and return") {
+            restoreFromMiniPlayer()
+        }.apply {
+            style = "-fx-background-color: rgba(0,0,0,0.68); -fx-background-radius: 50;"
+        }
+        val topOverlay = StackPane(close).apply {
+            alignment = Pos.TOP_LEFT
+            padding = javafx.geometry.Insets(10.0)
+            isPickOnBounds = false
+        }
+        val bottomOverlay = StackPane(controls).apply {
+            alignment = Pos.BOTTOM_CENTER
+            padding = javafx.geometry.Insets(0.0, 8.0, 12.0, 8.0)
+            isPickOnBounds = false
+        }
+
+        // A JavaFX Node can have only one parent; detach the same video view before overlaying controls.
         children.remove(video)
-        root.children.addAll(video, controls)
-        val floating = Stage(StageStyle.UTILITY).apply {
+        root.children.setAll(video, topOverlay, bottomOverlay)
+
+        val miniHideTimer = PauseTransition(Duration.seconds(2.5)).apply {
+            setOnFinished {
+                topOverlay.isVisible = false
+                bottomOverlay.isVisible = false
+                root.scene?.cursor = Cursor.NONE
+            }
+        }
+        fun revealMiniControls() {
+            topOverlay.isVisible = true
+            bottomOverlay.isVisible = true
+            root.scene?.cursor = Cursor.DEFAULT
+            miniHideTimer.playFromStart()
+        }
+        miniControlsReveal = ::revealMiniControls
+        root.addEventFilter(MouseEvent.MOUSE_MOVED) { revealMiniControls() }
+        root.addEventFilter(MouseEvent.MOUSE_DRAGGED) { revealMiniControls() }
+        root.addEventFilter(MouseEvent.MOUSE_ENTERED) { revealMiniControls() }
+
+        val floating = Stage(StageStyle.UNDECORATED).apply {
             title = "RoarStream"
             isAlwaysOnTop = true
-            isResizable = true
-            minWidth = 360.0
-            minHeight = 240.0
-            scene = Scene(root, 480.0, 300.0).apply {
+            isResizable = false
+            scene = Scene(root, 480.0, 270.0).apply {
                 stylesheets.addAll(main.scene.stylesheets)
+                fill = javafx.scene.paint.Color.TRANSPARENT
             }
             setOnCloseRequest { event ->
                 event.consume()
@@ -707,11 +749,11 @@ class BuiltinPlayer(
         }
         miniRoot = root
         miniStage = floating
-        // Hide the main window while the video is in its floating window; don't stop playback.
         floating.show()
         main.hide()
         floating.width = 480.0
-        floating.height = 300.0
+        floating.height = 270.0
+        revealMiniControls()
     }
 
     private fun restoreFromMiniPlayer() {
@@ -721,6 +763,7 @@ class BuiltinPlayer(
         miniStage = null
         miniRoot = null
         miniSpeedButton = null
+        miniControlsReveal = null
         floating.setOnCloseRequest(null)
         floating.hide()
         if (!finished) {
