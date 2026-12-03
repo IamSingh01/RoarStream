@@ -18,7 +18,6 @@ import javafx.geometry.Pos
 import javafx.scene.Node
 import javafx.scene.Scene
 import javafx.scene.control.ProgressIndicator
-import javafx.scene.control.ScrollPane
 import javafx.scene.effect.GaussianBlur
 import javafx.scene.image.Image
 import javafx.scene.image.ImageView
@@ -130,13 +129,10 @@ class AppWindow(val stage: Stage) : StackPane() {
         private set
     private val backStack: ArrayDeque<Node>
         get() = backStacks.getOrPut(currentTab) { ArrayDeque() }
-    private var extensionReportJob: kotlinx.coroutines.Job? = null
     private val statusPill = hbox(8.0).apply {
         styleClass += "status-pill"
         isVisible = false
-        isMouseTransparent = false
-        tooltip("Click to inspect extension loading")
-        setOnMouseClicked { showExtensionLoadReport() }
+        isMouseTransparent = true
         maxWidth = Region.USE_PREF_SIZE
         maxHeight = Region.USE_PREF_SIZE
     }
@@ -403,66 +399,6 @@ class AppWindow(val stage: Stage) : StackPane() {
         wallpaper.isVisible = true
         val visible = backStack.lastOrNull() ?: pages[currentTab]
         if (visible !== pages[currentTab]) (visible as? Refreshable)?.onShow()
-    }
-
-    private fun showExtensionLoadReport() {
-        extensionReportJob?.cancel()
-        val rows = VBox(6.0)
-        val summary = label("Loading extension diagnostics…", "muted")
-        val list = ScrollPane(rows).apply {
-            isFitToWidth = true
-            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
-            prefViewportHeight = 440.0
-            styleClass += "report-scroll"
-        }
-        val close = button("Close", null, "btn-ghost", "btn-small") {
-            extensionReportJob?.cancel()
-            extensionReportJob = null
-            closeOverlay()
-        }
-        val card = vbox(14.0,
-            hbox(10.0, vbox(3.0, label("Extension loading report", "h2"),
-                label("Live status for every installed extension. Failed entries include the underlying error.", "muted", "small")), spacer(), close),
-            summary,
-            list,
-        ).apply {
-            styleClass += "card"
-            setMaxSize(760.0, 620.0)
-            prefWidth = 760.0
-            pad(22.0)
-        }
-        val backdrop = StackPane(card).apply {
-            style = "-fx-background-color: rgba(0,0,0,0.68);"
-            isPickOnBounds = true
-        }
-        showOverlay(backdrop)
-        extensionReportJob = ui.launch {
-            PluginManager.loadReport.collectLatest { report ->
-                val failed = report.count { it.state == "Failed" }
-                val loaded = report.count { it.state == "Loaded" }
-                val loading = report.count { it.state == "Loading" }
-                val queued = report.count { it.state == "Queued" }
-                Platform.runLater {
-                    if (!isTopOverlay(backdrop)) return@runLater
-                    summary.text = "Loaded: $loaded   Loading: $loading   Queued: $queued   Failed: $failed   Total: ${report.size}"
-                    rows.children.setAll(report.sortedWith(compareBy< com.lagradost.cloudstream3.linux.ExtensionLoadStatus> {
-                        when (it.state) { "Failed" -> 0; "Loading" -> 1; "Queued" -> 2; else -> 3 }
-                    }.thenBy { it.name.lowercase() }).map { item ->
-                        val stateLabel = label(item.state.uppercase(), "tag")
-                        val detail = label(item.detail, "muted", "small").apply {
-                            isWrapText = true
-                            maxWidth = 600.0
-                            isVisible = item.detail.isNotBlank()
-                            isManaged = isVisible
-                        }
-                        vbox(3.0, hbox(8.0, label(item.name, "bold"), spacer(), stateLabel), detail).apply {
-                            styleClass += "card-row"
-                            pad(7.0, 10.0)
-                        }
-                    })
-                }
-            }
-        }
     }
 
     fun startup(repoLink: String?) {
