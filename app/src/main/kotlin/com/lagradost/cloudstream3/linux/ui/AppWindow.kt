@@ -121,10 +121,13 @@ class AppWindow(val stage: Stage) : StackPane() {
     private val playerLayer = StackPane().apply { isPickOnBounds = false }
     private val navItems = mutableMapOf<Tab, Node>()
     private val pages = mutableMapOf<Tab, Node>()
-    private val backStack = ArrayDeque<Node>()
+    /** Each navbar tab owns its own detail/view-all navigation stack. */
+    private val backStacks = mutableMapOf<Tab, ArrayDeque<Node>>()
     private var splash: Node? = null
     var currentTab = Tab.HOME
         private set
+    private val backStack: ArrayDeque<Node>
+        get() = backStacks.getOrPut(currentTab) { ArrayDeque() }
     private val statusPill = hbox(8.0).apply {
         styleClass += "status-pill"
         isVisible = false
@@ -222,8 +225,10 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     /** After switching profile: its own look, library and home; kids lose the grown-up pages. */
     private fun profileChanged() {
-        backStack.forEach { (it as? Disposable)?.dispose() }
-        backStack.clear()
+        backStacks.values.forEach { stack ->
+            stack.forEach { (it as? Disposable)?.dispose() }
+        }
+        backStacks.clear()
         pages.values.forEach { (it as? Disposable)?.dispose() }
         pages.clear()
         Theme.changed()
@@ -273,19 +278,23 @@ class AppWindow(val stage: Stage) : StackPane() {
     fun show(tab: Tab) {
         if (Profiles.isKids && !tab.forKids) return
         if (tab == Tab.LIVE && !LiveTv.availableToProfile) return
-        // Clicking the already active navbar item must not rebuild or reload its page.
-        if (tab == currentTab && backStack.isEmpty() && content.children.firstOrNull() === pages[tab]) return
-        backStack.forEach { (it as? Disposable)?.dispose() }
-        backStack.clear()
+
+        // Keep a separate navigation stack for every navbar tab. A movie/show details page
+        // (and its scroll, season and episode selection) must remain alive when another tab
+        // is opened, then be restored exactly as it was.
+        val targetStack = backStacks.getOrPut(tab) { ArrayDeque() }
+        val node = targetStack.lastOrNull() ?: page(tab)
+        if (tab == currentTab && content.children.firstOrNull() === node) return
+
         navItems[currentTab]?.styleClass?.remove("active")
         currentTab = tab
         navItems[tab]?.styleClass?.add("active")
-        val node = page(tab)
         setContent(node)
-        // Keep the page instance and its state, but re-run its visibility hook on every
-        // actual navigation. Home is first constructed before the Stage is attached, so
-        // its initial onShow may render too early; revisiting must rebind/render it.
-        (node as? Refreshable)?.onShow()
+
+        // Root pages still need their visibility hook (notably Home's initial/revisit render).
+        // Retained sub-pages are already alive; calling onShow on DetailsPage would rebuild
+        // its content and risk disturbing the user's exact scroll position.
+        if (node === pages[tab]) (node as? Refreshable)?.onShow()
     }
 
     /** Rebind page-owned top-bar controls after a page is attached to the scene. */
