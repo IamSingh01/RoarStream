@@ -211,6 +211,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val sourceRows = mutableListOf<Node>()
         var draggingKey: String? = null
         var dragPointerY = 0.0
+        var dragAutoScrollActive = false
         lateinit var doneButton: Node
         lateinit var listScroll: ScrollPane
         lateinit var dragAutoScroll: AnimationTimer
@@ -239,6 +240,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun finishDrag() {
             dragAutoScroll.stop()
+            dragAutoScrollActive = false
             sourceRows.firstOrNull { it.userData == draggingKey }?.opacity = 1.0
             draggingKey = null
         }
@@ -377,6 +379,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                             // A press alone is not a drag. Stop any stale timer and wait
                             // until the pointer actually moves before enabling edge scrolling.
                             dragAutoScroll.stop()
+                            dragAutoScrollActive = false
                             draggingKey = src.key
                             dragPointerY = event.sceneY
                             row.opacity = 0.72
@@ -387,7 +390,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                             event.consume()
                             dragPointerY = event.sceneY
                             updateDragTarget(event.sceneY)
-                            if (!dragAutoScroll.isRunning) dragAutoScroll.start()
+                            if (!dragAutoScrollActive) {
+                                dragAutoScroll.start()
+                                dragAutoScrollActive = true
+                            }
                         }
                     }
                     handle.setOnMouseReleased { event ->
