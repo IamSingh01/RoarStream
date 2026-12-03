@@ -1062,10 +1062,7 @@ class BuiltinPlayer(
         flash("Subtitles: ${file.name}")
     }
 
-    /** Open the current stream in the user's installed IINA app on macOS.
-     * The local stream proxy preserves request headers and rewrites HLS playlists, so IINA
-     * does not need a separately installed mpv or VLC runtime.
-     */
+    /** Open the current stream in the user's installed IINA app on macOS. */
     private fun openInIina() {
         val url = runCatching { streamUrl(current) }.getOrElse {
             Toasts.show("Couldn't prepare this stream for IINA: ${it.message ?: it}")
@@ -1074,10 +1071,43 @@ class BuiltinPlayer(
         runCatching {
             ProcessBuilder("/usr/bin/open", "-a", "IINA", url).start()
         }.onSuccess {
+            engine.pause()
             menu.close()
             com.lagradost.cloudstream3.linux.Glitch.step("Opened ${current.name} in IINA")
         }.onFailure {
             Toasts.show("Couldn't open IINA. Make sure IINA is installed in Applications.")
+        }
+    }
+
+    /** Let macOS choose any installed application, not only IINA, for the current proxied stream. */
+    private fun openInExternalPlayer() {
+        val url = runCatching { streamUrl(current) }.getOrElse {
+            Toasts.show("Couldn't prepare this stream for an external player: ${it.message ?: it}")
+            return
+        }
+        ui.launch {
+            val appPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val process = ProcessBuilder(
+                        "/usr/bin/osascript", "-e",
+                        "POSIX path of (choose application with prompt \\"Choose an external media player\\")",
+                    ).redirectErrorStream(true).start()
+                    val output = process.inputStream.bufferedReader().readText().trim()
+                    if (process.waitFor() == 0) output.takeIf { it.isNotBlank() } else null
+                }.getOrNull()
+            } ?: return@launch // The user cancelled the macOS application picker.
+            val opened = withContext(Dispatchers.IO) {
+                runCatching {
+                    ProcessBuilder("/usr/bin/open", "-a", appPath, url).start().waitFor() == 0
+                }.getOrDefault(false)
+            }
+            if (opened) {
+                engine.pause()
+                menu.close()
+                com.lagradost.cloudstream3.linux.Glitch.step("Opened ${current.name} in external player: ${File(appPath).name}")
+            } else {
+                Toasts.show("Couldn't open the stream in that application.")
+            }
         }
     }
 
@@ -1094,8 +1124,11 @@ class BuiltinPlayer(
         }.toMutableList()
         if (!sources.finished) items += PlayerMenu.Item("Still searching for more sources…", enabled = false) {}
         if (com.lagradost.cloudstream3.linux.Os.isMac) {
-            items += PlayerMenu.Item("Open current source in IINA", hint = "Use the IINA app installed on this Mac") {
+            items += PlayerMenu.Item("Open current source in IINA", hint = "Use IINA on this Mac") {
                 openInIina()
+            }
+            items += PlayerMenu.Item("Open in another media player…", hint = "Choose any installed Mac app") {
+                openInExternalPlayer()
             }
         }
         // Which player plays it: mpv (like ExoPlayer: reads streams itself) or VLC.
