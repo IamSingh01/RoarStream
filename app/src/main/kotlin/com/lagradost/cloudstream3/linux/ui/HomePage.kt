@@ -78,6 +78,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var hero: Hero? = null
     private var heroIndex = Int.MAX_VALUE
     private var continueShelf: Node? = null
+    private var historyShelf: Node? = null
     private var loading = false
     private var loadingTimedOut = false
     private var offline = false
@@ -581,6 +582,18 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     continueActions(e)) { Nav.open(e.apiName, e.url, e.name, e.posterUrl) })
             }
         }
+
+        // Keep the complete saved history separate so finished films and episodes
+        // remain visible after they leave Continue Watching.
+        val recent = Library.history()
+        historyShelf = if (recent.isEmpty()) null else Shelf("Recently Watched").apply {
+            recent.take(20).forEach { e ->
+                val detail = e.episodeLabel ?: if (e.finished) "Watched" else
+                    "${((e.duration - e.position).coerceAtLeast(0.0) / 60).toInt()} min left"
+                add(WideCard(e.name, detail, e.posterUrl, e.progress,
+                    continueActions(e)) { Nav.open(e.apiName, e.url, e.name, e.posterUrl) })
+            }
+        }
         render()
     }
 
@@ -609,6 +622,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             VBox.setMargin(body, javafx.geometry.Insets.EMPTY)
         }
         continueShelf?.let { nodes += it }
+        historyShelf?.let { nodes += it }
         nodes += sections.values
         // A provider missing during incremental startup is not necessarily unavailable:
         // its extension may simply be later in the restore queue. Only report it missing
