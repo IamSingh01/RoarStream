@@ -164,7 +164,57 @@ object StreamProxy {
                     }
                     // 0 means chunked when the length is unknown.
                     exchange.sendResponseHeaders(response.code, sendLength ?: 0)
-                    input.use { it.copyTo(exchange.responseBody, 64 * 1024) }
+                    input.use { source ->
+                        val startedAt = System.nanoTime()
+                        var lastReportAt = startedAt
+                        var forwarded = 0L
+                        var readNanos = 0L
+                        var writeNanos = 0L
+                        var maxReadNanos = 0L
+                        var maxWriteNanos = 0L
+                        var failure: String? = null
+                        val buffer = ByteArray(64 * 1024)
+                        fun report(final: Boolean) {
+                            val now = System.nanoTime()
+                            val elapsed = (now - startedAt).coerceAtLeast(1L)
+                            val mbps = forwarded * 8.0 / (elapsed / 1_000_000_000.0) / 1_000_000.0
+                            val host = response.request.url.host
+                            val pathType = response.request.url.encodedPath.substringAfterLast('/').substringAfterLast('.', "stream").take(12)
+                            android.util.Log.i(
+                                "proxy",
+                                "stream ${if (final) "done" else "progress"} host=$host type=$pathType status=${response.code} " +
+                                    "range=${range != null} bytes=$forwarded avgMbps=${"%.2f".format(java.util.Locale.US, mbps)} " +
+                                    "readWaitMs=${readNanos / 1_000_000} writeWaitMs=${writeNanos / 1_000_000} " +
+                                    "maxReadMs=${maxReadNanos / 1_000_000} maxWriteMs=${maxWriteNanos / 1_000_000}" +
+                                    (failure?.let { " error=$it" } ?: "")
+                            )
+                            lastReportAt = now
+                        }
+                        try {
+                            while (true) {
+                                val readStart = System.nanoTime()
+                                val count = source.read(buffer)
+                                val readDuration = System.nanoTime() - readStart
+                                readNanos += readDuration
+                                if (readDuration > maxReadNanos) maxReadNanos = readDuration
+                                if (count < 0) break
+                                if (count == 0) continue
+                                val writeStart = System.nanoTime()
+                                exchange.responseBody.write(buffer, 0, count)
+                                val writeDuration = System.nanoTime() - writeStart
+                                writeNanos += writeDuration
+                                if (writeDuration > maxWriteNanos) maxWriteNanos = writeDuration
+                                forwarded += count
+                                val now = System.nanoTime()
+                                if (now - lastReportAt >= 10_000_000_000L) report(false)
+                            }
+                        } catch (t: Throwable) {
+                            failure = t.javaClass.simpleName
+                            throw t
+                        } finally {
+                            report(true)
+                        }
+                    }
                 }
             } catch (t: Throwable) {
                 // The player closing a connection mid-stream (seek, stop) lands here too.
