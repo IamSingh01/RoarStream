@@ -577,12 +577,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val recent = Library.history()
         historyShelf = if (recent.isEmpty()) null else Shelf(
             "History",
-            onViewAll = { Nav.window.push(HistoryPage()) },
             trailing = label("Clear", "link-button").onClick {
                 Library.clearHistory()
                 Toasts.show("Watch history cleared")
             },
-            viewAllLabel = "Show all",
         ).apply {
             recent.take(5).forEach { e ->
                 val detail = e.episodeLabel ?: if (e.finished) "Watched" else
@@ -591,6 +589,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     Nav.open(e.apiName, e.url, e.name, e.posterUrl)
                 })
             }
+            add(label("Show all", "link-button").apply {
+                styleClass += "history-show-all"
+                onClick { Nav.window.push(HistoryPage()) }
+            })
         }
         render()
     }
