@@ -114,7 +114,7 @@ object PluginManager {
         suspend fun loadOne(data: PluginData) = async(Engine.dispatcher) {
             report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loading", "Preparing extension file"))
             val file = File(data.filePath)
-            val result = if (file.exists()) loadPlugin(file, data) else {
+            val result: Result<LoadedPlugin> = if (file.exists()) loadPlugin(file, data) else {
                 runCatching { redownload(data) }.fold(
                     onSuccess = { (downloaded, fresh) ->
                         failures.remove(data.internalName)
@@ -122,7 +122,7 @@ object PluginManager {
                     },
                     onFailure = {
                         failures[data.internalName] = IllegalStateException("Its file is missing and couldn't be downloaded again (${it.message ?: it}). Use Reinstall.")
-                        Result.failure(it)
+                        Result.failure<LoadedPlugin>(it)
                     },
                 )
             }
