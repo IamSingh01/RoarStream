@@ -200,7 +200,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // Respect the order the user previously arranged and persisted in Settings.
         // Missing/new sources are appended without disturbing the saved sequence.
         val orderedSources = (Settings.homeSourceOrder.mapNotNull { key -> sources.firstOrNull { it.key == key } } +
-            sources.filter { source -> Settings.homeSourceOrder.none { it == source.key } })
+            sources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
 
         val filter = TextField().apply {
             promptText = "Search sources…"
@@ -220,6 +220,39 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 if (index < visibleRows.lastIndex) children += Popover.separator()
             }
             list.children.setAll(children)
+        }
+
+        fun moveSource(key: String, destination: Int) {
+            val from = orderedSources.indexOfFirst { it.key == key }
+            if (from < 0 || orderedSources.isEmpty()) return
+            val to = destination.coerceIn(0, orderedSources.lastIndex)
+            if (from == to) return
+            val source = orderedSources.removeAt(from)
+            orderedSources.add(to, source)
+            val row = rows.removeAt(from)
+            rows.add(to, row)
+            Settings.homeSourceOrder = orderedSources.map { it.key }
+            renderRows()
+        }
+
+        fun reorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
+            alignment = Pos.CENTER_RIGHT
+            fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                children += label(symbol, "muted").apply {
+                    style = "-fx-font-size: 15px; -fx-padding: 5 6 5 6; -fx-cursor: hand;"
+                    tooltip(description)
+                    setOnMousePressed { it.consume() }
+                    setOnMouseClicked {
+                        it.consume()
+                        val index = orderedSources.indexOfFirst { source -> source.key == key }
+                        if (index >= 0) moveSource(key, destination(index))
+                    }
+                }
+            }
+            control("⇈", "Move to top") { 0 }
+            control("↑", "Move up") { it - 1 }
+            control("↓", "Move down") { it + 1 }
+            control("⇊", "Move to bottom") { orderedSources.lastIndex }
         }
 
         orderedSources.forEach { src ->
@@ -273,6 +306,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                 }
             }
+            row.children += reorderControls(src.key)
             rows += row
         }
 
