@@ -197,9 +197,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     private fun showSourceMenu() {
-        val orderedSources = (Settings.homeSourceOrder.mapNotNull { key -> sources.firstOrNull { it.key == key } } +
-            sources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
-
         val filter = TextField().apply {
             promptText = "Search sources…"
             styleClass += "popover-search"
@@ -208,16 +205,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             isFocusTraversable = true
         }
         val list = VBox(0.0)
-        val sourceRows = mutableListOf<Node>()
-        var draggingKey: String? = null
-        var dragPointerY = 0.0
-        var dragAutoScrollActive = false
-        lateinit var doneButton: Node
-        lateinit var listScroll: ScrollPane
-        lateinit var dragAutoScroll: AnimationTimer
+        val rows = mutableListOf<Node>()
 
-        fun renderSourceRows() {
-            val visibleRows = sourceRows.filter { it.isVisible && it.isManaged }
+        fun renderRows() {
+            val visibleRows = rows.filter { it.isVisible && it.isManaged }
             val children = mutableListOf<Node>()
             visibleRows.forEachIndexed { index, row ->
                 children += row
@@ -226,200 +217,72 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             list.children.setAll(children)
         }
 
+        sources.forEach { src ->
+            val plugin = if (src.key == FEED) null else PluginManager.loaded.values.firstOrNull { loaded ->
+                loaded.providers.any { provider -> src.apis.any { it === provider } }
+            }
+            val repositoryLabel = plugin?.data?.repositoryUrl?.let { url ->
+                runCatching {
+                    val uri = java.net.URI(url)
+                    val segments = uri.path.trim('/').split('/').filter { it.isNotBlank() }
+                    val repoName = if (segments.lastOrNull()?.equals("repo.json", ignoreCase = true) == true) {
+                        segments.getOrNull(1) ?: uri.host ?: url
+                    } else {
+                        segments.lastOrNull() ?: uri.host ?: url
+                    }
+                    repoName.replace('-', ' ').replace('_', ' ')
+                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                }.getOrDefault(url)
+            }
+            val sourceTitle = label(src.label, "popover-text")
+            val sourceOrigin = label(
+                if (src.key == FEED) "${src.apis.size} extensions" else repositoryLabel ?: "Extension",
+                "faint", "small"
+            )
+            val sourceText = VBox(3.0, sourceTitle, sourceOrigin).apply {
+                alignment = Pos.CENTER_LEFT
+                minWidth = 0.0
+                HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+            }
+            val row = javafx.scene.layout.HBox(
+                10.0,
+                if (src.key == FEED) icon(Icons.APPS, 18.0)
+                else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
+                sourceText
+            ).apply {
+                alignment = Pos.CENTER_LEFT
+                styleClass += "popover-row"
+                if (src == current) styleClass += "selected"
+                minHeight = 56.0
+                onClick { Nav.window.closeOverlay(); select(src) }
+            }
+            if (!Profiles.isKids) {
+                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
+                    styleClass += "popover-tune"
+                    tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
+                    setOnMousePressed { it.consume() }
+                    setOnMouseClicked {
+                        it.consume()
+                        Nav.window.closeOverlay()
+                        Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
+                    }
+                }
+            }
+            rows += row
+        }
+
         fun applyFilter() {
             val query = filter.text.trim()
-            sourceRows.forEach { row ->
-                val key = row.userData as? String
-                val source = orderedSources.firstOrNull { it.key == key }
-                val visible = source != null && source.label.contains(query, ignoreCase = true)
-                row.isVisible = visible
-                row.isManaged = visible
+            rows.forEachIndexed { index, row ->
+                row.isVisible = sources[index].label.contains(query, ignoreCase = true)
+                row.isManaged = row.isVisible
             }
-            renderSourceRows()
+            renderRows()
         }
-
-        fun finishDrag() {
-            dragAutoScroll.stop()
-            dragAutoScrollActive = false
-            sourceRows.firstOrNull { it.userData == draggingKey }?.opacity = 1.0
-            draggingKey = null
-        }
-
-        fun moveSourceTo(sourceKey: String, targetKey: String) {
-            val from = orderedSources.indexOfFirst { it.key == sourceKey }
-            val to = orderedSources.indexOfFirst { it.key == targetKey }
-            if (from !in orderedSources.indices || to !in orderedSources.indices || from == to) return
-
-            val oldPositions = sourceRows.associateWith { it.localToScene(it.boundsInLocal).minY }
-            val source = orderedSources.removeAt(from)
-            orderedSources.add(to, source)
-            val row = sourceRows.removeAt(from)
-            sourceRows.add(to, row)
-            Settings.homeSourceOrder = orderedSources.map { it.key }
-            renderSourceRows()
-            javafx.application.Platform.runLater {
-                list.applyCss()
-                list.layout()
-                sourceRows.forEach { movedRow ->
-                    if (movedRow.userData == draggingKey) return@forEach
-                    val oldY = oldPositions[movedRow] ?: return@forEach
-                    val newY = movedRow.localToScene(movedRow.boundsInLocal).minY
-                    val delta = oldY - newY
-                    if (kotlin.math.abs(delta) > 1.0) {
-                        movedRow.translateY = delta
-                        TranslateTransition(Duration.millis(135.0), movedRow).apply {
-                            toY = 0.0
-                            play()
-                        }
-                    }
-                }
-            }
-        }
-
-        fun updateDragTarget(sceneY: Double) {
-            val activeKey = draggingKey ?: return
-            val visibleRows = sourceRows.filter { it.isVisible && it.isManaged }
-            val target = visibleRows.minByOrNull { candidate ->
-                val bounds = candidate.localToScene(candidate.boundsInLocal)
-                kotlin.math.abs(sceneY - (bounds.minY + bounds.height / 2.0))
-            }?.userData as? String
-            if (target != null && target != activeKey) moveSourceTo(activeKey, target)
-        }
-
-        dragAutoScroll = object : AnimationTimer() {
-            override fun handle(now: Long) {
-                if (draggingKey == null) return
-                val viewport = listScroll.localToScene(listScroll.boundsInLocal)
-                val edge = 48.0
-                val direction = when {
-                    dragPointerY < viewport.minY + edge -> -1
-                    dragPointerY > viewport.maxY - edge -> 1
-                    else -> 0
-                }
-                if (direction != 0) {
-                    val contentHeight = (listScroll.content as? Region)?.height ?: return
-                    val maxScroll = (contentHeight - listScroll.viewportBounds.height).coerceAtLeast(1.0)
-                    val distance = if (dragPointerY < viewport.minY + 16.0 || dragPointerY > viewport.maxY - 16.0) 16.0 else 8.0
-                    listScroll.vvalue = (listScroll.vvalue + direction * distance / maxScroll).coerceIn(0.0, 1.0)
-                    list.applyCss()
-                    list.layout()
-                    updateDragTarget(dragPointerY)
-                }
-            }
-        }
-
-        fun buildRows() {
-            sourceRows.clear()
-            val loadedPlugins = PluginManager.loaded.values.toList()
-            orderedSources.forEach { src ->
-                val plugin = if (src.key == FEED) null else loadedPlugins.firstOrNull { loaded ->
-                    loaded.providers.any { provider -> src.apis.any { it === provider } }
-                }
-                val repositoryLabel = plugin?.data?.repositoryUrl?.let { url ->
-                    runCatching {
-                        val uri = java.net.URI(url)
-                        val segments = uri.path.trim('/').split('/').filter { it.isNotBlank() }
-                        val repoName = if (segments.lastOrNull()?.equals("repo.json", ignoreCase = true) == true) {
-                            segments.getOrNull(1) ?: uri.host ?: url
-                        } else {
-                            segments.lastOrNull() ?: uri.host ?: url
-                        }
-                        repoName.replace('-', ' ').replace('_', ' ')
-                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-                    }.getOrDefault(url)
-                }
-                val sourceTitle = label(src.label, "popover-text")
-                val sourceOrigin = label(
-                    if (src.key == FEED) "${src.apis.size} extensions" else repositoryLabel ?: "Extension",
-                    "faint", "small"
-                ).apply { isVisible = true; isManaged = true }
-                val sourceText = VBox(3.0, sourceTitle, sourceOrigin).apply {
-                    alignment = Pos.CENTER_LEFT
-                    minWidth = 0.0
-                    HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
-                }
-                val row = javafx.scene.layout.HBox(
-                    10.0,
-                    if (src.key == FEED) icon(Icons.APPS, 18.0)
-                    else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
-                    sourceText
-                ).apply {
-                    alignment = Pos.CENTER_LEFT
-                    styleClass += "popover-row"
-                    styleClass += "source-sort-row"
-                    if (src == current) styleClass += "selected"
-                    minHeight = 56.0
-                    userData = src.key
-                    onClick { if (draggingKey == null) { Nav.window.closeOverlay(); select(src) } }
-                }
-
-                val rightSide = javafx.scene.layout.HBox(9.0).apply {
-                    alignment = Pos.CENTER_RIGHT
-                    if (!Profiles.isKids) {
-                        children += StackPane(icon(Icons.TUNE, 16.0)).apply {
-                            styleClass += "popover-tune"
-                            tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
-                            setOnMousePressed { it.consume() }
-                            setOnMouseClicked {
-                                it.consume()
-                                Nav.window.closeOverlay()
-                                Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
-                            }
-                        }
-                    }
-                    val handle = label("☰", "muted").apply {
-                        style = "-fx-font-size: 17px; -fx-padding: 7 8 7 10; -fx-cursor: hand;"
-                        tooltip("Drag to reorder")
-                    }
-                    // Immediate mouse drag from the handle, as in the earlier working
-                    // implementation. The pointer remains the source of truth for reordering.
-                    handle.setOnMousePressed { event ->
-                        if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
-                            event.consume()
-                            // A press alone is not a drag. Stop any stale timer and wait
-                            // until the pointer actually moves before enabling edge scrolling.
-                            dragAutoScroll.stop()
-                            dragAutoScrollActive = false
-                            draggingKey = src.key
-                            dragPointerY = event.sceneY
-                            row.opacity = 0.72
-                        }
-                    }
-                    handle.setOnMouseDragged { event ->
-                        if (draggingKey != null) {
-                            event.consume()
-                            dragPointerY = event.sceneY
-                            updateDragTarget(event.sceneY)
-                            if (!dragAutoScrollActive) {
-                                dragAutoScroll.start()
-                                dragAutoScrollActive = true
-                            }
-                        }
-                    }
-                    handle.setOnMouseReleased { event ->
-                        if (draggingKey != null) {
-                            event.consume()
-                            finishDrag()
-                        }
-                    }
-                    handle.setOnMouseClicked { it.consume() }
-                    children += handle
-                }
-                (row as javafx.scene.layout.HBox).children += rightSide
-
-                sourceRows += row
-            }
-            renderSourceRows()
-            applyFilter()
-        }
-
-        doneButton = button("Done", Icons.CHECK, "btn-ghost") { finishDrag() }.apply {
-            isVisible = false
-            isManaged = false
-        }
-        buildRows()
         filter.textProperty().addListener { _, _, _ -> applyFilter() }
-        listScroll = ScrollPane(list).apply {
+        applyFilter()
+
+        val listScroll = ScrollPane(list).apply {
             isFitToWidth = true
             isPannable = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
@@ -428,30 +291,16 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             maxHeight = prefViewportHeight
             styleClass += "popover-source-scroll"
         }
-        val rows = mutableListOf<Node>(filter, listScroll)
-        if (!Profiles.isKids) rows += Popover.row(icon(Icons.TUNE, 18.0), "Customize home…") { Nav.window.showOverlay(HomeManager(providers, null)) }
-        rows += doneButton
-        rows += Popover.row(icon(Icons.REFRESH, 18.0), "Reload") { current?.let { select(it, force = true) } }
-        Popover.show(sourceButton, VBox(8.0, *rows.toTypedArray()).apply {
+        val menuRows = mutableListOf<Node>(filter, listScroll)
+        if (!Profiles.isKids) menuRows += Popover.row(icon(Icons.TUNE, 18.0), "Customize home…") { Nav.window.showOverlay(HomeManager(providers, null)) }
+        menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Reload") { current?.let { select(it, force = true) } }
+        Popover.show(sourceButton, VBox(8.0, *menuRows.toTypedArray()).apply {
             styleClass += "popover"
             padding = javafx.geometry.Insets(10.0)
             prefWidth = 500.0
             minWidth = 500.0
             maxWidth = 500.0
         })
-        javafx.application.Platform.runLater {
-            listScroll.applyCss()
-            listScroll.layout()
-            list.applyCss()
-            list.layout()
-            val activeRow = sourceRows.firstOrNull { it.userData == current?.key && it.isVisible && it.isManaged }
-            if (activeRow != null) {
-                val maxScroll = (list.height - listScroll.viewportBounds.height).coerceAtLeast(1.0)
-                val rowCenter = activeRow.boundsInParent.minY + activeRow.boundsInParent.height / 2.0
-                listScroll.vvalue = ((rowCenter - listScroll.viewportBounds.height / 2.0) / maxScroll).coerceIn(0.0, 1.0)
-                activeRow.requestFocus()
-            }
-        }
         filter.requestFocus()
     }
 
