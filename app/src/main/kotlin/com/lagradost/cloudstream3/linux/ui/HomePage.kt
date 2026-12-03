@@ -197,6 +197,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     private fun showSourceMenu() {
+        // Respect the order the user previously arranged and persisted in Settings.
+        // Missing/new sources are appended without disturbing the saved sequence.
+        val orderedSources = (Settings.homeSourceOrder.mapNotNull { key -> sources.firstOrNull { it.key == key } } +
+            sources.filter { source -> Settings.homeSourceOrder.none { it == source.key } })
+
         val filter = TextField().apply {
             promptText = "Search sources…"
             styleClass += "popover-search"
@@ -217,7 +222,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             list.children.setAll(children)
         }
 
-        sources.forEach { src ->
+        orderedSources.forEach { src ->
             val plugin = if (src.key == FEED) null else PluginManager.loaded.values.firstOrNull { loaded ->
                 loaded.providers.any { provider -> src.apis.any { it === provider } }
             }
@@ -274,7 +279,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         fun applyFilter() {
             val query = filter.text.trim()
             rows.forEachIndexed { index, row ->
-                row.isVisible = sources[index].label.contains(query, ignoreCase = true)
+                row.isVisible = orderedSources[index].label.contains(query, ignoreCase = true)
                 row.isManaged = row.isVisible
             }
             renderRows()
