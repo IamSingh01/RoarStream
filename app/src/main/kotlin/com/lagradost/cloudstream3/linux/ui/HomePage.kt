@@ -95,7 +95,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         com.lagradost.cloudstream3.linux.Glitch.step(line)
     }
 
-    private val sourceButton = button("", null, "topbar-source").apply {
+    private val sourceButton = button("", null, "topbar-source") { showSourceMenu() }.apply {
         contentDisplay = javafx.scene.control.ContentDisplay.RIGHT
         graphic = icon(Icons.EXPAND, 12.0)
         id = "home-source"
