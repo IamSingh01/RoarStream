@@ -411,6 +411,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         }
         ui.launch {
             val shownAt = System.currentTimeMillis()
+            System.err.println("I/startup: Home startup pipeline entered; tab=${currentTab}")
             if (System.getenv("CS_SCREENSHOT_ONLY") == "intro") Screenshots.captureIntro(this@AppWindow)
 
             // Start extension restoration immediately. The Home page listens for each
@@ -418,12 +419,17 @@ class AppWindow(val stage: Stage) : StackPane() {
             // without waiting for the slowest extension in the installation.
             val loading = launch {
                 val pluginLoadStarted = System.nanoTime()
+                System.err.println("I/startup: extension loading started")
                 val failures = withContext(Engine.dispatcher) { PluginManager.loadAll() }
-                System.err.println("I/startup: extension loading ${(System.nanoTime() - pluginLoadStarted) / 1_000_000} ms")
-                PluginManager.completeInitialLoad()
+                System.err.println("I/startup: extension loading ${(System.nanoTime() - pluginLoadStarted) / 1_000_000} ms; providers=${Engine.providers().size}")
                 val addonsStarted = System.nanoTime()
-                runCatching { com.lagradost.cloudstream3.linux.StremioAddons.preinstall() }
-                System.err.println("I/startup: Stremio add-on restore ${(System.nanoTime() - addonsStarted) / 1_000_000} ms")
+                val addonRestore = runCatching { com.lagradost.cloudstream3.linux.StremioAddons.preinstall() }
+                addonRestore.onFailure { System.err.println("W/startup: Stremio add-on restore failed: $it") }
+                System.err.println("I/startup: Stremio add-on restore ${(System.nanoTime() - addonsStarted) / 1_000_000} ms; added=${addonRestore.getOrDefault(emptyList()).size}")
+                // Home uses this flag to decide when it is safe to show the final empty state.
+                // Set it only after both extension and built-in Stremio restoration have finished.
+                PluginManager.completeInitialLoad()
+                System.err.println("I/startup: all initial providers ready; providers=${Engine.providers().size}")
                 PluginManager.bumpVersion()
                 com.lagradost.cloudstream3.linux.CloudBackup.startAuto()
                 if (failures.isNotEmpty()) {
