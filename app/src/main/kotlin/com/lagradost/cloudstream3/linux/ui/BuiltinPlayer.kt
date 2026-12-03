@@ -232,7 +232,7 @@ class BuiltinPlayer(
             spacer(),
             clock,
             sourceChip,
-            button("Mini player", null, "btn-ghost", "btn-small") { enterMiniPlayer() },
+            if (com.lagradost.cloudstream3.linux.Os.isMac) button("Mini player", null, "btn-ghost", "btn-small") { enterMiniPlayer() } else spacer(),
         ).apply { styleClass += "player-top" }
 
         val left = hbox(4.0,
@@ -668,12 +668,14 @@ class BuiltinPlayer(
         }
         controls.children.addAll(
             miniButton("−10s") { skip(-10_000) },
-            miniButton(if (playing) "Pause" else "Play") { togglePause() },
+            miniButton("Play / Pause") { togglePause() },
             miniButton("+10s") { skip(10_000) },
             miniButton("Speed") { showSpeed() },
             miniButton("Return") { restoreFromMiniPlayer() },
             miniButton("×") { quit() },
         )
+        // A JavaFX Node can have only one parent; detach it from the full player before docking it.
+        children.remove(video)
         root.children.addAll(video, controls)
         val floating = Stage(StageStyle.UTILITY).apply {
             title = "RoarStream · $title"
