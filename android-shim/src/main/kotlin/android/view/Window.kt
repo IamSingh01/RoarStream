@@ -21,23 +21,23 @@ open class View {
  * macOS owns the actual window chrome; flags are retained for API compatibility.
  */
 open class Window {
-    private val decorView = View()
-    private val attributes = LayoutParams()
-    private var flags: Int = 0
-    private var statusBarColor: Int = 0
-    private var navigationBarColor: Int = 0
+    private val desktopDecorView = View()
+    private val windowAttributes = LayoutParams()
+    private var windowFlags: Int = 0
+    private var desktopStatusBarColor: Int = 0
+    private var desktopNavigationBarColor: Int = 0
 
-    open fun getDecorView(): View = decorView
-    open fun getAttributes(): LayoutParams = attributes
-    open fun setAttributes(params: LayoutParams) { attributes.copyFrom(params) }
-    open fun addFlags(flags: Int) { this.flags = this.flags or flags }
-    open fun clearFlags(flags: Int) { this.flags = this.flags and flags.inv() }
-    open fun setFlags(flags: Int, mask: Int) { this.flags = (this.flags and mask.inv()) or (flags and mask) }
-    open fun getFlags(): Int = flags
-    open fun setStatusBarColor(color: Int) { statusBarColor = color }
-    open fun getStatusBarColor(): Int = statusBarColor
-    open fun setNavigationBarColor(color: Int) { navigationBarColor = color }
-    open fun getNavigationBarColor(): Int = navigationBarColor
+    open fun getDecorView(): View = desktopDecorView
+    open fun getAttributes(): LayoutParams = windowAttributes
+    open fun setAttributes(params: LayoutParams) { windowAttributes.copyFrom(params) }
+    open fun addFlags(flags: Int) { this.windowFlags = this.windowFlags or flags }
+    open fun clearFlags(flags: Int) { this.windowFlags = this.windowFlags and flags.inv() }
+    open fun setFlags(flags: Int, mask: Int) { this.windowFlags = (this.windowFlags and mask.inv()) or (flags and mask) }
+    open fun getFlags(): Int = windowFlags
+    open fun setStatusBarColor(color: Int) { desktopStatusBarColor = color }
+    open fun getStatusBarColor(): Int = desktopStatusBarColor
+    open fun setNavigationBarColor(color: Int) { desktopNavigationBarColor = color }
+    open fun getNavigationBarColor(): Int = desktopNavigationBarColor
 
     open class LayoutParams {
         @JvmField var width: Int = 0
