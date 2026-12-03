@@ -167,7 +167,7 @@ class AppWindow(val stage: Stage) : StackPane() {
             (playerLayer.children.firstOrNull() as? PlayerKeys)?.let { it.handle(e); return@addEventFilter }
             when {
                 Os.isMac && e.isMetaDown && !e.isShiftDown && e.code == KeyCode.R && currentTab == Tab.HOME -> {
-                    (pages[Tab.HOME] as? HomePage)?.refresh()
+                    (pages[Tab.HOME] as? HomePage)?.ensureStartupReady()
                     e.consume()
                 }
                 e.code == KeyCode.ESCAPE -> { if (closeOverlay() || back()) e.consume() }
