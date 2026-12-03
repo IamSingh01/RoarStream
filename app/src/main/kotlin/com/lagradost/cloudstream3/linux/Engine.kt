@@ -99,27 +99,42 @@ object Engine {
      */
     fun home(apis: List<MainAPI>): Flow<HomeSection> = channelFlow {
         apis.forEachIndexed { p, api ->
-            Catalogs.enabled(api).forEachIndexed { position, entry ->
+            // A broken provider must never cancel the other providers' Home requests.
+            val entries = try {
+                Catalogs.enabled(api)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                log(api, "read Home catalogs", t)
+                System.err.println("W/providers: ${api.name} skipped; catalog registration failed: ${t.javaClass.simpleName}: ${t.message}")
+                emptyList()
+            }
+            entries.forEachIndexed { position, entry ->
                 launch(dispatcher) {
-                    val baseOrder = p * 1_000_000 + position * 100
+                    try {
+                        val baseOrder = p * 1_000_000 + position * 100
+                        // Paint the last successful response first so Home remains useful during refresh.
+                        runCatching { HomeCache.get(api.name, entry.section.name) }
+                            .onFailure { log(api, "read Home cache '${entry.section.name}'", it) }
+                            .getOrNull()
+                            ?.items
+                            ?.map { it.copy(list = ContentFilter.filter(it.list)) }
+                            ?.filter { it.list.isNotEmpty() }
+                            ?.forEachIndexed { i, list -> send(HomeSection(baseOrder + i, api, entry.section, list)) }
 
-                    // Paint the last successful response first so the Home page has cards
-                    // before any provider network request completes.
-                    HomeCache.get(api.name, entry.section.name)?.items
-                        ?.map { it.copy(list = ContentFilter.filter(it.list)) }
-                        ?.filter { it.list.isNotEmpty() }
-                        ?.forEachIndexed { i, list ->
-                            send(HomeSection(baseOrder + i, api, entry.section, list))
+                        // Refresh this catalog independently. A timeout or exception here is isolated
+                        // to this one provider/catalog and cannot cancel the remaining Home shelves.
+                        val response = homePage(api, entry.section, 1)
+                        if (response != null) {
+                            runCatching { HomeCache.put(api.name, entry.section.name, baseOrder, response) }
+                                .onFailure { log(api, "write Home cache '${entry.section.name}'", it) }
+                            response.items.map { it.copy(list = ContentFilter.filter(it.list)) }
+                                .filter { it.list.isNotEmpty() }
+                                .forEachIndexed { i, list -> send(HomeSection(baseOrder + i, api, entry.section, list)) }
                         }
-
-                    // Then refresh in the background. Fresh rows replace cached rows in-place.
-                    val response = homePage(api, entry.section, 1)
-                    if (response != null) {
-                        HomeCache.put(api.name, entry.section.name, baseOrder, response)
-                        response.items.map { it.copy(list = ContentFilter.filter(it.list)) }
-                            .filter { it.list.isNotEmpty() }.forEachIndexed { i, list ->
-                                send(HomeSection(baseOrder + i, api, entry.section, list))
-                            }
+                    } catch (t: Throwable) {
+                        if (t is CancellationException) throw t
+                        log(api, "Home catalog '${entry.section.name}'", t)
+                        System.err.println("W/providers: ${api.name} / ${entry.section.name} isolated failure: ${t.javaClass.simpleName}: ${t.message}")
                     }
                 }
             }
