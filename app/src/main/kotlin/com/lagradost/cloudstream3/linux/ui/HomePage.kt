@@ -588,9 +588,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             recent.take(5).forEach { e ->
                 val detail = e.episodeLabel ?: if (e.finished) "Watched" else
                     "In progress · ${((e.duration - e.position).coerceAtLeast(0.0) / 60).toInt()} min left"
-                add(HistoryCard(e.name, detail, e.posterUrl, e.progress) {
+                add(HistoryCard(e.name, detail, e.posterUrl, e.progress, {
                     Nav.open(e.apiName, e.url, e.name, e.posterUrl)
-                })
+                }, {
+                    Library.removeHistory(e.apiName, e.url)
+                }))
             }
             add(StackPane(Button("Show\nall").apply {
                 styleClass += "history-show-all"
