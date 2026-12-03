@@ -755,7 +755,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                         providers.isEmpty() -> skipped += "• $name — loaded, but registered no catalog providers"
                         else -> {
                             providers.forEach { api ->
-                                val result = providerResults["${api.sourcePlugin}::${api.name}"]
+                                val result = providerResults["${data.internalName}::${api.name}"]
                                 val line = "• $name / ${api.name} — ${result ?: "NO RESULT · provider did not return before the 90-second test limit"}"
                                 if (result?.startsWith("PASSED") == true) working += line else failed += line
                             }
@@ -776,7 +776,6 @@ class ExtensionsPage : StackPane(), Refreshable {
                         failed += "• IPTV / ${source.name} — returned 0 channels"
                     } else {
                         val channels = result.channels
-                        val before = testedChannels
                         testedChannels += channels.count { LiveTv.webPage(it) == null && it.url.startsWith("http") }
                         runCatching { LiveTv.check(channels) }.onFailure { t ->
                             failed += "• IPTV / ${source.name} — channel probe failed: ${t.javaClass.simpleName}: ${t.message ?: "no details"}"
