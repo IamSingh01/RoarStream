@@ -213,6 +213,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         var dragPointerY = 0.0
         lateinit var doneButton: Node
         lateinit var listScroll: ScrollPane
+        lateinit var dragAutoScroll: AnimationTimer
 
         fun renderSourceRows() {
             val visibleRows = sourceRows.filter { it.isVisible && it.isManaged }
