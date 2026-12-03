@@ -577,7 +577,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val recent = Library.history()
         historyShelf = if (recent.isEmpty()) null else Shelf(
             "History",
-            trailing = button("Clear", Icons.CLOSE, "btn-ghost") {
+            trailing = label("Clear", "link-button").onClick {
                 Library.clearHistory()
                 Toasts.show("Watch history cleared")
             },
