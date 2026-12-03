@@ -577,12 +577,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val recent = Library.history()
         historyShelf = if (recent.isEmpty()) null else Shelf(
             "History",
+            onViewAll = { Nav.window.push(HistoryPage()) },
             trailing = label("Clear", "link-button").onClick {
                 Library.clearHistory()
                 Toasts.show("Watch history cleared")
             },
         ).apply {
-            recent.take(30).forEach { e ->
+            recent.take(5).forEach { e ->
                 val detail = e.episodeLabel ?: if (e.finished) "Watched" else
                     "In progress · ${((e.duration - e.position).coerceAtLeast(0.0) / 60).toInt()} min left"
                 add(HistoryCard(e.name, detail, e.posterUrl, e.progress) {
