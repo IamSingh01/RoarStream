@@ -61,8 +61,9 @@ object Library {
      * the same as WeTrakr. Playing it again still starts where you stopped (up to 92%, see the player).
      */
     const val WATCHED_AT = 0.8
+    const val MIN_CONTINUE_SECONDS = 60.0
 
-    fun continueWatching(): List<WatchEntry> = history().filter { it.progress >= 0.02 && it.progress < WATCHED_AT }
+    fun continueWatching(): List<WatchEntry> = history().filter { it.position >= MIN_CONTINUE_SECONDS && it.progress < WATCHED_AT }
 
     fun lastWatched(apiName: String, url: String): WatchEntry? = history().find { it.apiName == apiName && it.url == url }
 
