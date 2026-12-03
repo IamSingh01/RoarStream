@@ -685,6 +685,12 @@ class BuiltinPlayer(
             miniButton(Icons.REPLAY_10, "Back 10 seconds") { skip(-10_000) },
             miniButton(Icons.PLAY, "Play or pause") { togglePause() },
             miniButton(Icons.FORWARD_10, "Forward 10 seconds") { skip(10_000) },
+            button("Return", Icons.CLOSE, "btn-ghost", "btn-small", "mini-player-return") {
+                restoreFromMiniPlayer()
+            }.apply {
+                tooltip("Close PiP and return to RoarStream")
+                isFocusTraversable = false
+            },
             button("${engine.rate()}×", Icons.SPEED, "btn-ghost", "btn-small", "mini-player-speed") {
                 val rates = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
                 val index = rates.indexOfFirst { abs(it - engine.rate()) < 0.01f }
