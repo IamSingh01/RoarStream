@@ -167,7 +167,7 @@ class AppWindow(val stage: Stage) : StackPane() {
             (playerLayer.children.firstOrNull() as? PlayerKeys)?.let { it.handle(e); return@addEventFilter }
             when {
                 Os.isMac && e.isMetaDown && !e.isShiftDown && e.code == KeyCode.R && currentTab == Tab.HOME -> {
-                    (pages[Tab.HOME] as? HomePage)?.ensureStartupReady()
+                    (pages[Tab.HOME] as? HomePage)?.refresh()
                     e.consume()
                 }
                 e.code == KeyCode.ESCAPE -> { if (closeOverlay() || back()) e.consume() }
@@ -513,7 +513,7 @@ class AppWindow(val stage: Stage) : StackPane() {
                     if (currentTab == Tab.HOME) {
                         show(Tab.LIBRARY)
                         show(Tab.HOME)
-                        (pages[Tab.HOME] as? HomePage)?.refresh()
+                        (pages[Tab.HOME] as? HomePage)?.ensureStartupReady()
                         System.err.println("I/startup: silently reactivated Home after splash")
                     }
                 }
