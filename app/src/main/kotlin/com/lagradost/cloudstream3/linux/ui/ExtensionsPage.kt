@@ -710,52 +710,99 @@ class ExtensionsPage : StackPane(), Refreshable {
 
     private fun testExtensions() {
         val installed = PluginManager.installed()
-        if (installed.isEmpty()) { Toasts.show("No installed extensions to test"); return }
-        stats.text = "Testing ${installed.size} installed extensions…"
+        val sources = LiveTv.sources().filter { it.enabled }
+        if (installed.isEmpty() && sources.isEmpty()) {
+            Toasts.show("Nothing installed to test")
+            return
+        }
+        stats.text = "Testing ${installed.size} extensions and ${sources.size} Live TV sources…"
         testButton.isDisable = true
         testIconRotation = startIconRotation(testButton)
         ui.launch {
             try {
-            val loadedByName = PluginManager.loaded.values.associateBy { it.data.internalName }
-            val providersByName = installed.associate { data -> data.internalName to loadedByName[data.internalName]?.providers.orEmpty() }
-            val allApis = providersByName.values.flatten().distinct()
-            val outcomes = mutableMapOf<String, MutableList<String>>()
-            val errors = mutableMapOf<String, MutableList<String>>()
-            if (allApis.isNotEmpty()) {
-                Engine.search("test", allApis).collect { batch ->
-                    val owner = providersByName.entries.firstOrNull { (_, apis) -> apis.any { it === batch.api } }?.key
-                    if (owner != null) {
-                        if (batch.error == null) outcomes.getOrPut(owner) { mutableListOf() } += batch.api.name
-                        else errors.getOrPut(owner) { mutableListOf() } += "${batch.api.name}: ${batch.error.message ?: batch.error.javaClass.simpleName}"
+                val loadedByName = PluginManager.loaded.values.associateBy { it.data.internalName }
+                val providersByName = installed.associate { data ->
+                    data.internalName to loadedByName[data.internalName]?.providers.orEmpty()
+                }
+                val allApis = providersByName.values.flatten().distinct()
+                val working = mutableListOf<String>()
+                val failed = mutableListOf<String>()
+                val skipped = mutableListOf<String>()
+
+                // Record each provider independently; a partially working extension must not hide
+                // which of its providers failed.
+                val providerResults = java.util.concurrent.ConcurrentHashMap<String, String>()
+                if (allApis.isNotEmpty()) {
+                    withTimeoutOrNull(90_000) {
+                        Engine.search("test", allApis).collect { batch ->
+                            val key = "${batch.api.sourcePlugin}::${batch.api.name}"
+                            providerResults[key] = if (batch.error == null) "PASSED · search responded" else
+                                "FAILED · ${batch.error.javaClass.simpleName}: ${batch.error.message ?: "no details"}"
+                        }
                     }
                 }
-            }
-            val working = mutableListOf<String>()
-            val failed = mutableListOf<String>()
-            val skipped = mutableListOf<String>()
-            installed.forEach { data ->
-                val name = data.name ?: data.internalName
-                val loadFailure = PluginManager.failures[data.internalName]
-                val providers = providersByName[data.internalName].orEmpty()
-                when {
-                    loadFailure != null -> failed += "• $name — failed to load: ${loadFailure.message ?: loadFailure}"
-                    providers.isEmpty() && loadedByName[data.internalName] != null -> skipped += "• $name — loaded, but no catalog provider to test"
-                    providers.isEmpty() -> failed += "• $name — not loaded (no provider registered)"
-                    outcomes[data.internalName].orEmpty().isNotEmpty() -> {
-                        val ok = outcomes[data.internalName].orEmpty()
-                        val bad = errors[data.internalName].orEmpty()
-                        if (bad.isEmpty()) working += "• $name — ${ok.size}/${providers.size} provider(s) responding"
-                        else failed += "• $name — partial: ${ok.size}/${providers.size} responding\n  ${bad.joinToString("\n  ")}"
+                installed.forEach { data ->
+                    val name = data.name ?: data.internalName
+                    val loadFailure = PluginManager.failures[data.internalName]
+                    val providers = providersByName[data.internalName].orEmpty()
+                    when {
+                        loadFailure != null -> failed += "• $name — LOAD FAILED: ${loadFailure.javaClass.simpleName}: ${loadFailure.message ?: loadFailure}"
+                        loadedByName[data.internalName] == null -> failed += "• $name — not loaded; no active plugin instance"
+                        providers.isEmpty() -> skipped += "• $name — loaded, but registered no catalog providers"
+                        else -> {
+                            providers.forEach { api ->
+                                val result = providerResults["${api.sourcePlugin}::${api.name}"]
+                                val line = "• $name / ${api.name} — ${result ?: "NO RESULT · provider did not return before the 90-second test limit"}"
+                                if (result?.startsWith("PASSED") == true) working += line else failed += line
+                            }
+                        }
                     }
-                    else -> failed += "• $name — ${errors[data.internalName]?.joinToString("; ") ?: "no provider response"}"
                 }
-            }
-            lastTestReport = Triple(working.toList(), failed.toList(), skipped.toList())
-            javafx.application.Platform.runLater { lastResultsButton.isDisable = false }
-            stats.text = "Extension test complete · ${working.size} passed · ${failed.size} failed · ${skipped.size} not applicable"
-            javafx.application.Platform.runLater {
-                showTestResults(working, failed, skipped, "Tested ${installed.size} extensions · ${working.size} passed · ${failed.size} failed")
-            }
+
+                // Live TV / IPTV sources are separate from CloudStream catalog extensions.
+                // Force-refresh each source, then probe its actual stream URLs (not thumbnails).
+                var testedChannels = 0
+                var reachableChannels = 0
+                sources.forEach { source ->
+                    stats.text = "Testing IPTV source: ${source.name}…"
+                    val result = LiveTv.testSource(source)
+                    if (result.error != null) {
+                        failed += "• IPTV / ${source.name} — SOURCE FAILED: ${result.error}"
+                    } else if (result.channels.isEmpty()) {
+                        failed += "• IPTV / ${source.name} — returned 0 channels"
+                    } else {
+                        val channels = result.channels
+                        val before = testedChannels
+                        testedChannels += channels.count { LiveTv.webPage(it) == null && it.url.startsWith("http") }
+                        runCatching { LiveTv.check(channels) }.onFailure { t ->
+                            failed += "• IPTV / ${source.name} — channel probe failed: ${t.javaClass.simpleName}: ${t.message ?: "no details"}"
+                        }
+                        val outcomes = channels.mapNotNull { c ->
+                            if (LiveTv.webPage(c) != null || !c.url.startsWith("http")) null
+                            else LiveTv.health(c)
+                        }
+                        val passed = outcomes.count { it?.ok == true }
+                        val bad = outcomes.filter { it?.ok == false }
+                        reachableChannels += passed
+                        val errors = bad.mapNotNull { it?.why }.groupingBy { it }.eachCount()
+                            .entries.sortedByDescending { it.value }.take(5)
+                            .joinToString("; ") { "${it.key} (${it.value})" }
+                        val line = "• IPTV / ${source.name} — ${channels.size} channels listed; $passed/${outcomes.size} stream URLs responded" +
+                            (if (errors.isNotBlank()) "; failures: $errors" else "")
+                        if (passed > 0 && bad.isEmpty()) working += line else if (outcomes.isEmpty()) skipped += line else failed += line
+                    }
+                }
+
+                lastTestReport = Triple(working.toList(), failed.toList(), skipped.toList())
+                javafx.application.Platform.runLater { lastResultsButton.isDisable = false }
+                stats.text = "Diagnostics complete · ${working.size} passed · ${failed.size} failed · ${skipped.size} not applicable · $reachableChannels/$testedChannels IPTV streams reachable"
+                javafx.application.Platform.runLater {
+                    showTestResults(working, failed, skipped,
+                        "Diagnostics · ${installed.size} extensions · ${sources.size} IPTV sources · $reachableChannels/$testedChannels streams reachable")
+                }
+            } catch (t: Throwable) {
+                stats.text = "Diagnostics failed: ${t.message ?: t}"
+                Toasts.show("Diagnostics failed: ${t.message ?: t}", seconds = 8.0)
             } finally {
                 stopIconRotation(testIconRotation)
                 testIconRotation = null
