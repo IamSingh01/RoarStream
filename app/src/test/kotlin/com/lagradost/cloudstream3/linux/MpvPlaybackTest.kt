@@ -109,18 +109,19 @@ class MpvPlaybackTest {
             "-an", "-f", "dash", "-seg_duration", "2", "-use_template", "1", "-use_timeline", "1",
             "$dir/manifest.mpd"))
 
-        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
         val rejected = java.util.concurrent.atomic.AtomicInteger()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val base = "http://127.0.0.1:${server.address.port}"
         server.createContext("/") { ex ->
-            requests.incrementAndGet()
+            val path = ex.requestURI.path
+            requests.add(path)
             if (ex.requestHeaders.getFirst("X-CS-Token") != "dash-test") {
                 rejected.incrementAndGet()
                 ex.sendResponseHeaders(403, -1)
                 ex.close()
             } else {
-                val file = File(dir, ex.requestURI.path.removePrefix("/"))
+                val file = File(dir, path.removePrefix("/"))
                 if (!file.isFile) {
                     ex.sendResponseHeaders(404, -1)
                     ex.close()
@@ -148,10 +149,13 @@ class MpvPlaybackTest {
             override fun error() { errors.incrementAndGet() }
         })
         try {
-            assertTrue(engine.open("$base/manifest.mpd", emptyList(), null, mapOf("X-CS-Token" to "dash-test")))
-            assertTrue(playing.await(25, TimeUnit.SECONDS), "DASH never started; requests=${requests.get()}, rejected=${rejected.get()}")
-            assertTrue(requests.get() >= 3, "expected MPD plus initialization/media segments; got ${requests.get()}")
-            assertEquals(0, rejected.get(), "mpv did not forward extractor headers to every DASH request")
+            // Use an explicit DASH demuxer hint: this test is about request-header propagation,
+            // not mpv's format probing against a minimal generated MPD.
+            assertTrue(engine.open("$base/manifest.mpd", listOf("demuxer=lavf"), null, mapOf("X-CS-Token" to "dash-test")))
+            assertTrue(playing.await(25, TimeUnit.SECONDS),
+                "DASH never started; requests=$requests, rejected=${rejected.get()}, errors=${errors.get()}")
+            assertTrue(requests.size >= 3, "expected MPD plus initialization/media segments; got $requests")
+            assertEquals(0, rejected.get(), "mpv did not forward extractor headers to every DASH request: $requests")
             assertEquals(0, errors.get())
         } finally {
             engine.release()
