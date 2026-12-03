@@ -88,6 +88,7 @@ class BuiltinPlayer(
     /** Separate always-on-top macOS mini-player window. The same VideoView is reparented, not recreated. */
     private var miniStage: Stage? = null
     private var miniRoot: VBox? = null
+    private var miniSpeedButton: javafx.scene.control.Button? = null
     private val events = Events()
     /** The player playing now: the Stream Goat player (streams) or VLC (Live TV, files, torrents…), see [kindFor]. */
     private var engine: PlayerEngine = makeEngine(kindFor(current))
@@ -396,6 +397,7 @@ class BuiltinPlayer(
         miniStage = null
         miniRoot?.children?.remove(video)
         miniRoot = null
+        miniSpeedButton = null
         Nav.window.exitPlayer(this)
         Playback.active = null
         // stop() waits for VLC's threads; never block the UI on it.
@@ -670,7 +672,13 @@ class BuiltinPlayer(
             miniButton("−10s") { skip(-10_000) },
             miniButton("Play / Pause") { togglePause() },
             miniButton("+10s") { skip(10_000) },
-            miniButton("Speed") { showSpeed() },
+            miniButton("${engine.rate()}×") {
+                val rates = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+                val index = rates.indexOfFirst { abs(it - engine.rate()) < 0.01f }
+                val nextRate = rates[(index + 1).coerceAtLeast(0) % rates.size]
+                setRate(nextRate)
+                miniSpeedButton?.text = "${nextRate}×"
+            }.also { miniSpeedButton = it },
             miniButton("Return") { restoreFromMiniPlayer() },
             miniButton("×") { quit() },
         )
@@ -704,6 +712,7 @@ class BuiltinPlayer(
         root?.children?.remove(video)
         miniStage = null
         miniRoot = null
+        miniSpeedButton = null
         floating.setOnCloseRequest(null)
         floating.hide()
         if (!finished) {
