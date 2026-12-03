@@ -10,6 +10,7 @@ import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.Library
 import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.Settings
+import javafx.animation.AnimationTimer
 import javafx.animation.PauseTransition
 import javafx.geometry.Pos
 import javafx.scene.Node
@@ -326,7 +327,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         val target = sourceRows
                             .filter { it.isVisible && it.isManaged }
                             .firstOrNull { candidate ->
-                                val bounds = candidate.boundsInScene
+                                val bounds = candidate.localToScene(candidate.boundsInLocal)
                                 event.sceneY >= bounds.minY && event.sceneY <= bounds.maxY
                             }
                             ?.userData as? String
