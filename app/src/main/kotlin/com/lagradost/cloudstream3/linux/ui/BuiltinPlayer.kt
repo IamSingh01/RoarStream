@@ -765,6 +765,7 @@ class BuiltinPlayer(
         var dragOffsetX = 0.0
         var dragOffsetY = 0.0
         var movingWindow = false
+        var resizeGripNode: Node? = null
         fun isInside(node: Node?, parent: Node): Boolean {
             var current = node
             while (current != null) {
@@ -778,14 +779,16 @@ class BuiltinPlayer(
             movingWindow = event.button == MouseButton.PRIMARY &&
                 target != null &&
                 !isInside(target, topOverlay) &&
-                !isInside(target, bottomOverlay)
+                !isInside(target, bottomOverlay) &&
+                resizeGripNode?.let { !isInside(target, it) } != false
             if (movingWindow) {
                 dragOffsetX = event.screenX - floating.x
                 dragOffsetY = event.screenY - floating.y
             }
         }
         root.addEventFilter(MouseEvent.MOUSE_DRAGGED) { event ->
-            if (movingWindow && event.isPrimaryButtonDown) {
+            if (movingWindow && event.isPrimaryButtonDown &&
+                (resizeGripNode == null || !isInside(event.target as? Node, resizeGripNode!!))) {
                 floating.x = event.screenX - dragOffsetX
                 floating.y = event.screenY - dragOffsetY
                 event.consume()
@@ -804,6 +807,7 @@ class BuiltinPlayer(
             cursor = Cursor.SE_RESIZE
             style = "-fx-background-color: rgba(255,255,255,0.22); -fx-background-radius: 3 0 0 0;"
         }
+        resizeGripNode = resizeGrip
         val resizeOverlay = StackPane(resizeGrip).apply {
             alignment = Pos.BOTTOM_RIGHT
             isPickOnBounds = false
