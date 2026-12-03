@@ -119,12 +119,32 @@ object RepositoryManager {
     private suspend fun parsePlugins(pluginsUrl: String): List<SitePlugin> =
         mapper.readValue(app.get(convertRawGitUrl(pluginsUrl), cacheTime = 15, cacheUnit = TimeUnit.MINUTES).text)
 
-    suspend fun getRepoPlugins(repositoryData: RepositoryData): List<PluginWrapper>? = try {
-        val repo = parseRepository(repositoryData.url) ?: return null
-        repo.pluginLists.flatMap { url -> parsePlugins(url).map { PluginWrapper(repo, repositoryData, it) } }
-    } catch (t: Throwable) {
-        System.err.println("Failed to load extensions from ${repositoryData.name} (${repositoryData.url}): $t")
-        null
+    suspend fun getRepoPlugins(repositoryData: RepositoryData): List<PluginWrapper>? {
+        val repo = try {
+            parseRepository(repositoryData.url)
+        } catch (t: Throwable) {
+            System.err.println("Failed to read repository ${repositoryData.name} (${repositoryData.url}): $t")
+            null
+        } ?: return null
+
+        // A repository can publish several independent plugin lists. Do not let one
+        // stale URL, timeout, or malformed JSON hide every other list in that repository.
+        val results = kotlinx.coroutines.coroutineScope {
+            repo.pluginLists.distinct().map { url ->
+                kotlinx.coroutines.async(Engine.dispatcher) {
+                    runCatching { parsePlugins(url) }
+                        .onFailure { System.err.println("Failed plugin list in ${repositoryData.name} ($url): $it") }
+                        .getOrNull()
+                        .orEmpty()
+                        .map { PluginWrapper(repo, repositoryData, it) }
+                }
+            }.awaitAll()
+        }
+        val plugins = results.flatten()
+        if (plugins.isEmpty() && repo.pluginLists.isNotEmpty()) {
+            System.err.println("No extensions could be read from any plugin list in ${repositoryData.name}")
+        }
+        return plugins
     }
 
     fun getRepositories(): List<RepositoryData> =
