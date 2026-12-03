@@ -329,7 +329,7 @@ class BuiltinPlayer(
         enginesTried.getOrPut(link.url) { mutableSetOf() } += engine.kind
         val target = if (engine.kind == EngineKind.MPV) streamUrl(link) else url
         com.lagradost.cloudstream3.linux.Glitch.step("Playing ${link.name} with ${engine.kind.label}")
-        if (!engine.open(target, opts, startAt)) {
+        if (!engine.open(target, opts, startAt, link.getAllHeaders())) {
             onError()
         }
     }
@@ -531,6 +531,10 @@ class BuiltinPlayer(
     private fun streamUrl(link: ExtractorLink): String {
         val url = ((link as? ExtractorLinkPlayList)?.playlist?.firstOrNull()?.url ?: link.url).removeSuffix(com.lagradost.cloudstream3.linux.LiveApi.EXPIRED_MARK)
         if (url.startsWith("file:")) return url
+        // DASH is an XML manifest with segment templates. The proxy rewrites HLS playlists, not MPD templates;
+        // let mpv fetch the MPD and all its segments directly with the extractor headers applied by MpvEngine.
+        if (link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.DASH ||
+            url.substringBefore('?').endsWith(".mpd", ignoreCase = true)) return url
         val headers = link.getAllHeaders().toMutableMap()
         if (headers.keys.none { it.equals("user-agent", true) }) headers["User-Agent"] = USER_AGENT
         val wrapped = StreamProxy.wrap(url, headers, link.name == com.lagradost.cloudstream3.linux.LiveApi.EXPIRED)
