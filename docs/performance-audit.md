@@ -53,7 +53,7 @@ Interpretation:
 | High | Stream proxy | `StreamProxy.targets` retains a target for every distinct proxied URL. Live HLS playlists continually introduce new segment URLs, so the map can grow for the lifetime of the process. | Add safe idle-expiry/cleanup that does not evict actively requested stream targets; add regression tests. |
 | Medium | Image disk cache | Image files are written to the disk cache, but the reviewed implementation has no total-size or age eviction policy. | Add a bounded disk-cache policy and test eviction. |
 | Medium | Stream proxy diagnostics/pages | The `logged` ID set and generated `pages` map have no cleanup policy. The current playlist-log guard stops logging after its threshold but still inserts new IDs, so the set can continue growing. | Bound/expire these registries; avoid breaking pages still in use. |
-| Medium | Persistent cookies | Expired cookies are removed from `store` during request lookup, but their keys are not removed from the parallel `persistent` map. | Remove both entries atomically/safely and add an expiry regression test. |
+| Fixed in Phase 2 | Persistent cookies | Expired cookies previously left stale keys in the companion persistence map. Cleanup now removes the cookie and its metadata together under the jar lock. Regression tests cover expired-cookie removal and valid-cookie retention. | Implemented on the audit branch; tests added but not yet run. |
 | Low–Medium | Source sessions | Completed source sessions are pruned only when another session is requested. An idle app can retain old completed sessions longer than the nominal cache window. | Consider scheduled or opportunistic cleanup without introducing a permanent timer. |
 | Review | Player lifecycle | Player teardown releases the selected engine asynchronously. Timelines, source collection, and background HLS-quality lookup need a complete lifecycle pass and runtime testing. | Finish Phase 5 review; verify no callbacks mutate a closed player. |
 
@@ -78,3 +78,13 @@ Interpretation:
 The source and runtime baseline review is complete enough to prioritize the next work. The strongest verified memory-retention candidates are the stream-proxy registries and the image disk cache; the cookie metadata map is a smaller cleanup. No broad thread-pool or concurrency retuning is justified by the available measurements.
 
 **Phase 1 status: complete as a static audit and observational baseline.** The findings above become work items for Phases 2–5. Build, regression, and macOS 11 packaging verification remain Phase 6 work.
+
+
+## Phase 2 update — safe cleanup completed so far
+
+- Removed a duplicated View All pagination guard by delegating to the shared `SearchPaginationState.canLoadNext` rule; added a regression test for the 100-page cap.
+- Fixed expired-cookie metadata retention in `PersistentCookieJar`. Cookie entries and their persistence flags are now removed together while synchronized against concurrent updates.
+- Added tests for expired-cookie removal and valid-cookie retention.
+- No additional deletion was made where repository-wide usage could not be established. In particular, apparent extension/settings helpers and provider lifecycle methods are referenced by active code paths and were retained.
+
+**Phase 2 status: partial.** Confirmed duplication and cookie cleanup are addressed; a full unused-symbol proof and execution of the new tests remain outstanding.
