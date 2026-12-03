@@ -133,8 +133,8 @@ class VlcEngine(video: VideoView, events: EngineEvents) : PlayerEngine {
 /**
  * mpv (libmpv, FFmpeg inside): reads HLS itself like ExoPlayer on Android, with separate audio and subtitle tracks,
  * the real length and exact seeking. Sources come through the local proxy (headers, disguised segments, inline
- * playlists). Frames are drawn by mpv's software renderer straight into the video view's buffer; subtitles are drawn
- * into the frame by mpv (libass).
+ * playlists); DASH manifests are opened directly so mpv can apply extractor headers to every segment request.
+ * Frames are drawn by mpv's software renderer straight into the video view's buffer; subtitles use libass.
  */
 class MpvEngine(private val video: VideoView, private val events: EngineEvents) : PlayerEngine {
     override val kind = EngineKind.MPV
