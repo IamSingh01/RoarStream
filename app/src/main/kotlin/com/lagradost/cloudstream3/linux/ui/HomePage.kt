@@ -375,6 +375,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                             draggingKey = null
                         }
                     }
+                    handle.setOnMouseClicked { it.consume() }
                     children += handle
                 }
                 (row as javafx.scene.layout.HBox).children += rightSide
