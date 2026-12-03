@@ -285,7 +285,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             children += position
         }
 
-        orderedSources.forEach { src ->
+        orderedSources.forEachIndexed { sourceIndex, src ->
             val plugin = if (src.key == FEED) null else PluginManager.loaded.values.firstOrNull { loaded ->
                 loaded.providers.any { provider -> src.apis.any { it === provider } }
             }
@@ -314,7 +314,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
             val row = javafx.scene.layout.HBox(
                 10.0,
-                label("${orderedSources.indexOf(src) + 1}", "muted", "small").apply {
+                label("${sourceIndex + 1}", "muted", "small").apply {
                     minWidth = 24.0
                     alignment = Pos.CENTER
                 },
