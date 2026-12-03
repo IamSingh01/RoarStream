@@ -212,6 +212,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         var editMode = false
         var draggingKey: String? = null
         var dragPointerY = 0.0
+        var dragPointerOffsetY = 0.0
         lateinit var doneButton: Node
         lateinit var listScroll: ScrollPane
 
@@ -278,13 +279,38 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun updateDragTarget(sceneY: Double) {
             val activeKey = draggingKey ?: return
-            // The dragged row is a floating item: use the other rows as drop targets.
-            val target = sourceRows.filter { it.isVisible && it.isManaged && it.userData != activeKey }
-                .minByOrNull { candidate ->
-                    val bounds = candidate.localToScene(candidate.boundsInLocal)
-                    kotlin.math.abs(sceneY - (bounds.minY + bounds.height / 2.0))
-                }?.userData as? String
-            if (target != null) moveSourceTo(activeKey, target)
+            // Insert according to the pointer's actual position relative to each row's
+            // midpoint. Nearest-row targeting can flip backwards as the list reflows.
+            val remaining = sourceRows.filter {
+                it.isVisible && it.isManaged && it.userData != activeKey
+            }
+            if (remaining.isEmpty()) return
+            val beforeCount = remaining.count { candidate ->
+                val bounds = candidate.localToScene(candidate.boundsInLocal)
+                sceneY > bounds.minY + bounds.height / 2.0
+            }
+            val draggedIndex = sourceRows.indexOfFirst { it.userData == activeKey }
+            val visibleIndices = sourceRows.indices.filter { index ->
+                sourceRows[index].isVisible && sourceRows[index].isManaged
+            }
+            val targetIndex = when {
+                beforeCount <= 0 -> visibleIndices.firstOrNull() ?: return
+                beforeCount >= remaining.size -> (visibleIndices.lastOrNull() ?: return)
+                else -> {
+                    val anchor = remaining[beforeCount]
+                    sourceRows.indexOf(anchor)
+                }
+            }
+            if (draggedIndex < 0 || targetIndex < 0) return
+            val insertIndex = if (beforeCount >= remaining.size) targetIndex else targetIndex
+            if (draggedIndex != insertIndex) {
+                val source = orderedSources.removeAt(draggedIndex)
+                orderedSources.add(insertIndex.coerceIn(0, orderedSources.size), source)
+                val row = sourceRows.removeAt(draggedIndex)
+                sourceRows.add(insertIndex.coerceIn(0, sourceRows.size), row)
+                Settings.homeSourceOrder = orderedSources.map { it.key }
+                renderSourceRows()
+            }
         }
 
         val dragAutoScroll = object : AnimationTimer() {
@@ -374,6 +400,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                             event.consume()
                             draggingKey = src.key
                             dragPointerY = event.sceneY
+                            val rowTop = row.localToScene(row.boundsInLocal).minY
+                            dragPointerOffsetY = event.sceneY - rowTop
                             setEditMode(true)
                             row.opacity = 0.72
                             dragAutoScroll.start()
@@ -384,10 +412,15 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         if (activeKey != null) {
                             event.consume()
                             val row = sourceRows.firstOrNull { it.userData == activeKey }
-                            // Move the selected row continuously with the pointer instead of
-                            // leaving it behind while the pointer travels over the list.
-                            row?.translateY = (row?.translateY ?: 0.0) + (event.sceneY - dragPointerY)
                             dragPointerY = event.sceneY
+                            // Position from the pointer's fixed grab offset and the row's
+                            // un-translated layout position. This prevents cumulative drift
+                            // when the row is reinserted above or below its previous slot.
+                            row?.let {
+                                val parent = it.parent
+                                val layoutTop = parent.localToScene(it.layoutX, it.layoutY).y
+                                it.translateY = event.sceneY - dragPointerOffsetY - layoutTop
+                            }
                             updateDragTarget(event.sceneY)
                         }
                     }
