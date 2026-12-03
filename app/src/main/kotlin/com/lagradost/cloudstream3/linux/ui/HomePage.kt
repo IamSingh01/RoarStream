@@ -595,6 +595,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             add(StackPane(Button("Show\nall").apply {
                 styleClass += "history-show-all"
                 isFocusTraversable = false
+                minWidth = 58.0
+                minHeight = 160.0
+                maxWidth = Double.MAX_VALUE
+                maxHeight = Double.MAX_VALUE
                 setOnAction { Nav.window.push(HistoryPage()) }
             }).apply {
                 alignment = Pos.CENTER
