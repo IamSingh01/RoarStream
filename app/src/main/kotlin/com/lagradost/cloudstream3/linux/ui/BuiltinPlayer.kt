@@ -948,7 +948,9 @@ class BuiltinPlayer(
 
     private fun updateSkip(t: Long) {
         val s = segmentAt(t)
-        if (s != null && Settings.autoSkip && s.kind != SkipTimes.Kind.CREDITS && autoSkipped.add(s)) {
+        // With Auto-skip enabled, skip every detected segment. Credits are left
+        // for the next-episode countdown when autoplay is enabled and a next episode exists.
+        if (s != null && Settings.autoSkip && autoSkipped.add(s)) {
             seekTo(s.end)
             flash("Skipped ${if (s.kind == SkipTimes.Kind.RECAP) "recap" else "intro"}")
             return
