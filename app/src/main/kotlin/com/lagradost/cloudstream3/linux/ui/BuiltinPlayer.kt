@@ -103,6 +103,14 @@ class BuiltinPlayer(
     private var duration = 0L
     private var saved = -100_000L
     private var playing = false
+    /** Restores the last playback speed once the newly opened stream is ready. */
+    private var resumeRateApplied = false
+    private val playbackMemoryKey: String by lazy {
+        val identity = "${api.name}|${response.url}|${playable.data}"
+        val hash = java.security.MessageDigest.getInstance("SHA-1").digest(identity.toByteArray())
+            .take(10).joinToString("") { "%02x".format(it) }
+        "playback_rate:$hash"
+    }
     /** Tracked here: libVLC reports "muted" when there is no audio output yet. */
     private var muted = false
     private var leaving: (() -> Unit)? = null
@@ -437,6 +445,14 @@ class BuiltinPlayer(
             if (api !is com.lagradost.cloudstream3.linux.LiveApi) com.lagradost.cloudstream3.linux.LastSource.remember(api.name, response.url, current)
             channelKey?.let { com.lagradost.cloudstream3.linux.LiveTv.markWorking(it) }
             playing = true
+            if (!resumeRateApplied) {
+                resumeRateApplied = true
+                val savedRate = com.lagradost.cloudstream3.linux.Settings.profilePrefs
+                    .getString(playbackMemoryKey, null)?.toFloatOrNull()?.takeIf { it in 0.25f..2.0f }
+                if (savedRate != null && abs(savedRate - engine.rate()) >= 0.01f) {
+                    engine.setRate(savedRate)
+                }
+            }
             spinner.isVisible = false
             playButton.graphic = icon(Icons.PAUSE, 22.0)
             setVolume(volume.value.toInt(), show = false)
@@ -899,6 +915,8 @@ class BuiltinPlayer(
 
     private fun setRate(rate: Float) {
         engine.setRate(rate)
+        com.lagradost.cloudstream3.linux.Settings.profilePrefs.edit()
+            .putString(playbackMemoryKey, rate.coerceIn(0.25f, 2.0f).toString()).apply()
         flash("Speed ${rate}×")
     }
 
