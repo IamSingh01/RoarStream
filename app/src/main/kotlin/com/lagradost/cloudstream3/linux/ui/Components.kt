@@ -198,7 +198,7 @@ data class CardAction(val icon: String, val tooltip: String, val action: (javafx
 /** Compact, landscape card for the unified watch history shelf. */
 class HistoryCard(
     title: String, subtitle: String?, imageUrl: String?, progress: Double?,
-    onOpen: () -> Unit,
+    onOpen: () -> Unit, onRemove: () -> Unit,
 ) : StackPane() {
     init {
         val w = 320.0
@@ -223,6 +223,18 @@ class HistoryCard(
             .also { StackPane.setAlignment(it, Pos.BOTTOM_LEFT) }
         roundedClip(frame, 10.0)
         children += frame
+        val remove = StackPane(icon(Icons.CLOSE, 14.0)).apply {
+            style = "-fx-background-color: rgba(0,0,0,0.78); -fx-background-radius: 50%;"
+            setMinSize(28.0, 28.0); setMaxSize(28.0, 28.0)
+            StackPane.setAlignment(this, Pos.TOP_RIGHT)
+            StackPane.setMargin(this, javafx.geometry.Insets(8.0))
+            tooltip("Remove from history")
+            setOnMouseClicked { event ->
+                event.consume()
+                onRemove()
+            }
+        }
+        children += remove
         frame.hoverGrow(1.02)
         onClick(onOpen)
     }
