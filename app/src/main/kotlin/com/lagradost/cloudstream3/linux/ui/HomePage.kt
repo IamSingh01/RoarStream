@@ -300,7 +300,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     if (src == current) styleClass += "selected"
                     minHeight = 56.0
                     userData = src.key
-                    onClick { if (!editMode && draggingKey == null) { Nav.window.closeOverlay(); select(src) } }
+                    onClick { if (draggingKey == null) { Nav.window.closeOverlay(); select(src) } }
                 }
 
                 val rightSide = javafx.scene.layout.HBox(9.0).apply {
