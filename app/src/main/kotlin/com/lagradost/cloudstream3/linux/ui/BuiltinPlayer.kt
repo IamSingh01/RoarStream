@@ -668,8 +668,10 @@ class BuiltinPlayer(
             styleClass += "mini-player-controls"
             padding = javafx.geometry.Insets(2.0, 0.0, 0.0, 0.0)
         }
-        fun miniButton(icon: String, tooltip: String, action: () -> Unit) =
-            iconButton(icon, tooltip, "mini-player-control") { action() }
+        fun miniButton(icon: String, tooltipText: String, action: () -> Unit) =
+            button(null, icon, "btn-ghost", "btn-small", "mini-player-control") { action() }.apply {
+                tooltip(tooltipText)
+            }
 
         controls.children.addAll(
             miniButton(Icons.REPLAY_10, "Back 10 seconds") { skip(-10_000) },
