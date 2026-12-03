@@ -675,7 +675,7 @@ class BuiltinPlayer(
         fun miniButton(iconPath: String, tooltipText: String, action: () -> Unit) =
             button(null, iconPath, "btn-ghost", "btn-small", "mini-player-control") {
                 action()
-                showMiniControls()
+                miniControlsReveal?.invoke()
             }.apply {
                 tooltip(tooltipText)
                 isFocusTraversable = false
@@ -691,7 +691,7 @@ class BuiltinPlayer(
                 val nextRate = rates[(index + 1).coerceAtLeast(0) % rates.size]
                 setRate(nextRate)
                 miniSpeedButton?.text = "${nextRate}×"
-                showMiniControls()
+                miniControlsReveal?.invoke()
             }.also { miniSpeedButton = it },
         )
 
