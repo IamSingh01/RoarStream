@@ -374,10 +374,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     handle.setOnMousePressed { event ->
                         if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
                             event.consume()
+                            // A press alone is not a drag. Stop any stale timer and wait
+                            // until the pointer actually moves before enabling edge scrolling.
+                            dragAutoScroll.stop()
                             draggingKey = src.key
                             dragPointerY = event.sceneY
                             row.opacity = 0.72
-                            dragAutoScroll.start()
                         }
                     }
                     handle.setOnMouseDragged { event ->
@@ -385,6 +387,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                             event.consume()
                             dragPointerY = event.sceneY
                             updateDragTarget(event.sceneY)
+                            if (!dragAutoScroll.isRunning) dragAutoScroll.start()
                         }
                     }
                     handle.setOnMouseReleased { event ->
