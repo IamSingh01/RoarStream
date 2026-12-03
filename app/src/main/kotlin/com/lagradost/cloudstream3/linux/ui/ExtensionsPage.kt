@@ -721,7 +721,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                         ).apply { styleClass += "diagnostic-row"; padding = Insets(9.0, 12.0, 9.0, 12.0) }
                     }.toTypedArray())
                 ).apply { styleClass += "diagnostic-section" }
-                add(panel)
+                children.add(panel)
             }
         }
     }
@@ -749,13 +749,13 @@ class ExtensionsPage : StackPane(), Refreshable {
                         styleClass += "diagnostic-row"
                     }
                 }
-                add(VBox(8.0, label("$title  ·  ${entries.size}", "bold").apply { styleClass += color }, *rows.toTypedArray())
+                children.add(VBox(8.0, label("$title  ·  ${entries.size}", "bold").apply { styleClass += color }, *rows.toTypedArray())
                     .apply { styleClass += "diagnostic-section" })
             }
             section("PASSED", working, "good-text")
             section("FAILED", failed, "error-text")
             section("NOT APPLICABLE", skipped, "muted")
-            add(label("Catalog providers are tested with a search request. IPTV sources are force-refreshed and stream URLs are probed. A reachable URL does not guarantee codec or DRM playback.", "faint", "small").apply { isWrapText = true; maxWidth = 720.0 })
+            children.add(label("Catalog providers are tested with a search request. IPTV sources are force-refreshed and stream URLs are probed. A reachable URL does not guarantee codec or DRM playback.", "faint", "small").apply { isWrapText = true; maxWidth = 720.0 })
         }
     }
 
@@ -774,7 +774,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                 val content = javafx.scene.input.ClipboardContent().apply { putString(fullReport) }
                 javafx.scene.input.Clipboard.getSystemClipboard().setContent(content)
                 val pulse = ScaleTransition(Duration.millis(110.0), this).apply {
-                    fromX = 1.0; fromY = 1.0; toX = 0.94; toY = 0.94; cycleCount = 2; autoReverse = true
+                    fromX = 1.0; fromY = 1.0; toX = 0.94; toY = 0.94; cycleCount = 2; setAutoReverse(true)
                 }
                 pulse.play()
                 text = "Copied ✓"
