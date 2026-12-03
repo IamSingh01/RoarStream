@@ -224,20 +224,25 @@ class HistoryCard(
         roundedClip(frame, 10.0)
         children += frame
         val removeIcon = icon(Icons.CLOSE, 14.0).apply {
-            // Explicitly use the active theme's foreground; icon shapes otherwise
-            // inherit a dark default that disappears on dark poster artwork.
-            style = "-fx-background-color: -cs-text;"
+            // Keep the glyph bright and visible over both dark and light poster artwork.
+            style = "-fx-background-color: white;"
+            isMouseTransparent = true
         }
         val remove = StackPane(removeIcon).apply {
-            // Theme tokens keep the action legible in dark, AMOLED, glass and light modes.
-            style = "-fx-background-color: -cs-surface-3; -fx-background-radius: 50%; -fx-border-color: -cs-line; -fx-border-radius: 50%; -fx-border-width: 1;"
-            setMinSize(28.0, 28.0); setMaxSize(28.0, 28.0)
+            // Frosted-glass style: translucent dark glass, soft white edge and subtle lift.
+            style = "-fx-background-color: rgba(18,20,30,0.48); -fx-background-radius: 50%; " +
+                "-fx-border-color: rgba(255,255,255,0.58); -fx-border-radius: 50%; -fx-border-width: 1.2; " +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.42), 9, 0.18, 0, 2);"
+            setMinSize(30.0, 30.0); setMaxSize(30.0, 30.0)
             StackPane.setAlignment(this, Pos.TOP_RIGHT)
             StackPane.setMargin(this, javafx.geometry.Insets(8.0))
             tooltip("Remove from history")
-            setOnMouseClicked { event ->
-                event.consume()
-                onRemove()
+            // Handle press here so the card's open action never receives this click.
+            setOnMousePressed { event ->
+                if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
+                    event.consume()
+                    onRemove()
+                }
             }
         }
         children += remove
