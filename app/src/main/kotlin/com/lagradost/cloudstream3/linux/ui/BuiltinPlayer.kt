@@ -384,6 +384,7 @@ class BuiltinPlayer(
     private fun finish() {
         if (finished) return
         finished = true
+        com.lagradost.cloudstream3.linux.KeepAwake.off()
         record()
         if (duration > 0) trakr?.stopped(percent())
         hideTimer.stop()
