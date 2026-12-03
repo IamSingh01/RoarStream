@@ -119,6 +119,7 @@ class HistoryPage : StackPane(), Refreshable {
                 spacer(),
                 label("Clear", "link-button").onClick {
                     Library.clearHistory()
+                    render()
                     Toasts.show("Watch history cleared")
                 },
             ),
