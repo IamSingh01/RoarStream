@@ -582,6 +582,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 Library.clearHistory()
                 Toasts.show("Watch history cleared")
             },
+            viewAllLabel = "Show all",
         ).apply {
             recent.take(5).forEach { e ->
                 val detail = e.episodeLabel ?: if (e.finished) "Watched" else
