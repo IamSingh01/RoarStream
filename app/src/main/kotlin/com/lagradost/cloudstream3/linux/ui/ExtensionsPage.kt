@@ -146,9 +146,9 @@ class ExtensionsPage : StackPane(), Refreshable {
         val header = hbox(12.0,
             vbox(4.0, label("Extensions", "h2"), stats),
             spacer(),
-            button("Test extensions", Icons.REFRESH, "btn-ghost") { testExtensions() }.also { testButton = it },
-            button("Load report", Icons.INFO, "btn-ghost") { showLoadReport() }.also { loadReportButton = it },
-            button("Last results", Icons.CHECK, "btn-ghost") { showLastTestResults() }.also { lastResultsButton = it; it.isDisable = true },
+            button("Test extensions", Icons.REFRESH, "btn-ghost") { testExtensions() }.also { testButton = it; addPressFeedback(it) },
+            button("Load report", Icons.INFO, "btn-ghost") { showLoadReport() }.also { loadReportButton = it; addPressFeedback(it) },
+            button("Last results", Icons.CHECK, "btn-ghost") { showLastTestResults() }.also { lastResultsButton = it; it.isDisable = true; addPressFeedback(it) },
             button("Update all", Icons.REFRESH, "btn-ghost") { updateAll() }.also { updateAllButton = it },
             button("Install from file", Icons.FILE, "btn-ghost") { sideload() },
         )
@@ -671,6 +671,25 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
     }
 
+
+    /** Gives report/test controls the same tactile press feedback as other interactive surfaces. */
+    private fun addPressFeedback(button: Button) {
+        fun animateTo(scale: Double) {
+            ScaleTransition(Duration.millis(85.0), button).apply {
+                toX = scale
+                toY = scale
+                interpolator = Interpolator.EASE_OUT
+                play()
+            }
+        }
+        button.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_PRESSED) { event ->
+            if (event.button == javafx.scene.input.MouseButton.PRIMARY && !button.isDisabled) animateTo(0.96)
+        }
+        button.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_RELEASED) {
+            animateTo(1.0)
+        }
+    }
+
     private fun stopIconRotation(rotation: RotateTransition?) {
         rotation?.stop()
         rotation?.node?.rotate = 0.0
@@ -682,13 +701,37 @@ class ExtensionsPage : StackPane(), Refreshable {
      * an empty result is still a valid response from a site.
      */
     private fun showLastTestResults() {
-        val report = lastTestReport ?: return
+        val report = lastTestReport
+        if (report == null) {
+            showReportWindow(
+                "Extension test results",
+                "No test results are available yet",
+                "No extension test has been completed in this session."
+            ) {
+                children.add(label("No test results yet", "h3"))
+                children.add(label("Click Test extensions and wait for the test to finish. The results will appear here and can then be copied.", "muted").apply {
+                    isWrapText = true
+                    maxWidth = 720.0
+                })
+            }
+            return
+        }
         showTestResults(report.first, report.second, report.third, "Most recent extension test")
     }
     private fun showLoadReport() {
         val report = PluginManager.loadReport.value
         if (report.isEmpty()) {
-            Toasts.show("No extension load report yet. Restart the app to capture startup loading.")
+            showReportWindow(
+                "Extension load diagnostics",
+                "No startup load report is available",
+                "No extension load report has been captured yet. Restart RoarStream to capture extension startup loading."
+            ) {
+                children.add(label("No load report available", "h3"))
+                children.add(label("Restart RoarStream to capture the startup loading status of installed extensions. Then open this report again.", "muted").apply {
+                    isWrapText = true
+                    maxWidth = 720.0
+                })
+            }
             return
         }
         val ordered = report.sortedWith(compareBy< com.lagradost.cloudstream3.linux.ExtensionLoadStatus> {
@@ -761,7 +804,9 @@ class ExtensionsPage : StackPane(), Refreshable {
 
     private fun showReportWindow(title: String, subtitle: String, fullReport: String, buildSections: VBox.() -> Unit) {
         val stage = Stage().apply {
-            initOwner(scene.window)
+            // The page can be rebuilt while diagnostics are running; only attach an owner
+            // when this page is still attached to a live window.
+            scene?.window?.let { initOwner(it) }
             initModality(Modality.APPLICATION_MODAL)
             this.title = title
             minWidth = 720.0
@@ -772,7 +817,11 @@ class ExtensionsPage : StackPane(), Refreshable {
             styleClass += "btn-accent"
             setOnAction {
                 val content = javafx.scene.input.ClipboardContent().apply { putString(fullReport) }
-                javafx.scene.input.Clipboard.getSystemClipboard().setContent(content)
+                val copied = javafx.scene.input.Clipboard.getSystemClipboard().setContent(content)
+                if (!copied) {
+                    Toasts.show("Couldn't copy report to clipboard")
+                    return@setOnAction
+                }
                 val pulse = ScaleTransition(Duration.millis(110.0), this).apply {
                     fromX = 1.0; fromY = 1.0; toX = 0.94; toY = 0.94; cycleCount = 2; setAutoReverse(true)
                 }
@@ -897,8 +946,12 @@ class ExtensionsPage : StackPane(), Refreshable {
                 javafx.application.Platform.runLater { lastResultsButton.isDisable = false }
                 stats.text = "Diagnostics complete · ${working.size} passed · ${failed.size} failed · ${skipped.size} not applicable · $reachableChannels/$testedChannels IPTV streams reachable"
                 javafx.application.Platform.runLater {
-                    showTestResults(working, failed, skipped,
-                        "Diagnostics · ${installed.size} extensions · ${sources.size} IPTV sources · $reachableChannels/$testedChannels streams reachable")
+                    runCatching {
+                        showTestResults(working, failed, skipped,
+                            "Diagnostics · ${installed.size} extensions · ${sources.size} IPTV sources · $reachableChannels/$testedChannels streams reachable")
+                    }.onFailure { error ->
+                        Toasts.show("Tests finished, but results window couldn't open: ${error.message ?: error.javaClass.simpleName}", seconds = 8.0)
+                    }
                 }
             } catch (t: Throwable) {
                 stats.text = "Diagnostics failed: ${t.message ?: t}"
