@@ -284,7 +284,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             if (target != null && target != activeKey) moveSourceTo(activeKey, target)
         }
 
-        val dragAutoScroll = object : AnimationTimer() {
+        dragAutoScroll = object : AnimationTimer() {
             override fun handle(now: Long) {
                 if (draggingKey == null) return
                 val viewport = listScroll.localToScene(listScroll.boundsInLocal)
