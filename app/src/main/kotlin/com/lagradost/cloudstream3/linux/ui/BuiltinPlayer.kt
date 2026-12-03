@@ -725,6 +725,8 @@ class BuiltinPlayer(
             alignment = Pos.BOTTOM_CENTER
             padding = javafx.geometry.Insets(0.0, 8.0, 12.0, 8.0)
             isPickOnBounds = false
+            minWidth = 0.0
+            minHeight = 0.0
             maxWidth = Double.MAX_VALUE
             maxHeight = Double.MAX_VALUE
         }
@@ -733,7 +735,7 @@ class BuiltinPlayer(
         children.remove(video)
         root.children.setAll(video, topOverlay, bottomOverlay)
 
-        val miniHideTimer = PauseTransition(Duration.seconds(2.5)).apply {
+        val miniHideTimer = PauseTransition(Duration.seconds(1.2)).apply {
             setOnFinished {
                 topOverlay.isVisible = false
                 bottomOverlay.isVisible = false
@@ -817,7 +819,7 @@ class BuiltinPlayer(
             maxWidth = 24.0
             maxHeight = 24.0
             cursor = Cursor.SW_RESIZE
-            style = "-fx-background-color: rgba(255,255,255,0.28); -fx-background-radius: 0 3 0 0;"
+            style = "-fx-background-color: transparent;"
         }
         resizeGripNode = resizeGrip
         val resizeOverlay = StackPane(resizeGrip).apply {
