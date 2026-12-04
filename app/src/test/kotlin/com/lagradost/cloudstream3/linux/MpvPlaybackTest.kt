@@ -152,7 +152,7 @@ class MpvPlaybackTest {
         try {
             // Use an explicit DASH demuxer hint: this test is about request-header propagation,
             // not mpv's format probing against a minimal generated MPD.
-            assertTrue(engine.open("$base/manifest.mpd", listOf("demuxer=lavf", "demuxer-lavf-format=dash"), null, mapOf("X-CS-Token" to "dash-test")))
+            assertTrue(engine.open("$base/manifest.mpd", emptyList(), null, mapOf("X-CS-Token" to "dash-test")))
             assertTrue(playing.await(25, TimeUnit.SECONDS),
                 "DASH never started; requests=$requests, rejected=${rejected.get()}, errors=${errors.get()}")
             assertTrue(requests.size >= 3, "expected MPD plus initialization/media segments; got $requests")
