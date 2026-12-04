@@ -5,7 +5,6 @@ import com.lagradost.cloudstream3.linux.ui.Mpv
 import com.lagradost.cloudstream3.linux.ui.MpvEngine
 import com.lagradost.cloudstream3.linux.ui.VideoView
 import com.sun.net.httpserver.HttpServer
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import java.io.File
 import java.net.InetSocketAddress
@@ -98,7 +97,6 @@ class MpvPlaybackTest {
         }
     }
 
-    @Disabled("Known libmpv DASH integration-test issue; re-enable after request-header playback is fixed")
     @Test
     fun `mpv forwards extractor headers to DASH manifests and every segment`() {
         if (!Mpv.available || runCatching { ffmpeg("-version") }.getOrDefault(false).not()) {
@@ -154,7 +152,7 @@ class MpvPlaybackTest {
         try {
             // Use an explicit DASH demuxer hint: this test is about request-header propagation,
             // not mpv's format probing against a minimal generated MPD.
-            assertTrue(engine.open("$base/manifest.mpd", listOf("demuxer=lavf"), null, mapOf("X-CS-Token" to "dash-test")))
+            assertTrue(engine.open("$base/manifest.mpd", listOf("demuxer=lavf", "demuxer-lavf-format=dash"), null, mapOf("X-CS-Token" to "dash-test")))
             assertTrue(playing.await(25, TimeUnit.SECONDS),
                 "DASH never started; requests=$requests, rejected=${rejected.get()}, errors=${errors.get()}")
             assertTrue(requests.size >= 3, "expected MPD plus initialization/media segments; got $requests")
