@@ -319,7 +319,17 @@ class MpvEngine(private val video: VideoView, private val events: EngineEvents) 
                 value.contains(',') || value.contains('\u0000')) null
             else "$name=$value"
         }.toMutableList()
+        // DASH manifests are not reliably identified by MIME type on every FFmpeg/libmpv build.
+        // Force FFmpeg's DASH demuxer for ordinary .mpd URLs so the manifest is parsed and its
+        // initialization/media SegmentTemplate URLs are actually requested.
+        val manifestPath = url.substringBefore('?').substringBefore('#').lowercase(java.util.Locale.ROOT)
+        if (manifestPath.endsWith(".mpd")) {
+            fileOptions.removeAll { it.substringBefore('=') in setOf("demuxer", "demuxer-lavf-format") }
+            fileOptions += "demuxer=lavf"
+            fileOptions += "demuxer-lavf-format=dash"
+        }
         startAt?.takeIf { it > 1000 }?.let {
+            fileOptions.removeAll { option -> option.substringBefore('=') == "start" }
             fileOptions += "start=${"%.3f".format(java.util.Locale.ROOT, it / 1000.0)}"
         }
         return if (fileOptions.isEmpty()) {
