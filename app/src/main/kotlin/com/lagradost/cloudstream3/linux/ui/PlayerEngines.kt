@@ -316,7 +316,7 @@ class MpvEngine(private val video: VideoView, private val events: EngineEvents) 
             val name = normalized.substring(0, separator)
             val value = normalized.substring(separator + 1)
             if (!name.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]*")) ||
-                value.contains(',') || value.contains('\\u0000')) null
+                value.contains(',') || value.contains('\u0000')) null
             else "$name=$value"
         }.toMutableList()
         startAt?.takeIf { it > 1000 }?.let {
