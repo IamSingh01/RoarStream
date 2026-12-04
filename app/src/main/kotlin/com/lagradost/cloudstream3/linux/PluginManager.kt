@@ -38,6 +38,8 @@ class LoadedPlugin(
 ) {
     val providers: List<MainAPI> get() = APIHolder.allProviders.filter { it.sourcePlugin == instance.filename }
     val extractorCount: Int get() = extractorApis.count { it.sourcePlugin == instance.filename }
+    /** Placeholder Android/app classes this extension linked against; these APIs are not implemented. */
+    val compatibilityStubs: List<String> get() = loader.generatedCompatibilityStubs.toList()
 }
 
 data class LoadProgress(val done: Int, val total: Int) {
@@ -130,9 +132,13 @@ object PluginManager {
                 onSuccess = { plugin ->
                     failures.remove(data.internalName)
                     val providers = plugin.providers
+                    val providerSummary = if (providers.isEmpty()) "No MainAPI providers registered (may be extractor-only)"
+                        else "${providers.size} provider(s): ${providers.joinToString { it.name }}"
+                    val stubSummary = plugin.compatibilityStubs.takeIf { it.isNotEmpty() }?.let { stubs ->
+                        "Compatibility warning: ${stubs.size} placeholder API(s): ${stubs.joinToString()}"
+                    }
                     report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loaded",
-                        if (providers.isEmpty()) "No MainAPI providers registered (may be extractor-only)"
-                        else "${providers.size} provider(s): ${providers.joinToString { it.name }}"))
+                        listOfNotNull(providerSummary, stubSummary).joinToString(" · ")))
                 },
                 onFailure = { failure ->
                     val root = generateSequence(failure) { it.cause }.last()
