@@ -12,7 +12,7 @@ import java.io.File
  * provider and reports where it breaks. This is what users attach to bug reports.
  */
 object ProviderTest {
-    data class Step(val name: String, val ok: Boolean, val detail: String, val ms: Long)
+    data class Step(val name: String, val ok: Boolean, val detail: String, val ms: Long, val error: String? = null)
 
     fun run(api: MainAPI): Flow<Step> = flow {
         var sample: SearchResponse? = null
@@ -27,13 +27,13 @@ object ProviderTest {
             val (r, ms) = timed { Engine.homePage(api, api.mainPage.first(), 1) }
             val items = r.getOrNull()?.items?.flatMap { it.list }.orEmpty()
             sample = items.firstOrNull()
-            emit(Step("Home page", items.isNotEmpty(), r.exceptionOrNull()?.toString() ?: "${items.size} items in “${api.mainPage.first().name}”", ms))
+            emit(Step("Home page", items.isNotEmpty(), r.exceptionOrNull()?.toString() ?: "${items.size} items in “${api.mainPage.first().name}”", ms, r.exceptionOrNull()?.stackTraceToString()))
         }
 
         val query = sample?.name?.split(' ')?.firstOrNull { it.length > 2 } ?: "the"
         val (s, sms) = timed { withTimeoutOrNull(45_000) { api.search(query, 1)?.items }.orEmpty() }
         val results = s.getOrNull().orEmpty()
-        emit(Step("Search “$query”", results.isNotEmpty(), s.exceptionOrNull()?.toString() ?: "${results.size} results", sms))
+        emit(Step("Search “$query”", results.isNotEmpty(), s.exceptionOrNull()?.toString() ?: "${results.size} results", sms, s.exceptionOrNull()?.stackTraceToString()))
         sample = sample ?: results.firstOrNull()
 
         val item = sample ?: run {
@@ -44,7 +44,7 @@ object ProviderTest {
         val response = l.getOrNull()
         val playables = response?.let { Engine.playables(it) }.orEmpty()
         emit(Step("Details “${item.name}”", response != null && playables.isNotEmpty(),
-            l.exceptionOrNull()?.toString() ?: if (response == null) "returned nothing" else "${playables.size} playable item(s)", lms))
+            l.exceptionOrNull()?.toString() ?: if (response == null) "returned nothing" else "${playables.size} playable item(s)", lms, l.exceptionOrNull()?.stackTraceToString()))
         val first = playables.firstOrNull() ?: return@flow
 
         val start = System.currentTimeMillis()
@@ -64,7 +64,7 @@ object ProviderTest {
             if (timedOut) append(" · stopped at the time limit")
             error?.let { append(" · error: $it") }
         }
-        emit(Step("Sources for “${first.label}”", links > 0, detail, System.currentTimeMillis() - start))
+        emit(Step("Sources for “${first.label}”", links > 0, detail, System.currentTimeMillis() - start, error?.stackTraceToString()))
     }
 }
 
