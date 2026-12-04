@@ -301,10 +301,32 @@ class MpvEngine(private val video: VideoView, private val events: EngineEvents) 
                 it.key.equals("Connection", true) || it.key.equals("Range", true)
         }
         set("http-header-fields", extra.joinToString(",") { "${it.key}: ${it.value}" })
-        set("start", startAt?.takeIf { it > 1000 }?.let { "%.3f".format(java.util.Locale.ROOT, it / 1000.0) } ?: "none")
         set("pause", "no")
         if (prop("idle-active") != "yes") loading++
-        return command("loadfile", url, "replace") >= 0
+
+        // VLC options (":network-caching=...", ":input-slave=...") are not mpv options.
+        // Accept explicit mpv key=value options and pass them as loadfile's per-file
+        // option argument. mpv 0.38+ requires the playlist index placeholder "-1"
+        // before that argument when using the "replace" action.
+        val fileOptions = options.mapNotNull { option ->
+            if (option.startsWith(":")) return@mapNotNull null
+            val normalized = option.removePrefix("--")
+            val separator = normalized.indexOf('=')
+            if (separator <= 0) return@mapNotNull null
+            val name = normalized.substring(0, separator)
+            val value = normalized.substring(separator + 1)
+            if (!name.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]*")) ||
+                value.contains(',') || value.contains('\\u0000')) null
+            else "$name=$value"
+        }.toMutableList()
+        startAt?.takeIf { it > 1000 }?.let {
+            fileOptions += "start=${"%.3f".format(java.util.Locale.ROOT, it / 1000.0)}"
+        }
+        return if (fileOptions.isEmpty()) {
+            command("loadfile", url, "replace") >= 0
+        } else {
+            command("loadfile", url, "replace", "-1", fileOptions.joinToString(",")) >= 0
+        }
     }
     override fun play() { set("pause", "no") }
     override fun pause() { set("pause", "yes") }
