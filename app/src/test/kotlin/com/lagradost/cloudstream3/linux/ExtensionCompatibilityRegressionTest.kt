@@ -18,15 +18,15 @@ class ExtensionCompatibilityRegressionTest {
     }
 
     @Test
-    fun `WebView settings methods link and retain common configuration`() {
+    fun `WebView settings properties link and retain common configuration`() {
         Platform.init()
         val settings = WebView(Platform.context).getSettings()
-        settings.setJavaScriptEnabled(true)
-        settings.setDomStorageEnabled(true)
-        settings.setUserAgentString("RoarStream test")
-        assertTrue(settings.getJavaScriptEnabled())
-        assertTrue(settings.getDomStorageEnabled())
-        assertEquals("RoarStream test", settings.getUserAgentString())
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.userAgentString = "RoarStream test"
+        assertTrue(settings.javaScriptEnabled)
+        assertTrue(settings.domStorageEnabled)
+        assertEquals("RoarStream test", settings.userAgentString)
     }
 
     @Test
