@@ -1382,20 +1382,44 @@ class BuiltinPlayer(
             }
         }.toMutableList()
         if (!sources.finished) items += PlayerMenu.Item("Still searching for more sources…", enabled = false) {}
+        items += PlayerMenu.Item(
+            "Play with…",
+            hint = "Choose MPV, VLC or another app",
+            icon = Icons.PLAY,
+        ) {
+            showPlayWithMenu()
+        }
+        menu.open("sources", "Sources (${links.size})", items)
+    }
+
+    /** Keep all playback destinations together instead of mixing them into the source list. */
+    private fun showPlayWithMenu() {
+        val items = mutableListOf(
+            PlayerMenu.Item("Back to sources", hint = "Return to the source list", icon = Icons.BACK) {
+                showSources()
+            },
+            PlayerMenu.Item(
+                "MPV",
+                hint = if (engine.kind == EngineKind.MPV) "Currently selected" else "Play in the built-in MPV engine",
+                active = engine.kind == EngineKind.MPV,
+                enabled = Mpv.available,
+            ) { useEngine(EngineKind.MPV) },
+            PlayerMenu.Item(
+                "VLC",
+                hint = if (engine.kind == EngineKind.VLC) "Currently selected" else "Play in the built-in VLC engine",
+                active = engine.kind == EngineKind.VLC,
+                enabled = Vlc.factory != null,
+            ) { useEngine(EngineKind.VLC) },
+        )
         if (com.lagradost.cloudstream3.linux.Os.isMac) {
-            items += PlayerMenu.Item("Open current source in IINA", hint = "Use IINA on this Mac") {
+            items += PlayerMenu.Item("IINA", hint = "Open in IINA for macOS") {
                 openInIina()
             }
-            items += PlayerMenu.Item("Open in another media player…", hint = "Choose any installed Mac app") {
+            items += PlayerMenu.Item("Another app…", hint = "Choose any installed media player") {
                 openInExternalPlayer()
             }
         }
-        // Which player plays it: mpv (like ExoPlayer: reads streams itself) or VLC.
-        EngineKind.entries.forEach { kind ->
-            items += PlayerMenu.Item("Play with ${kind.label}", hint = if (kind == EngineKind.MPV) "best for extension streams" else "backup player",
-                active = engine.kind == kind, enabled = if (kind == EngineKind.VLC) Vlc.factory != null else Mpv.available) { useEngine(kind) }
-        }
-        menu.open("sources", "Sources (${links.size})", items)
+        menu.open("play-with", "Play with…", items)
     }
 
     // ---------- keys ----------
