@@ -94,7 +94,14 @@ class ExtensionsPage : StackPane(), Refreshable {
     private var showAllExtensions = false
     // Reuse card nodes across provider-state updates instead of rebuilding dozens of controls.
     private val cardCache = mutableMapOf<String, VBox>()
-    private val stats = label("", "muted")
+    // Keep the diagnostic summary from stealing width from the action buttons.
+    // The full report remains available in the diagnostics window; this is a one-line header summary.
+    private val stats = label("", "muted").apply {
+        minWidth = 0.0
+        maxWidth = 460.0
+        isWrapText = false
+        textOverrun = javafx.scene.control.OverrunStyle.ELLIPSIS
+    }
     private lateinit var testButton: Button
     private lateinit var updateAllButton: Button
     private lateinit var lastResultsButton: Button
