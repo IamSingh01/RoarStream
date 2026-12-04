@@ -137,7 +137,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 if (ready) refreshProviders(force = true)
             }
         }
-        Library.onChange { ui.launch { if (scene != null) renderContinue() } }
+        // Keep the Home history shelf current even while Home is detached (for example,
+        // while a title/player or the full History page is open). The scene guard here
+        // dropped valid playback updates, leaving the shelf stale until the next launch.
+        Library.onChange { ui.launch { renderContinue() } }
         // Catalog edits rebuild the available sources, but must not discard the user's selection.
         Catalogs.onChange { ui.launch { refreshProviders(force = true) } }
         // One bounded discovery retry catches a missed/late provider-registration notification
