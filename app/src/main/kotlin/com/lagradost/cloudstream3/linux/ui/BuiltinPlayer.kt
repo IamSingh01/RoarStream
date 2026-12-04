@@ -1395,7 +1395,7 @@ class BuiltinPlayer(
     /** Keep all playback destinations together instead of mixing them into the source list. */
     private fun showPlayWithMenu() {
         val items = mutableListOf(
-            PlayerMenu.Item("Back to sources", hint = "Return to the source list", icon = Icons.BACK) {
+            PlayerMenu.Item("Back to sources", hint = "Return to the source list") {
                 showSources()
             },
             PlayerMenu.Item(
