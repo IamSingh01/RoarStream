@@ -56,12 +56,12 @@ class MpvPlaybackTest {
             if (body.isNotEmpty()) ex.responseBody.use { it.write(body) } else ex.close()
         }
         server.start()
-        runCatching { javafx.application.Platform.startup {} }
+        FxTestSupport.ensureStarted()
         val playing = CountDownLatch(1)
         val lengthV = java.util.concurrent.atomic.AtomicLong()
         val timeV = java.util.concurrent.atomic.AtomicLong()
         val errorsV = java.util.concurrent.atomic.AtomicInteger()
-        val video = VideoView()
+        val video = FxTestSupport.onFx { VideoView() }
         val engine = MpvEngine(video, object : EngineEvents {
             override fun playing() = playing.countDown()
             override fun paused() = Unit
@@ -134,10 +134,11 @@ class MpvPlaybackTest {
             }
         }
         server.start()
-        runCatching { javafx.application.Platform.startup {} }
+        FxTestSupport.ensureStarted()
         val playing = CountDownLatch(1)
         val errors = java.util.concurrent.atomic.AtomicInteger()
-        val engine = MpvEngine(VideoView(), object : EngineEvents {
+        val video = FxTestSupport.onFx { VideoView() }
+        val engine = MpvEngine(video, object : EngineEvents {
             override fun playing() = playing.countDown()
             override fun paused() = Unit
             override fun buffering(cache: Float) = Unit
