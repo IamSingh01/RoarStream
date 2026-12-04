@@ -11,6 +11,21 @@ import kotlin.test.assertTrue
 
 class ExtensionCompatibilityRegressionTest {
     @Test
+    fun `desktop Activity exposes one process Application context`() {
+        Platform.init()
+        val activity = Platform.context
+        val application = Platform.application
+
+        assertTrue(activity is androidx.appcompat.app.AppCompatActivity)
+        assertTrue(application.isCreated())
+        assertTrue(activity.getApplicationContext() === application)
+        assertTrue(application.getApplicationContext() === application)
+        assertTrue(activity.getBaseContext() === application)
+        assertEquals(application.getFilesDir(), activity.getFilesDir())
+        assertTrue(com.lagradost.cloudstream3.CloudStreamApp.context === application)
+    }
+
+    @Test
     fun `desktop suppresses phone-only extension UI paths`() {
         assertTrue(Globals.isLayout(Globals.TV))
         assertTrue(Globals.isLayout(Globals.EMULATOR))
