@@ -611,17 +611,132 @@ class SettingsPage : StackPane(), Refreshable {
                 }
             },
         )
+        val expandedExtensions = mutableSetOf<String>()
         val diagnosticRows = registrations.map { (data, providers, failure) ->
             val name = data.name ?: data.internalName
             val loaded = PluginManager.loaded.values.any { it.data.internalName == data.internalName }
             val status = when {
                 failure != null -> "LOAD FAILED · ${describeFailure(failure)}"
                 loaded && providers.isEmpty() -> "Loaded, but registered no MainAPI providers (possibly extractor-only)"
-                providers.isNotEmpty() -> "Loaded · ${providers.size} provider(s): ${providers.joinToString { it.name }}"
+                providers.isNotEmpty() -> "Loaded · ${providers.size} provider(s)"
                 else -> "Installed, but not found in the loaded registry"
             }
-            row(name, status, label(if (failure != null) "Failed" else if (loaded) "Loaded" else "Not loaded",
-                "tag"))
+
+            val providerTests = VBox(8.0)
+            providers.forEach { api ->
+                val resultState = label("Not tested", "faint", "small")
+                val steps = VBox(5.0)
+                lateinit var runTest: () -> Unit
+                val runButton = button("Run test", Icons.BUG, "btn-ghost", "btn-small") { runTest() }
+                runTest = {
+                    runButton.isDisable = true
+                    resultState.text = "Testing…"
+                    resultState.styleClass.setAll("label", "faint", "small")
+                    steps.children.clear()
+                    ui.launch {
+                        var allOk = true
+                        try {
+                            ProviderTest.run(api).collect { step ->
+                                allOk = allOk && step.ok
+                                val stepBox = VBox(3.0,
+                                    hbox(8.0,
+                                        label(if (step.ok) "✓" else "✗", if (step.ok) "good-text" else "error-text", "bold"),
+                                        label(step.name, "bold", "small"),
+                                        spacer(),
+                                        label("${step.ms} ms", "faint", "small"),
+                                    ),
+                                    label(step.detail, if (step.ok) "muted" else "error-text", "small").apply {
+                                        isWrapText = true
+                                        maxWidth = 720.0
+                                    },
+                                )
+                                step.error?.takeIf { it.isNotBlank() }?.let { trace ->
+                                    stepBox.children += button("Copy stack trace", Icons.COPY, "btn-ghost", "btn-small") {
+                                        Clipboard.getSystemClipboard().setContent(ClipboardContent().apply { putString(trace) })
+                                        Toasts.show("Stack trace copied")
+                                    }
+                                    stepBox.children += TextArea(trace).apply {
+                                        isEditable = false
+                                        isWrapText = true
+                                        prefRowCount = 7
+                                        maxWidth = 760.0
+                                        styleClass += "log-view"
+                                    }
+                                }
+                                steps.children += stepBox
+                            }
+                            resultState.text = if (allOk) "Passed" else "Failed"
+                            resultState.styleClass.setAll("label", if (allOk) "good-text" else "error-text", "small")
+                        } catch (t: Throwable) {
+                            resultState.text = "Test crashed"
+                            resultState.styleClass.setAll("label", "error-text", "small")
+                            val trace = t.stackTraceToString()
+                            steps.children += VBox(4.0,
+                                label("${t.javaClass.simpleName}: ${t.message ?: "No error message"}", "error-text", "small"),
+                                button("Copy stack trace", Icons.COPY, "btn-ghost", "btn-small") {
+                                    Clipboard.getSystemClipboard().setContent(ClipboardContent().apply { putString(trace) })
+                                    Toasts.show("Stack trace copied")
+                                },
+                                TextArea(trace).apply {
+                                    isEditable = false
+                                    isWrapText = true
+                                    prefRowCount = 8
+                                    styleClass += "log-view"
+                                },
+                            )
+                        } finally {
+                            runButton.isDisable = false
+                        }
+                    }
+                }
+                providerTests.children += VBox(5.0,
+                    hbox(10.0, label(api.name, "bold"), label(api.mainUrl, "faint", "small"), spacer(), resultState, runButton),
+                    steps,
+                ).apply { styleClass += "card-row"; pad(8.0, 10.0) }
+            }
+
+            val details = VBox(8.0).apply {
+                isVisible = data.internalName in expandedExtensions
+                isManaged = isVisible
+                if (failure != null) {
+                    val trace = failure.stackTraceToString()
+                    children += VBox(4.0,
+                        label("Extension load error", "error-text", "small"),
+                        TextArea(trace).apply {
+                            isEditable = false
+                            isWrapText = true
+                            prefRowCount = 8
+                            styleClass += "log-view"
+                        },
+                        button("Copy load error", Icons.COPY, "btn-ghost", "btn-small") {
+                            Clipboard.getSystemClipboard().setContent(ClipboardContent().apply { putString(trace) })
+                            Toasts.show("Extension load error copied")
+                        },
+                    )
+                }
+                if (providers.isEmpty()) {
+                    children += label("No registered MainAPI providers for this extension.", "muted", "small")
+                } else {
+                    children += providerTests
+                }
+            }.pad(8.0, 14.0, 12.0, 28.0)
+
+            val header = hbox(12.0,
+                label(name, "bold"),
+                label(status, "muted", "small").apply { isWrapText = true },
+                spacer(),
+                label("+", "tag"),
+            ).apply {
+                styleClass.addAll("card-row", "hover-row")
+                pad(10.0, 12.0)
+                onClick {
+                    if (!expandedExtensions.add(data.internalName)) expandedExtensions.remove(data.internalName)
+                    details.isVisible = data.internalName in expandedExtensions
+                    details.isManaged = details.isVisible
+                    (children.lastOrNull() as? Label)?.text = if (details.isVisible) "−" else "+"
+                }
+            }
+            VBox(0.0, header, details).apply { styleClass += "card" }
         }
         return vbox(18.0,
             section("Site addresses",
