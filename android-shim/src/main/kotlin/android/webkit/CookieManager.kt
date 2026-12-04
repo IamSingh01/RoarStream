@@ -69,10 +69,26 @@ abstract class CookieManager {
 }
 
 /**
- * android.webkit.WebView: there is none on the desktop. This only lets extensions that mention it load (for example
- * to call CookieManager.setAcceptThirdPartyCookies); anything that needs a real web page fails, as expected.
+ * Headless desktop compatibility surface. Settings are retained so extensions can configure their
+ * request preferences without linkage errors. This is not a browser engine: navigation or JavaScript
+ * execution must not be mistaken for a rendered WebView.
  */
-open class WebView(@Suppress("UNUSED_PARAMETER") context: android.content.Context?)
+open class WebView(@Suppress("UNUSED_PARAMETER") context: android.content.Context?) {
+    private val settings = WebSettings()
+
+    open fun getSettings(): WebSettings = settings
+
+    /** A desktop build has no Android WebView renderer. Fail explicitly if an extension needs one. */
+    open fun loadUrl(url: String) {
+        throw UnsupportedOperationException("Android WebView navigation is unavailable in the desktop runtime: $url")
+    }
+
+    open fun loadUrl(url: String, additionalHttpHeaders: Map<String, String>) = loadUrl(url)
+    open fun stopLoading() = Unit
+    open fun onPause() = Unit
+    open fun onResume() = Unit
+    open fun destroy() = Unit
+}
 
 /** android.webkit.WebStorage: there is no WebView storage on the desktop, so clearing it does nothing. */
 open class WebStorage {
