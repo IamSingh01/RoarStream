@@ -21,6 +21,9 @@ object AndroidStubLoader : ClassLoader("android-stubs", AndroidStubLoader::class
 
     val generated = sortedSetOf<String>()
 
+    /** True only for classes synthesized here, not real shim or host classes. */
+    fun isGenerated(name: String): Boolean = synchronized(generated) { name in generated }
+
     override fun findClass(name: String): Class<*> {
         if (stubPrefixes.none { name.startsWith(it) }) throw ClassNotFoundException(name)
         val isInterface = interfaceHints.any { name.substringAfterLast('.').contains(it) }
@@ -58,10 +61,17 @@ class PluginClassLoader(val jar: File, val original: File) :
         PluginClassLoader::class.java.classLoader
     ) {
 
+    /** Android/app classes synthesized as placeholders while resolving this extension. */
+    val generatedCompatibilityStubs = java.util.concurrent.ConcurrentSkipListSet<String>()
+
     override fun findClass(name: String): Class<*> {
         val path = name.replace('.', '/') + ".class"
         val bytes = findResource(path)?.openStream()?.use { it.readBytes() }
-            ?: return try { super.findClass(name) } catch (e: ClassNotFoundException) { AndroidStubLoader.loadClass(name) }
+            ?: return try { super.findClass(name) } catch (e: ClassNotFoundException) {
+                AndroidStubLoader.loadClass(name).also {
+                    if (AndroidStubLoader.isGenerated(name)) generatedCompatibilityStubs += name
+                }
+            }
         // Most classes load as they are; only ones that read Compose's $stable fields are patched.
         if (!ComposeStable.mentions(bytes)) return super.findClass(name)
         val patched = ComposeStable.patch(bytes) { owner -> findResource("$owner.class") != null }
