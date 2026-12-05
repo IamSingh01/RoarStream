@@ -1171,3 +1171,49 @@
     -fx-background-color: rgba(255,255,255,0.16);
     -fx-background-radius: 999;
 }
+
+/* Global Search: keep the query field and source picker on one visual baseline. */
+.search-field {
+    -fx-font-size: 14px;
+    -fx-padding: 9 16 9 44;
+    -fx-background-color: rgba(105,108,122,0.34);
+    -fx-background-radius: 11;
+    -fx-border-color: rgba(220,222,232,0.28);
+    -fx-border-width: 1;
+    -fx-border-radius: 11;
+    -fx-text-fill: #ffffff;
+    -fx-prompt-text-fill: rgba(222,222,235,0.58);
+}
+.search-field:focused {
+    -fx-border-color: rgba(220,222,232,0.52);
+    -fx-background-color: rgba(115,118,132,0.40);
+}
+.search-field .text { -fx-fill: #ffffff; }
+
+.combo-box.source-selector {
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
+    -fx-background-color: rgba(105,108,122,0.34);
+    -fx-background-radius: 11;
+    -fx-border-color: rgba(220,222,232,0.28);
+    -fx-border-width: 1;
+    -fx-border-radius: 11;
+    -fx-padding: 2 7 2 10;
+}
+.combo-box.source-selector:hover {
+    -fx-background-color: rgba(115,118,132,0.42);
+    -fx-border-color: rgba(220,222,232,0.46);
+}
+.combo-box.source-selector:focused {
+    -fx-border-color: rgba(220,222,232,0.52);
+    -fx-effect: none;
+}
+.combo-box.source-selector .list-cell {
+    -fx-font-size: 13px;
+    -fx-font-weight: 600;
+    -fx-padding: 5 7 5 5;
+}
+.combo-box.source-selector .arrow { -fx-background-color: rgba(235,235,245,0.68); }
+.combo-box.source-selector .arrow-button { -fx-padding: 0 8 0 5; }
+
