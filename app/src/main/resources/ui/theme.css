@@ -1217,3 +1217,27 @@
 .combo-box.source-selector .arrow { -fx-background-color: rgba(235,235,245,0.68); }
 .combo-box.source-selector .arrow-button { -fx-padding: 0 8 0 5; }
 
+/* Search page control geometry — visual-only; search behaviour remains unchanged. */
+#search-query-field {
+    -fx-min-width: 256px;
+    -fx-pref-width: 256px;
+    -fx-max-width: 256px;
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
+    -fx-padding: 8 14 8 44;
+    -fx-font-size: 14px;
+    -fx-background-radius: 11;
+    -fx-border-radius: 11;
+}
+#search-source-selector {
+    -fx-min-width: 220px;
+    -fx-pref-width: 220px;
+    -fx-max-width: 220px;
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
+    -fx-background-radius: 11;
+    -fx-border-radius: 11;
+}
+
