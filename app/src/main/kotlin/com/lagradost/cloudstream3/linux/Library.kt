@@ -31,6 +31,28 @@ data class Bookmark(
     val addedAt: Long,
 )
 
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class CatalogEpisode(
+    val apiName: String,
+    val data: String,
+    val season: Int?,
+    val episode: Int?,
+    val name: String?,
+) {
+    val key: String get() = if (season != null && episode != null) "S$season:E$episode" else
+        name.orEmpty().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+}
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class EpisodeCatalog(
+    val title: String,
+    val provider: String,
+    val episodes: List<CatalogEpisode>,
+    val newEpisodeKeys: List<String> = emptyList(),
+    val updatedAt: Long,
+)
+
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class Progress(val position: Double, val duration: Double)
 
@@ -146,17 +168,19 @@ object Library {
     fun titleStamp(name: String): String? {
         val wanted = normalizedTitle(name)
         if (wanted.isBlank()) return null
-        val index = titleStampIndex ?: buildMap {
-            history().forEach { entry ->
-                val key = normalizedTitle(entry.name)
-                if (key.isBlank()) return@forEach
-                when {
-                    entry.finished -> put(key, "WATCHED")
-                    entry.progress >= 0.02 && entry.progress < WATCHED_AT -> putIfAbsent(key, "CONTINUE")
-                }
-            }
-        }.also { titleStampIndex = it }
-        return index[wanted]
+        val catalogs = episodeCatalogs(name)
+        if (catalogs.isNotEmpty()) {
+            val canonical = catalogs.maxByOrNull { it.episodes.size }!!.episodes
+            val watchedKeys = catalogs.flatMap { it.episodes }
+                .filter { ep -> isWatched(ep.apiName, ep.data) }.map { it.key }.toSet()
+            if (canonical.isNotEmpty() && canonical.all { it.key in watchedKeys }) return "WATCHED"
+            if (hasNewEpisodes(name)) return "NEW EPISODES"
+        }
+        val entries = history().filter { normalizedTitle(it.name) == wanted }
+        // A finished episode is not proof that an entire series is finished.
+        if (entries.any { it.episodeLabel == null && it.finished }) return "WATCHED"
+        if (entries.any { it.episodeLabel != null && it.progress >= 0.02 && it.progress < WATCHED_AT }) return "CONTINUE"
+        return null
     }
 
     @Volatile private var stampIndex: Map<String, Boolean>? = null
