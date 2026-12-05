@@ -1039,12 +1039,6 @@
     -fx-border-color: rgba(255,255,255,0.30); -fx-border-radius: 10; -fx-border-width: 1;
     -fx-text-fill: white; -fx-prompt-text-fill: rgba(255,255,255,0.62);
 }
-.home-hero-search-button, .home-hero-search-clear {
-    -fx-min-width: 36px; -fx-pref-width: 36px; -fx-max-width: 36px;
-    -fx-min-height: 36px; -fx-pref-height: 36px; -fx-max-height: 36px;
-    -fx-background-color: rgba(75,78,94,0.68); -fx-background-radius: 50%;
-    -fx-border-color: rgba(255,255,255,0.38); -fx-border-radius: 50%; -fx-padding: 0;
-}
 
 /* Home-only compact search field lives in the TopBar, below its right-side controls. */
 .home-hero-search { -fx-background-color: transparent; }
