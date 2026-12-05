@@ -168,7 +168,7 @@ object Library {
             .filter { it.season != null && it.episode != null }
             .groupBy { it.season!! }.mapValues { (_, values) -> values.maxOf { it.episode!! } }
         val currentKeys = episodes.map { it.key }.toSet()
-        val newlyAdded = if (previous == null) emptyList() else episodes.filter { ep ->
+        val newlyAdded = if (knownEpisodes.isEmpty()) emptyList() else episodes.filter { ep ->
             val season = ep.season ?: return@filter false
             val number = ep.episode ?: return@filter false
             number > (previousMax[season] ?: 0)
