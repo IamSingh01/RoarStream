@@ -209,10 +209,11 @@ class HistoryCard(
             }
         }
         children += remove
-        val play = StackPane(icon(Icons.PLAY, 32.0).apply {
-            style = "-fx-icon-color: #f04467;"
+        val playIcon = icon(Icons.PLAY, 32.0).apply {
+            styleClass += "history-play-icon"
             translateX = 2.0
-        }).apply {
+        }
+        val play = StackPane(playIcon).apply {
             style = "-fx-background-color: rgba(105,110,125,0.62); -fx-background-radius: 50%; " +
                 "-fx-border-color: rgba(255,255,255,0.52); -fx-border-radius: 50%; -fx-border-width: 1.0; " +
                 "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.38), 10, 0.18, 0, 2);"
