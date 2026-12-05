@@ -161,8 +161,20 @@ class SearchPage : StackPane(), Refreshable {
         userSelectedProvider = provider
         pendingProviderScope = true
         sourceSelection.selectProvider(provider)
+
+        // Set the actual ComboBox item, not only the selection model's filtered index.
+        // Home's selected source can be an installed provider omitted from the global
+        // (profile-filtered) source list. In that case the old index was -1, leaving
+        // the visible dropdown on "All sources" even though the request was scoped.
+        val names = sourceSelection.options.toMutableList()
+        if (provider != null && provider !in names &&
+            Engine.allProviders().any { it.name == provider }) {
+            names.add(provider)
+        }
         changingSource = true
-        sourceSelector.selectionModel.select(sourceSelection.options.indexOf(sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES))
+        sourceSelector.items.setAll(names)
+        val visibleSelection = provider ?: GlobalSearchSourceSelection.ALL_SOURCES
+        sourceSelector.selectionModel.select(visibleSelection)
         changingSource = false
         promptText()
         if (rerun && field.text.trim().length >= 2 && lastQuery.isNotEmpty()) run()
@@ -184,8 +196,8 @@ class SearchPage : StackPane(), Refreshable {
     }
 
     private fun promptText() {
-        val one = sourceSelection.selectedName?.let { name -> apis.firstOrNull { it.name == name } }
-        field.promptText = if (one != null) "Search in ${one.name}…" else "Search movies, series, anime…"
+        val selectedName = if (pendingProviderScope) userSelectedProvider else sourceSelection.selectedName
+        field.promptText = if (!selectedName.isNullOrBlank()) "Search in ${selectedName}…" else "Search movies, series, anime…"
     }
 
     override fun onShow() {
@@ -277,7 +289,7 @@ class SearchPage : StackPane(), Refreshable {
         sourceSelector.items.setAll(names)
         val selectedName = if (pendingProviderScope) homeProvider ?: GlobalSearchSourceSelection.ALL_SOURCES
             else sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES
-        sourceSelector.selectionModel.select(names.indexOf(selectedName).coerceAtLeast(0))
+        sourceSelector.selectionModel.select(selectedName)
         changingSource = false
         promptText()
         val waitingQuery = pendingHomeQuery
@@ -310,12 +322,16 @@ class SearchPage : StackPane(), Refreshable {
         if (pendingProviderScope) {
             sourceSelection.selectProvider(userSelectedProvider)
             val selectedOption = userSelectedProvider ?: GlobalSearchSourceSelection.ALL_SOURCES
-            val selectedIndex = sourceSelection.options.indexOf(selectedOption)
-            if (selectedIndex >= 0) {
+            val visibleNames = sourceSelector.items.toMutableList()
+            if (selectedOption !in visibleNames && userSelectedProvider != null &&
+                Engine.allProviders().any { it.name == userSelectedProvider }) {
+                visibleNames.add(userSelectedProvider!!)
                 changingSource = true
-                sourceSelector.selectionModel.select(selectedIndex)
-                changingSource = false
+                sourceSelector.items.setAll(visibleNames)
             }
+            changingSource = true
+            sourceSelector.selectionModel.select(selectedOption)
+            changingSource = false
         }
         // Home search must be constrained to the exact selected Home extension.
         // Do not rely only on the dropdown selection model here: provider refreshes can
