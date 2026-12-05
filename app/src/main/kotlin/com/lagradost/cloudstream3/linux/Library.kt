@@ -129,6 +129,20 @@ object Library {
             .also { stampIndex = it }
         return index["$apiName|$url"]
     }
+
+    /** Match a watched title across extensions whose URLs and provider names differ. */
+    fun titleStamp(name: String): String? {
+        fun key(value: String) = value.lowercase()
+            .replace(Regex("""\\(\\d{4}\\)"""), " ")
+            .replace(Regex("""[^\\p{L}\\p{N}]+"""), " ")
+            .trim().replace(Regex("""\\s+"""), " ")
+        val wanted = key(name)
+        if (wanted.isBlank()) return null
+        val entries = history()
+        if (entries.any { it.finished && key(it.name) == wanted }) return "WATCHED"
+        if (entries.any { it.progress >= 0.02 && it.progress < WATCHED_AT && key(it.name) == wanted }) return "CONTINUE"
+        return null
+    }
     @Volatile private var stampIndex: Map<String, Boolean>? = null
     init { listeners += { stampIndex = null } }
 
