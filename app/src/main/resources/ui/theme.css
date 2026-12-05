@@ -168,6 +168,7 @@
 /* ---------- posters & cards ---------- */
 .poster-frame { -fx-background-color: -cs-surface-2; -fx-background-radius: 10; }
 .poster-card { -fx-cursor: hand; -fx-spacing: 7; }
+.history-play-icon { -fx-background-color: #f04467; }
 .poster-card .poster-title { -fx-font-size: 12.5px; -fx-text-fill: -cs-muted; }
 .poster-card:hover .poster-title { -fx-text-fill: -cs-text; }
 .poster-card:hover .poster-frame { -fx-effect: dropshadow(gaussian, -cs-accent-glow, 18, 0.25, 0, 0); }
