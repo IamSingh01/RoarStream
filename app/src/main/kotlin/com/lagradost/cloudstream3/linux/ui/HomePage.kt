@@ -822,8 +822,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 heroSearchClear.isManaged = hasText
             }
             children += StackPane(heroSearchRow).apply {
+                // Place the persistent search beneath the hero's title/actions, not over its metadata.
                 alignment = Pos.BOTTOM_LEFT
-                pad(TopBar.HEIGHT + 20, 40.0, 128.0, 40.0)
+                pad(TopBar.HEIGHT + 20, 40.0, 12.0, 40.0)
                 isPickOnBounds = false
             }
             if (items.size > 1) {
