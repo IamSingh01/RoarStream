@@ -212,7 +212,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         Nav.window.search(query, provider)
     }
 
-    override fun topBarActions(): List<Node> = listOf(refreshButton, sourceButton)
+    override fun topBarActions(): List<Node> = listOf(
+        refreshButton,
+        sourceButton,
+        Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) },
+        homeSearchRow,
+    )
 
     /** Reload the selected Home source while keeping the current shelves visible. */
     fun refresh() {
@@ -855,11 +860,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     javafx.scene.paint.Stop(1.0, javafx.scene.paint.Color.TRANSPARENT))
             }
             children += slides
-            children += homeSearchRow
-            StackPane.setAlignment(homeSearchRow, Pos.TOP_RIGHT)
-            // Place Home search directly below the right-side navbar controls,
-            // aligned to the same right edge as the navbar action group.
-            StackPane.setMargin(homeSearchRow, javafx.geometry.Insets(TopBar.BAR + 8.0, 40.0, 0.0, 0.0))
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
