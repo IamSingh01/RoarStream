@@ -166,7 +166,9 @@ class SearchPage : StackPane(), Refreshable {
 
     /** Restore the user's dropdown choice when opening Search from the navbar. */
     fun prepareNavbarSearch() {
-        scopeTo(userSelectedProvider, rerun = false)
+        // Navbar search always starts global; Home keeps its own selected extension.
+        userSelectedProvider = null
+        scopeTo(null, rerun = false)
     }
 
     private fun promptText() {

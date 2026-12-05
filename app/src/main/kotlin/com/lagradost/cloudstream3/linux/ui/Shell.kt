@@ -16,7 +16,27 @@ class TopBar(private val window: AppWindow) : VBox() {
     private val tabs = HBox(2.0).apply { styleClass += "nav-tabs"; alignment = Pos.CENTER }
     private val round = HBox(12.0).apply { alignment = Pos.CENTER }
     private val actionRow = hbox(10.0, actions).pad(0.0, 40.0, 0.0, 40.0)
+    private val globalSearchField = javafx.scene.control.TextField().apply {
+        id = "navbar-search-field"
+        promptText = "Search all extensions…"
+        styleClass.setAll("text-field", "navbar-search-field")
+        prefWidth = 270.0; minWidth = 210.0; maxWidth = 270.0
+        prefHeight = 36.0; minHeight = 36.0; maxHeight = 36.0
+        setOnAction { submitGlobalSearch() }
+    }
+    private val globalSearchRow = hbox(8.0, globalSearchField,
+        button(null, Icons.SEARCH, "navbar-search-button") { submitGlobalSearch() }.tooltip("Search all extensions")
+    ).apply {
+        alignment = Pos.CENTER_RIGHT
+        maxWidth = 340.0
+        minHeight = SEARCH_ROW; prefHeight = SEARCH_ROW; maxHeight = SEARCH_ROW
+    }.pad(0.0, 22.0, 0.0, 22.0)
     private var tab = Tab.HOME
+
+    private fun submitGlobalSearch() {
+        val query = globalSearchField.text.trim()
+        if (query.isNotEmpty()) window.search(query, null) else window.searchFrom(tab)
+    }
 
     init {
         val logo = StackPane(Logo(36.0)).apply {
@@ -49,7 +69,7 @@ class TopBar(private val window: AppWindow) : VBox() {
             isVisible = false
             styleClass += "topbar-actions"
         }
-        children += listOf(row, actionRow)
+        children += listOf(row, globalSearchRow, actionRow)
         minHeight = HEIGHT
         prefHeight = HEIGHT
         maxHeight = HEIGHT
@@ -115,7 +135,8 @@ class TopBar(private val window: AppWindow) : VBox() {
     companion object {
         const val BAR = 68.0
         const val ROW = 50.0
-        const val HEIGHT = BAR + ROW
+        const val SEARCH_ROW = 44.0
+        const val HEIGHT = BAR + SEARCH_ROW + ROW
     }
 }
 

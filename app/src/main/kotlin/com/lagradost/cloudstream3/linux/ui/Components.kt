@@ -161,7 +161,7 @@ data class CardAction(val icon: String, val tooltip: String, val action: (javafx
 /** Compact, landscape card for the unified watch history shelf. */
 class HistoryCard(
     title: String, subtitle: String?, imageUrl: String?, progress: Double?,
-    onOpen: () -> Unit, onRemove: () -> Unit,
+    onOpen: () -> Unit, onRemove: () -> Unit, onPlay: () -> Unit,
 ) : StackPane() {
     init {
         val w = 320.0
@@ -209,6 +209,24 @@ class HistoryCard(
             }
         }
         children += remove
+        val play = StackPane(icon(Icons.PLAY, 20.0)).apply {
+            style = "-fx-background-color: rgba(220,45,85,0.96); -fx-background-radius: 50%; " +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.48), 12, 0.2, 0, 3);"
+            setMinSize(48.0, 48.0); setMaxSize(48.0, 48.0)
+            StackPane.setAlignment(this, Pos.CENTER)
+            opacity = 0.0
+            isMouseTransparent = true
+            tooltip("Play")
+            setOnMousePressed { event ->
+                if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
+                    event.consume()
+                    onPlay()
+                }
+            }
+        }
+        children += play
+        setOnMouseEntered { play.opacity = 1.0; play.isMouseTransparent = false }
+        setOnMouseExited { play.opacity = 0.0; play.isMouseTransparent = true }
         frame.hoverGrow(1.02)
         onClick(onOpen)
     }

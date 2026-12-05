@@ -1017,3 +1017,16 @@
 }
 .hero-search-button .icon { -fx-background-color: white; }
 .hero-search-button:hover { -fx-background-color: -cs-accent; }
+
+/* Search field directly beneath the top-right navigation icons. */
+.navbar-search-field {
+    -fx-font-size: 13px;
+    -fx-padding: 7 12 7 12;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
+.navbar-search-button {
+    -fx-min-width: 36px; -fx-pref-width: 36px; -fx-max-width: 36px;
+    -fx-min-height: 36px; -fx-pref-height: 36px; -fx-max-height: 36px;
+    -fx-background-radius: 50%; -fx-border-radius: 50%; -fx-padding: 0;
+}

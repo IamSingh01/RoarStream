@@ -613,6 +613,18 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     Nav.open(e.apiName, e.url, e.name, e.posterUrl)
                 }, {
                     Library.removeHistory(e.apiName, e.url)
+                }, {
+                    ui.launch {
+                        runCatching {
+                            val api = Engine.provider(e.apiName) ?: error("Extension is unavailable")
+                            val response = Engine.load(api, e.url) ?: error("Couldn't load this title")
+                            val playables = Engine.playables(response)
+                            val playable = playables.firstOrNull { it.data == e.episodeData }
+                                ?: playables.firstOrNull()
+                                ?: error("No playable item found")
+                            Playback.open(api, response, playable)
+                        }.onFailure { Toasts.show(it.message ?: "Couldn't start playback") }
+                    }
                 }))
             }
             add(StackPane(Button("Show\nall").apply {
@@ -743,46 +755,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private inner class Hero(private val api: MainAPI, private val items: List<SearchResponse>, private val rowName: String) : StackPane() {
         private var index = 0
         private val slides = StackPane()
-        // Keep the hero query outside the rotating slide nodes so image/title refreshes never recreate it.
-        private val heroSearch = TextField().apply {
-            id = "hero-search-${api.name.hashCode()}"
-            promptText = "Search ${api.name}…"
-            styleClass.setAll("text-field", "hero-search-field")
-            prefWidth = 320.0
-            minWidth = 240.0
-            maxWidth = 320.0
-            prefHeight = 42.0
-            minHeight = 42.0
-            maxHeight = 42.0
-            setOnAction { submitHeroSearch(this) }
-        }
-        private val heroSearchClear = button(null, Icons.CLOSE, "btn-ghost", "btn-small") {
-            heroSearch.clear()
-            heroSearch.requestFocus()
-        }.apply {
-            tooltip("Clear search")
-            isVisible = false
-            isManaged = false
-        }
-        private val heroSearchRow = hbox(10.0,
-            StackPane(heroSearch, heroSearchClear).apply {
-                maxWidth = 300.0
-                prefHeight = 34.0
-                minHeight = 34.0
-                maxHeight = 34.0
-                StackPane.setAlignment(heroSearchClear, Pos.CENTER_RIGHT)
-                StackPane.setMargin(heroSearchClear, javafx.geometry.Insets(0.0, 7.0, 0.0, 0.0))
-            },
-            button(null, Icons.SEARCH, "hero-search-button") { submitHeroSearch(heroSearch) }.apply {
-                tooltip("Search this extension")
-            }
-        ).apply {
-            maxWidth = 380.0
-            minHeight = 42.0
-            prefHeight = 42.0
-            maxHeight = 42.0
-            alignment = Pos.CENTER_LEFT
-        }
         private val dots = hbox(7.0).apply {
             alignment = Pos.CENTER_RIGHT
             isPickOnBounds = false
@@ -825,11 +797,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     javafx.scene.paint.Stop(1.0, javafx.scene.paint.Color.TRANSPARENT))
             }
             children += slides
-            heroSearch.textProperty().addListener { _, _, value ->
-                val hasText = !value.isNullOrBlank()
-                heroSearchClear.isVisible = hasText
-                heroSearchClear.isManaged = hasText
-            }
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
@@ -945,13 +912,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val plot = (r?.plot?.takeIf { it.isNotBlank() } ?: ex?.overview)?.let { label(it, "hero-plot").apply { isWrapText = true; maxWidth = 560.0; maxHeight = 72.0 } }
             val play = button("Play", Icons.PLAY, "hero-play") { play(item, r) }
             val info = button("More Info", Icons.INFO, "hero-info") { Nav.open(api, item) }
-            // Move the same search control into the active slide below Play / More Info.
-            // Reusing the TextField keeps its query intact as carousel slides change.
-            (heroSearchRow.parent as? javafx.scene.layout.Pane)?.children?.remove(heroSearchRow)
-            val text = vbox(12.0, *listOfNotNull(
+            val text = vbox(14.0, *listOfNotNull(
                 title, meta, rank, plot,
-                hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0),
-                heroSearchRow
+                hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0)
             ).toTypedArray()).apply {
                 alignment = Pos.BOTTOM_LEFT
                 maxWidth = 680.0
@@ -969,11 +932,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 layers += StackPane(frame).apply { alignment = Pos.CENTER_RIGHT; pad(TopBar.HEIGHT, 72.0, 110.0, 0.0); isPickOnBounds = false }
             }
             return StackPane(*layers.toTypedArray()).apply { minWidth = 0.0 }
-        }
-
-        private fun submitHeroSearch(field: TextField) {
-            val query = field.text.trim()
-            if (query.isNotEmpty()) Nav.window.search(query, api.name)
         }
 
         private fun play(item: SearchResponse, r: com.lagradost.cloudstream3.LoadResponse?) {
