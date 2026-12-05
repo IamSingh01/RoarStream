@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=RoarStream
+GenericName=Media Center
+Comment=Movies, series, anime and live TV
+Exec=@EXEC@ %u
+Icon=@ICON@
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=x-scheme-handler/cloudstreamrepo;
+# JavaFX names the window after the Application class; this maps it to our icon.
+StartupWMClass=com.lagradost.cloudstream3.linux.ui.DesktopApp

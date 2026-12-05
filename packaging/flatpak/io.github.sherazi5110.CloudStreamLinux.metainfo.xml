@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.sherazi5110.CloudStreamLinux</id>
+  <name>RoarStream</name>
+  <summary>Movies, series, anime and live TV</summary>
+  <developer id="io.github.sherazi5110">
+    <name>Aman Singh</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <description>
+    <p>
+      A media center that installs and runs CloudStream extensions from the same
+      repositories the Android app uses, unchanged.
+    </p>
+    <ul>
+      <li>Built-in player using VLC's engine: hardware decoding, source switching, audio languages, speed and zoom</li>
+      <li>Subtitles from extensions, from OpenSubtitles (no account needed) or from files</li>
+      <li>Home catalogs you can hide, reorder and combine across extensions</li>
+      <li>Library with history, resume and Continue Watching</li>
+      <li>Downloads for watching offline, including HLS streams</li>
+      <li>Skip intro for anime and a next-episode countdown</li>
+      <li>Live TV with a TV guide grid</li>
+      <li>Themes, including AMOLED black and light, with custom accent colours and wallpapers</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.sherazi5110.CloudStreamLinux.desktop</launchable>
+  <url type="homepage">https://github.com/IamSingh01/stream-goat</url>
+  <url type="bugtracker">https://github.com/sherazi5110/stream-goat/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/IamSingh01/stream-goat/main/docs/screenshots/home.jpg</image>
+      <caption>Home</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/sherazi5110/stream-goat/main/docs/screenshots/sports.jpg</image>
+      <caption>Sports: live scores</caption>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="11.0.0" date="2026-11-27"/>
+    <release version="10.0.1" date="2026-11-22"/>
+    <release version="10.0.0" date="2026-11-22"/>
+    <release version="9.0.1" date="2026-11-15"/>
+    <release version="8.0.2" date="2026-11-15"/>
+    <release version="8.0.1" date="2026-11-13"/>
+    <release version="8.0.0" date="2026-11-13"/>
+    <release version="7.2.1" date="2026-11-12"/>
+    <release version="7.2.0" date="2026-11-12"/>
+    <release version="7.1.0" date="2026-11-10"/>
+    <release version="7.0.2" date="2026-11-10"/>
+    <release version="7.0.1" date="2026-11-07"/>
+    <release version="7.0.0" date="2026-10-31"/>
+    <release version="6.0.1" date="2026-10-30"/>
+    <release version="6.0.0" date="2026-10-29"/>
+    <release version="5.0.0" date="2026-10-29"/>
+    <release version="4.0.0" date="2026-10-27"/>
+  </releases>
+</component>

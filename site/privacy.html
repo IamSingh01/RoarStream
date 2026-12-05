@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · Stream Goat</title>
+<meta name="description" content="How Stream Goat handles your data, including the optional Google Drive backup.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #07080d; --bg2: #0e1018; --card: #141724; --line: #232838;
+    --text: #eef1f8; --muted: #9aa3b8; --accent: #4f8dff; --accent2: #8fb6ff;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent2); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+
+  header.top { position: sticky; top: 0; z-index: 10; background: rgba(7, 8, 13, .82);
+    backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; gap: 12px; height: 60px; }
+  header.top img { width: 34px; height: 34px; }
+  header.top b { font-size: 18px; letter-spacing: .2px; }
+  header.top a.home { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; }
+  main.policy { max-width: 780px; margin: 0 auto; padding: 40px 16px 64px; }
+  main.policy h1 { font-size: 34px; margin: 0 0 6px; }
+  main.policy h2 { font-size: 21px; margin: 34px 0 8px; }
+  main.policy p, main.policy li { color: #d4d9e6; }
+  main.policy .muted { color: var(--muted); }
+  footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 14px; text-align: center; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="home" href="./"><img src="logo.svg" alt=""><b>Stream Goat</b></a></div></header>
+<main class="policy">
+  <h1>Privacy policy</h1>
+  <p class="muted">Stream Goat, by Syed Ali Hamza · Effective 15 November 2026</p>
+
+  <p>Stream Goat is a free, open-source app for Windows, Linux, Android and Android TV. It has no accounts of its own,
+  no advertising and no analytics or tracking. The developer runs no server that receives your data.</p>
+
+  <h2>What stays on your device</h2>
+  <p>Your settings, profiles (and their PINs), My list, watch history and progress, recent searches, repositories,
+  installed extensions and their settings, Live TV sources, Stremio add-ons and downloads are stored on your device
+  only. If the app closes because of an error, a report of it is kept on your device and is shared only if you choose
+  to copy or share it.</p>
+
+  <h2>Optional: Google Drive backup</h2>
+  <p>If you choose <b>Sign in with Google</b> (Settings → Updates and backup), Stream Goat asks Google for permission
+  to use only the files it creates in your Google Drive (the <code>drive.file</code> permission). With it, the app:</p>
+  <ul>
+    <li>stores one backup file for each of your devices that is signed in, in a folder named <b>Stream Goat
+    backups</b> in your Drive: your settings, profiles, My list,
+    history and progress, repositories, the list of extensions and their settings, Live TV sources and Stremio
+    add-ons, as listed above; it is updated every 5 minutes when something changed;</li>
+    <li>reads these files back when you restore (for example your phone's backup on your TV), deletes one when you
+    ask it to, and shows the email address of the account you signed in with;</li>
+    <li>cannot see, open or change any other file in your Google Drive, only the files it created.</li>
+  </ul>
+  <p>The backup goes directly between your device and Google; the developer never receives it or your sign-in. The
+  sign-in is kept only on the device you signed in on and is never part of the backup. Stream Goat does not use
+  this data for anything else, does not sell or share it, and does not use it for advertising.</p>
+  <p>Stream Goat's use and transfer to any other app of information received from Google APIs will adhere to the
+  <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+  including the Limited Use requirements.</p>
+  <p><b>To remove it:</b> choose <b>Sign out</b> in the app (this also withdraws the app's access); delete the
+  <i>Stream Goat backups</i> folder in your Google Drive like any other file; and you can withdraw
+  access at any time in your Google Account → Security → <i>Third-party apps &amp; services</i>.</p>
+
+  <h2>The web version</h2>
+  <p>The web version (sherazi5110.github.io/stream-goat/app/) keeps the same kinds of data in your browser's storage,
+  with automatic backup copies there too (every 5 minutes when something changed). If you sign in with Google there,
+  it uses the same Stream Goat backups folder as described above, for its own backup and to bring over the Stremio add-ons
+  of your Stream Goat app's backup. Google's access in a browser lasts an hour and is kept in that browser only.</p>
+
+  <h2>Extensions and add-ons</h2>
+  <p>What you watch comes from extensions and add-ons that you choose to install; they are made by others, not by
+  Stream Goat. When you browse, search or play, they contact their own websites, which receive those requests and
+  your IP address under their own privacy policies.</p>
+
+  <h2>Other services the app contacts</h2>
+  <p>To show posters, details, subtitles and updates, the app contacts services such as GitHub (app updates,
+  repositories), Cinemeta and OpenSubtitles (via Stremio's servers), TMDB, AniList, AniSkip, Google Translate (only
+  when you translate subtitles) and the DNS service you pick in Settings. They receive the request (for example a
+  title you looked up) and your IP address. The app sends them no account or personal details.</p>
+
+  <h2>Add from phone</h2>
+  <p>On Android TV, <i>Add from phone</i> opens a small page on your home network only, protected by a code shown on
+  the TV, and only while that screen is open. Nothing goes over the internet.</p>
+
+  <h2>Children</h2>
+  <p>Kids profiles limit what can be seen in the app. Stream Goat collects no information from anyone, including
+  children.</p>
+
+  <h2>Changes and contact</h2>
+  <p>Changes to this policy are published on this page. Questions: open an issue at
+  <a href="https://github.com/sherazi5110/stream-goat/issues">github.com/sherazi5110/stream-goat/issues</a>.</p>
+</main>
+<footer><div class="wrap"><b>Stream Goat</b>, created by <b>Syed Ali Hamza</b> · <a href="./">Home</a> ·
+<a href="https://github.com/sherazi5110/stream-goat">Source code on GitHub</a></div></footer>
+</body>
+</html>

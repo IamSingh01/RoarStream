@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Send to Stream Goat</title>
+<style>
+  :root { color-scheme: dark; --bg: #0b0b10; --card: #17171f; --line: #2a2a35; --text: #f4f4f7; --muted: #a1a1aa; --accent: #3b82f6; --ok: #22c55e; --bad: #f43f5e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 560px; margin: 0 auto; padding: 22px 18px 40px; }
+  h1 { font-size: 24px; margin: 4px 0 2px; }
+  p.sub { color: var(--muted); margin: 0 0 18px; }
+  label { display: block; font-weight: 600; margin: 16px 0 6px; }
+  input, textarea { width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font: inherit; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  #code { font-size: 28px; letter-spacing: 10px; text-align: center; max-width: 200px; }
+  textarea { min-height: 120px; resize: vertical; }
+  .hint { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  button { margin-top: 18px; width: 100%; background: var(--accent); color: #fff; border: 0; border-radius: 999px; padding: 14px; font: 600 17px system-ui, sans-serif; }
+  button:disabled { opacity: .5; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+  .item .kind { font-size: 13px; color: var(--muted); }
+  .item .link { word-break: break-all; }
+  .item .state { margin-top: 4px; font-weight: 600; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .wait { color: var(--muted); }
+  #error { color: var(--bad); margin-top: 12px; min-height: 1em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🐐 Send to Stream Goat</h1>
+  <p class="sub">Add a Stremio add-on, a CloudStream repository or a Live TV playlist to your TV without typing on the remote.</p>
+
+  <label for="code">Code shown on the TV</label>
+  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="0000">
+
+  <label for="text">Link(s)</label>
+  <textarea id="text" autocapitalize="off" autocorrect="off" spellcheck="false"
+    placeholder="https://…/manifest.json&#10;stremio://…&#10;https://…/repo.json&#10;cloudstreamrepo://…&#10;or a repository shortcode&#10;https://…/playlist.m3u (Live TV)"></textarea>
+  <div class="hint">
+    Stremio add-ons: the link ending in <b>manifest.json</b> (or a stremio:// link).<br>
+    CloudStream repositories: the repository's link (…/repo.json), a cloudstreamrepo:// link, or its shortcode.
+    Live TV playlists (.m3u) work too. Several at once: one per line.
+  </div>
+
+  <button id="send">Send to TV</button>
+  <div id="error"></div>
+  <div id="sent"></div>
+</main>
+<script>
+  var codeBox = document.getElementById('code');
+  var textBox = document.getElementById('text');
+  var sendBtn = document.getElementById('send');
+  var errorBox = document.getElementById('error');
+  var sentBox = document.getElementById('sent');
+  var params = new URLSearchParams(location.search);
+  if (params.get('c')) codeBox.value = params.get('c');
+  if (codeBox.value) textBox.focus(); else codeBox.focus();
+  var tracked = {};
+
+  function stateText(it) {
+    if (it.state === 'added') return ['Added on the TV ✓' + (it.message ? ' · ' + it.message : ''), 'ok'];
+    if (it.state === 'failed') return ['Couldn’t add it: ' + (it.message || 'unknown error'), 'bad'];
+    if (it.state === 'ignored') return ['Ignored on the TV', 'wait'];
+    if (it.state === 'adding') return ['Adding…', 'wait'];
+    return ['Sent. Press Add on the TV to install it.', 'wait'];
+  }
+
+  function render() {
+    sentBox.textContent = '';
+    Object.keys(tracked).sort(function (a, b) { return b - a; }).forEach(function (id) {
+      var it = tracked[id];
+      var div = document.createElement('div'); div.className = 'item';
+      var kind = document.createElement('div'); kind.className = 'kind'; kind.textContent = it.kind;
+      var link = document.createElement('div'); link.className = 'link'; link.textContent = it.text;
+      var st = stateText(it);
+      var state = document.createElement('div'); state.className = 'state ' + st[1]; state.textContent = st[0];
+      div.appendChild(kind); div.appendChild(link); div.appendChild(state);
+      sentBox.appendChild(div);
+    });
+  }
+
+  function poll() {
+    var ids = Object.keys(tracked).filter(function (id) { var s = tracked[id].state; return s !== 'added' && s !== 'failed' && s !== 'ignored'; });
+    if (!ids.length) return;
+    fetch('/status?code=' + encodeURIComponent(codeBox.value.trim()) + '&ids=' + ids.join(','))
+      .then(function (r) { return r.json(); })
+      .then(function (j) { (j.items || []).forEach(function (it) { if (tracked[it.id]) { tracked[it.id].state = it.state; tracked[it.id].message = it.message; } }); render(); })
+      .catch(function () {});
+  }
+  setInterval(poll, 1500);
+
+  sendBtn.addEventListener('click', function () {
+    errorBox.textContent = '';
+    var code = codeBox.value.trim();
+    var text = textBox.value.trim();
+    if (!/^\d{4}$/.test(code)) { errorBox.textContent = 'Enter the 4-digit code shown on the TV.'; codeBox.focus(); return; }
+    if (!text) { errorBox.textContent = 'Paste a link first.'; textBox.focus(); return; }
+    sendBtn.disabled = true;
+    fetch('/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code, text: text }) })
+      .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+      .then(function (res) {
+        if (!res[0]) { errorBox.textContent = res[1].error || 'The TV didn’t accept it.'; return; }
+        (res[1].items || []).forEach(function (it) { tracked[it.id] = { text: it.text, kind: it.kind, state: 'waiting' }; });
+        textBox.value = '';
+        render();
+      })
+      .catch(function () { errorBox.textContent = 'Can’t reach the TV. Is the "Add from phone" screen still open, and is this phone on the same Wi-Fi?'; })
+      .then(function () { sendBtn.disabled = false; });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,291 @@
+name: Build
+
+# Linux/Android build intentionally manual on the Intel-macOS compatibility branch.
+# Prevent unrelated build failures and notification emails for this branch.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Fetch pinned upstream sources
+        run: ./scripts/fetch-upstream.sh
+
+      - name: Install libVLC and libmpv
+        # libVLC and libmpv (with ffmpeg, which makes the test stream) for the player tests.
+        run: sudo apt-get update && sudo apt-get install -y libvlc5 vlc-plugin-base libmpv2 ffmpeg
+
+      - name: Update signing certificate
+        # Built into the app, so it can check the signature of small updates (packaging/update/ci.sh).
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./packaging/update/ci.sh cert
+
+      - name: Test
+        # Loads real .cs3/.jar extensions, checks the Android shims, streaming sources
+        # against a mock site with a dead host, the header proxy, online subtitles,
+        # catalogs, provider pagination, the JavaFX dropdown/View All interactions,
+        # and libVLC playback of a protected HLS stream.
+        env:
+          # TestFX + Monocle runs actual JavaFX controls without a physical display.
+          JAVA_TOOL_OPTIONS: >-
+            -Dglass.platform=Monocle
+            -Dmonocle.platform=Headless
+            -Dprism.order=sw
+            -Dtestfx.robot=glass
+            -Dtestfx.headless=true
+        run: ./gradlew :app:test
+
+      - name: Build .deb and tarball
+        env:
+          # Google Drive backup: the project's Google sign-in client (docs/google-drive-setup.md); empty without it.
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+        run: |
+          ./scripts/build-deb.sh
+          ./gradlew :app:distTar
+          mv app/build/distributions/RoarStream.tar "app/build/distributions/roarstream-linux-${GITHUB_REF_NAME//\//-}.tar"
+          # The self-contained app image, for the Flatpak job (a tar keeps file permissions).
+          tar -C app/build/jpackage -cf build/roarstream-linux-app.tar RoarStream
+
+      - name: Update patch
+        # RoarStream's own jars, signed: what the app downloads for a small update (Settings → Updates).
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./packaging/update/ci.sh make linux
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-image
+          path: build/roarstream-linux-app.tar
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roarstream-linux
+          path: |
+            build/*.deb
+            app/build/distributions/*.tar
+
+      - name: Release notes
+        # Install instructions for every file (.github/release-install.md) above GitHub's generated changes.
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VERSION=$(ls build/*.deb | sed -E 's/.*roarstream-linux_(.+)_amd64\.deb/\1/')
+          # What's new (docs/releases/<version>.md, when there is one) goes first.
+          : > build/release-notes.md
+          if [ -f "docs/releases/${VERSION}.md" ]; then cat "docs/releases/${VERSION}.md" >> build/release-notes.md; echo >> build/release-notes.md; fi
+          sed -e "s/{{TAG}}/${GITHUB_REF_NAME}/g" -e "s/{{VERSION}}/${VERSION}/g" .github/release-install.md >> build/release-notes.md
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/*.deb
+            app/build/distributions/*.tar
+            build/update/*
+          body_path: build/release-notes.md
+          generate_release_notes: true
+
+      - name: Test build (pull requests)
+        # The Linux update patch for the test build (Linux packages themselves come with releases).
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/picture-keys') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'picture-keys')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: test-build
+          target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
+          name: Test build (not a release)
+          prerelease: true
+          make_latest: false
+          files: build/update/*
+
+  android:
+    # The Android app (android/, its own Gradle build): one .apk per CPU type plus a universal one.
+    # After `build`, so the release (with its notes) exists before the APKs are attached.
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Fetch pinned upstream sources
+        run: ./scripts/fetch-upstream.sh
+
+      - name: Release key
+        # From repository secrets (see android/README.md); without them the APKs use a throwaway debug key.
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "CS_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: APKs are signed with a debug key and won't update earlier installs."
+          fi
+
+      - name: Build APKs
+        working-directory: android
+        env:
+          CS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Google Drive backup: the project's Google sign-in client (docs/google-drive-setup.md); empty without it.
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          VERSION_ARG=""
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then VERSION_ARG="-PappVersion=${GITHUB_REF_NAME}"; fi
+          ./gradlew assembleRelease $VERSION_ARG
+          mkdir -p ../build/apk
+          for f in app/build/outputs/apk/release/app-*-release.apk; do
+            abi=$(basename "$f" | sed -E 's/app-(.+)-release\.apk/\1/')
+            cp "$f" "../build/apk/roarstream-android-$abi.apk"
+          done
+          # The version of these APKs, for the apps' update check (a higher version is a newer test build).
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          badging=$("$aapt2" dump badging ../build/apk/roarstream-android-universal.apk | head -1)
+          printf 'versionCode=%s\nversionName=%s\nbuild=%s\n' \
+            "$(echo "$badging" | sed -E "s/.*versionCode='([0-9]+)'.*/\1/")" \
+            "$(echo "$badging" | sed -E "s/.*versionName='([^']+)'.*/\1/")" "${GITHUB_SHA:0:12}" > ../build/apk/roarstream-android.properties
+          cat ../build/apk/roarstream-android.properties
+          ls -la ../build/apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roarstream-android
+          path: build/apk/*.apk
+
+      - name: Update patches
+        # Small in-app updates: a bsdiff patch from the previous build's APK to this one, per CPU type (not the
+        # universal APK), named after the old APK's SHA-256 so each phone finds the one for the copy it has. The app
+        # rebuilds the new APK from its own and checks it against GitHub's SHA-256 before installing.
+        if: startsWith(github.ref, 'refs/tags/') || ((github.event_name == 'push' && github.ref == 'refs/heads/picture-keys') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'picture-keys'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y bsdiff > /dev/null
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            FROM=$(gh release list -R "$GITHUB_REPOSITORY" --exclude-pre-releases --limit 10 --json tagName -q '.[].tagName' | grep -v -x "$GITHUB_REF_NAME" | head -1)
+          else
+            FROM=test-build
+          fi
+          mkdir -p build/old build/old-release build/patches
+          [ -n "$FROM" ] && gh release download "$FROM" -R "$GITHUB_REPOSITORY" -p 'roarstream-android-*.apk' -D build/old || true
+          # A test build also patches from the latest release, so a phone on the release updates in a few MB too.
+          if [[ "$FROM" == test-build ]]; then
+            gh release download -R "$GITHUB_REPOSITORY" -p 'roarstream-android-*.apk' -D build/old-release || true
+          fi
+          for new in build/apk/roarstream-android-*.apk; do
+            name=$(basename "$new")
+            [[ "$name" == *universal* ]] && continue
+            for old in "build/old/$name" "build/old-release/$name"; do
+              [ -f "$old" ] || continue
+              sha=$(sha256sum "$old" | cut -c1-16)
+              [ -f "build/patches/$name.from-$sha.patch" ] || bsdiff "$old" "$new" "build/patches/$name.from-$sha.patch" &
+            done
+          done
+          wait
+          ls -la build/patches
+          # The test build keeps only the patches to its newest APKs.
+          if [[ "$FROM" == test-build ]]; then
+            for a in $(gh release view test-build -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name | select(endswith(".patch"))'); do
+              gh release delete-asset test-build "$a" -R "$GITHUB_REPOSITORY" -y || true
+            done
+          fi
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/apk/*.apk
+            build/apk/roarstream-android.properties
+            build/patches/*.patch
+
+      - name: Test build (pull requests)
+        # A pull request's APKs also go to the "test-build" pre-release, for direct download links (e.g. typed into
+        # Downloader on a TV). A pre-release never counts as the latest release: the apps' update check and the
+        # website's download buttons don't see it.
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/picture-keys') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'picture-keys')  # only the test branch, not small fixes
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: test-build
+          target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
+          name: Test build (not a release)
+          prerelease: true
+          make_latest: false
+          body: |
+            For testing only: commit ${{ github.event.pull_request.head.sha || github.sha }} of the picture-keys branch.
+            Android TV / Fire TV with Downloader: `https://github.com/${{ github.repository }}/releases/download/test-build/roarstream-android-armeabi-v7a.apk` (or `...-arm64-v8a.apk`, or `...-universal.apk` if unsure).
+          files: |
+            build/apk/*.apk
+            build/apk/roarstream-android.properties
+            build/patches/*.patch
+
+  flatpak:
+    # Builds libVLC inside the Freedesktop SDK and packs the app image into a .flatpak.
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-image
+          path: build
+
+      # When Flathub has a newer SDK, the builder updates the one baked into the container image, and on Docker's
+      # layered disk that move fails ("Invalid cross-device link"): the build failed every time an update was out.
+      # Copying the installed runtimes into the container's own writable layer first lets the update go through.
+      - name: Make the preinstalled runtimes updatable
+        run: |
+          cp -a /var/lib/flatpak /var/lib/flatpak.rw
+          rm -rf /var/lib/flatpak
+          mv /var/lib/flatpak.rw /var/lib/flatpak
+
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          manifest-path: packaging/flatpak/io.github.sherazi5110.CloudStreamLinux.yml
+          bundle: roarstream-linux.flatpak
+          cache-key: flatpak-builder-${{ hashFiles('packaging/flatpak/*.yml') }}
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: roarstream-linux.flatpak

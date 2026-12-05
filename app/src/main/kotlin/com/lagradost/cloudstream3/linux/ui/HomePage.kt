@@ -1,0 +1,1036 @@
+package com.lagradost.cloudstream3.linux.ui
+
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageData
+import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.linux.Catalogs
+import com.lagradost.cloudstream3.linux.ContentFilter
+import com.lagradost.cloudstream3.linux.Profiles
+import com.lagradost.cloudstream3.linux.Engine
+import com.lagradost.cloudstream3.linux.Library
+import com.lagradost.cloudstream3.linux.PluginManager
+import com.lagradost.cloudstream3.linux.Settings
+import javafx.animation.AnimationTimer
+import javafx.animation.TranslateTransition
+import javafx.geometry.Pos
+import javafx.scene.Node
+import javafx.scene.input.MouseEvent
+import javafx.scene.control.Button
+import javafx.scene.control.ProgressIndicator
+import javafx.scene.control.ScrollPane
+import javafx.scene.control.TextField
+import javafx.scene.effect.GaussianBlur
+import javafx.scene.image.ImageView
+import javafx.scene.layout.FlowPane
+import javafx.scene.layout.HBox
+import javafx.scene.layout.Region
+import javafx.scene.layout.StackPane
+import javafx.scene.layout.VBox
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import java.util.TreeMap
+import javafx.util.Duration
+
+private const val HOME_FIRST_CONTENT_TIMEOUT_MS = 10_000L
+
+/**
+ * Blurred, darkened backdrop. The image is decoded tiny and stretched, which looks like
+ * a heavy blur at almost no cost; a light GaussianBlur smooths the upscaling.
+ */
+fun backdrop(url: String?, headers: Map<String, String>? = null, darkness: Double = 0.55): Node {
+    val view = ImageView()
+    Images.load(view, url, 96.0, 54.0, headers)
+    view.isPreserveRatio = false
+    view.effect = GaussianBlur(18.0)
+    view.opacity = 1.0 - darkness
+    val holder = StackPane(view).apply { isMouseTransparent = true; minWidth = 0.0; minHeight = 0.0 }
+    view.fitWidthProperty().bind(holder.widthProperty().add(80))
+    view.fitHeightProperty().bind(holder.heightProperty().add(80))
+    holder.clip = javafx.scene.shape.Rectangle().apply {
+        widthProperty().bind(holder.widthProperty()); heightProperty().bind(holder.heightProperty())
+    }
+    return holder
+}
+
+/**
+ * Home: a full-width featured banner under the top bar, then Continue Watching and the
+ * catalogs. The source picker in the top bar chooses one extension or the combined feed.
+ */
+class HomePage : StackPane(), Refreshable, TopBarActions {
+    /** One extension, or the combined feed. */
+    private data class Source(val key: String, val label: String, val apis: List<MainAPI>, val hasHomePage: Boolean = true)
+
+    private val heroHolder = StackPane().apply { minWidth = 0.0 }
+    private val body = VBox(34.0).apply { pad(0.0, 40.0, 48.0, 40.0) }
+    private val scroll = pageScroll(VBox(heroHolder, body))
+    private var savedScrollValue = 0.0
+    private val sections = TreeMap<Int, Node>()
+    private var providers: List<MainAPI> = emptyList()
+    private var sources: List<Source> = emptyList()
+    private var current: Source? = null
+
+    /** The one extension Home shows, for its Search button (null for a combined view). */
+    val searchProvider: String? get() = current?.apis?.singleOrNull()?.name
+    private var job: Job? = null
+    private var hero: Hero? = null
+    private var heroIndex = Int.MAX_VALUE
+    private var historyShelf: Node? = null
+    private var loading = false
+    private var loadingTimedOut = false
+    private var offline = false
+    private val diagnosticsStartedAt = System.nanoTime()
+
+    /** Startup diagnostics are mirrored to stderr and the persistent app log. */
+    private fun homeTrace(event: String) {
+        val elapsed = (System.nanoTime() - diagnosticsStartedAt) / 1_000_000
+        val line = "I/home-startup: +${elapsed}ms $event"
+        System.err.println(line)
+        com.lagradost.cloudstream3.linux.Glitch.step(line)
+    }
+
+    private val sourceButton = button("", null, "topbar-source") { showSourceMenu() }.apply {
+        contentDisplay = javafx.scene.control.ContentDisplay.RIGHT
+        graphic = icon(Icons.EXPAND, 12.0)
+        id = "home-source"
+    }
+
+    init {
+        children += scroll
+        // Keep Home's scroll position when navigation temporarily detaches this page.
+        sceneProperty().addListener { _, _, newScene ->
+            if (newScene != null) {
+                homeTrace("attached to scene")
+                javafx.application.Platform.runLater {
+                    Nav.window.refreshTopBarActions(this)
+                }
+            } else {
+                homeTrace("detached from scene")
+            }
+        }
+        scroll.sceneProperty().addListener { _, oldScene, newScene ->
+            if (newScene == null) {
+                savedScrollValue = scroll.vvalue
+            } else if (oldScene == null) {
+                restoreScrollPosition()
+            }
+        }
+        // Restore the previous session's cards from profile storage before extensions register.
+        restoreSnapshot()
+        homeTrace("constructed sceneAttached=${scene != null} cachedShelves=${sections.size} savedSource=${Settings.lastHomeProvider ?: "<default>"}")
+        // The top bar turns solid once the banner has scrolled away beneath it.
+        scroll.vvalueProperty().addListener { _, _, _ -> updateTopBar() }
+        // Refresh as each extension registers. Waiting for initialLoadComplete made
+        // the entire Home screen blank until every installed extension had finished.
+        ui.launch {
+            PluginManager.version.collect { version ->
+                homeTrace("provider registry changed version=$version")
+                refreshProviders()
+            }
+        }
+        ui.launch {
+            PluginManager.initialLoadComplete.collect { ready ->
+                homeTrace("initial extension/add-on load complete=$ready")
+                if (ready) refreshProviders(force = true)
+            }
+        }
+        // Keep the Home history shelf current even while Home is detached (for example,
+        // while a title/player or the full History page is open). The scene guard here
+        // dropped valid playback updates, leaving the shelf stale until the next launch.
+        Library.onChange { ui.launch { renderContinue() } }
+        // Catalog edits rebuild the available sources, but must not discard the user's selection.
+        Catalogs.onChange { ui.launch { refreshProviders(force = true) } }
+        // One bounded discovery retry catches a missed/late provider-registration notification
+        // without repeatedly restarting provider network requests.
+        ui.launch {
+            delay(15_000)
+            if (scene != null && current == null && sections.isEmpty()) {
+                homeTrace("startup recovery probe: no source selected after 15s; rediscovering providers")
+                refreshProviders(force = true)
+            }
+        }
+    }
+
+    private val refreshButton = button("", Icons.REFRESH, "topbar-source") { refresh() }.apply {
+        id = "home-refresh"
+        tooltip("Refresh Home (⌘R)")
+    }
+
+    override fun topBarActions(): List<Node> = listOf(refreshButton, sourceButton)
+
+    /** Reload the selected Home source while keeping the current shelves visible. */
+    fun refresh() {
+        val active = current
+        if (active != null) select(active, force = true, preserveSnapshot = true)
+        else refreshProviders(force = true)
+    }
+
+    /** Startup recovery without cancelling a Home request that is already in progress. */
+    fun ensureStartupReady() {
+        if (current == null || (sections.isEmpty() && !loading)) {
+            refreshProviders(force = true)
+        }
+    }
+
+    private fun updateTopBar() {
+        if (scene == null) return
+        val offset = scroll.vvalue * ((scroll.content as Region).height - scroll.viewportBounds.height).coerceAtLeast(0.0)
+        Nav.window.setTopBarSolid(hero == null || offset > heroHolder.height - TopBar.HEIGHT - 40)
+    }
+
+    override fun onShow() {
+        homeTrace("onShow providers=${providers.size} sources=${sources.size} selected=${current?.key} shelves=${sections.size} loading=$loading")
+        renderContinue()
+        render()
+        hero?.resume()
+        // Re-rendering Home can change the content height; restore after JavaFX lays it out.
+        restoreScrollPosition()
+    }
+
+    private fun restoreScrollPosition() {
+        javafx.application.Platform.runLater {
+            if (scroll.scene != null) {
+                scroll.applyCss()
+                scroll.layout()
+                scroll.vvalue = savedScrollValue
+            }
+        }
+    }
+
+    private fun showSourceMenu() {
+        // Open immediately from the current source snapshot. Provider discovery can be
+        // expensive while extensions initialise, so it only runs from explicit refresh.
+
+        // Respect the order the user previously arranged and persisted in Settings.
+        // Missing/new sources are appended without disturbing the saved sequence.
+        val orderedSources = (Settings.homeSourceOrder.mapNotNull { key -> sources.firstOrNull { it.key == key } } +
+            sources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
+
+        val filter = TextField().apply {
+            promptText = "Search sources…"
+            styleClass += "popover-search"
+            prefWidth = 460.0
+            minWidth = 460.0
+            isFocusTraversable = true
+        }
+        val list = VBox(0.0)
+        val rows = mutableListOf<Node>()
+
+        fun renderRows() {
+            val visibleRows = rows.filter { it.isVisible && it.isManaged }
+            val children = mutableListOf<Node>()
+            visibleRows.forEachIndexed { index, row ->
+                children += row
+                if (index < visibleRows.lastIndex) children += Popover.separator()
+            }
+            list.children.setAll(children)
+        }
+
+        fun moveSource(key: String, destination: Int) {
+            val from = orderedSources.indexOfFirst { it.key == key }
+            if (from < 0 || orderedSources.isEmpty()) return
+            val to = destination.coerceIn(0, orderedSources.lastIndex)
+            if (from == to) return
+            val source = orderedSources.removeAt(from)
+            orderedSources.add(to, source)
+            val row = rows.removeAt(from)
+            rows.add(to, row)
+            rows.forEachIndexed { index, item ->
+                (item as? HBox)?.children?.firstOrNull()?.let { number ->
+                    (number as? javafx.scene.control.Label)?.text = (index + 1).toString()
+                }
+            }
+            Settings.homeSourceOrder = orderedSources.map { it.key }
+            renderRows()
+        }
+
+        fun reorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
+            alignment = Pos.CENTER_RIGHT
+            fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                children += label(symbol, "muted").apply {
+                    style = "-fx-font-size: 15px; -fx-padding: 5 6 5 6; -fx-cursor: hand;"
+                    tooltip(description)
+                    setOnMousePressed { it.consume() }
+                    setOnMouseClicked {
+                        it.consume()
+                        val index = orderedSources.indexOfFirst { source -> source.key == key }
+                        if (index >= 0) moveSource(key, destination(index))
+                    }
+                }
+            }
+            control("⇈", "Move to top") { 0 }
+            control("↑", "Move up") { it - 1 }
+            control("↓", "Move down") { it + 1 }
+            control("⇊", "Move to bottom") { orderedSources.lastIndex }
+
+            val position = TextField().apply {
+                promptText = "No."
+                prefWidth = 48.0
+                minWidth = 48.0
+                maxWidth = 48.0
+                alignment = Pos.CENTER
+                tooltip("Enter a position (1–" + orderedSources.size + ") and press Enter")
+                setOnMousePressed { it.consume() }
+                setOnMouseClicked { it.consume() }
+                setOnAction {
+                    val requested = text.trim().toIntOrNull()
+                    if (requested == null || requested !in 1..orderedSources.size) {
+                        Toasts.show("Enter a position from 1 to " + orderedSources.size)
+                    } else {
+                        moveSource(key, requested - 1)
+                        clear()
+                    }
+                }
+            }
+            children += position
+        }
+
+        orderedSources.forEachIndexed { sourceIndex, src ->
+            val plugin = if (src.key == FEED) null else PluginManager.loaded.values.firstOrNull { loaded ->
+                loaded.providers.any { provider -> src.apis.any { it === provider } }
+            }
+            val repositoryLabel = plugin?.data?.repositoryUrl?.let { url ->
+                runCatching {
+                    val uri = java.net.URI(url)
+                    val segments = uri.path.trim('/').split('/').filter { it.isNotBlank() }
+                    val repoName = if (segments.lastOrNull()?.equals("repo.json", ignoreCase = true) == true) {
+                        segments.getOrNull(1) ?: uri.host ?: url
+                    } else {
+                        segments.lastOrNull() ?: uri.host ?: url
+                    }
+                    repoName.replace('-', ' ').replace('_', ' ')
+                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                }.getOrDefault(url)
+            }
+            val sourceTitle = label(src.label, "popover-text")
+            val sourceOrigin = label(
+                when {
+                    src.key == FEED -> "${src.apis.size} extensions"
+                    !src.hasHomePage -> "LIVE ONLY · available in Live TV"
+                    else -> repositoryLabel ?: "Extension"
+                },
+                "faint", "small"
+            )
+            val sourceText = VBox(3.0, sourceTitle, sourceOrigin).apply {
+                alignment = Pos.CENTER_LEFT
+                minWidth = 0.0
+                HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+            }
+            val row = javafx.scene.layout.HBox(
+                10.0,
+                label("${sourceIndex + 1}", "muted", "small").apply {
+                    minWidth = 24.0
+                    alignment = Pos.CENTER
+                },
+                if (src.key == FEED) icon(Icons.APPS, 18.0)
+                else if (!src.hasHomePage) label("LIVE", "provider-badge", "small-badge").apply {
+                    style = "-fx-background-color: rgba(31, 166, 126, 0.24); -fx-text-fill: #75e0bd; -fx-background-radius: 6; -fx-padding: 4 7 4 7;"
+                }
+                else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
+                sourceText
+            ).apply {
+                alignment = Pos.CENTER_LEFT
+                styleClass += "popover-row"
+                if (src == current) styleClass += "selected"
+                if (!src.hasHomePage) style = "-fx-background-color: rgba(31, 166, 126, 0.10); -fx-background-radius: 8;"
+                minHeight = 56.0
+                onClick {
+                    Nav.window.closeOverlay()
+                    if (src.hasHomePage) select(src)
+                    else {
+                        Nav.window.show(Tab.LIVE)
+                        Toasts.show("${src.label} is a Live TV provider")
+                    }
+                }
+            }
+            if (!Profiles.isKids && src.hasHomePage) {
+                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
+                    styleClass += "popover-tune"
+                    tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
+                    setOnMousePressed { it.consume() }
+                    setOnMouseClicked {
+                        it.consume()
+                        Nav.window.closeOverlay()
+                        Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
+                    }
+                }
+            }
+            row.children += reorderControls(src.key)
+            rows += row
+        }
+
+        fun applyFilter() {
+            val query = filter.text.trim()
+            rows.forEachIndexed { index, row ->
+                row.isVisible = orderedSources[index].label.contains(query, ignoreCase = true)
+                row.isManaged = row.isVisible
+            }
+            renderRows()
+        }
+        filter.textProperty().addListener { _, _, _ -> applyFilter() }
+        applyFilter()
+
+        val listScroll = ScrollPane(list).apply {
+            isFitToWidth = true
+            isPannable = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+            prefViewportHeight = (Nav.window.height - 250.0).coerceIn(180.0, 460.0)
+            maxHeight = prefViewportHeight
+            styleClass += "popover-source-scroll"
+        }
+        val menuRows = mutableListOf<Node>(filter, listScroll)
+        if (!Profiles.isKids) menuRows += Popover.row(icon(Icons.TUNE, 18.0), "Customize home…") { Nav.window.showOverlay(HomeManager(providers, null)) }
+        menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Refresh extension list") {
+            Nav.window.closeOverlay()
+            refreshProviders(force = true)
+            javafx.application.Platform.runLater { showSourceMenu() }
+        }
+        Popover.show(sourceButton, VBox(8.0, *menuRows.toTypedArray()).apply {
+            styleClass += "popover"
+            padding = javafx.geometry.Insets(10.0)
+            prefWidth = 500.0
+            minWidth = 500.0
+            maxWidth = 500.0
+        })
+        // Open the picker at the currently selected extension, not at the top of
+        // the user's manually arranged list. Recalculate after JavaFX has laid it out.
+        val selectedIndex = orderedSources.indexOfFirst { it.key == current?.key }
+        if (selectedIndex >= 0) {
+            javafx.application.Platform.runLater {
+                listScroll.applyCss()
+                listScroll.layout()
+                val selectedRow = rows.getOrNull(selectedIndex)
+                val scrollableHeight = list.height - listScroll.viewportBounds.height
+                if (selectedRow != null && scrollableHeight > 0.0) {
+                    listScroll.vvalue = (selectedRow.layoutY / scrollableHeight).coerceIn(0.0, 1.0)
+                }
+            }
+        }
+        filter.requestFocus()
+    }
+
+    private fun restoreSnapshot() {
+        val wanted = Settings.lastHomeProvider
+        val entries = com.lagradost.cloudstream3.linux.HomeCache.snapshot()
+            .filter { wanted.isNullOrBlank() || wanted == FEED || it.provider == wanted }
+        entries.forEach { entry ->
+            entry.response.items.forEachIndexed { index, row ->
+                val filtered = row.copy(list = ContentFilter.filter(row.list))
+                if (filtered.list.isNotEmpty()) sections[entry.order + index] = cachedShelf(entry.provider, filtered)
+            }
+        }
+        if (sections.isNotEmpty()) {
+            sourceButton.text = wanted?.takeIf { it != FEED } ?: "My feed"
+            sourceButton.isVisible = true
+            render()
+        }
+    }
+
+    /** Cached cards can render before their extension is registered; resolve clicks lazily. */
+    private fun cachedShelf(provider: String, list: com.lagradost.cloudstream3.HomePageList): Node =
+        Shelf(list.name, trailing = label(provider, "tag")).apply {
+            list.list.forEach { item ->
+                add(PosterCard.of(item) {
+                    val api = Engine.provider(provider)
+                    if (api != null) Nav.open(api, item)
+                    else Toasts.show("$provider is still starting. Try again in a moment.")
+                })
+            }
+        }
+
+    private fun refreshProviders(force: Boolean = false) {
+        // Provider registration is incremental: resolve the saved source as soon as it
+        // appears instead of waiting for every installed extension to finish loading.
+        // The source picker is an installed-provider inventory, not the current profile's
+        // content-filtered provider list. Keep restricted providers visible; content itself
+        // remains filtered by ContentFilter in Engine.home/search.
+        val all = Engine.allProviders()
+        val fresh = all.filter { it.hasMainPage }
+        homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); names=${all.joinToString { it.name + if (it.hasMainPage) "" else " [LIVE ONLY]" }} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
+        val feed = Catalogs.feedProviders(fresh).takeIf { Catalogs.multiFeed && it.isNotEmpty() }
+        val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) + all.map { Source(it.name, it.name, listOf(it), it.hasMainPage) }
+        if (!force && fresher == sources && current != null) return
+        val activeKey = current?.key
+        providers = fresh
+        sources = fresher
+
+        // A newly registered extension changes the source menu, not the user's active
+        // source. Keep already-rendered cards visible instead of restarting its request.
+        if (activeKey != null) {
+            val active = sources.firstOrNull { it.key == activeKey }
+            if (active != null) {
+                current = active
+                sourceButton.text = active.label
+                sourceButton.isVisible = sources.size > 1 || active.key == FEED
+                render()
+                // The final startup-ready signal is also a recovery point: if an earlier
+                // attempt failed before producing any shelf, retry the selected source once.
+                if (force && sections.isEmpty() && !loading) {
+                    homeTrace("retrying selected source after provider registry refresh: ${active.key}")
+                    select(active, force = true, preserveSnapshot = true)
+                }
+                return
+            }
+        }
+
+        val wanted = Settings.lastHomeProvider
+        val preferred = sources.indexOfFirst { it.key == wanted && it.hasHomePage }
+
+        when {
+            preferred >= 0 -> select(sources[preferred], force = true, preserveSnapshot = true)
+            wanted.isNullOrBlank() -> sources.firstOrNull()?.let { select(it, force = true) }
+                ?: run {
+                    current = null; job?.cancel(); sections.clear(); hero?.stop(); hero = null; loading = false
+                    sourceButton.isVisible = false
+                    render()
+                }
+            else -> {
+                // A previously selected provider may be temporarily absent while an add-on
+                // is restoring, or may have been uninstalled. Never replace that preference
+                // with the first alphabetic provider (commonly Cinemeta).
+                // Keep the persisted Home snapshot while the saved provider is still loading.
+                current = null
+                job?.cancel()
+                hero?.stop()
+                hero = null
+                loading = false
+                sourceButton.text = "Restoring saved source"
+                sourceButton.isVisible = true
+                render()
+            }
+        }
+    }
+
+    private fun select(source: Source, force: Boolean = false, preserveSnapshot: Boolean = false) {
+        if (source == current && !force) return
+        homeTrace("select source=${source.key} apis=${source.apis.joinToString { it.name }} catalogs=${source.apis.sumOf { Catalogs.enabled(it).size }} force=$force preserveSnapshot=$preserveSnapshot")
+        current = source
+        sourceButton.text = source.label
+        sourceButton.isVisible = sources.size > 1 || source.key == FEED
+        Settings.lastHomeProvider = source.key
+        source.apis.singleOrNull()?.let { api ->
+            PluginManager.loaded.values.firstOrNull { plugin -> plugin.providers.any { it === api } }
+                ?.data?.internalName?.let { Settings.lastHomePlugin = it }
+        }
+        job?.cancel()
+        if (!preserveSnapshot) sections.clear()
+        hero?.stop()
+        hero = null
+        heroIndex = Int.MAX_VALUE
+        loading = true
+        loadingTimedOut = false
+        offline = false
+        render()
+        job = ui.launch {
+            var slowLoadTimer: Job? = null
+            try {
+                // Let JavaFX paint any restored snapshot before provider/network work starts.
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    val firstPaint = object : AnimationTimer() {
+                        private var pulses = 0
+                        override fun handle(now: Long) {
+                            if (++pulses < 2) return
+                            stop()
+                            if (continuation.isActive) continuation.resume(Unit)
+                        }
+                    }
+                    continuation.invokeOnCancellation { firstPaint.stop() }
+                    firstPaint.start()
+                }
+                homeTrace("first JavaFX paint reached for ${source.key}")
+
+                // Do not leave skeleton cards spinning indefinitely. This timer only changes
+                // the UI; the provider request continues and a late response can still populate Home.
+                slowLoadTimer = launch {
+                    delay(HOME_FIRST_CONTENT_TIMEOUT_MS)
+                    if (sections.isEmpty() && loading) {
+                        homeTrace("first-content timeout source=${source.key} catalogs=${source.apis.sumOf { Catalogs.enabled(it).size }}")
+                        loading = false
+                        loadingTimedOut = true
+                        render()
+                    }
+                }
+                val mixed = source.apis.size > 1
+                var receivedRows = 0
+                Engine.home(source.apis).collect { row ->
+                    val items = row.list.list
+                    if (items.isEmpty()) {
+                        homeTrace("empty catalog row provider=${row.api.name} section=${row.list.name}")
+                        return@collect
+                    }
+                    receivedRows++
+                    if (receivedRows == 1) homeTrace("first catalog row provider=${row.api.name} section=${row.list.name} items=${items.size}")
+                    slowLoadTimer?.cancel()
+                    loading = false
+                    loadingTimedOut = false
+                    if (row.order <= heroIndex) {
+                        hero?.stop()
+                        hero = Hero(row.api, items.take(if (Settings.heroSlider) 6 else 1), row.list.name)
+                        heroIndex = row.order
+                    }
+                    sections[row.order] = shelf(row.copy(list = row.list.copy(list = items)), mixed)
+                    render()
+                }
+                homeTrace("catalog flow completed source=${source.key} rows=$receivedRows shelves=${sections.size}")
+                loading = false
+                loadingTimedOut = false
+                offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
+                render()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                homeTrace("catalog load cancelled source=${source.key}")
+                throw cancelled
+            } catch (failure: Throwable) {
+                homeTrace("catalog load failed source=${source.key}: ${failure.javaClass.simpleName}: ${failure.message}")
+                loading = false
+                loadingTimedOut = false
+                offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
+                render()
+            } finally {
+                slowLoadTimer?.cancel()
+            }
+        }
+    }
+
+    private fun renderContinue() {
+        val recent = Library.history()
+        historyShelf = if (recent.isEmpty()) null else Shelf(
+            "History",
+            trailing = label("Clear", "link-button").onClick {
+                Library.clearHistory()
+                historyShelf = null
+                render()
+                Toasts.show("Watch history cleared")
+            },
+        ).apply {
+            recent.take(5).forEach { e ->
+                val detail = e.episodeLabel ?: if (e.finished) "Watched" else
+                    "In progress · ${((e.duration - e.position).coerceAtLeast(0.0) / 60).toInt()} min left"
+                add(HistoryCard(e.name, detail, e.posterUrl, e.progress, {
+                    Nav.open(e.apiName, e.url, e.name, e.posterUrl)
+                }, {
+                    Library.removeHistory(e.apiName, e.url)
+                }))
+            }
+            add(StackPane(Button("Show\nall").apply {
+                styleClass += "history-show-all"
+                isFocusTraversable = false
+                minWidth = 92.0
+                minHeight = 160.0
+                maxWidth = Double.MAX_VALUE
+                maxHeight = Double.MAX_VALUE
+                setOnAction { Nav.window.push(HistoryPage()) }
+            }).apply {
+                alignment = Pos.CENTER
+                minWidth = 92.0
+                prefWidth = 92.0
+                maxWidth = 92.0
+                minHeight = 160.0
+                prefHeight = 160.0
+                maxHeight = 160.0
+            })
+        }
+        render()
+    }
+
+    private fun render() {
+        val nodes = mutableListOf<Node>()
+        val ready = PluginManager.initialLoadComplete.value
+        val noProviders = providers.isEmpty() && ready && !PluginManager.progress.value.running
+        when {
+            !ready && current == null && sections.isEmpty() -> nodes += emptyState(Icons.EXTENSION, "Restoring your Home source",
+                "RoarStream is still loading your installed extensions. Your saved source may appear as soon as its extension is ready.")
+            noProviders && Profiles.isKids -> nodes += emptyState(Icons.FACE, "Nothing here yet",
+                "Ask a grown-up to allow some extensions for this profile (Manage profiles → edit → Allowed extensions).")
+            noProviders -> nodes += emptyState(
+                Icons.EXTENSION, "No extensions yet",
+                "Add a CloudStream repository or a Stremio add-on to fill your home screen. CloudStream repositories for Android work here unchanged.",
+                button("Open Extensions", Icons.EXTENSION, "btn-accent") { Nav.window.show(Tab.EXTENSIONS) },
+            )
+        }
+        val h = hero
+        if (h != null) {
+            heroHolder.children.setAll(h)
+            // The first row tucks up into the banner's fade, as on streaming sites.
+            VBox.setMargin(body, javafx.geometry.Insets(-86.0, 0.0, 0.0, 0.0))
+        } else {
+            heroHolder.children.setAll(Region().apply { minHeight = TopBar.HEIGHT + 12 })
+            VBox.setMargin(body, javafx.geometry.Insets.EMPTY)
+        }
+        historyShelf?.let { nodes += it }
+        nodes += sections.values
+        // A provider missing during incremental startup is not necessarily unavailable:
+        // its extension may simply be later in the restore queue. Only report it missing
+        // after PluginManager has finished the complete initial load.
+        if (ready && current == null && !Settings.lastHomeProvider.isNullOrBlank() && providers.isNotEmpty()) {
+            nodes += emptyState(Icons.EXTENSION, "Your saved Home source isn't available",
+                "RoarStream kept your previous selection. Install or enable that extension, or choose another source from the Home source menu.")
+        }
+        if (loading) {
+            if (sections.isEmpty()) repeat(3) { nodes += skeletonShelf() }
+            else nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading more sections…", "muted"))
+        } else if (loadingTimedOut && current != null && sections.isEmpty()) {
+            nodes += emptyState(Icons.INFO, "This source is taking longer than expected",
+                "The provider hasn't returned its Home catalog yet. You can keep waiting or retry; a late response will still appear.",
+                button("Retry", Icons.REFRESH, "btn-accent") { current?.let { select(it, force = true, preserveSnapshot = true) } })
+        } else if (current != null && sections.isEmpty()) {
+            val all = current?.apis.orEmpty()
+            nodes += if (all.isNotEmpty() && all.all { Catalogs.enabled(it).isEmpty() }) emptyState(Icons.TUNE, "All catalogs are hidden",
+                "You turned off every catalog for ${current?.label}.",                button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
+            else if (offline) offlineState { current?.let { select(it, force = true) } }
+            else {
+                val failures = all.mapNotNull { api -> Engine.homeFailure(api.name)?.let { api.name + ": " + it } }
+                val detail = failures.take(3).joinToString("\n")
+                val message = if (detail.isNotBlank()) (current?.label ?: "Provider") + " failed to load its Home catalog.\n\n" + detail else (current?.label ?: "Provider") + " returned no home sections. The provider returned an empty response; check its site/API or try Search."
+                emptyState(Icons.INFO, if (failures.isNotEmpty()) "Provider error" else "Nothing here", message)
+            }
+        }
+        updateBodyChildren(nodes)
+        javafx.application.Platform.runLater { updateTopBar() }
+    }
+
+    /**
+     * Reconcile the visible shelves instead of clearing and re-adding every child on
+     * each catalog response. Keeping the unchanged prefix and suffix attached avoids
+     * needless scene-graph churn and preserves the existing cards while new rows arrive.
+     */
+    private fun updateBodyChildren(nodes: List<Node>) {
+        val children = body.children
+        var prefix = 0
+        while (prefix < children.size && prefix < nodes.size && children[prefix] === nodes[prefix]) {
+            prefix++
+        }
+
+        var oldEnd = children.size - 1
+        var newEnd = nodes.size - 1
+        while (oldEnd >= prefix && newEnd >= prefix && children[oldEnd] === nodes[newEnd]) {
+            oldEnd--
+            newEnd--
+        }
+
+        if (oldEnd < prefix && newEnd < prefix) return
+        if (oldEnd >= prefix) children.subList(prefix, oldEnd + 1).clear()
+        if (newEnd >= prefix) children.addAll(prefix, nodes.subList(prefix, newEnd + 1))
+    }
+
+    private fun shelf(row: Engine.HomeSection, mixed: Boolean): Node {
+        val (_, api, section, list) = row
+        return Shelf(list.name, onViewAll = { Nav.window.push(GridPage(api, list.name, section, list.list)) },
+            trailing = if (mixed) label(api.name, "tag") else null).apply {
+            list.list.forEach { item -> add(PosterCard.of(item) { Nav.open(api, item) }) }
+        }
+    }
+
+    companion object {
+        const val FEED = "__feed__"
+
+        /** Full details for featured titles (backdrop, logo, plot…), kept for the session. */
+        private val details = object : LinkedHashMap<String, com.lagradost.cloudstream3.LoadResponse>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, com.lagradost.cloudstream3.LoadResponse>) = size > 40
+        }
+        /** TMDB etc. for featured titles whose extension lacks artwork. */
+        private val extras = java.util.concurrent.ConcurrentHashMap<String, com.lagradost.cloudstream3.linux.Metadata.Info>()
+    }
+
+    /**
+     * The featured banner across the full width, rotating through the first catalog's top
+     * titles every 9 s. Each title's details load in the background for a wide backdrop,
+     * logo and plot; until then (or without them) the poster stands in.
+     */
+    private inner class Hero(private val api: MainAPI, private val items: List<SearchResponse>, private val rowName: String) : StackPane() {
+        private var index = 0
+        private val slides = StackPane()
+        private val dots = hbox(7.0).apply {
+            alignment = Pos.CENTER_RIGHT
+            isPickOnBounds = false
+            maxHeight = Region.USE_PREF_SIZE
+            maxWidth = Region.USE_PREF_SIZE
+        }
+        private val timer = javafx.animation.Timeline(javafx.animation.KeyFrame(javafx.util.Duration.seconds(9.0), {
+            if (onScreen() && inView()) show(index + 1)
+        })).apply { cycleCount = javafx.animation.Animation.INDEFINITE }
+
+        /** Whether some of the banner is visible in the page (not scrolled away). */
+        private fun inView(): Boolean {
+            val b = localToScene(layoutBounds) ?: return false
+            return b.maxY > TopBar.HEIGHT + 20
+        }
+
+        /**
+         * Before a slide is removed: if it has the keyboard focus (e.g. its Play button was clicked), give the
+         * focus to the banner itself. Otherwise JavaFX moves the focus to the next button and the page scrolls
+         * to it, which threw the page back to the top every few seconds while scrolling.
+         */
+        private fun keepFocus() {
+            val owner = scene?.focusOwner ?: return
+            if (generateSequence(owner) { it.parent }.any { it === slides }) requestFocus()
+        }
+        private val loads = mutableListOf<Job>()
+
+        init {
+            styleClass += "hero-full"
+            // Tall, but leave room for the first row to peek in.
+            val height = Nav.window.heightProperty().map { (it.toDouble() * 0.74).coerceIn(500.0, 760.0) }
+            minHeightProperty().bind(height); prefHeightProperty().bind(height); maxHeightProperty().bind(height)
+            minWidth = 0.0
+            // A soft mask: the banner itself fades out at the bottom, so it melts into any
+            // background (the glass backdrop and wallpapers too, not only plain colours).
+            clip = javafx.scene.shape.Rectangle().apply {
+                widthProperty().bind(this@Hero.widthProperty()); heightProperty().bind(this@Hero.heightProperty())
+                fill = javafx.scene.paint.LinearGradient(0.0, 0.0, 0.0, 1.0, true, javafx.scene.paint.CycleMethod.NO_CYCLE,
+                    javafx.scene.paint.Stop(0.0, javafx.scene.paint.Color.BLACK), javafx.scene.paint.Stop(0.78, javafx.scene.paint.Color.BLACK),
+                    javafx.scene.paint.Stop(1.0, javafx.scene.paint.Color.TRANSPARENT))
+            }
+            children += slides
+            if (items.size > 1) {
+                children += dots
+                StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
+                StackPane.setMargin(dots, javafx.geometry.Insets(0.0, 44.0, 124.0, 0.0))
+            }
+            slides.children += slide(0)
+            renderDots()
+            if (items.size > 1) timer.play()
+            // Fetch details for the first slides ahead of time.
+            items.take(2).forEach { fetch(it) }
+        }
+
+        private fun onScreen(): Boolean =
+            scene?.window?.isShowing == true && generateSequence(this as Node) { it.parent }.all { it.isVisible }
+
+        private fun fetch(item: SearchResponse) {
+            if (synchronized(details) { details[item.url] } != null) return
+            loads += ui.launch {
+                val r = runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { Engine.load(api, item.url) } }.getOrNull() ?: return@launch
+                synchronized(details) { details[item.url] = r }
+                // Upgrade the slide on screen in place.
+                if (items.getOrNull(index)?.url == item.url) { keepFocus(); slides.children.setAll(slide(index)) }
+                val m = com.lagradost.cloudstream3.linux.Metadata
+                if (m.hasTmdb || m.cinemeta || m.anilist) {
+                    runCatching { m.details(r) }.getOrNull()?.let { extras[item.url] = it }
+                    if (items.getOrNull(index)?.url == item.url && extras[item.url] != null) { keepFocus(); slides.children.setAll(slide(index)) }
+                }
+            }
+        }
+
+        fun show(i: Int) {
+            index = (i + items.size) % items.size
+            val next = slide(index).apply { opacity = 0.0 }
+            val old = slides.children.lastOrNull()
+            slides.children += next
+            javafx.animation.FadeTransition(javafx.util.Duration.millis(700.0), next).apply {
+                toValue = 1.0
+                setOnFinished { old?.let { keepFocus(); slides.children.remove(it) } }
+                play()
+            }
+            renderDots()
+            timer.playFromStart()
+            items.getOrNull(index + 1)?.let { fetch(it) }
+        }
+
+        fun resume() { if (items.size > 1) timer.play() }
+
+        private fun renderDots() {
+            dots.children.setAll(items.indices.map { i ->
+                Region().apply {
+                    styleClass += "hero-dot"
+                    if (i == index) styleClass += "active"
+                    onClick { if (i != index) show(i) }
+                }
+            })
+        }
+
+        fun stop() {
+            timer.stop()
+            loads.forEach { it.cancel() }
+        }
+
+        private fun slide(i: Int): Node {
+            val item = items[i]
+            val r = synchronized(details) { details[item.url] }
+            val ex = extras[item.url]
+            val art = com.lagradost.cloudstream3.linux.Metadata.artwork
+            val wide = r?.backgroundPosterUrl ?: ex?.backdrop?.takeIf { art }
+            val layers = mutableListOf<Node>()
+            if (wide != null) {
+                // The backdrop covers the banner (like CSS background-size: cover), anchored top right.
+                val view = ImageView()
+                Images.load(view, wide, 1600.0, 900.0, r?.posterHeaders?.takeIf { r.backgroundPosterUrl != null })
+                val holder = StackPane(view).apply { minWidth = 0.0; minHeight = 0.0; alignment = Pos.TOP_RIGHT; isMouseTransparent = true }
+                val cover = javafx.beans.binding.Bindings.createDoubleBinding({
+                    maxOf(holder.width, holder.height * 16 / 9)
+                }, holder.widthProperty(), holder.heightProperty())
+                view.fitWidthProperty().bind(cover)
+                view.fitHeightProperty().bind(cover.multiply(9.0 / 16))
+                layers += holder
+            } else {
+                layers += backdrop(item.posterUrl, item.posterHeaders, 0.25)
+            }
+            layers += Region().apply { styleClass += "hero-shade-left"; isMouseTransparent = true }
+            layers += Region().apply { styleClass += "hero-shade-bottom"; isMouseTransparent = true }
+            layers += Region().apply { styleClass += "hero-shade-top"; isMouseTransparent = true }
+
+            val title: Node = (r?.logoUrl ?: ex?.logo?.takeIf { art })?.let { logo ->
+                val view = ImageView().apply { isPreserveRatio = true; fitWidth = 460.0; fitHeight = 150.0 }
+                view.image = javafx.scene.image.Image(logo, 920.0, 300.0, true, true, true)
+                StackPane(view).apply { alignment = Pos.BOTTOM_LEFT; maxWidth = 460.0; minHeight = 90.0 }
+            } ?: label(r?.name ?: item.name, "hero-big-title").apply { isWrapText = true; maxWidth = 640.0 }
+            val type = r?.type ?: item.type
+            val episodes = (r as? com.lagradost.cloudstream3.EpisodeResponse)?.let { Engine.playables(r) }
+            val seasons = episodes?.mapNotNull { it.season }?.distinct()?.size?.takeIf { it > 0 }
+            val meta = hbox(14.0).apply {
+                styleClass += "hero-meta-row"
+                (r?.year ?: (item as? com.lagradost.cloudstream3.MovieSearchResponse)?.year)?.let { children += label("$it", "hero-meta-item") }
+                when {
+                    seasons != null && seasons > 1 -> children += label("$seasons Seasons", "hero-meta-item")
+                    episodes != null && episodes.size > 1 -> children += label("${episodes.size} Episodes", "hero-meta-item")
+                    (r?.duration ?: 0) > 0 -> children += label(r!!.duration!!.let { d -> if (d >= 60) "${d / 60}h ${d % 60}m" else "${d}m" }, "hero-meta-item")
+                }
+                (r?.contentRating ?: ex?.contentRating)?.takeIf { it.isNotBlank() }?.let { children += label(it, "hero-rating") }
+                when {
+                    ex?.tmdbVote != null -> children += label("TMDB %.1f".format(ex.tmdbVote), "hero-meta-item")
+                    ex?.imdbRating != null -> children += label("IMDb %.1f".format(ex.imdbRating), "hero-meta-item")
+                    else -> (r?.score ?: item.score)?.toDouble(10)?.takeIf { it > 0 }?.let { children += label("★ %.1f".format(it), "hero-meta-item") }
+                }
+                if (children.isEmpty()) type?.let { children += label(typeName(it), "hero-meta-item") }
+            }
+            val rank = hbox(10.0, icon(Icons.TV, 22.0).apply { styleClass += "text-icon" }, label("#${i + 1} in $rowName", "hero-rank"))
+            val plot = (r?.plot?.takeIf { it.isNotBlank() } ?: ex?.overview)?.let { label(it, "hero-plot").apply { isWrapText = true; maxWidth = 560.0; maxHeight = 72.0 } }
+            val play = button("Play", Icons.PLAY, "hero-play") { play(item, r) }
+            val info = button("More Info", Icons.INFO, "hero-info") { Nav.open(api, item) }
+            val text = vbox(16.0, *listOfNotNull(title, meta, rank, plot, hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0)).toTypedArray()).apply {
+                alignment = Pos.BOTTOM_LEFT
+                maxWidth = 680.0
+                isPickOnBounds = false
+            }
+            val textLayer = StackPane(text).apply { alignment = Pos.BOTTOM_LEFT; pad(TopBar.HEIGHT + 20, 40.0, 128.0, 40.0); isPickOnBounds = false }
+            layers += textLayer
+            if (wide == null) {
+                // Without a wide picture, the poster stands on the right, as before.
+                val poster = ImageView()
+                Images.load(poster, item.posterUrl, 230.0, 345.0, item.posterHeaders)
+                val frame = StackPane(poster).apply { styleClass += "poster-frame"; setMaxSize(230.0, 345.0) }
+                roundedClip(frame, 14.0)
+                frame.style = "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.8), 34, 0.2, 0, 10);"
+                layers += StackPane(frame).apply { alignment = Pos.CENTER_RIGHT; pad(TopBar.HEIGHT, 72.0, 110.0, 0.0); isPickOnBounds = false }
+            }
+            return StackPane(*layers.toTypedArray()).apply { minWidth = 0.0 }
+        }
+
+        private fun play(item: SearchResponse, r: com.lagradost.cloudstream3.LoadResponse?) {
+            val playables = r?.let { Engine.playables(it) }.orEmpty()
+            val target = r?.let { playTarget(api.name, item.url, playables) }
+            if (r != null && target != null) Playback.open(api, r, target) else Nav.open(api, item)
+        }
+    }
+}
+
+private fun typeName(t: com.lagradost.cloudstream3.TvType) = when (t) {
+    com.lagradost.cloudstream3.TvType.TvSeries -> "Series"
+    com.lagradost.cloudstream3.TvType.AnimeMovie -> "Anime film"
+    com.lagradost.cloudstream3.TvType.AsianDrama -> "Drama"
+    else -> t.name
+}
+
+/**
+ * "View all" for one home section. Pages load by themselves while scrolling (and while the
+ * grid doesn't fill the window yet) until the extension has nothing more.
+ */
+class GridPage(
+    private val api: MainAPI,
+    title: String,
+    private val section: MainPageData,
+    first: List<SearchResponse>,
+) : StackPane(), Disposable {
+    private val grid = FlowPane(18.0, 22.0)
+    private var page = 1
+    private var loading = false
+    private var finished = false
+    private val seen = HashSet<String>()
+    private val spinner = ProgressIndicator().apply { setPrefSize(22.0, 22.0); setMaxSize(22.0, 22.0) }
+    private val status = label("", "muted")
+    private val retry = button("Try again", Icons.REFRESH, "btn-ghost") { loadMore() }.apply { isVisible = false; isManaged = false }
+    private val footer = hbox(10.0, spinner, status, retry).apply { alignment = Pos.CENTER; minHeight = 44.0 }
+    private val scroll: ScrollPane
+    private var job: Job? = null
+
+    init {
+        val header = hbox(14.0, button(null, Icons.BACK, "btn-ghost") { Nav.window.back() }, label(title, "h2"), label(api.name, "tag"))
+        first.forEach { add(it) }
+        scroll = pageScroll(vbox(24.0, header, grid, footer).pad(22.0, 36.0, 40.0, 36.0))
+        children += scroll
+        idle()
+        scroll.vvalueProperty().addListener { _, _, _ -> maybeLoad() }
+        scroll.viewportBoundsProperty().addListener { _, _, _ -> maybeLoad() }
+        grid.heightProperty().addListener { _, _, _ -> maybeLoad() }
+    }
+
+    private fun add(item: SearchResponse): Boolean {
+        if (!seen.add(item.url)) return false
+        grid.children += PosterCard.of(item) { Nav.open(api, item) }
+        return true
+    }
+
+    /** Loads the next page when the bottom is near: the last ~1.5 screens, or no scrolling yet. */
+    private fun maybeLoad() {
+        if (loading || finished || retry.isVisible || scene == null) return
+        val content = (scroll.content as Region).height
+        val viewport = scroll.viewportBounds.height
+        if (viewport <= 0) return
+        val below = (content - viewport) * (1 - scroll.vvalue)
+        if (below < viewport * 1.5) javafx.application.Platform.runLater { if (!loading) loadMore() }
+    }
+
+    private fun loadMore() {
+        if (loading || finished) return
+        loading = true
+        retry.isVisible = false; retry.isManaged = false
+        spinner.isVisible = true; spinner.isManaged = true
+        status.text = "Loading more…"
+        job = ui.launch {
+            val response = runCatching { Engine.homePage(api, section, page + 1) }.getOrNull()
+            loading = false
+            if (response == null) {
+                spinner.isVisible = false; spinner.isManaged = false
+                status.text = "Couldn't load more."
+                retry.isVisible = true; retry.isManaged = true
+                return@launch
+            }
+            page++
+            val added = response.items.flatMap { ContentFilter.filter(it.list) }.count { add(it) }
+            // Done when the page was empty, said so, or only repeated what we already have.
+            finished = added == 0 || !response.hasNext
+            idle()
+            if (!finished) maybeLoad()
+        }
+    }
+
+    private fun idle() {
+        spinner.isVisible = false; spinner.isManaged = false
+        status.text = if (finished) "That's everything · ${grid.children.size} titles" else ""
+    }
+
+    override fun dispose() {
+        job?.cancel()
+    }
+}
+
+/** ✓ mark watched, ✕ remove, ⋯ more: the hover buttons on a Continue Watching card. */
+fun continueActions(e: com.lagradost.cloudstream3.linux.WatchEntry): List<CardAction> = listOf(
+    CardAction(Icons.CHECK, "Mark as watched") {
+        Library.markWatched(e); Toasts.show("Marked ${e.episodeLabel ?: e.name} as watched")
+    },
+    CardAction(Icons.CLOSE, "Remove from Continue Watching") {
+        Library.removeHistory(e.apiName, e.url); Toasts.show("Removed ${e.name} from Continue Watching")
+    },
+    CardAction(Icons.MORE, "More") { anchor ->
+        Popover.show(anchor, Popover.panel(
+            Popover.row(icon(Icons.CHECK, 18.0), "Mark as watched") { Library.markWatched(e) },
+            Popover.row(icon(Icons.CLOSE, 18.0), "Remove from Continue Watching") { Library.removeHistory(e.apiName, e.url) },
+            Popover.separator(),
+            Popover.row(icon(Icons.INFO, 18.0), "Details") { Nav.open(e.apiName, e.url, e.name, e.posterUrl) },
+        ))
+    },
+)
