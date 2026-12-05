@@ -42,7 +42,7 @@ import kotlin.system.exitProcess
 
 object AppInfo {
     const val NAME = com.lagradost.cloudstream3.linux.BrandIdentity.APP_NAME
-    const val VERSION = "11.0.0"
+    const val VERSION = "12.0.1"
     const val CREDIT = com.lagradost.cloudstream3.linux.BrandIdentity.DEVELOPER_NAME
 }
 
@@ -137,23 +137,17 @@ class AppWindow(val stage: Stage) : StackPane() {
         maxHeight = Region.USE_PREF_SIZE
     }
 
-    private val rail = VBox(6.0).apply { styleClass += "rail"; alignment = Pos.TOP_CENTER }
-    private val railAvatar = StackPane().apply { styleClass += "rail-avatar" }
-
     init {
         Nav.window = this
         StackPane.setAlignment(topBar, Pos.TOP_CENTER)
-        layout.left = dock()
         val toastHost = VBox(8.0).apply {
             alignment = Pos.BOTTOM_CENTER
             isPickOnBounds = false
             pad(0.0, 0.0, 28.0, 0.0)
         }
         Toasts.host = toastHost
-        // Keep startup progress between the source selector and search/profile controls.
-        // Anchoring it to the far right made it overlap the top-bar actions.
-        StackPane.setAlignment(statusPill, Pos.TOP_LEFT)
-        StackPane.setMargin(statusPill, Insets(16.0, 0.0, 0.0, 360.0))
+        StackPane.setAlignment(statusPill, Pos.TOP_CENTER)
+        StackPane.setMargin(statusPill, Insets(8.0, 0.0, 0.0, 0.0))
         // Static splash only; no animated waves or intro sequence on any launch.
         splash = SplashScreen()
         children.addAll(wallpaper, layout, statusPill, overlay, toastHost, playerLayer, splash)
@@ -188,51 +182,6 @@ class AppWindow(val stage: Stage) : StackPane() {
         Profiles.onChange { Platform.runLater { profileChanged() } }
     }
 
-    /** Slim icon rail: logo, pages, then settings, fullscreen and the profile picture. */
-    private fun dock(): Node {
-        renderRail()
-        return rail
-    }
-
-    private fun renderRail() {
-        val logo = Logo(40.0).apply { styleClass += "rail-logo" }
-        rail.children.setAll(StackPane(logo).apply { pad(2.0, 0.0, 18.0, 0.0); onClick { show(Tab.HOME) } })
-        navItems.clear()
-        val kids = Profiles.isKids
-        // The tabs sit in a vertical pill, centred beside the page; Settings after a thin line.
-        val pill = VBox(6.0).apply { styleClass += "rail-pill"; alignment = Pos.CENTER }
-        rail.children += spacer()
-        rail.children += pill
-        Tab.entries.filter { (!kids || it.forKids) && (it != Tab.LIVE || LiveTv.availableToProfile) }.forEach { tab ->
-            if (tab == Tab.SETTINGS) pill.children += Region().apply { styleClass += "rail-divider" }
-            val item = StackPane(icon(tab.icon, 22.0)).apply {
-                styleClass += "rail-item"
-                if (tab == currentTab) styleClass += "active"
-                // Navigate on the initial primary press. Waiting for MOUSE_CLICKED can
-                // lose activation when the rail is overlaid/re-laid out during startup.
-                setOnMousePressed { event ->
-                    if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
-                        event.consume()
-                        if (tab == Tab.SEARCH) searchFrom(tab) else show(tab)
-                    }
-                }
-                tooltip(tab.label)
-            }
-            navItems[tab] = item
-            pill.children += item
-        }
-        rail.children += spacer()
-        rail.children += StackPane(icon(Icons.FULLSCREEN, 20.0)).apply {
-            styleClass += "rail-item"
-            onClick { stage.isFullScreen = !stage.isFullScreen }
-            tooltip("Fullscreen (F11)")
-        }
-        railAvatar.children.setAll(Avatars.node(Profiles.current.avatar, 36.0, round = true))
-        railAvatar.onClick { ProfileMenu.show(railAvatar) }
-        railAvatar.tooltip(Profiles.current.name)
-        rail.children += railAvatar
-    }
-
     /** After switching profile: its own look, library and home; kids lose the grown-up pages. */
     private fun profileChanged() {
         backStacks.values.forEach { stack ->
@@ -243,7 +192,6 @@ class AppWindow(val stage: Stage) : StackPane() {
         pages.clear()
         Theme.changed()
         Vlc.optionsChanged(Playback.active != null)
-        renderRail()
         topBar.render()
         PluginManager.bumpVersion()
         show(Tab.HOME)
@@ -296,9 +244,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         val node = targetStack.lastOrNull() ?: page(tab)
         if (tab == currentTab && content.children.firstOrNull() === node) return
 
-        navItems[currentTab]?.styleClass?.remove("active")
         currentTab = tab
-        navItems[tab]?.styleClass?.add("active")
         setContent(node)
 
         // Root pages still need their visibility hook (notably Home's initial/revisit render).
@@ -319,7 +265,7 @@ class AppWindow(val stage: Stage) : StackPane() {
             (if (node !== pages[currentTab]) " → ${node.javaClass.simpleName.removeSuffix("Page")}" else "")
         com.lagradost.cloudstream3.linux.Glitch.step("Opened ${com.lagradost.cloudstream3.linux.Glitch.screen}")
         val fullBleed = node is HomePage || node is LiveTvPage
-        content.padding = if (fullBleed) Insets.EMPTY else Insets(TopBar.HEIGHT, 0.0, 0.0, 0.0)
+        content.padding = if (fullBleed) Insets.EMPTY else Insets(TopBar.HEIGHT + 4.0, 0.0, 0.0, 0.0)
         topBar.setSolid(!fullBleed)
         topBar.pageChanged(node, currentTab)
         // The initial Home can be attached while startup/splash layout is still settling.

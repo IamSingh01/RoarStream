@@ -26,7 +26,8 @@ class Logo(private val size: Double) : StackPane() {
     init {
         styleClass += "brand-logo"
         children += view
-        style = "-fx-background-color: black; -fx-background-radius: ${size * 0.24};"
+        // Keep the emblem transparent in the navigation bar; no black tile behind it.
+        style = "-fx-background-color: transparent;"
         setMinSize(size, size); setPrefSize(size, size); setMaxSize(size, size)
         isMouseTransparent = true
         refresh()
