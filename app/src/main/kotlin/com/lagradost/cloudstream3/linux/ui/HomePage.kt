@@ -746,7 +746,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // Keep the hero query outside the rotating slide nodes so image/title refreshes never recreate it.
         private val heroSearch = TextField().apply {
             id = "hero-search-${api.name.hashCode()}"
-            promptText = "Search ${api.name} only…"
+            promptText = "Search ${api.name}…"
             styleClass.setAll("text-field", "search-field")
             prefWidth = 340.0
             minWidth = 220.0
@@ -821,12 +821,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 heroSearchClear.isVisible = hasText
                 heroSearchClear.isManaged = hasText
             }
-            children += StackPane(heroSearchRow).apply {
-                // Place the persistent search beneath the hero's title/actions, not over its metadata.
-                alignment = Pos.BOTTOM_LEFT
-                pad(TopBar.HEIGHT + 20, 40.0, 12.0, 40.0)
-                isPickOnBounds = false
-            }
+            children += heroSearchRow
+            // Anchor the persistent search to the bottom of the hero, below featured content.
+            StackPane.setAlignment(heroSearchRow, Pos.BOTTOM_LEFT)
+            StackPane.setMargin(heroSearchRow, javafx.geometry.Insets(0.0, 0.0, 12.0, 40.0))
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
