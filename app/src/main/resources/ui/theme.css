@@ -985,3 +985,12 @@
 .topbar-row, .topbar-actions { -fx-background-color: transparent; }
 .topbar-row.solid, .topbar-actions.solid { -fx-background-color: -cs-bg-85; -fx-border-color: transparent transparent -cs-line transparent; }
 .glass .nav-pill, .glass .nav-round { -fx-background-color: -cs-surface-2; -fx-border-color: -cs-line; }
+
+
+/* Navigation spacing refinement and centered startup status */
+.nav-word, .nav-word-accent { -fx-font-size: 15px; }
+.nav-tab { -fx-font-size: 12.5px; -fx-padding: 6 11 6 11; }
+.nav-round { -fx-min-width: 40; -fx-min-height: 40; -fx-max-width: 40; -fx-max-height: 40; }
+.nav-round .icon { -fx-background-color: -cs-text; }
+.nav-avatar { -fx-min-width: 36; -fx-min-height: 36; -fx-max-width: 36; -fx-max-height: 36; }
+.status-pill { -fx-padding: 5 11 5 10; }
