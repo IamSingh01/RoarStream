@@ -1045,3 +1045,16 @@
     -fx-background-color: rgba(75,78,94,0.68); -fx-background-radius: 50%;
     -fx-border-color: rgba(255,255,255,0.38); -fx-border-radius: 50%; -fx-padding: 0;
 }
+
+/* Home-only compact search field lives in the TopBar, below its right-side controls. */
+.home-hero-search { -fx-background-color: transparent; }
+.home-hero-search-field {
+    -fx-font-size: 12px; -fx-padding: 7 34 7 11;
+    -fx-background-color: rgba(30,31,44,0.76); -fx-background-radius: 10;
+    -fx-border-color: rgba(255,255,255,0.32); -fx-border-radius: 10; -fx-border-width: 1;
+    -fx-text-fill: white; -fx-prompt-text-fill: rgba(255,255,255,0.66);
+}
+.home-hero-search-clear {
+    -fx-text-fill: rgba(255,255,255,0.86); -fx-font-size: 19px; -fx-font-weight: normal;
+    -fx-cursor: hand; -fx-padding: 0 1 0 1;
+}

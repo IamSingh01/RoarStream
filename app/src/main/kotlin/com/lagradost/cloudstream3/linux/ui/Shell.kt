@@ -16,6 +16,12 @@ class TopBar(private val window: AppWindow) : VBox() {
     private val tabs = HBox(2.0).apply { styleClass += "nav-tabs"; alignment = Pos.CENTER }
     private val round = HBox(12.0).apply { alignment = Pos.CENTER }
     private val actionRow = hbox(10.0, actions).pad(0.0, 40.0, 0.0, 40.0)
+    private val homeSearchRow = HBox().apply {
+        alignment = Pos.CENTER_RIGHT
+        padding = Insets(0.0, 22.0, 8.0, 22.0)
+        minHeight = 44.0; prefHeight = 44.0; maxHeight = 44.0
+        isVisible = false; isManaged = false
+    }
     private var tab = Tab.HOME
 
 
@@ -51,7 +57,7 @@ class TopBar(private val window: AppWindow) : VBox() {
             isVisible = false
             styleClass += "topbar-actions"
         }
-        children += listOf(row, actionRow)
+        children += listOf(row, homeSearchRow, actionRow)
         minHeight = HEIGHT
         prefHeight = HEIGHT
         maxHeight = HEIGHT
@@ -101,6 +107,9 @@ class TopBar(private val window: AppWindow) : VBox() {
     fun pageChanged(node: Node, selectedTab: Tab) {
         tab = selectedTab
         val pageActions = (node as? TopBarActions)?.topBarActions().orEmpty()
+        homeSearchRow.children.setAll((node as? HomePage)?.homeSearchControls()?.let { listOf(it) }.orEmpty())
+        homeSearchRow.isVisible = node is HomePage
+        homeSearchRow.isManaged = node is HomePage
         actions.children.setAll(pageActions)
         actionRow.isVisible = pageActions.isNotEmpty()
         actionRow.isManaged = actionRow.isVisible
