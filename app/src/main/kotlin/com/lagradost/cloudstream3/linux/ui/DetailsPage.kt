@@ -77,6 +77,11 @@ class DetailsPage(
                 }
                 response = r
                 playables = Engine.playables(r)
+                if (playables.size > 1) Library.recordEpisodeCatalog(
+                    r.name, api.name, playables.map { ep ->
+                        com.lagradost.cloudstream3.linux.CatalogEpisode(api.name, ep.data, ep.season, ep.episode, ep.name)
+                    }
+                )
                 val last = Library.lastWatched(api.name, url)
                 groupIndex = groups().indexOfFirst { g -> g.second.any { it.data == last?.episodeData } }.coerceAtLeast(0)
                 (r.backgroundPosterUrl ?: r.posterUrl)?.let { backdropLayer.children.setAll(backdrop(it, r.posterHeaders, 0.35)) }
