@@ -92,10 +92,11 @@ class PosterCard(
             topRight?.let { children += label(it, "badge", "accent").also { b -> StackPane.setAlignment(b, Pos.TOP_RIGHT); StackPane.setMargin(b, javafx.geometry.Insets(8.0)) } }
             stamp?.let { text ->
                 children += Label(text).apply {
-                    style = if (text == "WATCHED")
-                        "-fx-background-color: rgba(25,150,75,0.92); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 10px; -fx-padding: 4 7; -fx-background-radius: 5;"
-                    else
-                        "-fx-background-color: rgba(61,123,253,0.92); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 10px; -fx-padding: 4 7; -fx-background-radius: 5;"
+                    style = when (text) {
+                        "WATCHED" -> "-fx-background-color: rgba(25,150,75,0.92); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 10px; -fx-padding: 4 7; -fx-background-radius: 5;"
+                        "NEW EPISODES" -> "-fx-background-color: rgba(220,125,25,0.94); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 9px; -fx-padding: 4 6; -fx-background-radius: 5;"
+                        else -> "-fx-background-color: rgba(61,123,253,0.92); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 10px; -fx-padding: 4 7; -fx-background-radius: 5;"
+                    }
                     isMouseTransparent = true
                     StackPane.setAlignment(this, Pos.BOTTOM_RIGHT)
                     StackPane.setMargin(this, javafx.geometry.Insets(8.0))
