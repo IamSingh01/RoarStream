@@ -747,13 +747,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         private val heroSearch = TextField().apply {
             id = "hero-search-${api.name.hashCode()}"
             promptText = "Search ${api.name}…"
-            styleClass.setAll("text-field", "search-field")
-            prefWidth = 300.0
-            minWidth = 190.0
-            maxWidth = 300.0
-            prefHeight = 34.0
-            minHeight = 34.0
-            maxHeight = 34.0
+            styleClass.setAll("text-field", "hero-search-field")
+            prefWidth = 320.0
+            minWidth = 240.0
+            maxWidth = 320.0
+            prefHeight = 42.0
+            minHeight = 42.0
+            maxHeight = 42.0
             setOnAction { submitHeroSearch(this) }
         }
         private val heroSearchClear = button(null, Icons.CLOSE, "btn-ghost", "btn-small") {
@@ -773,14 +773,14 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 StackPane.setAlignment(heroSearchClear, Pos.CENTER_RIGHT)
                 StackPane.setMargin(heroSearchClear, javafx.geometry.Insets(0.0, 7.0, 0.0, 0.0))
             },
-            button(null, Icons.SEARCH, "hero-info") { submitHeroSearch(heroSearch) }.apply {
+            button(null, Icons.SEARCH, "hero-search-button") { submitHeroSearch(heroSearch) }.apply {
                 tooltip("Search this extension")
             }
         ).apply {
-            maxWidth = 350.0
-            minHeight = 34.0
-            prefHeight = 34.0
-            maxHeight = 34.0
+            maxWidth = 380.0
+            minHeight = 42.0
+            prefHeight = 42.0
+            maxHeight = 42.0
             alignment = Pos.CENTER_LEFT
         }
         private val dots = hbox(7.0).apply {

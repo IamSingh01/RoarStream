@@ -994,3 +994,26 @@
 .nav-round .icon { -fx-background-color: -cs-text; }
 .nav-avatar { -fx-min-width: 36; -fx-min-height: 36; -fx-max-width: 36; -fx-max-height: 36; }
 .status-pill { -fx-padding: 5 11 5 10; }
+
+/* Compact, readable search control inside the Home hero. */
+.hero-search-field {
+    -fx-font-size: 14px;
+    -fx-padding: 8 42 8 14;
+    -fx-background-radius: 11;
+    -fx-border-radius: 11;
+}
+.hero-search-button {
+    -fx-min-width: 42px;
+    -fx-pref-width: 42px;
+    -fx-max-width: 42px;
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
+    -fx-padding: 0;
+    -fx-background-color: rgba(120,120,135,0.48);
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+    -fx-cursor: hand;
+}
+.hero-search-button .icon { -fx-background-color: white; }
+.hero-search-button:hover { -fx-background-color: -cs-accent; }
