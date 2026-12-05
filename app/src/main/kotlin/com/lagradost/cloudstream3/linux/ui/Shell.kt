@@ -9,51 +9,113 @@ import javafx.scene.layout.Pane
 import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
-import kotlinx.coroutines.launch
 
-/**
- * The bar across the top: the page's own controls on the left (Home's source picker,
- * Live TV's source and search), then search and the profile. Transparent over a banner,
- * solid once something scrolls beneath it.
- */
-class TopBar(private val window: AppWindow) : StackPane() {
-    private val actions = HBox(10.0).apply { alignment = Pos.CENTER_LEFT }
-    private val search = button("Search", Icons.SEARCH, "topbar-search") { window.searchFrom(tab) }
-    private val profile = HBox(9.0).apply { styleClass += "topbar-profile"; alignment = Pos.CENTER }
-    private var page: Node? = null
+/** Horizontal main navigation for RoarStream desktop. */
+class TopBar(private val window: AppWindow) : VBox() {
+    private val actions = HBox(10.0).apply { alignment = Pos.CENTER_LEFT; isPickOnBounds = false }
+    private val tabs = HBox(2.0).apply { styleClass += "nav-tabs"; alignment = Pos.CENTER }
+    private val round = HBox(10.0).apply { alignment = Pos.CENTER }
+    private val actionRow = hbox(10.0, actions).pad(0.0, 40.0, 0.0, 40.0)
     private var tab = Tab.HOME
 
     init {
-        styleClass += "topbar"
-        minHeight = HEIGHT; maxHeight = HEIGHT
-        val row = hbox(14.0, actions, spacer(), search, profile).pad(0.0, 28.0, 0.0, 32.0)
-        children += row
+        val logo = StackPane(Logo(40.0)).apply {
+            styleClass += "nav-logo"
+            onClick { window.show(Tab.HOME) }
+            tooltip("Home")
+        }
+        val brand = hbox(4.0, label("Roar", "nav-word"), label("Stream", "nav-word-accent"))
+            .pad(0.0, 10.0, 0.0, 12.0)
+        val pill = hbox(0.0, logo, brand, tabs).apply {
+            styleClass += "nav-pill"
+            alignment = Pos.CENTER_LEFT
+            maxWidth = Region.USE_PREF_SIZE
+            maxHeight = Region.USE_PREF_SIZE
+            minWidth = Region.USE_PREF_SIZE
+        }
+        val row = hbox(14.0, pill, spacer(), round).pad(0.0, 28.0, 0.0, 28.0).apply {
+            alignment = Pos.CENTER_LEFT
+            minHeight = BAR
+            maxHeight = BAR
+            prefHeight = BAR
+            styleClass += "topbar-row"
+        }
+        actionRow.apply {
+            alignment = Pos.CENTER_LEFT
+            minHeight = ROW
+            maxHeight = ROW
+            prefHeight = ROW
+            isPickOnBounds = false
+            isVisible = false
+            styleClass += "topbar-actions"
+        }
+        children += listOf(row, actionRow)
+        minHeight = HEIGHT
+        prefHeight = HEIGHT
+        maxHeight = HEIGHT
         isPickOnBounds = false
         row.isPickOnBounds = false
         render()
     }
 
     fun render() {
-        val p = Profiles.current
-        profile.children.setAll(Avatars.node(p.avatar, 30.0, round = true), label(p.name, "topbar-name"), icon(Icons.EXPAND, 12.0))
-        profile.onClick { ProfileMenu.show(profile) }
+        val kids = Profiles.isKids
+        tabs.children.setAll(
+            listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY)
+                .filter { (!kids || it.forKids) && (it != Tab.LIVE || com.lagradost.cloudstream3.linux.LiveTv.availableToProfile) }
+                .map { item ->
+                    label(item.label, "nav-tab").apply {
+                        if (item == tab) styleClass += "active"
+                        onClick { window.show(item) }
+                    }
+                }
+        )
+        fun roundButton(item: Tab, iconName: String, action: () -> Unit) =
+            StackPane(icon(iconName, 20.0)).apply {
+                styleClass += "nav-round"
+                if (item == tab) styleClass += "active"
+                onClick { action() }
+                tooltip(item.label)
+            }
+        val profile = Profiles.current
+        val avatar = StackPane(Avatars.node(profile.avatar, 40.0, round = true)).apply {
+            styleClass += "nav-avatar"
+            onClick { ProfileMenu.show(this) }
+            tooltip(profile.name)
+        }
+        round.children.setAll(listOfNotNull(
+            roundButton(Tab.SEARCH, Icons.SEARCH) { window.searchFrom(tab) },
+            if (!kids) roundButton(Tab.EXTENSIONS, Icons.EXTENSION) { window.show(Tab.EXTENSIONS) } else null,
+            if (!kids) roundButton(Tab.SETTINGS, Icons.SETTINGS) { window.show(Tab.SETTINGS) } else null,
+            StackPane(icon(Icons.FULLSCREEN, 18.0)).apply {
+                styleClass += "nav-round"
+                onClick { window.stage.isFullScreen = !window.stage.isFullScreen }
+                tooltip("Fullscreen (F11)")
+            },
+            avatar
+        ))
     }
 
-    fun pageChanged(node: Node, tab: Tab) {
-        page = node
-        this.tab = tab
-        actions.children.setAll((node as? TopBarActions)?.topBarActions().orEmpty())
-        search.isVisible = tab != Tab.SEARCH && (node as? TopBarActions)?.hasOwnSearch != true
-        search.isManaged = search.isVisible
+    fun pageChanged(node: Node, selectedTab: Tab) {
+        tab = selectedTab
+        val pageActions = (node as? TopBarActions)?.topBarActions().orEmpty()
+        actions.children.setAll(pageActions)
+        actionRow.isVisible = pageActions.isNotEmpty()
+        actionRow.isManaged = actionRow.isVisible
+        render()
     }
 
     fun setSolid(solid: Boolean) {
-        styleClass.remove("solid")
-        if (solid) styleClass += "solid"
+        for (node in children) {
+            node.styleClass.remove("solid")
+            if (solid) node.styleClass += "solid"
+        }
     }
 
     companion object {
-        const val HEIGHT = 68.0
+        const val BAR = 68.0
+        const val ROW = 50.0
+        const val HEIGHT = BAR + ROW
     }
 }
 
