@@ -41,6 +41,7 @@ class SearchPage : StackPane(), Refreshable {
         setOnAction {
             if (!changingSource) {
                 sourceSelection.selectIndex(selectionModel.selectedIndex)
+                userSelectedProvider = sourceSelection.selectedName
                 promptText()
                 run()
             }
@@ -62,6 +63,8 @@ class SearchPage : StackPane(), Refreshable {
     private var lastQuery = ""
     private var picking = false
     private var changingSource = false
+    // Keep the user's explicit dropdown choice separate from temporary Home hero scoping.
+    private var userSelectedProvider: String? = null
 
     init {
         val searchIcon = icon(Icons.SEARCH, 20.0).apply { styleClass += "faint-icon" }
@@ -159,6 +162,11 @@ class SearchPage : StackPane(), Refreshable {
         promptText()
         if (rerun && field.text.trim().length >= 2 && lastQuery.isNotEmpty()) run()
         javafx.application.Platform.runLater { focusField() }
+    }
+
+    /** Restore the user's dropdown choice when opening Search from the navbar. */
+    fun prepareNavbarSearch() {
+        scopeTo(userSelectedProvider, rerun = false)
     }
 
     private fun promptText() {
