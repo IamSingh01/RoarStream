@@ -904,14 +904,16 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 id = "hero-search-${api.name.hashCode()}"
                 promptText = "Search ${api.name} only…"
                 styleClass.setAll("text-field", "search-field")
-                prefWidth = 520.0
-                minWidth = 260.0
-                maxWidth = 560.0
+                prefWidth = 340.0
+                minWidth = 220.0
+                maxWidth = 380.0
                 setOnAction { submitHeroSearch(this) }
             }
-            val heroSearchButton = button("Search", Icons.SEARCH, "hero-info") { submitHeroSearch(heroSearch) }
+            val heroSearchButton = button(null, Icons.SEARCH, "hero-info") { submitHeroSearch(heroSearch) }.apply {
+                tooltip("Search this extension")
+            }
             val heroSearchRow = hbox(10.0, heroSearch, heroSearchButton).apply {
-                maxWidth = 640.0
+                maxWidth = 430.0
                 alignment = Pos.CENTER_LEFT
             }
             val text = vbox(14.0, *listOfNotNull(title, meta, rank, plot, hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0), heroSearchRow).toTypedArray()).apply {
