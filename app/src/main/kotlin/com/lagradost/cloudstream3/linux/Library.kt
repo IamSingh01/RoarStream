@@ -181,8 +181,10 @@ object Library {
     fun hasNewEpisodes(title: String): Boolean {
         val normalized = normalizedTitle(title)
         if (normalized.isBlank()) return false
-        return episodeCatalogs(title).any { catalog ->
-            catalog.newEpisodeKeys.any { key -> catalog.episodes.any { it.key == key && !isWatched(it.apiName, it.data) } }
+        val catalogs = episodeCatalogs(title)
+        val episodes = catalogs.flatMap { it.episodes }
+        return catalogs.any { catalog ->
+            catalog.newEpisodeKeys.any { key -> episodes.none { it.key == key && isWatched(it.apiName, it.data) } }
         }
     }
 
