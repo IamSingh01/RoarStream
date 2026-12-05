@@ -15,8 +15,13 @@ class TopBar(private val window: AppWindow) : VBox() {
     private val actions = HBox(12.0).apply { alignment = Pos.CENTER_LEFT; isPickOnBounds = false }
     private val tabs = HBox(2.0).apply { styleClass += "nav-tabs"; alignment = Pos.CENTER }
     private val round = HBox(12.0).apply { alignment = Pos.CENTER }
-    private val actionRow = hbox(10.0, actions).pad(0.0, 40.0, 0.0, 40.0)
+    private val actionRow = hbox(10.0, actions).pad(0.0, 40.0, 0.0, 40.0).apply {
+        HBox.setHgrow(actions, javafx.scene.layout.Priority.ALWAYS)
+        actions.maxWidth = Double.MAX_VALUE
+    }
     private var tab = Tab.HOME
+
+
 
     init {
         val logo = StackPane(Logo(36.0)).apply {

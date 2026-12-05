@@ -31,6 +31,28 @@ data class Bookmark(
     val addedAt: Long,
 )
 
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class CatalogEpisode(
+    val apiName: String,
+    val data: String,
+    val season: Int?,
+    val episode: Int?,
+    val name: String?,
+) {
+    val key: String get() = if (season != null && episode != null) "S$season:E$episode" else
+        name.orEmpty().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().ifBlank { "DATA:$data" }
+}
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class EpisodeCatalog(
+    val title: String,
+    val provider: String,
+    val episodes: List<CatalogEpisode>,
+    val newEpisodeKeys: List<String> = emptyList(),
+    val updatedAt: Long,
+)
+
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class Progress(val position: Double, val duration: Double)
 
@@ -130,6 +152,49 @@ object Library {
         return index["$apiName|$url"]
     }
 
+    /** Save each provider's episode catalogue and detect later-numbered episodes. */
+    @Synchronized
+    fun recordEpisodeCatalog(title: String, provider: String, episodes: List<CatalogEpisode>) {
+        if (episodes.isEmpty()) return
+        val normalized = normalizedTitle(title)
+        if (normalized.isBlank()) return
+        val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).toMutableMap()
+        val key = "$normalized|$provider"
+        val previous = catalogs[key]
+        // Compare against every provider's saved catalogue so a different extension can reveal new episodes.
+        val knownEpisodes = catalogs.values.filter { normalizedTitle(it.title) == normalized }
+            .flatMap { it.episodes }
+        val previousMax = knownEpisodes
+            .filter { it.season != null && it.episode != null }
+            .groupBy { it.season!! }.mapValues { (_, values) -> values.maxOf { it.episode!! } }
+        val currentKeys = episodes.map { it.key }.toSet()
+        val newlyAdded = if (knownEpisodes.isEmpty()) emptyList() else episodes.filter { ep ->
+            val season = ep.season ?: return@filter false
+            val number = ep.episode ?: return@filter false
+            number > (previousMax[season] ?: 0)
+        }.map { it.key }
+        val newKeys = (newlyAdded + previous?.newEpisodeKeys.orEmpty().filter { it in currentKeys }).distinct()
+        catalogs[key] = EpisodeCatalog(title, provider, episodes.distinctBy { it.key }, newKeys, System.currentTimeMillis())
+        write("episode_catalogs", catalogs)
+    }
+
+    fun hasNewEpisodes(title: String): Boolean {
+        val normalized = normalizedTitle(title)
+        if (normalized.isBlank()) return false
+        val catalogs = episodeCatalogs(title)
+        val episodes = catalogs.flatMap { it.episodes }
+        return catalogs.any { catalog ->
+            catalog.newEpisodeKeys.any { key -> episodes.none { it.key == key && isWatched(it.apiName, it.data) } }
+        }
+    }
+
+    private fun episodeCatalogs(title: String): List<EpisodeCatalog> {
+        val normalized = normalizedTitle(title)
+        if (normalized.isBlank()) return emptyList()
+        return read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values
+            .filter { normalizedTitle(it.title) == normalized }
+    }
+
     /** Normalize provider titles so the same film/show matches across different extensions. */
     private fun normalizedTitle(value: String): String = value.lowercase()
         .replace(Regex("""\(\d{4}\)"""), " ")
@@ -146,17 +211,19 @@ object Library {
     fun titleStamp(name: String): String? {
         val wanted = normalizedTitle(name)
         if (wanted.isBlank()) return null
-        val index = titleStampIndex ?: buildMap {
-            history().forEach { entry ->
-                val key = normalizedTitle(entry.name)
-                if (key.isBlank()) return@forEach
-                when {
-                    entry.finished -> put(key, "WATCHED")
-                    entry.progress >= 0.02 && entry.progress < WATCHED_AT -> putIfAbsent(key, "CONTINUE")
-                }
-            }
-        }.also { titleStampIndex = it }
-        return index[wanted]
+        val catalogs = episodeCatalogs(name)
+        if (catalogs.isNotEmpty()) {
+            val canonical = catalogs.maxByOrNull { it.episodes.size }!!.episodes
+            val watchedKeys = catalogs.flatMap { it.episodes }
+                .filter { ep -> isWatched(ep.apiName, ep.data) }.map { it.key }.toSet()
+            if (canonical.isNotEmpty() && canonical.all { it.key in watchedKeys }) return "WATCHED"
+            if (hasNewEpisodes(name)) return "NEW EPISODES"
+        }
+        val entries = history().filter { normalizedTitle(it.name) == wanted }
+        // When an episode catalogue exists, only its complete episode set can mark a series watched.
+        if (catalogs.isEmpty() && entries.any { it.episodeLabel == null && it.finished }) return "WATCHED"
+        if (entries.any { it.progress >= 0.02 && it.progress < WATCHED_AT }) return "CONTINUE"
+        return null
     }
 
     @Volatile private var stampIndex: Map<String, Boolean>? = null

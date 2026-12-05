@@ -41,6 +41,8 @@ class SearchPage : StackPane(), Refreshable {
         setOnAction {
             if (!changingSource) {
                 sourceSelection.selectIndex(selectionModel.selectedIndex)
+                userSelectedProvider = sourceSelection.selectedName
+                pendingProviderScope = false
                 promptText()
                 run()
             }
@@ -62,6 +64,10 @@ class SearchPage : StackPane(), Refreshable {
     private var lastQuery = ""
     private var picking = false
     private var changingSource = false
+    // Keep the user's explicit dropdown choice separate from temporary Home hero scoping.
+    private var userSelectedProvider: String? = null
+    private var pendingHomeQuery: String? = null
+    private var pendingProviderScope = false
 
     init {
         val searchIcon = icon(Icons.SEARCH, 20.0).apply { styleClass += "faint-icon" }
@@ -151,19 +157,47 @@ class SearchPage : StackPane(), Refreshable {
     internal fun automationRefreshProviders() = refreshProviders()
 
     /** Search only [provider] (Home's Search button), or every extension (null). Runs again if there's a search. */
-    fun scopeTo(provider: String?) {
+    fun scopeTo(provider: String?, rerun: Boolean = true) {
+        userSelectedProvider = provider
+        pendingProviderScope = true
         sourceSelection.selectProvider(provider)
+
+        // Set the actual ComboBox item, not only the selection model's filtered index.
+        // Home's selected source can be an installed provider omitted from the global
+        // (profile-filtered) source list. In that case the old index was -1, leaving
+        // the visible dropdown on "All sources" even though the request was scoped.
+        val names = sourceSelection.options.toMutableList()
+        if (provider != null && provider !in names &&
+            Engine.allProviders().any { it.name == provider }) {
+            names.add(provider)
+        }
         changingSource = true
-        sourceSelector.selectionModel.select(sourceSelection.options.indexOf(sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES))
+        sourceSelector.items.setAll(names)
+        val visibleSelection = provider ?: GlobalSearchSourceSelection.ALL_SOURCES
+        sourceSelector.selectionModel.select(visibleSelection)
         changingSource = false
         promptText()
-        if (field.text.trim().length >= 2 && lastQuery.isNotEmpty()) run()
+        if (rerun && field.text.trim().length >= 2 && lastQuery.isNotEmpty()) run()
         javafx.application.Platform.runLater { focusField() }
     }
 
+    /** Restore the user's dropdown choice when opening Search from the navbar. */
+    fun prepareNavbarSearch() {
+        // Navbar search always starts global; Home keeps its own selected extension.
+        pendingHomeQuery = null
+        job?.cancel()
+        job = null
+        debounce.stop()
+        hideSuggestions()
+        field.clear()
+        lastQuery = ""
+        scopeTo(null, rerun = false)
+        showRecent()
+    }
+
     private fun promptText() {
-        val one = sourceSelection.selectedName?.let { name -> apis.firstOrNull { it.name == name } }
-        field.promptText = if (one != null) "Search in ${one.name}…" else "Search movies, series, anime…"
+        val selectedName = if (pendingProviderScope) userSelectedProvider else sourceSelection.selectedName
+        field.promptText = if (!selectedName.isNullOrBlank()) "Search in ${selectedName}…" else "Search movies, series, anime…"
     }
 
     override fun onShow() {
@@ -242,12 +276,27 @@ class SearchPage : StackPane(), Refreshable {
     private fun refreshProviders() {
         apis = Engine.providers()
         sourceSelection.refresh(apis)
-        val names = sourceSelection.options
+        if (pendingProviderScope) sourceSelection.selectProvider(userSelectedProvider)
+        val names = sourceSelection.options.toMutableList()
+        // Home can be showing an installed extension that is not in the profile-filtered
+        // global-search inventory. Keep that Home-only scope visible while its search runs.
+        val homeProvider = userSelectedProvider
+        if (pendingProviderScope && homeProvider != null && homeProvider !in names &&
+            Engine.allProviders().any { it.name == homeProvider }) {
+            names.add(homeProvider)
+        }
         changingSource = true
         sourceSelector.items.setAll(names)
-        sourceSelector.selectionModel.select(names.indexOf(sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES).coerceAtLeast(0))
+        val selectedName = if (pendingProviderScope) homeProvider ?: GlobalSearchSourceSelection.ALL_SOURCES
+            else sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES
+        sourceSelector.selectionModel.select(selectedName)
         changingSource = false
         promptText()
+        val waitingQuery = pendingHomeQuery
+        if (waitingQuery != null && (userSelectedProvider == null || apis.any { it.name == userSelectedProvider })) {
+            pendingHomeQuery = null
+            run(waitingQuery)
+        }
     }
 
     /** Test seam for creating the provider-backed View All screen with deterministic page results. */
@@ -262,7 +311,37 @@ class SearchPage : StackPane(), Refreshable {
     fun run(query: String = field.text.trim()) {
         if (query.length < 2) return
         if (field.text.trim() != query) field.text = query
-        val targets = sourceSelection.targets()
+        if (userSelectedProvider != null && Engine.allProviders().none { it.name == userSelectedProvider }) {
+            pendingHomeQuery = query
+            status.children.setAll(label("Waiting for extension to finish loading…", "muted"))
+            return
+        }
+        pendingHomeQuery = null
+        // Re-apply Home's temporary scope immediately before resolving targets. Provider
+        // discovery can refresh the selector between navigation and the first search.
+        if (pendingProviderScope) {
+            sourceSelection.selectProvider(userSelectedProvider)
+            val selectedOption = userSelectedProvider ?: GlobalSearchSourceSelection.ALL_SOURCES
+            val visibleNames = sourceSelector.items.toMutableList()
+            if (selectedOption !in visibleNames && userSelectedProvider != null &&
+                Engine.allProviders().any { it.name == userSelectedProvider }) {
+                visibleNames.add(userSelectedProvider!!)
+                changingSource = true
+                sourceSelector.items.setAll(visibleNames)
+            }
+            changingSource = true
+            sourceSelector.selectionModel.select(selectedOption)
+            changingSource = false
+        }
+        // Home search must be constrained to the exact selected Home extension.
+        // Do not rely only on the dropdown selection model here: provider refreshes can
+        // briefly reset that model to All Sources while the cached Search page is attached.
+        val targets = userSelectedProvider?.let { selected ->
+            // Home's source picker uses the installed-provider inventory. SearchPage's
+            // global list is profile-filtered, so resolve this explicit Home selection
+            // from the same inventory rather than silently falling back to All Sources.
+            Engine.allProviders().filter { it.name == selected }
+        } ?: sourceSelection.targets()
         if (targets.isEmpty()) {
             results.children.setAll(emptyState(Icons.EXTENSION, "No extensions installed", "Install extensions from a repository first.",
                 button("Open Extensions", Icons.EXTENSION, "btn-accent") { Nav.window.show(Tab.EXTENSIONS) }))

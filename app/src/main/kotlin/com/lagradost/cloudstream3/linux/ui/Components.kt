@@ -92,10 +92,11 @@ class PosterCard(
             topRight?.let { children += label(it, "badge", "accent").also { b -> StackPane.setAlignment(b, Pos.TOP_RIGHT); StackPane.setMargin(b, javafx.geometry.Insets(8.0)) } }
             stamp?.let { text ->
                 children += Label(text).apply {
-                    style = if (text == "WATCHED")
-                        "-fx-background-color: rgba(25,150,75,0.92); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 10px; -fx-padding: 4 7; -fx-background-radius: 5;"
-                    else
-                        "-fx-background-color: rgba(61,123,253,0.92); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 10px; -fx-padding: 4 7; -fx-background-radius: 5;"
+                    style = when (text) {
+                        "WATCHED" -> "-fx-background-color: rgba(25,150,75,0.92); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 10px; -fx-padding: 4 7; -fx-background-radius: 5;"
+                        "NEW EPISODES" -> "-fx-background-color: rgba(220,125,25,0.94); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 9px; -fx-padding: 4 6; -fx-background-radius: 5;"
+                        else -> "-fx-background-color: rgba(61,123,253,0.92); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 10px; -fx-padding: 4 7; -fx-background-radius: 5;"
+                    }
                     isMouseTransparent = true
                     StackPane.setAlignment(this, Pos.BOTTOM_RIGHT)
                     StackPane.setMargin(this, javafx.geometry.Insets(8.0))
@@ -160,7 +161,7 @@ data class CardAction(val icon: String, val tooltip: String, val action: (javafx
 /** Compact, landscape card for the unified watch history shelf. */
 class HistoryCard(
     title: String, subtitle: String?, imageUrl: String?, progress: Double?,
-    onOpen: () -> Unit, onRemove: () -> Unit,
+    onOpen: () -> Unit, onRemove: () -> Unit, onPlay: () -> Unit,
 ) : StackPane() {
     init {
         val w = 320.0
@@ -208,6 +209,29 @@ class HistoryCard(
             }
         }
         children += remove
+        val playIcon = icon(Icons.PLAY, 32.0).apply {
+            styleClass += "history-play-icon"
+            translateX = 2.0
+        }
+        val play = StackPane(playIcon).apply {
+            style = "-fx-background-color: rgba(105,110,125,0.62); -fx-background-radius: 50%; " +
+                "-fx-border-color: rgba(255,255,255,0.52); -fx-border-radius: 50%; -fx-border-width: 1.0; " +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.38), 10, 0.18, 0, 2);"
+            setMinSize(72.0, 72.0); setMaxSize(72.0, 72.0)
+            StackPane.setAlignment(this, Pos.CENTER)
+            opacity = 0.0
+            isMouseTransparent = true
+            tooltip("Play")
+            setOnMousePressed { event ->
+                if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
+                    event.consume()
+                    onPlay()
+                }
+            }
+        }
+        children += play
+        setOnMouseEntered { play.opacity = 1.0; play.isMouseTransparent = false }
+        setOnMouseExited { play.opacity = 0.0; play.isMouseTransparent = true }
         frame.hoverGrow(1.02)
         onClick(onOpen)
     }

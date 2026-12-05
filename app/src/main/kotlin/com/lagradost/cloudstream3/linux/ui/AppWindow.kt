@@ -277,17 +277,22 @@ class AppWindow(val stage: Stage) : StackPane() {
         }
     }
 
-    /** Home's Search button: searches only the extension Home shows; elsewhere, every extension. */
+    /** Navbar Search keeps the Search page's current dropdown scope (All sources by default). */
     fun searchFrom(tab: Tab) {
-        val only = if (tab == Tab.HOME) (pages[Tab.HOME] as? HomePage)?.searchProvider else null
         show(Tab.SEARCH)
-        (pages[Tab.SEARCH] as? SearchPage)?.scopeTo(only)
+        (pages[Tab.SEARCH] as? SearchPage)?.prepareNavbarSearch()
     }
 
     /** Opens Search with [query] already running (e.g. a similar title from TMDB). */
-    fun search(query: String) {
+    fun search(query: String) = search(query, null)
+
+    /** Opens Search scoped to one extension, or all extensions when [provider] is null. */
+    fun search(query: String, provider: String?) {
         show(Tab.SEARCH)
-        (pages[Tab.SEARCH] as? SearchPage)?.run(query)
+        (pages[Tab.SEARCH] as? SearchPage)?.let { page ->
+            page.scopeTo(provider, rerun = false)
+            page.run(query)
+        }
     }
 
     /** Opens a settings category directly. */

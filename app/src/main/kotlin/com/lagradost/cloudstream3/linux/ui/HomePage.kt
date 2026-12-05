@@ -16,6 +16,7 @@ import javafx.geometry.Pos
 import javafx.scene.Node
 import javafx.scene.input.MouseEvent
 import javafx.scene.control.Button
+import javafx.scene.control.Label
 import javafx.scene.control.ProgressIndicator
 import javafx.scene.control.ScrollPane
 import javafx.scene.control.TextField
@@ -65,6 +66,42 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private data class Source(val key: String, val label: String, val apis: List<MainAPI>, val hasHomePage: Boolean = true)
 
     private val heroHolder = StackPane().apply { minWidth = 0.0 }
+    // Home-only search is rendered inside the hero, so it appears with the featured banner.
+    private val homeSearchField = TextField().apply {
+        promptText = "Search selected extension…"
+        isEditable = true
+        isDisable = false
+        isMouseTransparent = false
+        isFocusTraversable = true
+        // Keep JavaFX TextField's native mouse handling so clicks place the caret
+        // and allow normal typing/selection; do not replace its pressed handler.
+        styleClass += "home-hero-search-field"
+        prefWidth = 360.0; minWidth = 300.0; maxWidth = 360.0
+        prefHeight = 42.0; minHeight = 42.0; maxHeight = 42.0
+        setOnAction { submitHomeSearch() }
+    }
+    private val homeSearchRow = StackPane(homeSearchField).apply {
+        styleClass += "home-hero-search"
+        isMouseTransparent = false
+        isPickOnBounds = true
+        minWidth = 360.0; prefWidth = 360.0; maxWidth = 360.0
+        minHeight = 42.0; prefHeight = 42.0; maxHeight = 42.0
+        val searchIcon = icon(Icons.SEARCH, 17.0).apply {
+            styleClass += "home-hero-search-icon"
+            isMouseTransparent = true
+        }
+        StackPane.setAlignment(searchIcon, Pos.CENTER_LEFT)
+        StackPane.setMargin(searchIcon, javafx.geometry.Insets(0.0, 0.0, 0.0, 14.0))
+        children += searchIcon
+        val clear = Label("×").apply {
+            styleClass += "home-hero-search-clear"
+            onClick { homeSearchField.clear(); homeSearchField.requestFocus() }
+            tooltip("Clear search")
+        }
+        children += clear
+        StackPane.setAlignment(clear, Pos.CENTER_RIGHT)
+        StackPane.setMargin(clear, javafx.geometry.Insets(0.0, 13.0, 2.0, 0.0))
+    }
     private val body = VBox(34.0).apply { pad(0.0, 40.0, 48.0, 40.0) }
     private val scroll = pageScroll(VBox(heroHolder, body))
     private var savedScrollValue = 0.0
@@ -159,12 +196,34 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         tooltip("Refresh Home (⌘R)")
     }
 
-    override fun topBarActions(): List<Node> = listOf(refreshButton, sourceButton)
+    private fun updateHomeSearchPlaceholder() {
+        val extension = current?.apis?.singleOrNull()?.name
+        homeSearchField.promptText = if (extension.isNullOrBlank()) "Select an extension to search…" else "Search $extension…"
+    }
+
+    private fun submitHomeSearch() {
+        val query = homeSearchField.text.trim()
+        if (query.isEmpty()) return
+        val provider = searchProvider
+        if (provider == null) {
+            Toasts.show("Select one extension from the Home source menu to search within it")
+            return
+        }
+        Nav.window.search(query, provider)
+    }
+
+    override fun topBarActions(): List<Node> = listOf(
+        refreshButton,
+        sourceButton,
+        Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) },
+        homeSearchRow,
+    )
 
     /** Reload the selected Home source while keeping the current shelves visible. */
     fun refresh() {
         val active = current
-        if (active != null) select(active, force = true, preserveSnapshot = true)
+        // ⌘R refreshes the shelves only. Keep the featured slide and its timer/artwork intact.
+        if (active != null) select(active, force = true, preserveSnapshot = true, preserveHero = true)
         else refreshProviders(force = true)
     }
 
@@ -464,6 +523,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val active = sources.firstOrNull { it.key == activeKey }
             if (active != null) {
                 current = active
+                updateHomeSearchPlaceholder()
                 sourceButton.text = active.label
                 sourceButton.isVisible = sources.size > 1 || active.key == FEED
                 render()
@@ -505,10 +565,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
     }
 
-    private fun select(source: Source, force: Boolean = false, preserveSnapshot: Boolean = false) {
+    private fun select(source: Source, force: Boolean = false, preserveSnapshot: Boolean = false, preserveHero: Boolean = false) {
         if (source == current && !force) return
         homeTrace("select source=${source.key} apis=${source.apis.joinToString { it.name }} catalogs=${source.apis.sumOf { Catalogs.enabled(it).size }} force=$force preserveSnapshot=$preserveSnapshot")
         current = source
+        updateHomeSearchPlaceholder()
         sourceButton.text = source.label
         sourceButton.isVisible = sources.size > 1 || source.key == FEED
         Settings.lastHomeProvider = source.key
@@ -518,9 +579,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         job?.cancel()
         if (!preserveSnapshot) sections.clear()
-        hero?.stop()
-        hero = null
-        heroIndex = Int.MAX_VALUE
+        if (!preserveHero) {
+            hero?.stop()
+            hero = null
+            heroIndex = Int.MAX_VALUE
+        }
         loading = true
         loadingTimedOut = false
         offline = false
@@ -567,7 +630,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     slowLoadTimer?.cancel()
                     loading = false
                     loadingTimedOut = false
-                    if (row.order <= heroIndex) {
+                    if (!preserveHero && row.order <= heroIndex) {
                         hero?.stop()
                         hero = Hero(row.api, items.take(if (Settings.heroSlider) 6 else 1), row.list.name)
                         heroIndex = row.order
@@ -613,6 +676,18 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     Nav.open(e.apiName, e.url, e.name, e.posterUrl)
                 }, {
                     Library.removeHistory(e.apiName, e.url)
+                }, {
+                    ui.launch {
+                        runCatching {
+                            val api = Engine.provider(e.apiName) ?: error("Extension is unavailable")
+                            val response = Engine.load(api, e.url) ?: error("Couldn't load this title")
+                            val playables = Engine.playables(response)
+                            val playable = playables.firstOrNull { it.data == e.episodeData }
+                                ?: playables.firstOrNull()
+                                ?: error("No playable item found")
+                            Playback.open(api, response, playable)
+                        }.onFailure { Toasts.show(it.message ?: "Couldn't start playback") }
+                    }
                 }))
             }
             add(StackPane(Button("Show\nall").apply {
@@ -900,7 +975,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val plot = (r?.plot?.takeIf { it.isNotBlank() } ?: ex?.overview)?.let { label(it, "hero-plot").apply { isWrapText = true; maxWidth = 560.0; maxHeight = 72.0 } }
             val play = button("Play", Icons.PLAY, "hero-play") { play(item, r) }
             val info = button("More Info", Icons.INFO, "hero-info") { Nav.open(api, item) }
-            val text = vbox(16.0, *listOfNotNull(title, meta, rank, plot, hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0)).toTypedArray()).apply {
+            val text = vbox(14.0, *listOfNotNull(
+                title, meta, rank, plot,
+                hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0)
+            ).toTypedArray()).apply {
                 alignment = Pos.BOTTOM_LEFT
                 maxWidth = 680.0
                 isPickOnBounds = false
