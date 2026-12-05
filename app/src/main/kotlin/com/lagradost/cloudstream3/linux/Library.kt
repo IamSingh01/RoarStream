@@ -41,7 +41,7 @@ data class CatalogEpisode(
     val name: String?,
 ) {
     val key: String get() = if (season != null && episode != null) "S$season:E$episode" else
-        name.orEmpty().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        name.orEmpty().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().ifBlank { "DATA:$data" }
 }
 
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -161,7 +161,10 @@ object Library {
         val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).toMutableMap()
         val key = "$normalized|$provider"
         val previous = catalogs[key]
-        val previousMax = previous?.episodes.orEmpty()
+        // Compare against every provider's saved catalogue so a different extension can reveal new episodes.
+        val knownEpisodes = catalogs.values.filter { normalizedTitle(it.title) == normalized }
+            .flatMap { it.episodes }
+        val previousMax = knownEpisodes
             .filter { it.season != null && it.episode != null }
             .groupBy { it.season!! }.mapValues { (_, values) -> values.maxOf { it.episode!! } }
         val currentKeys = episodes.map { it.key }.toSet()
