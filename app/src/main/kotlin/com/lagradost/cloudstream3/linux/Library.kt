@@ -215,9 +215,9 @@ object Library {
             if (hasNewEpisodes(name)) return "NEW EPISODES"
         }
         val entries = history().filter { normalizedTitle(it.name) == wanted }
-        // A finished episode is not proof that an entire series is finished.
-        if (entries.any { it.episodeLabel == null && it.finished }) return "WATCHED"
-        if (entries.any { it.episodeLabel != null && it.progress >= 0.02 && it.progress < WATCHED_AT }) return "CONTINUE"
+        // When an episode catalogue exists, only its complete episode set can mark a series watched.
+        if (catalogs.isEmpty() && entries.any { it.episodeLabel == null && it.finished }) return "WATCHED"
+        if (entries.any { it.progress >= 0.02 && it.progress < WATCHED_AT }) return "CONTINUE"
         return null
     }
 
