@@ -69,6 +69,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     // Home-only search is rendered inside the hero, so it appears with the featured banner.
     private val homeSearchField = TextField().apply {
         promptText = "Search selected extension…"
+        isEditable = true
+        isDisable = false
+        isMouseTransparent = false
+        isFocusTraversable = true
+        setOnMousePressed { requestFocus() }
         styleClass += "home-hero-search-field"
         prefWidth = 360.0; minWidth = 300.0; maxWidth = 360.0
         prefHeight = 42.0; minHeight = 42.0; maxHeight = 42.0
@@ -209,7 +214,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     /** Reload the selected Home source while keeping the current shelves visible. */
     fun refresh() {
         val active = current
-        if (active != null) select(active, force = true, preserveSnapshot = true)
+        // ⌘R refreshes the shelves only. Keep the featured slide and its timer/artwork intact.
+        if (active != null) select(active, force = true, preserveSnapshot = true, preserveHero = true)
         else refreshProviders(force = true)
     }
 
@@ -551,7 +557,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
     }
 
-    private fun select(source: Source, force: Boolean = false, preserveSnapshot: Boolean = false) {
+    private fun select(source: Source, force: Boolean = false, preserveSnapshot: Boolean = false, preserveHero: Boolean = false) {
         if (source == current && !force) return
         homeTrace("select source=${source.key} apis=${source.apis.joinToString { it.name }} catalogs=${source.apis.sumOf { Catalogs.enabled(it).size }} force=$force preserveSnapshot=$preserveSnapshot")
         current = source
@@ -565,9 +571,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         job?.cancel()
         if (!preserveSnapshot) sections.clear()
-        hero?.stop()
-        hero = null
-        heroIndex = Int.MAX_VALUE
+        if (!preserveHero) {
+            hero?.stop()
+            hero = null
+            heroIndex = Int.MAX_VALUE
+        }
         loading = true
         loadingTimedOut = false
         offline = false
@@ -614,7 +622,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     slowLoadTimer?.cancel()
                     loading = false
                     loadingTimedOut = false
-                    if (row.order <= heroIndex) {
+                    if (!preserveHero && row.order <= heroIndex) {
                         hero?.stop()
                         hero = Hero(row.api, items.take(if (Settings.heroSlider) 6 else 1), row.list.name)
                         heroIndex = row.order
