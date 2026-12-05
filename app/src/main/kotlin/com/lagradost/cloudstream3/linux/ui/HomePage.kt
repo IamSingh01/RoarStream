@@ -900,7 +900,21 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val plot = (r?.plot?.takeIf { it.isNotBlank() } ?: ex?.overview)?.let { label(it, "hero-plot").apply { isWrapText = true; maxWidth = 560.0; maxHeight = 72.0 } }
             val play = button("Play", Icons.PLAY, "hero-play") { play(item, r) }
             val info = button("More Info", Icons.INFO, "hero-info") { Nav.open(api, item) }
-            val text = vbox(16.0, *listOfNotNull(title, meta, rank, plot, hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0)).toTypedArray()).apply {
+            val heroSearch = TextField().apply {
+                id = "hero-search-${api.name.hashCode()}"
+                promptText = "Search ${api.name} only…"
+                styleClass.setAll("text-field", "search-field")
+                prefWidth = 520.0
+                minWidth = 260.0
+                maxWidth = 560.0
+                setOnAction { submitHeroSearch(this) }
+            }
+            val heroSearchButton = button("Search", Icons.SEARCH, "hero-info") { submitHeroSearch(heroSearch) }
+            val heroSearchRow = hbox(10.0, heroSearch, heroSearchButton).apply {
+                maxWidth = 640.0
+                alignment = Pos.CENTER_LEFT
+            }
+            val text = vbox(14.0, *listOfNotNull(title, meta, rank, plot, hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0), heroSearchRow).toTypedArray()).apply {
                 alignment = Pos.BOTTOM_LEFT
                 maxWidth = 680.0
                 isPickOnBounds = false
@@ -917,6 +931,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 layers += StackPane(frame).apply { alignment = Pos.CENTER_RIGHT; pad(TopBar.HEIGHT, 72.0, 110.0, 0.0); isPickOnBounds = false }
             }
             return StackPane(*layers.toTypedArray()).apply { minWidth = 0.0 }
+        }
+
+        private fun submitHeroSearch(field: TextField) {
+            val query = field.text.trim()
+            if (query.isNotEmpty()) Nav.window.search(query, api.name)
         }
 
         private fun play(item: SearchResponse, r: com.lagradost.cloudstream3.LoadResponse?) {
