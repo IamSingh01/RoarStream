@@ -846,7 +846,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             children += slides
             children += homeSearchRow
             StackPane.setAlignment(homeSearchRow, Pos.TOP_RIGHT)
-            StackPane.setMargin(homeSearchRow, javafx.geometry.Insets(TopBar.HEIGHT + 12.0, 40.0, 0.0, 0.0))
+            StackPane.setMargin(homeSearchRow, javafx.geometry.Insets(64.0, 40.0, 0.0, 0.0))
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
