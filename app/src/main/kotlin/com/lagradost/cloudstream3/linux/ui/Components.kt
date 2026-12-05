@@ -68,6 +68,7 @@ class PosterCard(
     topLeft: String? = null,
     topRight: String? = null,
     progress: Double? = null,
+    stamp: String? = null,
     width: Double = POSTER_W,
     height: Double = POSTER_H,
     /** Looks up a score (TMDB/AniList) once the card is on screen; shown at the bottom left. */
@@ -89,6 +90,17 @@ class PosterCard(
             }
             topLeft?.let { children += label(it, "badge").also { b -> StackPane.setAlignment(b, Pos.TOP_LEFT); StackPane.setMargin(b, javafx.geometry.Insets(8.0)) } }
             topRight?.let { children += label(it, "badge", "accent").also { b -> StackPane.setAlignment(b, Pos.TOP_RIGHT); StackPane.setMargin(b, javafx.geometry.Insets(8.0)) } }
+            stamp?.let { text ->
+                children += Label(text).apply {
+                    style = if (text == "WATCHED")
+                        "-fx-background-color: rgba(25,150,75,0.92); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 10px; -fx-padding: 4 7; -fx-background-radius: 5;"
+                    else
+                        "-fx-background-color: rgba(61,123,253,0.92); -fx-text-fill: white; -fx-font-weight: 900; -fx-font-size: 10px; -fx-padding: 4 7; -fx-background-radius: 5;"
+                    isMouseTransparent = true
+                    StackPane.setAlignment(this, Pos.BOTTOM_RIGHT)
+                    StackPane.setMargin(this, javafx.geometry.Insets(8.0))
+                }
+            }
             if (progress != null && progress > 0) children += progressBar(progress, width).also { StackPane.setAlignment(it, Pos.BOTTOM_LEFT) }
             if (rating != null) {
                 val badge = label("", "tmdb-badge").apply {
@@ -121,6 +133,7 @@ class PosterCard(
             item.name, item.posterUrl, item.posterHeaders,
             topLeft = item.score?.toDouble(10)?.takeIf { it > 0 }?.let { "★ %.1f".format(it) },
             topRight = qualityText(item.quality),
+            stamp = com.lagradost.cloudstream3.linux.Library.titleStamp(item.name),
             rating = if (com.lagradost.cloudstream3.linux.Metadata.posterRatings &&
                 (com.lagradost.cloudstream3.linux.Metadata.hasTmdb || com.lagradost.cloudstream3.linux.Metadata.anilist)) {
                 { com.lagradost.cloudstream3.linux.Metadata.posterRating(item) }
