@@ -130,21 +130,37 @@ object Library {
         return index["$apiName|$url"]
     }
 
-    /** Match a watched title across extensions whose URLs and provider names differ. */
+    /** Normalize provider titles so the same film/show matches across different extensions. */
+    private fun normalizedTitle(value: String): String = value.lowercase()
+        .replace(Regex("""\(\d{4}\)"""), " ")
+        .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+        .trim().replace(Regex("""\s+"""), " ")
+
+    @Volatile private var titleStampIndex: Map<String, String>? = null
+
+    /**
+     * Match a title across extensions whose URLs and provider names differ.
+     * The normalized index is built once and invalidated whenever watch history changes,
+     * avoiding a full history scan and repeated regex work for every poster on a shelf.
+     */
     fun titleStamp(name: String): String? {
-        fun key(value: String) = value.lowercase()
-            .replace(Regex("""\(\d{4}\)"""), " ")
-            .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
-            .trim().replace(Regex("""\s+"""), " ")
-        val wanted = key(name)
+        val wanted = normalizedTitle(name)
         if (wanted.isBlank()) return null
-        val entries = history()
-        if (entries.any { it.finished && key(it.name) == wanted }) return "WATCHED"
-        if (entries.any { it.progress >= 0.02 && it.progress < WATCHED_AT && key(it.name) == wanted }) return "CONTINUE"
-        return null
+        val index = titleStampIndex ?: buildMap {
+            history().forEach { entry ->
+                val key = normalizedTitle(entry.name)
+                if (key.isBlank()) return@forEach
+                when {
+                    entry.finished -> put(key, "WATCHED")
+                    entry.progress >= 0.02 && entry.progress < WATCHED_AT -> putIfAbsent(key, "CONTINUE")
+                }
+            }
+        }.also { titleStampIndex = it }
+        return index[wanted]
     }
+
     @Volatile private var stampIndex: Map<String, Boolean>? = null
-    init { listeners += { stampIndex = null } }
+    init { listeners += { stampIndex = null; titleStampIndex = null } }
 
     fun isWatched(apiName: String, episodeData: String) =
         progress(apiName, episodeData)?.let { it.duration > 0 && it.position / it.duration >= WATCHED_AT } == true
