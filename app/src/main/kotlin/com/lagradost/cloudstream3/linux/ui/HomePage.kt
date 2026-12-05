@@ -859,7 +859,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             StackPane.setAlignment(homeSearchRow, Pos.TOP_RIGHT)
             // Place Home search directly below the right-side navbar controls,
             // aligned to the same right edge as the navbar action group.
-            StackPane.setMargin(homeSearchRow, javafx.geometry.Insets(TopBar.HEIGHT + 8.0, 40.0, 0.0, 0.0))
+            StackPane.setMargin(homeSearchRow, javafx.geometry.Insets(TopBar.BAR + 8.0, 40.0, 0.0, 0.0))
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
