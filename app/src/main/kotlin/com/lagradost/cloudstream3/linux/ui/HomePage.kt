@@ -73,7 +73,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         isDisable = false
         isMouseTransparent = false
         isFocusTraversable = true
-        setOnMousePressed { requestFocus() }
+        // Keep JavaFX TextField's native mouse handling so clicks place the caret
+        // and allow normal typing/selection; do not replace its pressed handler.
         styleClass += "home-hero-search-field"
         prefWidth = 360.0; minWidth = 300.0; maxWidth = 360.0
         prefHeight = 42.0; minHeight = 42.0; maxHeight = 42.0
@@ -84,7 +85,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         minWidth = 360.0; prefWidth = 360.0; maxWidth = 360.0
         minHeight = 42.0; prefHeight = 42.0; maxHeight = 42.0
         val searchIcon = icon(Icons.SEARCH, 17.0).apply {
-            style = "-fx-icon-color: rgba(255,255,255,0.82);"
+            styleClass += "home-hero-search-icon"
             isMouseTransparent = true
         }
         StackPane.setAlignment(searchIcon, Pos.CENTER_LEFT)
