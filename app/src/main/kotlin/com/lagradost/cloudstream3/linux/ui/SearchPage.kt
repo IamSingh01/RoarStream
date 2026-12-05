@@ -265,10 +265,19 @@ class SearchPage : StackPane(), Refreshable {
         apis = Engine.providers()
         sourceSelection.refresh(apis)
         if (pendingProviderScope) sourceSelection.selectProvider(userSelectedProvider)
-        val names = sourceSelection.options
+        val names = sourceSelection.options.toMutableList()
+        // Home can be showing an installed extension that is not in the profile-filtered
+        // global-search inventory. Keep that Home-only scope visible while its search runs.
+        val homeProvider = userSelectedProvider
+        if (pendingProviderScope && homeProvider != null && homeProvider !in names &&
+            Engine.allProviders().any { it.name == homeProvider }) {
+            names.add(homeProvider)
+        }
         changingSource = true
         sourceSelector.items.setAll(names)
-        sourceSelector.selectionModel.select(names.indexOf(sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES).coerceAtLeast(0))
+        val selectedName = if (pendingProviderScope) homeProvider ?: GlobalSearchSourceSelection.ALL_SOURCES
+            else sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES
+        sourceSelector.selectionModel.select(names.indexOf(selectedName).coerceAtLeast(0))
         changingSource = false
         promptText()
         val waitingQuery = pendingHomeQuery
@@ -290,7 +299,7 @@ class SearchPage : StackPane(), Refreshable {
     fun run(query: String = field.text.trim()) {
         if (query.length < 2) return
         if (field.text.trim() != query) field.text = query
-        if (userSelectedProvider != null && apis.none { it.name == userSelectedProvider }) {
+        if (userSelectedProvider != null && Engine.allProviders().none { it.name == userSelectedProvider }) {
             pendingHomeQuery = query
             status.children.setAll(label("Waiting for extension to finish loading…", "muted"))
             return
@@ -312,7 +321,10 @@ class SearchPage : StackPane(), Refreshable {
         // Do not rely only on the dropdown selection model here: provider refreshes can
         // briefly reset that model to All Sources while the cached Search page is attached.
         val targets = userSelectedProvider?.let { selected ->
-            apis.filter { it.name == selected }
+            // Home's source picker uses the installed-provider inventory. SearchPage's
+            // global list is profile-filtered, so resolve this explicit Home selection
+            // from the same inventory rather than silently falling back to All Sources.
+            Engine.allProviders().filter { it.name == selected }
         } ?: sourceSelection.targets()
         if (targets.isEmpty()) {
             results.children.setAll(emptyState(Icons.EXTENSION, "No extensions installed", "Install extensions from a repository first.",
