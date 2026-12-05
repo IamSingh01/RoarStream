@@ -12,20 +12,20 @@ import javafx.scene.layout.VBox
 
 /** Horizontal main navigation for RoarStream desktop. */
 class TopBar(private val window: AppWindow) : VBox() {
-    private val actions = HBox(10.0).apply { alignment = Pos.CENTER_LEFT; isPickOnBounds = false }
+    private val actions = HBox(12.0).apply { alignment = Pos.CENTER_LEFT; isPickOnBounds = false }
     private val tabs = HBox(2.0).apply { styleClass += "nav-tabs"; alignment = Pos.CENTER }
-    private val round = HBox(10.0).apply { alignment = Pos.CENTER }
+    private val round = HBox(12.0).apply { alignment = Pos.CENTER }
     private val actionRow = hbox(10.0, actions).pad(0.0, 40.0, 0.0, 40.0)
     private var tab = Tab.HOME
 
     init {
-        val logo = StackPane(Logo(40.0)).apply {
+        val logo = StackPane(Logo(36.0)).apply {
             styleClass += "nav-logo"
             onClick { window.show(Tab.HOME) }
             tooltip("Home")
         }
-        val brand = hbox(4.0, label("Roar", "nav-word"), label("Stream", "nav-word-accent"))
-            .pad(0.0, 10.0, 0.0, 12.0)
+        val brand = hbox(3.0, label("Roar", "nav-word"), label("Stream", "nav-word-accent"))
+            .pad(0.0, 8.0, 0.0, 9.0)
         val pill = hbox(0.0, logo, brand, tabs).apply {
             styleClass += "nav-pill"
             alignment = Pos.CENTER_LEFT
@@ -33,7 +33,7 @@ class TopBar(private val window: AppWindow) : VBox() {
             maxHeight = Region.USE_PREF_SIZE
             minWidth = Region.USE_PREF_SIZE
         }
-        val row = hbox(14.0, pill, spacer(), round).pad(0.0, 28.0, 0.0, 28.0).apply {
+        val row = hbox(12.0, pill, spacer(), round).pad(0.0, 22.0, 0.0, 22.0).apply {
             alignment = Pos.CENTER_LEFT
             minHeight = BAR
             maxHeight = BAR
@@ -71,14 +71,14 @@ class TopBar(private val window: AppWindow) : VBox() {
                 }
         )
         fun roundButton(item: Tab, iconName: String, action: () -> Unit) =
-            StackPane(icon(iconName, 20.0)).apply {
+            StackPane(icon(iconName, 18.0)).apply {
                 styleClass += "nav-round"
                 if (item == tab) styleClass += "active"
                 onClick { action() }
                 tooltip(item.label)
             }
         val profile = Profiles.current
-        val avatar = StackPane(Avatars.node(profile.avatar, 40.0, round = true)).apply {
+        val avatar = StackPane(Avatars.node(profile.avatar, 36.0, round = true)).apply {
             styleClass += "nav-avatar"
             onClick { ProfileMenu.show(this) }
             tooltip(profile.name)
