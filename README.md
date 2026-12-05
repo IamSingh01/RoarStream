@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/IamSingh01/RoarStream/audit/performance-safe-cleanup/packaging/macos/appicon.png" width="144" alt="RoarStream logo">
+  <img src="https://raw.githubusercontent.com/IamSingh01/RoarStream/main/packaging/macos/appicon.png" width="144" alt="RoarStream logo">
 </p>
 
 <h1 align="center">RoarStream</h1>
