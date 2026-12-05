@@ -857,8 +857,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             children += slides
             children += homeSearchRow
             StackPane.setAlignment(homeSearchRow, Pos.TOP_RIGHT)
-            // Keep the field below the top bar overlay so its mouse events reach the TextField.
-            StackPane.setMargin(homeSearchRow, javafx.geometry.Insets(TopBar.HEIGHT + 18.0, 40.0, 0.0, 0.0))
+            // Place Home search directly below the right-side navbar controls,
+            // aligned to the same right edge as the navbar action group.
+            StackPane.setMargin(homeSearchRow, javafx.geometry.Insets(TopBar.HEIGHT + 8.0, 40.0, 0.0, 0.0))
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
