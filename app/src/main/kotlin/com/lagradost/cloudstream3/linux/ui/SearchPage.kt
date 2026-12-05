@@ -151,13 +151,13 @@ class SearchPage : StackPane(), Refreshable {
     internal fun automationRefreshProviders() = refreshProviders()
 
     /** Search only [provider] (Home's Search button), or every extension (null). Runs again if there's a search. */
-    fun scopeTo(provider: String?) {
+    fun scopeTo(provider: String?, rerun: Boolean = true) {
         sourceSelection.selectProvider(provider)
         changingSource = true
         sourceSelector.selectionModel.select(sourceSelection.options.indexOf(sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES))
         changingSource = false
         promptText()
-        if (field.text.trim().length >= 2 && lastQuery.isNotEmpty()) run()
+        if (rerun && field.text.trim().length >= 2 && lastQuery.isNotEmpty()) run()
         javafx.application.Platform.runLater { focusField() }
     }
 
