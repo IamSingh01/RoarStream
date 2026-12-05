@@ -70,14 +70,21 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private val homeSearchField = TextField().apply {
         promptText = "Search selected extension…"
         styleClass += "home-hero-search-field"
-        prefWidth = 290.0; minWidth = 230.0; maxWidth = 290.0
-        prefHeight = 36.0; minHeight = 36.0; maxHeight = 36.0
+        prefWidth = 360.0; minWidth = 300.0; maxWidth = 360.0
+        prefHeight = 42.0; minHeight = 42.0; maxHeight = 42.0
         setOnAction { submitHomeSearch() }
     }
     private val homeSearchRow = StackPane(homeSearchField).apply {
         styleClass += "home-hero-search"
-        minWidth = 290.0; prefWidth = 290.0; maxWidth = 290.0
-        minHeight = 36.0; prefHeight = 36.0; maxHeight = 36.0
+        minWidth = 360.0; prefWidth = 360.0; maxWidth = 360.0
+        minHeight = 42.0; prefHeight = 42.0; maxHeight = 42.0
+        val searchIcon = icon(Icons.SEARCH, 17.0).apply {
+            style = "-fx-icon-color: rgba(255,255,255,0.82);"
+            isMouseTransparent = true
+        }
+        StackPane.setAlignment(searchIcon, Pos.CENTER_LEFT)
+        StackPane.setMargin(searchIcon, javafx.geometry.Insets(0.0, 0.0, 0.0, 14.0))
+        children += searchIcon
         val clear = Label("×").apply {
             styleClass += "home-hero-search-clear"
             onClick { homeSearchField.clear(); homeSearchField.requestFocus() }
@@ -85,7 +92,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         children += clear
         StackPane.setAlignment(clear, Pos.CENTER_RIGHT)
-        StackPane.setMargin(clear, javafx.geometry.Insets(0.0, 10.0, 2.0, 0.0))
+        StackPane.setMargin(clear, javafx.geometry.Insets(0.0, 13.0, 2.0, 0.0))
     }
     private val body = VBox(34.0).apply { pad(0.0, 40.0, 48.0, 40.0) }
     private val scroll = pageScroll(VBox(heroHolder, body))

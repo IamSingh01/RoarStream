@@ -210,13 +210,13 @@ class HistoryCard(
         }
         children += remove
         val play = StackPane(Label("▶").apply {
-            style = "-fx-text-fill: #f04467; -fx-font-size: 19px; -fx-font-weight: bold;"
+            style = "-fx-text-fill: #f04467; -fx-font-size: 27px; -fx-font-weight: bold;"
             translateX = 1.0
         }).apply {
             style = "-fx-background-color: rgba(105,110,125,0.62); -fx-background-radius: 50%; " +
                 "-fx-border-color: rgba(255,255,255,0.52); -fx-border-radius: 50%; -fx-border-width: 1.0; " +
                 "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.38), 10, 0.18, 0, 2);"
-            setMinSize(48.0, 48.0); setMaxSize(48.0, 48.0)
+            setMinSize(64.0, 64.0); setMaxSize(64.0, 64.0)
             StackPane.setAlignment(this, Pos.CENTER)
             opacity = 0.0
             isMouseTransparent = true
