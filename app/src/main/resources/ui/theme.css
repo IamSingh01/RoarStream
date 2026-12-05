@@ -964,3 +964,24 @@
 .diagnostic-row:hover {
     -fx-background-color: -cs-surface-3;
 }
+
+
+/* RoarStream 12.0.1 horizontal main navigation */
+.nav-pill { -fx-background-color: -cs-bg-85; -fx-background-radius: 999; -fx-border-color: -cs-line; -fx-border-radius: 999; -fx-padding: 4; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.40), 14, 0.1, 0, 3); }
+.nav-logo { -fx-cursor: hand; }
+.nav-word, .nav-word-accent { -fx-font-size: 17px; -fx-font-weight: bold; }
+.nav-word { -fx-text-fill: -cs-text; }
+.nav-word-accent { -fx-text-fill: -cs-accent; }
+.nav-tabs { -fx-background-color: rgba(0,0,0,0.25); -fx-background-radius: 999; -fx-padding: 2; }
+.nav-tab { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -cs-muted; -fx-padding: 7 14 7 14; -fx-background-radius: 999; -fx-cursor: hand; }
+.nav-tab:hover { -fx-text-fill: -cs-text; -fx-background-color: rgba(255,255,255,0.07); }
+.nav-tab.active { -fx-background-color: -cs-accent; -fx-text-fill: white; }
+.nav-round { -fx-background-color: -cs-bg-85; -fx-background-radius: 999; -fx-border-color: -cs-line; -fx-border-radius: 999; -fx-min-width: 42; -fx-min-height: 42; -fx-max-width: 42; -fx-max-height: 42; -fx-cursor: hand; }
+.nav-round .icon { -fx-background-color: -cs-text; }
+.nav-round:hover { -fx-background-color: -cs-surface-3; }
+.nav-round.active { -fx-background-color: -cs-accent; -fx-border-color: transparent; }
+.nav-round.active .icon { -fx-background-color: white; }
+.nav-avatar { -fx-cursor: hand; }
+.topbar-row, .topbar-actions { -fx-background-color: transparent; }
+.topbar-row.solid, .topbar-actions.solid { -fx-background-color: -cs-bg-85; -fx-border-color: transparent transparent -cs-line transparent; }
+.glass .nav-pill, .glass .nav-round { -fx-background-color: -cs-surface-2; -fx-border-color: -cs-line; }
