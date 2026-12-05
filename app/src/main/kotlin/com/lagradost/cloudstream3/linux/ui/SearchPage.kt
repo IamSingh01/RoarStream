@@ -173,7 +173,14 @@ class SearchPage : StackPane(), Refreshable {
     fun prepareNavbarSearch() {
         // Navbar search always starts global; Home keeps its own selected extension.
         pendingHomeQuery = null
+        job?.cancel()
+        job = null
+        debounce.stop()
+        hideSuggestions()
+        field.clear()
+        lastQuery = ""
         scopeTo(null, rerun = false)
+        showRecent()
     }
 
     private fun promptText() {
@@ -289,6 +296,18 @@ class SearchPage : StackPane(), Refreshable {
             return
         }
         pendingHomeQuery = null
+        // Re-apply Home's temporary scope immediately before resolving targets. Provider
+        // discovery can refresh the selector between navigation and the first search.
+        if (pendingProviderScope) {
+            sourceSelection.selectProvider(userSelectedProvider)
+            val selectedOption = userSelectedProvider ?: GlobalSearchSourceSelection.ALL_SOURCES
+            val selectedIndex = sourceSelection.options.indexOf(selectedOption)
+            if (selectedIndex >= 0) {
+                changingSource = true
+                sourceSelector.selectionModel.select(selectedIndex)
+                changingSource = false
+            }
+        }
         val targets = sourceSelection.targets()
         if (targets.isEmpty()) {
             results.children.setAll(emptyState(Icons.EXTENSION, "No extensions installed", "Install extensions from a repository first.",
