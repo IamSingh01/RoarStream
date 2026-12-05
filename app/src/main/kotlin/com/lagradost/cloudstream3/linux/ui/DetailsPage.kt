@@ -77,7 +77,7 @@ class DetailsPage(
                 }
                 response = r
                 playables = Engine.playables(r)
-                if (playables.size > 1) Library.recordEpisodeCatalog(
+                if (r is com.lagradost.cloudstream3.TvSeriesLoadResponse || r is com.lagradost.cloudstream3.AnimeLoadResponse) Library.recordEpisodeCatalog(
                     r.name, api.name, playables.map { ep ->
                         com.lagradost.cloudstream3.linux.CatalogEpisode(api.name, ep.data, ep.season, ep.episode, ep.name)
                     }
