@@ -82,8 +82,17 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
     private val homeSearchRow = StackPane(homeSearchField).apply {
         styleClass += "home-hero-search"
+        isMouseTransparent = false
+        isPickOnBounds = true
         minWidth = 360.0; prefWidth = 360.0; maxWidth = 360.0
         minHeight = 42.0; prefHeight = 42.0; maxHeight = 42.0
+        // Request focus on press without consuming the event, preserving TextField caret placement.
+        addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED) {
+            homeSearchField.requestFocus()
+        }
+        homeSearchField.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED) {
+            homeSearchField.requestFocus()
+        }
         val searchIcon = icon(Icons.SEARCH, 17.0).apply {
             styleClass += "home-hero-search-icon"
             isMouseTransparent = true
