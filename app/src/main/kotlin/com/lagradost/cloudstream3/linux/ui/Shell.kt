@@ -24,7 +24,7 @@ class TopBar(private val window: AppWindow) : VBox() {
             onClick { window.show(Tab.HOME) }
             tooltip("Home")
         }
-        val brand = hbox(3.0, label("Roar", "nav-word"), label("Stream", "nav-word-accent"))
+        val brand = hbox(0.0, label("Roar", "nav-word"), label("Stream", "nav-word-accent"))
             .pad(0.0, 8.0, 0.0, 9.0)
         val pill = hbox(0.0, logo, brand, tabs).apply {
             styleClass += "nav-pill"
