@@ -86,13 +86,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         isPickOnBounds = true
         minWidth = 360.0; prefWidth = 360.0; maxWidth = 360.0
         minHeight = 42.0; prefHeight = 42.0; maxHeight = 42.0
-        // Request focus on press without consuming the event, preserving TextField caret placement.
-        addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED) {
-            homeSearchField.requestFocus()
-        }
-        homeSearchField.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED) {
-            homeSearchField.requestFocus()
-        }
         val searchIcon = icon(Icons.SEARCH, 17.0).apply {
             styleClass += "home-hero-search-icon"
             isMouseTransparent = true
@@ -864,7 +857,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             children += slides
             children += homeSearchRow
             StackPane.setAlignment(homeSearchRow, Pos.TOP_RIGHT)
-            StackPane.setMargin(homeSearchRow, javafx.geometry.Insets(64.0, 40.0, 0.0, 0.0))
+            // Keep the field below the top bar overlay so its mouse events reach the TextField.
+            StackPane.setMargin(homeSearchRow, javafx.geometry.Insets(TopBar.HEIGHT + 18.0, 40.0, 0.0, 0.0))
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
