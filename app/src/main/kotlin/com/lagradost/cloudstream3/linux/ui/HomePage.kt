@@ -743,6 +743,37 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private inner class Hero(private val api: MainAPI, private val items: List<SearchResponse>, private val rowName: String) : StackPane() {
         private var index = 0
         private val slides = StackPane()
+        // Keep the hero query outside the rotating slide nodes so image/title refreshes never recreate it.
+        private val heroSearch = TextField().apply {
+            id = "hero-search-${api.name.hashCode()}"
+            promptText = "Search ${api.name} only…"
+            styleClass.setAll("text-field", "search-field")
+            prefWidth = 340.0
+            minWidth = 220.0
+            maxWidth = 380.0
+            setOnAction { submitHeroSearch(this) }
+        }
+        private val heroSearchClear = button(null, Icons.CLOSE, "btn-ghost", "btn-small") {
+            heroSearch.clear()
+            heroSearch.requestFocus()
+        }.apply {
+            tooltip("Clear search")
+            isVisible = false
+            isManaged = false
+        }
+        private val heroSearchRow = hbox(10.0,
+            StackPane(heroSearch, heroSearchClear).apply {
+                maxWidth = 380.0
+                StackPane.setAlignment(heroSearchClear, Pos.CENTER_RIGHT)
+                StackPane.setMargin(heroSearchClear, javafx.geometry.Insets(0.0, 7.0, 0.0, 0.0))
+            },
+            button(null, Icons.SEARCH, "hero-info") { submitHeroSearch(heroSearch) }.apply {
+                tooltip("Search this extension")
+            }
+        ).apply {
+            maxWidth = 430.0
+            alignment = Pos.CENTER_LEFT
+        }
         private val dots = hbox(7.0).apply {
             alignment = Pos.CENTER_RIGHT
             isPickOnBounds = false
@@ -785,6 +816,16 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     javafx.scene.paint.Stop(1.0, javafx.scene.paint.Color.TRANSPARENT))
             }
             children += slides
+            heroSearch.textProperty().addListener { _, _, value ->
+                val hasText = !value.isNullOrBlank()
+                heroSearchClear.isVisible = hasText
+                heroSearchClear.isManaged = hasText
+            }
+            children += StackPane(heroSearchRow).apply {
+                alignment = Pos.BOTTOM_LEFT
+                pad(TopBar.HEIGHT + 20, 40.0, 128.0, 40.0)
+                isPickOnBounds = false
+            }
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
@@ -900,23 +941,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val plot = (r?.plot?.takeIf { it.isNotBlank() } ?: ex?.overview)?.let { label(it, "hero-plot").apply { isWrapText = true; maxWidth = 560.0; maxHeight = 72.0 } }
             val play = button("Play", Icons.PLAY, "hero-play") { play(item, r) }
             val info = button("More Info", Icons.INFO, "hero-info") { Nav.open(api, item) }
-            val heroSearch = TextField().apply {
-                id = "hero-search-${api.name.hashCode()}"
-                promptText = "Search ${api.name} only…"
-                styleClass.setAll("text-field", "search-field")
-                prefWidth = 340.0
-                minWidth = 220.0
-                maxWidth = 380.0
-                setOnAction { submitHeroSearch(this) }
-            }
-            val heroSearchButton = button(null, Icons.SEARCH, "hero-info") { submitHeroSearch(heroSearch) }.apply {
-                tooltip("Search this extension")
-            }
-            val heroSearchRow = hbox(10.0, heroSearch, heroSearchButton).apply {
-                maxWidth = 430.0
-                alignment = Pos.CENTER_LEFT
-            }
-            val text = vbox(14.0, *listOfNotNull(title, meta, rank, plot, hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0), heroSearchRow).toTypedArray()).apply {
+            val text = vbox(14.0, *listOfNotNull(title, meta, rank, plot, hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0)).toTypedArray()).apply {
                 alignment = Pos.BOTTOM_LEFT
                 maxWidth = 680.0
                 isPickOnBounds = false
