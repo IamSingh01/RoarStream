@@ -152,6 +152,42 @@ object Library {
         return index["$apiName|$url"]
     }
 
+    /** Save each provider's episode catalogue and detect later-numbered episodes. */
+    @Synchronized
+    fun recordEpisodeCatalog(title: String, provider: String, episodes: List<CatalogEpisode>) {
+        if (episodes.isEmpty()) return
+        val normalized = normalizedTitle(title)
+        if (normalized.isBlank()) return
+        val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).toMutableMap()
+        val key = "$normalized|$provider"
+        val previous = catalogs[key]
+        val previousMax = previous?.episodes.orEmpty()
+            .filter { it.season != null && it.episode != null }
+            .groupBy { it.season!! }.mapValues { (_, values) -> values.maxOf { it.episode!! } }
+        val newKeys = if (previous == null) emptyList() else episodes.filter { ep ->
+            val season = ep.season ?: return@filter false
+            val number = ep.episode ?: return@filter false
+            number > (previousMax[season] ?: 0)
+        }.map { it.key }.distinct()
+        catalogs[key] = EpisodeCatalog(title, provider, episodes.distinctBy { it.key }, newKeys, System.currentTimeMillis())
+        write("episode_catalogs", catalogs)
+    }
+
+    fun hasNewEpisodes(title: String): Boolean {
+        val normalized = normalizedTitle(title)
+        if (normalized.isBlank()) return false
+        return episodeCatalogs(title).any { catalog ->
+            catalog.newEpisodeKeys.any { key -> catalog.episodes.any { it.key == key && !isWatched(it.apiName, it.data) } }
+        }
+    }
+
+    private fun episodeCatalogs(title: String): List<EpisodeCatalog> {
+        val normalized = normalizedTitle(title)
+        if (normalized.isBlank()) return emptyList()
+        return read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values
+            .filter { normalizedTitle(it.title) == normalized }
+    }
+
     /** Normalize provider titles so the same film/show matches across different extensions. */
     private fun normalizedTitle(value: String): String = value.lowercase()
         .replace(Regex("""\(\d{4}\)"""), " ")
