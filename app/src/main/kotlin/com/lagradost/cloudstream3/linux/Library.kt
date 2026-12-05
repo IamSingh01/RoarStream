@@ -133,9 +133,9 @@ object Library {
     /** Match a watched title across extensions whose URLs and provider names differ. */
     fun titleStamp(name: String): String? {
         fun key(value: String) = value.lowercase()
-            .replace(Regex("""\\(\\d{4}\\)"""), " ")
-            .replace(Regex("""[^\\p{L}\\p{N}]+"""), " ")
-            .trim().replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\(\d{4}\)"""), " ")
+            .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+            .trim().replace(Regex("""\s+"""), " ")
         val wanted = key(name)
         if (wanted.isBlank()) return null
         val entries = history()
