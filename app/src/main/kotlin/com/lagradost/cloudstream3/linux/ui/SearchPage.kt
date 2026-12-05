@@ -308,7 +308,12 @@ class SearchPage : StackPane(), Refreshable {
                 changingSource = false
             }
         }
-        val targets = sourceSelection.targets()
+        // Home search must be constrained to the exact selected Home extension.
+        // Do not rely only on the dropdown selection model here: provider refreshes can
+        // briefly reset that model to All Sources while the cached Search page is attached.
+        val targets = userSelectedProvider?.let { selected ->
+            apis.filter { it.name == selected }
+        } ?: sourceSelection.targets()
         if (targets.isEmpty()) {
             results.children.setAll(emptyState(Icons.EXTENSION, "No extensions installed", "Install extensions from a repository first.",
                 button("Open Extensions", Icons.EXTENSION, "btn-accent") { Nav.window.show(Tab.EXTENSIONS) }))
