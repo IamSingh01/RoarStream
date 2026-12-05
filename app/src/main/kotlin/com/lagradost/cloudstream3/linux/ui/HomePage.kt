@@ -65,6 +65,24 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private data class Source(val key: String, val label: String, val apis: List<MainAPI>, val hasHomePage: Boolean = true)
 
     private val heroHolder = StackPane().apply { minWidth = 0.0 }
+    // Home-only search, outside the rotating slides so carousel changes never clear the query.
+    private val homeSearchField = TextField().apply {
+        promptText = "Search selected extension…"
+        styleClass += "home-hero-search-field"
+        prefWidth = 252.0; minWidth = 190.0; maxWidth = 252.0
+        prefHeight = 36.0; minHeight = 36.0; maxHeight = 36.0
+        setOnAction { submitHomeSearch() }
+    }
+    private val homeSearchRow = HBox(8.0).apply {
+        alignment = Pos.CENTER_RIGHT
+        styleClass += "home-hero-search"
+        children += homeSearchField
+        children += button(null, Icons.SEARCH, "home-hero-search-button") { submitHomeSearch() }
+        children += button(null, Icons.CLOSE, "home-hero-search-clear") { homeSearchField.clear() }.apply { tooltip("Clear search") }
+        StackPane.setAlignment(this, Pos.TOP_RIGHT)
+        StackPane.setMargin(this, javafx.geometry.Insets(TopBar.BAR + 8.0, 26.0, 0.0, 0.0))
+        isPickOnBounds = false
+    }
     private val body = VBox(34.0).apply { pad(0.0, 40.0, 48.0, 40.0) }
     private val scroll = pageScroll(VBox(heroHolder, body))
     private var savedScrollValue = 0.0
@@ -157,6 +175,17 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private val refreshButton = button("", Icons.REFRESH, "topbar-source") { refresh() }.apply {
         id = "home-refresh"
         tooltip("Refresh Home (⌘R)")
+    }
+
+    private fun submitHomeSearch() {
+        val query = homeSearchField.text.trim()
+        if (query.isEmpty()) return
+        val provider = searchProvider
+        if (provider == null) {
+            Toasts.show("Select one extension from the Home source menu to search within it")
+            return
+        }
+        Nav.window.search(query, provider)
     }
 
     override fun topBarActions(): List<Node> = listOf(refreshButton, sourceButton)
@@ -665,7 +694,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val h = hero
         if (h != null) {
-            heroHolder.children.setAll(h)
+            heroHolder.children.setAll(h, homeSearchRow)
             // The first row tucks up into the banner's fade, as on streaming sites.
             VBox.setMargin(body, javafx.geometry.Insets(-86.0, 0.0, 0.0, 0.0))
         } else {
