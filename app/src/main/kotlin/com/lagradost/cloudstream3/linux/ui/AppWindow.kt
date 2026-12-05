@@ -277,10 +277,9 @@ class AppWindow(val stage: Stage) : StackPane() {
         }
     }
 
-    /** Navbar Search is global by default; the Search page dropdown can narrow it to one extension. */
+    /** Navbar Search keeps the Search page's current dropdown scope (All sources by default). */
     fun searchFrom(tab: Tab) {
         show(Tab.SEARCH)
-        (pages[Tab.SEARCH] as? SearchPage)?.scopeTo(null)
     }
 
     /** Opens Search with [query] already running (e.g. a similar title from TMDB). */
