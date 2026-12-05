@@ -66,7 +66,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private data class Source(val key: String, val label: String, val apis: List<MainAPI>, val hasHomePage: Boolean = true)
 
     private val heroHolder = StackPane().apply { minWidth = 0.0 }
-    // Home-only search is rendered by TopBar directly beneath the right-side nav icons.
+    // Home-only search is rendered inside the hero, so it appears with the featured banner.
     private val homeSearchField = TextField().apply {
         promptText = "Search selected extension…"
         styleClass += "home-hero-search-field"
@@ -203,8 +203,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         Nav.window.search(query, provider)
     }
-
-    fun homeSearchControls(): Node = homeSearchRow
 
     override fun topBarActions(): List<Node> = listOf(refreshButton, sourceButton)
 
@@ -846,6 +844,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     javafx.scene.paint.Stop(1.0, javafx.scene.paint.Color.TRANSPARENT))
             }
             children += slides
+            children += homeSearchRow
+            StackPane.setAlignment(homeSearchRow, Pos.TOP_RIGHT)
+            StackPane.setMargin(homeSearchRow, javafx.geometry.Insets(TopBar.HEIGHT + 12.0, 40.0, 0.0, 0.0))
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)

@@ -42,6 +42,7 @@ class SearchPage : StackPane(), Refreshable {
             if (!changingSource) {
                 sourceSelection.selectIndex(selectionModel.selectedIndex)
                 userSelectedProvider = sourceSelection.selectedName
+                pendingProviderScope = false
                 promptText()
                 run()
             }
@@ -65,6 +66,8 @@ class SearchPage : StackPane(), Refreshable {
     private var changingSource = false
     // Keep the user's explicit dropdown choice separate from temporary Home hero scoping.
     private var userSelectedProvider: String? = null
+    private var pendingHomeQuery: String? = null
+    private var pendingProviderScope = false
 
     init {
         val searchIcon = icon(Icons.SEARCH, 20.0).apply { styleClass += "faint-icon" }
@@ -155,6 +158,8 @@ class SearchPage : StackPane(), Refreshable {
 
     /** Search only [provider] (Home's Search button), or every extension (null). Runs again if there's a search. */
     fun scopeTo(provider: String?, rerun: Boolean = true) {
+        userSelectedProvider = provider
+        pendingProviderScope = true
         sourceSelection.selectProvider(provider)
         changingSource = true
         sourceSelector.selectionModel.select(sourceSelection.options.indexOf(sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES))
@@ -167,7 +172,7 @@ class SearchPage : StackPane(), Refreshable {
     /** Restore the user's dropdown choice when opening Search from the navbar. */
     fun prepareNavbarSearch() {
         // Navbar search always starts global; Home keeps its own selected extension.
-        userSelectedProvider = null
+        pendingHomeQuery = null
         scopeTo(null, rerun = false)
     }
 
@@ -252,12 +257,18 @@ class SearchPage : StackPane(), Refreshable {
     private fun refreshProviders() {
         apis = Engine.providers()
         sourceSelection.refresh(apis)
+        if (pendingProviderScope) sourceSelection.selectProvider(userSelectedProvider)
         val names = sourceSelection.options
         changingSource = true
         sourceSelector.items.setAll(names)
         sourceSelector.selectionModel.select(names.indexOf(sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES).coerceAtLeast(0))
         changingSource = false
         promptText()
+        val waitingQuery = pendingHomeQuery
+        if (waitingQuery != null && (userSelectedProvider == null || apis.any { it.name == userSelectedProvider })) {
+            pendingHomeQuery = null
+            run(waitingQuery)
+        }
     }
 
     /** Test seam for creating the provider-backed View All screen with deterministic page results. */
@@ -272,6 +283,12 @@ class SearchPage : StackPane(), Refreshable {
     fun run(query: String = field.text.trim()) {
         if (query.length < 2) return
         if (field.text.trim() != query) field.text = query
+        if (userSelectedProvider != null && apis.none { it.name == userSelectedProvider }) {
+            pendingHomeQuery = query
+            status.children.setAll(label("Waiting for extension to finish loading…", "muted"))
+            return
+        }
+        pendingHomeQuery = null
         val targets = sourceSelection.targets()
         if (targets.isEmpty()) {
             results.children.setAll(emptyState(Icons.EXTENSION, "No extensions installed", "Install extensions from a repository first.",
