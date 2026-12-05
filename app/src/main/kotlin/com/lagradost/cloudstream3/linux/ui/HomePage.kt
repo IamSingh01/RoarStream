@@ -748,9 +748,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             id = "hero-search-${api.name.hashCode()}"
             promptText = "Search ${api.name}…"
             styleClass.setAll("text-field", "search-field")
-            prefWidth = 340.0
-            minWidth = 220.0
-            maxWidth = 380.0
+            prefWidth = 300.0
+            minWidth = 190.0
+            maxWidth = 300.0
+            prefHeight = 34.0
+            minHeight = 34.0
+            maxHeight = 34.0
             setOnAction { submitHeroSearch(this) }
         }
         private val heroSearchClear = button(null, Icons.CLOSE, "btn-ghost", "btn-small") {
@@ -763,7 +766,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         private val heroSearchRow = hbox(10.0,
             StackPane(heroSearch, heroSearchClear).apply {
-                maxWidth = 380.0
+                maxWidth = 300.0
+                prefHeight = 34.0
+                minHeight = 34.0
+                maxHeight = 34.0
                 StackPane.setAlignment(heroSearchClear, Pos.CENTER_RIGHT)
                 StackPane.setMargin(heroSearchClear, javafx.geometry.Insets(0.0, 7.0, 0.0, 0.0))
             },
@@ -771,7 +777,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 tooltip("Search this extension")
             }
         ).apply {
-            maxWidth = 430.0
+            maxWidth = 350.0
+            minHeight = 34.0
+            prefHeight = 34.0
+            maxHeight = 34.0
             alignment = Pos.CENTER_LEFT
         }
         private val dots = hbox(7.0).apply {
@@ -821,10 +830,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 heroSearchClear.isVisible = hasText
                 heroSearchClear.isManaged = hasText
             }
-            children += heroSearchRow
-            // Anchor the persistent search to the bottom of the hero, below featured content.
-            StackPane.setAlignment(heroSearchRow, Pos.BOTTOM_LEFT)
-            StackPane.setMargin(heroSearchRow, javafx.geometry.Insets(0.0, 0.0, 12.0, 40.0))
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
@@ -940,7 +945,14 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val plot = (r?.plot?.takeIf { it.isNotBlank() } ?: ex?.overview)?.let { label(it, "hero-plot").apply { isWrapText = true; maxWidth = 560.0; maxHeight = 72.0 } }
             val play = button("Play", Icons.PLAY, "hero-play") { play(item, r) }
             val info = button("More Info", Icons.INFO, "hero-info") { Nav.open(api, item) }
-            val text = vbox(14.0, *listOfNotNull(title, meta, rank, plot, hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0)).toTypedArray()).apply {
+            // Move the same search control into the active slide below Play / More Info.
+            // Reusing the TextField keeps its query intact as carousel slides change.
+            (heroSearchRow.parent as? javafx.scene.layout.Pane)?.children?.remove(heroSearchRow)
+            val text = vbox(12.0, *listOfNotNull(
+                title, meta, rank, plot,
+                hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0),
+                heroSearchRow
+            ).toTypedArray()).apply {
                 alignment = Pos.BOTTOM_LEFT
                 maxWidth = 680.0
                 isPickOnBounds = false
