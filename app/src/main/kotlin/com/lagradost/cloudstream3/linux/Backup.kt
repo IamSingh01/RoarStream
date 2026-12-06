@@ -19,7 +19,7 @@ object Backup {
      * Settings stores that hold nothing worth moving (caches, this device's paths), or that belong to this device
      * only: its last crash report (crash).
      */
-    private val skip = Regex("^(WebView|androidx|com\\.google)|cache|^crash$", RegexOption.IGNORE_CASE)
+    private val skip = Regex("^(WebView|androidx|com\\.google)|cache|^(cloud_backup|crash)$", RegexOption.IGNORE_CASE)
 
     private fun names(): List<String> = File(AppDirs.data, "prefs").listFiles { f -> f.name.endsWith(".json") }
         ?.map { it.name.removeSuffix(".json") }.orEmpty().filterNot { skip.containsMatchIn(it) }.sorted()
@@ -111,6 +111,42 @@ object Backup {
                 o.has("set") -> o.getJSONArray("set").let { a -> edit.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
             }
         }
+    }
+
+    /** The settings stores of a backup file (name → key → value). */
+    fun stores(json: String): JSONObject {
+        val root = JSONObject(json)
+        require(root.optString("format") == FORMAT) { "This isn't a RoarStream backup file" }
+        return root.getJSONObject("stores")
+    }
+
+    /** A backup file holding [stores] (the shared Google Drive backup: content only, see BackupMerge). */
+    fun document(stores: JSONObject): String = JSONObject().put("format", FORMAT).put("version", 1).put("app", AppInfo.VERSION)
+        .put("created", System.currentTimeMillis()).put("stores", stores).toString(1)
+
+    /**
+     * Writes the synced stores of [merged] that differ from [current] (both content only, see BackupMerge); a
+     * store gone from [merged] is emptied. This device's own settings are never touched. Returns the changed stores.
+     */
+    fun applyContent(merged: JSONObject, current: JSONObject): Set<String> {
+        val changed = mutableSetOf<String>()
+        for (name in (merged.keys().asSequence() + current.keys().asSequence()).toSet()) {
+            if (skip.containsMatchIn(name)) continue
+            val device = BackupMerge.deviceOnly.containsMatchIn(name)
+            val keys = if (device) BackupMerge.sharedKeys(name) ?: continue else null
+            val m = merged.optJSONObject(name)
+            val c = current.optJSONObject(name)
+            if (m != null && c != null && BackupMerge.canon(m) == BackupMerge.canon(c)) continue
+            if (m == null && c == null) continue
+            val edit = if (keys == null) prefs(name).edit().clear() else prefs(name).edit().also { e ->
+                // A device's own store: only its shared settings (keys, theme) change; the rest stays this device's.
+                c?.keys()?.asSequence()?.filter { keys.containsMatchIn(it) && m?.has(it) != true }?.forEach { e.remove(it) }
+            }
+            if (m != null) putAll(edit, m)
+            edit.commit()
+            changed += name
+        }
+        return changed
     }
 
     fun fileName(): String = "roarstream-backup-" + java.time.LocalDate.now() + ".json"
