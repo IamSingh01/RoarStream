@@ -63,7 +63,7 @@ data class NewEpisodeUpdate(
 data class NextEpisodeUpdate(
     val title: String,
     val provider: String,
-    val episode: CatalogEpisode,
+    val episode: CatalogEpisode?,
     val watchEntry: WatchEntry,
     val continuing: Boolean,
 )
@@ -193,35 +193,35 @@ object Library {
         write("episode_catalogs", catalogs)
     }
 
-    /**
-     * Resolve the next useful episode for each show in History.
-     * An unfinished history episode is the Continue item; a finished one advances
-     * to the first later episode that is not already marked watched.
-     */
+    /** One queue item per show in History: resume unfinished playback or find its next unwatched episode. */
     fun nextEpisodeUpdates(): List<NextEpisodeUpdate> {
         val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values
-        val seen = mutableSetOf<String>()
-        return history().mapNotNull { entry ->
-            val normalized = normalizedTitle(entry.name)
-            val catalog = catalogs
-                .filter { normalizedTitle(it.title) == normalized && it.provider == entry.apiName }
-                .maxByOrNull { it.episodes.size }
-                ?: return@mapNotNull null
-            val episodes = catalog.episodes.sortedWith(
-                compareBy<CatalogEpisode>({ it.season ?: Int.MAX_VALUE }, { it.episode ?: Int.MAX_VALUE })
-            )
-            val currentIndex = episodes.indexOfFirst { it.data == entry.episodeData }
-            if (currentIndex < 0) return@mapNotNull null
+        return history().groupBy { normalizedTitle(it.name) }.values.mapNotNull { entries ->
+            val entry = entries.maxByOrNull { it.updatedAt } ?: return@mapNotNull null
             val continuing = !entry.finished
-            val next = if (continuing) {
-                episodes[currentIndex].takeUnless { isWatched(it.apiName, it.data) }
+            val matchingCatalogs = catalogs.filter { normalizedTitle(it.title) == normalizedTitle(entry.name) }
+            if (continuing) {
+                val catalog = matchingCatalogs.firstOrNull { catalog ->
+                    catalog.episodes.any { it.apiName.equals(entry.apiName, true) && it.data == entry.episodeData }
+                } ?: matchingCatalogs.firstOrNull { it.provider.equals(entry.apiName, true) }
+                val episode = catalog?.episodes?.firstOrNull { it.data == entry.episodeData }
+                NextEpisodeUpdate(entry.name, catalog?.provider ?: entry.apiName, episode, entry, true)
             } else {
-                episodes.drop(currentIndex + 1).firstOrNull { !isWatched(it.apiName, it.data) }
-            } ?: return@mapNotNull null
-            val identity = "$normalized|${next.key}"
-            if (!seen.add(identity)) return@mapNotNull null
-            NextEpisodeUpdate(catalog.title, catalog.provider, next, entry, continuing)
-        }
+                val catalog = matchingCatalogs.firstOrNull { it.provider.equals(entry.apiName, true) }
+                    ?: matchingCatalogs.maxByOrNull { it.episodes.size }
+                val episodes = catalog?.episodes.orEmpty().sortedWith(
+                    compareBy<CatalogEpisode>({ it.season ?: Int.MAX_VALUE }, { it.episode ?: Int.MAX_VALUE })
+                )
+                val currentIndex = episodes.indexOfFirst { it.data == entry.episodeData }
+                val next = if (currentIndex >= 0) episodes.drop(currentIndex + 1).firstOrNull { !isWatched(it.apiName, it.data) }
+                    else episodes.firstOrNull { !isWatched(it.apiName, it.data) && it.season != null && it.episode != null &&
+                        (it.season!! > (entry.episodeLabel?.let { label -> Regex("S(\\d+)", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.toIntOrNull() } ?: 0) ||
+                         (it.season == (entry.episodeLabel?.let { label -> Regex("S(\\d+)", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.toIntOrNull() }) &&
+                          it.episode!! > (entry.episodeLabel?.let { label -> Regex("E(\\d+)", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.toIntOrNull() } ?: 0))) }
+                if (next == null && catalog == null) return@mapNotNull null
+                NextEpisodeUpdate(entry.name, catalog?.provider ?: entry.apiName, next, entry, false)
+            }
+        }.sortedByDescending { it.watchEntry.updatedAt }
     }
     /** New episodes discovered in catalogues for shows present in the user's watch history. */
     fun newEpisodeUpdates(): List<NewEpisodeUpdate> {
