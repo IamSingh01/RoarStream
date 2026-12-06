@@ -1,0 +1,171 @@
+package com.lagradost.cloudstream3.linux.ui
+
+import com.lagradost.cloudstream3.linux.Engine
+import com.lagradost.cloudstream3.linux.Library
+import com.lagradost.cloudstream3.linux.PersonalFeatures
+import javafx.scene.Node
+import javafx.scene.control.ComboBox
+import javafx.scene.control.TextField
+import javafx.scene.layout.FlowPane
+import javafx.scene.layout.Priority
+import javafx.scene.layout.Region
+import javafx.scene.layout.StackPane
+import javafx.scene.layout.VBox
+import java.text.DecimalFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** Local-only dashboards and tools. Nothing in this page uploads viewing data. */
+class PersonalDashboardPage : StackPane(), Refreshable {
+    private val body = VBox(18.0)
+    private val collectionName = TextField().apply { promptText = "New collection name"; prefWidth = 260.0 }
+    private val selectedCollection = ComboBox<String>().apply { prefWidth = 230.0 }
+    private val selectedBookmark = ComboBox<String>().apply { prefWidth = 300.0 }
+    private val selectedSeries = ComboBox<String>().apply { prefWidth = 300.0 }
+    private val audioLanguage = TextField().apply { promptText = "e.g. en, ja"; prefWidth = 180.0 }
+    private val subtitleLanguage = TextField().apply { promptText = "e.g. en"; prefWidth = 180.0 }
+
+    init {
+        children += pageScroll(vbox(20.0,
+            hbox(12.0, button(null, Icons.BACK, "btn-ghost") { Nav.window.back() },
+                label("Personal tools", "h2"), spacer(),
+                button("Refresh", Icons.REFRESH, "btn-ghost", "btn-small") { render() }),
+            body,
+        ).pad(22.0, 36.0, 42.0, 36.0))
+        selectedSeries.setOnAction { loadSeriesPreferences() }
+        render()
+    }
+
+    override fun onShow() = render()
+
+    private fun section(title: String, vararg nodes: Node): Node =
+        vbox(10.0, label(title.uppercase(), "section-label"),
+            VBox(8.0, *nodes).apply { styleClass += "card"; pad(14.0, 18.0) })
+
+    private fun row(title: String, detail: String): Node = vbox(3.0, label(title, "bold"),
+        label(detail, "muted", "small").apply { isWrapText = true })
+
+    private fun render() {
+        val stats = PersonalFeatures.watchStatistics()
+        val cache = PersonalFeatures.cacheReport()
+        val issues = PersonalFeatures.checkLibrary()
+        val bookmarks = Library.bookmarks()
+        val collections = PersonalFeatures.collectionsSnapshot()
+        selectedCollection.items.setAll(collections.map { it.id })
+        selectedCollection.selectionModel.selectFirst()
+        selectedBookmark.items.setAll(bookmarks.map { "${it.name}  ·  ${it.apiName}" })
+        selectedBookmark.selectionModel.selectFirst()
+        val seriesItems = bookmarks.map { "${it.name}  ·  ${it.apiName}" }
+        selectedSeries.items.setAll(seriesItems)
+        selectedSeries.selectionModel.selectFirst()
+
+        val providers = PersonalFeatures.providerSummary()
+        val providerRows = if (providers.isEmpty()) listOf(row("No provider samples yet",
+            "Timings and failures will appear as providers are used. Samples are stored in memory only.")) else providers.map { p ->
+            val health = if (p.failures == 0) "Healthy" else if (p.failures * 2 >= p.requests) "Unreliable" else "Some failures"
+            row(p.name, "$health  ·  ${p.requests} requests  ·  ${p.successes} ok  ·  ${p.failures} failed\nAverage ${p.averageMs} ms  ·  P95 ${p.p95Ms} ms  ·  Last used ${relative(p.lastAt)}")
+        }
+        val topProviders = stats.topProviders.joinToString("  ·  ") { "${it.key} (${it.value})" }.ifBlank { "No history yet" }
+        val healthRows = if (issues.isEmpty()) listOf(row("No issues found", "The saved list and playback history passed the available local checks.")) else
+            issues.take(100).map { row(it.kind + " · " + it.title, it.detail) }
+
+        val collectionRows = collections.map { c ->
+            val entries = c.entries.joinToString("  ·  ") { it.title }.ifBlank { "Empty collection" }
+            hbox(10.0, vbox(3.0, label(c.name, "bold"), label("${c.entries.size} titles · $entries", "muted", "small").apply { isWrapText = true; maxWidth = 650.0 }),
+                spacer(), button(null, Icons.DELETE, "btn-ghost", "btn-small") {
+                    PersonalFeatures.deleteCollection(c.id); render()
+                })
+        }
+        val collectionControls = hbox(8.0, collectionName,
+            button("Create", Icons.ADD, "btn-primary", "btn-small") {
+                if (PersonalFeatures.createCollection(collectionName.text)) {
+                    collectionName.clear(); render(); Toasts.show("Collection created")
+                } else Toasts.show("Enter a unique collection name")
+            })
+        val addControls = hbox(8.0, selectedCollection, selectedBookmark,
+            button("Add title", Icons.ADD, "btn-ghost", "btn-small") {
+                val c = collections.firstOrNull { it.id == selectedCollection.value }
+                val b = bookmarks.getOrNull(selectedBookmark.selectionModel.selectedIndex)
+                if (c != null && b != null && PersonalFeatures.addToCollection(c.id,
+                        PersonalFeatures.CollectionEntry(b.apiName, b.url, b.name, b.posterUrl))) {
+                    Toasts.show("Added to collection"); render()
+                } else Toasts.show("Choose a collection and saved title")
+            })
+        val series = bookmarks.getOrNull(selectedSeries.selectionModel.selectedIndex)
+        val seriesPrefs = series?.let { PersonalFeatures.seriesPreferences(it.apiName, it.url) }
+        if (series != null && audioLanguage.text.isBlank() && subtitleLanguage.text.isBlank()) {
+            audioLanguage.text = seriesPrefs?.audioLanguage.orEmpty()
+            subtitleLanguage.text = seriesPrefs?.subtitleLanguage.orEmpty()
+        }
+
+        body.children.setAll(
+            section("Watch statistics",
+                hbox(20.0,
+                    metric(stats.sessions.toString(), "Play sessions"),
+                    metric(stats.completed.toString(), "Completed"),
+                    metric(PersonalFeatures.formatDuration(stats.watchedSeconds), "Recorded watch time"),
+                    metric(stats.last30Days.toString(), "Last 30 days")),
+                row("Most-used providers", topProviders),
+                row("Data scope", "Calculated from this profile's local playback history. No external tracking or account is involved.")),
+            section("Provider health monitor",
+                row("Live provider performance", "Average and P95 response times, success/failure counts, and last activity. Samples are kept in memory and reset when the app closes."),
+                VBox(8.0, *providerRows.toTypedArray())),
+            section("Collections",
+                row("Your own groups", "Create local collections and add titles from My List. Existing bookmarks and watch history are not changed."),
+                collectionControls, addControls,
+                if (collectionRows.isEmpty()) row("No collections yet", "Create your first collection above.")
+                else VBox(8.0, *collectionRows.toTypedArray())),
+            section("Library health checker",
+                row("${issues.size} issue(s) found", "Checks duplicate saved titles, missing poster URLs, duplicate history records and unusual playback progress."),
+                VBox(8.0, *healthRows.toTypedArray())),
+            section("Cache and storage",
+                row("Temporary cache", "${humanBytes(cache.bytes)} across ${cache.files} files"),
+                row("Cache location", cache.path),
+                button("Clear temporary cache", Icons.DELETE, "btn-danger", "btn-small") {
+                    Nav.window.showOverlay(ConfirmSheet("Clear temporary cache?",
+                        "This removes temporary files under the app cache directory. Downloads, watch history, bookmarks, settings and cloud backup data are kept.",
+                        "Clear cache") {
+                        val after = PersonalFeatures.clearTemporaryCache()
+                        Toasts.show("Temporary cache cleared · ${humanBytes(after.bytes)} remaining")
+                        render()
+                    })
+                }),
+            section("Playback diagnostics",
+                row("Last recorded session", PersonalFeatures.playbackDiagnostics()),
+                row("What is recorded", "Player engine, title, source name, resolution when available, and last error. This diagnostic snapshot stays on this device.")),
+            section("Per-series playback preferences",
+                row("Override global audio and subtitle language", "Set comma-separated language codes for a saved series. Leave a field blank to use the global Playback setting."),
+                hbox(8.0, label("Series", "muted"), selectedSeries),
+                hbox(8.0, label("Audio", "muted"), audioLanguage, label("Subtitles", "muted"), subtitleLanguage),
+                button("Save series preferences", Icons.CHECK, "btn-primary", "btn-small") {
+                    val chosen = bookmarks.getOrNull(selectedSeries.selectionModel.selectedIndex)
+                    if (chosen == null) Toasts.show("Choose a saved series first") else {
+                        PersonalFeatures.saveSeriesPreferences(chosen.apiName, chosen.url,
+                            PersonalFeatures.SeriesPreferences(audioLanguage.text.trim(), subtitleLanguage.text.trim()))
+                        Toasts.show("Series preferences saved")
+                    }
+                }),
+        )
+    }
+
+    private fun loadSeriesPreferences() {
+        val b = Library.bookmarks().getOrNull(selectedSeries.selectionModel.selectedIndex) ?: return
+        val p = PersonalFeatures.seriesPreferences(b.apiName, b.url)
+        audioLanguage.text = p.audioLanguage
+        subtitleLanguage.text = p.subtitleLanguage
+    }
+
+    private fun metric(value: String, caption: String): Node = vbox(3.0,
+        label(value, "h2"), label(caption, "muted", "small")).apply { styleClass += "card"; pad(12.0, 16.0) }
+
+    private fun relative(at: Long): String = if (at <= 0) "never" else
+        DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(at))
+
+    private fun humanBytes(bytes: Long): String = when {
+        bytes >= 1024L * 1024 * 1024 -> DecimalFormat("0.0").format(bytes / (1024.0 * 1024 * 1024)) + " GB"
+        bytes >= 1024L * 1024 -> DecimalFormat("0.0").format(bytes / (1024.0 * 1024)) + " MB"
+        bytes >= 1024 -> DecimalFormat("0").format(bytes / 1024.0) + " KB"
+        else -> "$bytes B"
+    }
+}
