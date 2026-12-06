@@ -241,12 +241,6 @@ class AppWindow(val stage: Stage) : StackPane() {
         // (and its scroll, season and episode selection) must remain alive when another tab
         // is opened, then be restored exactly as it was.
         val targetStack = backStacks.getOrPut(tab) { ArrayDeque() }
-        // Home in the navbar (and the logo) is a true Home action: discard any
-        // nested Home page such as Secret/View All, rather than restoring it.
-        if (tab == Tab.HOME && targetStack.isNotEmpty()) {
-            targetStack.forEach { (it as? Disposable)?.dispose() }
-            targetStack.clear()
-        }
         val node = targetStack.lastOrNull() ?: page(tab)
         if (tab == currentTab && content.children.firstOrNull() === node) return
 
@@ -257,6 +251,14 @@ class AppWindow(val stage: Stage) : StackPane() {
         // Retained sub-pages are already alive; calling onShow on DetailsPage would rebuild
         // its content and risk disturbing the user's exact scroll position.
         if (node === pages[tab]) (node as? Refreshable)?.onShow()
+    }
+
+    /** Logo action: explicitly return to the Home root, unlike the Home navbar tab. */
+    fun showHomeRoot() {
+        val homeStack = backStacks.getOrPut(Tab.HOME) { ArrayDeque() }
+        homeStack.forEach { (it as? Disposable)?.dispose() }
+        homeStack.clear()
+        show(Tab.HOME)
     }
 
     /** Rebind page-owned top-bar controls after a page is attached to the scene. */
