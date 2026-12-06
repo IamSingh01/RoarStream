@@ -60,6 +60,14 @@ data class NewEpisodeUpdate(
     val watchEntry: WatchEntry,
 )
 
+data class NextEpisodeUpdate(
+    val title: String,
+    val provider: String,
+    val episode: CatalogEpisode,
+    val watchEntry: WatchEntry,
+    val continuing: Boolean,
+)
+
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class Progress(val position: Double, val duration: Double)
 
@@ -185,6 +193,36 @@ object Library {
         write("episode_catalogs", catalogs)
     }
 
+    /**
+     * Resolve the next useful episode for each show in History.
+     * An unfinished history episode is the Continue item; a finished one advances
+     * to the first later episode that is not already marked watched.
+     */
+    fun nextEpisodeUpdates(): List<NextEpisodeUpdate> {
+        val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values
+        val seen = mutableSetOf<String>()
+        return history().mapNotNull { entry ->
+            val normalized = normalizedTitle(entry.name)
+            val catalog = catalogs
+                .filter { normalizedTitle(it.title) == normalized && it.provider == entry.apiName }
+                .maxByOrNull { it.episodes.size }
+                ?: return@mapNotNull null
+            val episodes = catalog.episodes.sortedWith(
+                compareBy<CatalogEpisode>({ it.season ?: Int.MAX_VALUE }, { it.episode ?: Int.MAX_VALUE })
+            )
+            val currentIndex = episodes.indexOfFirst { it.data == entry.episodeData }
+            if (currentIndex < 0) return@mapNotNull null
+            val continuing = !entry.finished
+            val next = if (continuing) {
+                episodes[currentIndex].takeUnless { isWatched(it.apiName, it.data) }
+            } else {
+                episodes.drop(currentIndex + 1).firstOrNull { !isWatched(it.apiName, it.data) }
+            } ?: return@mapNotNull null
+            val identity = "$normalized|${next.key}"
+            if (!seen.add(identity)) return@mapNotNull null
+            NextEpisodeUpdate(catalog.title, catalog.provider, next, entry, continuing)
+        }
+    }
     /** New episodes discovered in catalogues for shows present in the user's watch history. */
     fun newEpisodeUpdates(): List<NewEpisodeUpdate> {
         val watchedTitles = history().associateBy { normalizedTitle(it.name) }
