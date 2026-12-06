@@ -3,7 +3,6 @@ package com.lagradost.cloudstream3.linux
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.lagradost.cloudstream3.mapper
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 /** Local-only tools: provider timings, personal collections, library checks and per-title preferences. */
 object PersonalFeatures {
