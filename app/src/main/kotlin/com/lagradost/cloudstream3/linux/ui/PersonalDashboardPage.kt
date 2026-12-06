@@ -134,7 +134,11 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
             section("Cache and storage",
                 row("Temporary cache", "${humanBytes(cache.bytes)} across ${cache.files} files"),
                 row("Cache location", cache.path),
-                button("Clear temporary cache", Icons.DELETE, "btn-danger", "btn-small") {
+                hbox(8.0,
+                    button("Open cache folder", Icons.FOLDER, "btn-ghost", "btn-small") {
+                        com.lagradost.cloudstream3.linux.Os.open(cache.path)
+                    },
+                    button("Clear temporary cache", Icons.DELETE, "btn-danger", "btn-small") {
                     Nav.window.showOverlay(ConfirmSheet("Clear temporary cache?",
                         "This removes temporary files under the app cache directory. Downloads, watch history, bookmarks, settings and cloud backup data are kept.",
                         "Clear cache") {
