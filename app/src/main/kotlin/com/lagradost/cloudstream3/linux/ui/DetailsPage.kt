@@ -231,7 +231,7 @@ class DetailsPage(
         if (playables.size > 1) nodes += episodesBox.also { renderEpisodes() }
         val recs = com.lagradost.cloudstream3.linux.ContentFilter.filter(r.recommendations.orEmpty())
         if (recs.isNotEmpty()) {
-            nodes += Shelf("More like this").apply { recs.forEach { item -> add(PosterCard.of(item, api) { Nav.open(api, item) }) } }
+            nodes += Shelf("More like this").apply { recs.forEach { item -> add(PosterCard.of(item, api, showDownloadInMenu = false) { Nav.open(api, item) }) } }
         } else {
             val similar = extra?.similar.orEmpty()
             when {
@@ -241,7 +241,7 @@ class DetailsPage(
                     }
                 }
                 suggestions.isNotEmpty() -> nodes += Shelf("Suggestions").apply {
-                    suggestions.forEach { item -> add(PosterCard.of(item, api) { Nav.open(api, item) }) }
+                    suggestions.forEach { item -> add(PosterCard.of(item, api, showDownloadInMenu = false) { Nav.open(api, item) }) }
                 }
             }
         }
@@ -329,8 +329,9 @@ class DetailsPage(
     }
 
     private fun episodeCard(ep: Playable): Node {
-        val w = 272.0
-        val h = 153.0
+        // Wider landscape cards use the available shelf width more effectively on desktop.
+        val w = 320.0
+        val h = 180.0
         val r = response!!
         val image = ImageView()
         Images.load(image, ep.posterUrl ?: r.backgroundPosterUrl ?: r.posterUrl, w, h, r.posterHeaders)
