@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.Library
+import com.lagradost.cloudstream3.linux.Engine
 import javafx.scene.Node
 import javafx.scene.layout.FlowPane
 import javafx.scene.layout.StackPane
@@ -62,7 +63,18 @@ class LibraryPage : StackPane(), Refreshable {
         return FlowPane(18.0, 22.0).apply {
             items.forEach { b ->
                 val watched = Library.lastWatched(b.apiName, b.url)?.finished == true
-                children += PosterCard(b.name, b.posterUrl, topLeft = if (watched) "✓ Watched" else null, topRight = b.apiName.take(14)) { Nav.open(b.apiName, b.url, b.name, b.posterUrl) }
+                val provider = Engine.provider(b.apiName)
+                children += PosterCard(
+                    b.name, b.posterUrl,
+                    topLeft = if (watched) "✓ Watched" else null,
+                    topRight = b.apiName.take(14),
+                    api = provider,
+                    menuAction = provider?.let { source ->
+                        { anchor -> showTitleCardMenu(anchor, source, b.url, b.name, b.posterUrl, onOpen = {
+                            Nav.open(b.apiName, b.url, b.name, b.posterUrl)
+                        }, showDownload = false) }
+                    },
+                ) { Nav.open(b.apiName, b.url, b.name, b.posterUrl) }
             }
         }
     }

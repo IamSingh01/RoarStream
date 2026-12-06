@@ -493,7 +493,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private fun cachedShelf(provider: String, list: com.lagradost.cloudstream3.HomePageList): Node =
         Shelf(list.name, trailing = label(provider, "tag")).apply {
             list.list.forEach { item ->
-                add(PosterCard.of(item) {
+                add(PosterCard.of(item, Engine.provider(provider), showDownloadInMenu = false) {
                     val api = Engine.provider(provider)
                     if (api != null) Nav.open(api, item)
                     else Toasts.show("$provider is still starting. Try again in a moment.")
@@ -627,7 +627,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                     receivedRows++
                     if (receivedRows == 1) homeTrace("first catalog row provider=${row.api.name} section=${row.list.name} items=${items.size}")
-                    slowLoadTimer?.cancel()
+                    slowLoadTimer.cancel()
                     loading = false
                     loadingTimedOut = false
                     if (!preserveHero && row.order <= heroIndex) {
@@ -676,6 +676,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     Nav.open(e.apiName, e.url, e.name, e.posterUrl)
                 }, {
                     Library.removeHistory(e.apiName, e.url)
+                    render()
                 }, {
                     ui.launch {
                         runCatching {
@@ -688,7 +689,51 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                             Playback.open(api, response, playable)
                         }.onFailure { Toasts.show(it.message ?: "Couldn't start playback") }
                     }
-                }))
+                }, listOf(
+                    CardAction(if (e.finished) Icons.REFRESH else Icons.CHECK,
+                        if (e.finished) "Mark as unwatched" else "Mark as watched") {
+                        if (e.finished) {
+                            Library.markUnwatched(e.apiName, e.url, listOf(e.episodeData))
+                            Toasts.show("Marked ${e.name} as unwatched")
+                        } else {
+                            Library.markWatched(e)
+                            Toasts.show("Marked ${e.name} as watched")
+                        }
+                        render()
+                    },
+                    CardAction(Icons.CLOSE, "Remove from History") {
+                        Library.removeHistory(e.apiName, e.url)
+                        Toasts.show("Removed ${e.name} from History")
+                        render()
+                    },
+                    CardAction(Icons.MORE, "More") { anchor ->
+                        Popover.show(anchor, Popover.panel(
+                            Popover.row(
+                                icon(if (e.finished) Icons.REFRESH else Icons.CHECK, 18.0),
+                                if (e.finished) "Mark as unwatched" else "Mark as watched"
+                            ) {
+                                if (e.finished) {
+                                    Library.markUnwatched(e.apiName, e.url, listOf(e.episodeData))
+                                    Toasts.show("Marked ${e.name} as unwatched")
+                                } else {
+                                    Library.markWatched(e)
+                                    Toasts.show("Marked ${e.name} as watched")
+                                }
+                                render()
+                            },
+                            Popover.row(icon(Icons.CLOSE, 18.0), "Remove from History") {
+                                Library.removeHistory(e.apiName, e.url)
+                                Toasts.show("Removed ${e.name} from History")
+                                render()
+                            },
+                            Popover.separator(),
+                            Popover.row(icon(Icons.INFO, 18.0), "Details") {
+                                Nav.open(e.apiName, e.url, e.name, e.posterUrl)
+                            },
+                            minWidth = 250.0,
+                        ))
+                    },
+                )))
             }
             add(StackPane(Button("Show\nall").apply {
                 styleClass += "history-show-all"
@@ -795,7 +840,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val (_, api, section, list) = row
         return Shelf(list.name, onViewAll = { Nav.window.push(GridPage(api, list.name, section, list.list)) },
             trailing = if (mixed) label(api.name, "tag") else null).apply {
-            list.list.forEach { item -> add(PosterCard.of(item) { Nav.open(api, item) }) }
+            list.list.forEach { item -> add(PosterCard.of(item, api, showDownloadInMenu = false) { Nav.open(api, item) }) }
         }
     }
 
@@ -1047,7 +1092,7 @@ class GridPage(
 
     private fun add(item: SearchResponse): Boolean {
         if (!seen.add(item.url)) return false
-        grid.children += PosterCard.of(item) { Nav.open(api, item) }
+        grid.children += PosterCard.of(item, api) { Nav.open(api, item) }
         return true
     }
 

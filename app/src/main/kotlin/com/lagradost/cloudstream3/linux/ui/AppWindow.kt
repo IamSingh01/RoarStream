@@ -94,6 +94,7 @@ class DesktopApp : Application() {
 enum class Tab(val label: String, val icon: String, val forKids: Boolean = true) {
     HOME("Home", Icons.HOME),
     LIVE("Live TV", Icons.TV),
+    WHATS_NEW("What's New", Icons.SPARK),
     SEARCH("Search", Icons.SEARCH),
     LIBRARY("My list", Icons.LIBRARY),
     EXTENSIONS("Extensions & add-ons", Icons.EXTENSION, forKids = false),
@@ -226,6 +227,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         when (tab) {
             Tab.HOME -> HomePage()
             Tab.LIVE -> LiveTvPage()
+            Tab.WHATS_NEW -> WhatsNewPage()
             Tab.SEARCH -> SearchPage()
             Tab.LIBRARY -> LibraryPage()
             Tab.EXTENSIONS -> ExtensionsPage()
@@ -251,6 +253,14 @@ class AppWindow(val stage: Stage) : StackPane() {
         // Retained sub-pages are already alive; calling onShow on DetailsPage would rebuild
         // its content and risk disturbing the user's exact scroll position.
         if (node === pages[tab]) (node as? Refreshable)?.onShow()
+    }
+
+    /** Logo action: explicitly return to the Home root, unlike the Home navbar tab. */
+    fun showHomeRoot() {
+        val homeStack = backStacks.getOrPut(Tab.HOME) { ArrayDeque() }
+        homeStack.forEach { (it as? Disposable)?.dispose() }
+        homeStack.clear()
+        show(Tab.HOME)
     }
 
     /** Rebind page-owned top-bar controls after a page is attached to the scene. */

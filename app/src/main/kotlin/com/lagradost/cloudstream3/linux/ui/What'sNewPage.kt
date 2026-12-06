@@ -1,0 +1,134 @@
+package com.lagradost.cloudstream3.linux.ui
+
+import com.lagradost.cloudstream3.linux.Library
+import com.lagradost.cloudstream3.linux.Engine
+import com.lagradost.cloudstream3.TvSeriesLoadResponse
+import com.lagradost.cloudstream3.AnimeLoadResponse
+import com.lagradost.cloudstream3.linux.NextEpisodeUpdate
+import javafx.geometry.Pos
+import javafx.scene.Node
+import javafx.scene.image.ImageView
+import javafx.scene.layout.StackPane
+import javafx.scene.layout.VBox
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Continue and next-up episodes for shows in watch history, plus newly detected episodes. */
+class WhatsNewPage : StackPane(), Refreshable {
+    private val body = VBox(22.0)
+    private var refreshJob: Job? = null
+
+    init {
+        children += pageScroll(vbox(22.0,
+            vbox(5.0, label("What's New", "h2"), label("Continue watching and find the next episodes in your shows", "muted")),
+            body,
+        ).pad(24.0, 36.0, 44.0, 36.0))
+        Library.onChange { javafx.application.Platform.runLater { if (scene != null) render() } }
+        sceneProperty().addListener { _, _, scene -> if (scene == null) refreshJob?.cancel() }
+        render()
+    }
+
+    override fun onShow() {
+        render()
+        refreshJob?.cancel()
+        refreshJob = ui.launch {
+            refreshCatalogues()
+            while (scene != null) {
+                delay(15 * 60 * 1000L)
+                if (scene != null) refreshCatalogues()
+            }
+        }
+    }
+
+    private suspend fun refreshCatalogues() {
+        val entries = Library.history().distinctBy { it.apiName.lowercase() + "|" + it.url }
+        entries.forEach { entry ->
+            try {
+                val api = Engine.provider(entry.apiName) ?: return@forEach
+                val response = Engine.load(api, entry.url) ?: return@forEach
+                val episodes = when (response) {
+                    is TvSeriesLoadResponse -> Engine.playables(response)
+                    is AnimeLoadResponse -> Engine.playables(response)
+                    else -> emptyList()
+                }
+                if (episodes.isNotEmpty()) {
+                    Library.recordEpisodeCatalog(response.name, api.name, episodes.map { episode ->
+                        com.lagradost.cloudstream3.linux.CatalogEpisode(api.name, episode.data, episode.season, episode.episode, episode.name)
+                    })
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                System.err.println("W/WhatsNew: refresh failed for " + entry.name + " (" + entry.apiName + "): " + t)
+            }
+        }
+    }
+    private fun render() {
+        val queue = Library.nextEpisodeUpdates()
+        if (queue.isEmpty()) {
+            body.children.setAll(emptyState(Icons.TV, "Your watchlist is clear",
+                "Your in-progress movies and shows will appear here."))
+        } else {
+            body.children.setAll(
+                vbox(16.0,
+                    hbox(10.0,
+                        vbox(4.0, label("Your Watchlist", "h3"), label("Pick up where you left off or continue with the next episode", "muted", "small")),
+                        spacer(),
+                        label(queue.size.toString() + (if (queue.size == 1) " ITEM" else " ITEMS"), "tag"),
+                    ),
+                    VBox(12.0, *queue.map { nextCard(it) }.toTypedArray()),
+                )
+            )
+        }
+    }
+
+    private fun nextCard(update: NextEpisodeUpdate): Node {
+        val entry = update.watchEntry
+        val image = ImageView()
+        Images.load(image, entry.posterUrl, 112.0, 158.0)
+        val art = StackPane(image).apply {
+            styleClass += "poster-frame"
+            setMinSize(112.0, 158.0)
+            setMaxSize(112.0, 158.0)
+            roundedClip(this, 12.0)
+            onClick { Nav.open(entry.apiName, entry.url, entry.name, entry.posterUrl) }
+            tooltip("Open " + entry.name)
+        }
+        val episode = update.episode
+        val code = episode?.let {
+            listOfNotNull(it.season?.let { n -> "S%02d".format(n) }, it.episode?.let { n -> "E%02d".format(n) }).joinToString("")
+        }.orEmpty()
+        val episodeTitle = episode?.name?.takeIf { it.isNotBlank() }
+        val detail = when {
+            update.continuing -> entry.episodeLabel ?: code.ifBlank { "Resume where you left off" }
+            episode != null -> listOfNotNull(code.takeIf { it.isNotBlank() }, episodeTitle).joinToString(" · ").ifBlank { "Next unwatched episode" }
+            else -> "Open the show to load its episode list"
+        }
+        val actions = vbox(8.0,
+            button("Watch", Icons.PLAY, "btn-primary") {
+                Nav.open(entry.apiName, entry.url, entry.name, entry.posterUrl)
+            },
+            button("Mark as watched", Icons.CHECK, "btn-ghost") {
+                Library.markWatched(entry)
+                render()
+                Toasts.show("Marked " + entry.name + " as watched")
+            },
+            button("Remove from list", Icons.DELETE, "btn-ghost") {
+                Library.removeShowFromHistory(entry.name)
+                render()
+            },
+        ).apply { alignment = Pos.CENTER_RIGHT }
+        val info = vbox(8.0,
+            label(update.title, "h3"),
+            label(detail, "bold"),
+            label(update.provider, "muted", "small"),
+            label(if (update.continuing) "CONTINUE WATCHING" else "UP NEXT", if (update.continuing) "tag accent" else "tag"),
+        )
+        return hbox(20.0, art, info, spacer(), actions).apply {
+            alignment = Pos.CENTER_LEFT
+            styleClass += "card"
+            maxWidth = Double.MAX_VALUE
+            pad(18.0)
+        }
+    }
+}
