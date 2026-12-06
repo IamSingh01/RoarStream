@@ -266,7 +266,7 @@ class SearchPage : StackPane(), Refreshable {
                     alignment = Pos.CENTER_LEFT
                     onClick { field.text = q; run(q) }
                 }
-                chips.children += chip
+                children += chip
             }
         }
         val section = vbox(14.0,
