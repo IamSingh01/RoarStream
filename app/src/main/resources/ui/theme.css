@@ -1610,10 +1610,10 @@
     -fx-text-fill: -cs-accent;
 }
 
-/* Final layout correction: centered content and unboxed recent-search actions. */
+/* Global Search follows Home's shared content gutters and full-width shelves. */
 .global-search-content {
-    -fx-padding: 34 48 48 48;
-    -fx-alignment: top-center;
+    -fx-padding: 0;
+    -fx-alignment: top-left;
     -fx-spacing: 30px;
 }
 .global-search-header {
