@@ -145,6 +145,7 @@ class SearchPage : StackPane(), Refreshable {
         val content = vbox(34.0, top, results).apply {
             styleClass += "global-search-content"
             maxWidth = Double.MAX_VALUE
+            alignment = Pos.TOP_CENTER
         }
         styleClass += "global-search-page"
         searchScroll = pageScroll(content.pad(34.0, 52.0, 48.0, 52.0)).apply {
@@ -249,7 +250,7 @@ class SearchPage : StackPane(), Refreshable {
         }
         val historyList = VBox(2.0).apply {
             styleClass += "recent-search-list"
-            maxWidth = 560.0
+            maxWidth = 420.0
             recent.forEach { q ->
                 val openSearch = button(q, Icons.SEARCH, "btn-ghost", "btn-small") {
                     field.text = q
@@ -265,10 +266,10 @@ class SearchPage : StackPane(), Refreshable {
                     styleClass += "recent-search-remove"
                     tooltip("Remove recent search")
                 }
-                val row = hbox(12.0, openSearch, spacer(), remove).apply {
+                val row = hbox(10.0, openSearch, remove).apply {
                     styleClass += "recent-search-row"
                     alignment = Pos.CENTER_LEFT
-                    maxWidth = Double.MAX_VALUE
+                    maxWidth = 420.0
                 }
                 children += row
             }
@@ -288,7 +289,7 @@ class SearchPage : StackPane(), Refreshable {
             historyList,
         ).apply {
             styleClass += "recent-search-section"
-            maxWidth = 1040.0
+            maxWidth = 420.0
         }
         results.children.setAll(section)
     }
