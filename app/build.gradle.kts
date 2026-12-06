@@ -17,7 +17,6 @@ dependencies {
     implementation("de.femtopedia.dex2jar:dex-translator:2.4.38")
     implementation("org.ow2.asm:asm:9.10.1")
     implementation("com.github.weisj:jsvg:1.6.1")
-    implementation("org.json:json:20250517")
     implementation("org.ow2.asm:asm-tree:9.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-javafx:1.11.0")
     // NewPipe Extractor, which the official app ships: extensions such as YoutubeProvider (official repository) use it.
