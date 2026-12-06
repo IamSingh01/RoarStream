@@ -443,7 +443,7 @@ class SearchPage : StackPane(), Refreshable {
                         onViewAll = { Nav.window.push(SearchResultsPage(batch.api, query, batch.results, batch.hasNext)) },
                         trailing = label("${batch.results.size}", "tag"),
                     ).apply {
-                        batch.results.forEach { item -> add(PosterCard.of(item) { Nav.open(batch.api, item) }) }
+                        batch.results.forEach { item -> add(PosterCard.of(item, batch.api) { Nav.open(batch.api, item) }) }
                     }
                 }
                 updateStatus()
@@ -521,7 +521,7 @@ internal class SearchResultsPage private constructor(
     }
 
     private fun add(item: com.lagradost.cloudstream3.SearchResponse) {
-        if (renderedUrls.add(item.url)) grid.children += PosterCard.of(item) { api?.let { Nav.open(it, item) } }
+        if (renderedUrls.add(item.url)) grid.children += PosterCard.of(item, api) { api?.let { Nav.open(it, item) } }
     }
 
     internal fun loadMore() {

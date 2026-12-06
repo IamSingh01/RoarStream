@@ -2,6 +2,7 @@ package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.SearchQuality
 import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.MainAPI
 import javafx.animation.FadeTransition
 import javafx.animation.Interpolator
 import javafx.animation.KeyFrame
@@ -73,6 +74,10 @@ class PosterCard(
     height: Double = POSTER_H,
     /** Looks up a score (TMDB/AniList) once the card is on screen; shown at the bottom left. */
     rating: (suspend () -> String?)? = null,
+    api: MainAPI? = null,
+    private val menuItem: SearchResponse? = null,
+    private val menuAction: ((Node) -> Unit)? = null,
+    private val showDownloadInMenu: Boolean = true,
     onOpen: () -> Unit,
 ) : VBox() {
     init {
@@ -89,7 +94,7 @@ class PosterCard(
                 isWrapText = true; maxWidth = width - 20; alignment = Pos.CENTER
             }
             topLeft?.let { children += label(it, "badge").also { b -> StackPane.setAlignment(b, Pos.TOP_LEFT); StackPane.setMargin(b, javafx.geometry.Insets(8.0)) } }
-            topRight?.let { children += label(it, "badge", "accent").also { b -> StackPane.setAlignment(b, Pos.TOP_RIGHT); StackPane.setMargin(b, javafx.geometry.Insets(8.0)) } }
+            topRight?.let { children += label(it, "badge", "accent").also { b -> StackPane.setAlignment(b, Pos.TOP_RIGHT); StackPane.setMargin(b, javafx.geometry.Insets(if (api == null) 8.0 else 44.0, 8.0, 8.0, 8.0)) } }
             stamp?.let { text ->
                 children += Label(text).apply {
                     style = when (text) {
@@ -119,6 +124,13 @@ class PosterCard(
             children += Region().apply { styleClass += "poster-ring"; setMinSize(width, height) }
         }
         roundedClip(frame, 10.0)
+        val menuHandler: ((Node) -> Unit)? = menuAction ?: api?.let { provider ->
+            { anchor -> menuItem?.let { showPosterCardMenu(anchor, provider, it, onOpen, showDownloadInMenu) } }
+        }
+        menuHandler?.let { handler ->
+            frame.children += cardMenuButton(handler)
+                .also { StackPane.setAlignment(it, Pos.TOP_RIGHT); StackPane.setMargin(it, javafx.geometry.Insets(8.0)) }
+        }
         val name = label(title, "poster-title").apply {
             isWrapText = true
             maxWidth = width
@@ -130,7 +142,7 @@ class PosterCard(
     }
 
     companion object {
-        fun of(item: SearchResponse, onOpen: () -> Unit) = PosterCard(
+        fun of(item: SearchResponse, api: MainAPI? = null, showDownloadInMenu: Boolean = true, onOpen: () -> Unit) = PosterCard(
             item.name, item.posterUrl, item.posterHeaders,
             topLeft = item.score?.toDouble(10)?.takeIf { it > 0 }?.let { "★ %.1f".format(it) },
             topRight = qualityText(item.quality),
@@ -139,6 +151,9 @@ class PosterCard(
                 (com.lagradost.cloudstream3.linux.Metadata.hasTmdb || com.lagradost.cloudstream3.linux.Metadata.anilist)) {
                 { com.lagradost.cloudstream3.linux.Metadata.posterRating(item) }
             } else null,
+            api = api,
+            menuItem = item,
+            showDownloadInMenu = showDownloadInMenu,
             onOpen = onOpen,
         )
     }
@@ -152,6 +167,86 @@ fun progressBar(value: Double, width: Double, height: Double = 4.0): Node {
         setMinSize(w, height); setMaxSize(w, height)
     }
     return StackPane(track, fill).apply { alignment = Pos.CENTER_LEFT; setMaxSize(width, height) }
+}
+
+
+/** Consistent, isolated three-dot menu used by poster cards across Home, Search and shelves. */
+fun cardMenuButton(action: (Node) -> Unit): Button = Button().apply {
+    styleClass += "card-menu-button"
+    graphic = icon(Icons.MORE, 18.0)
+    tooltip("More options")
+    isFocusTraversable = false
+    setOnAction { action(this) }
+    setOnMouseClicked { it.consume() }
+}
+
+private fun showPosterCardMenu(anchor: Node, api: MainAPI, item: SearchResponse, onOpen: () -> Unit, showDownload: Boolean) =
+    showTitleCardMenu(anchor, api, item.url, item.name, item.posterUrl, onOpen, showDownload)
+
+fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, posterUrl: String?, onOpen: () -> Unit, showDownload: Boolean = true) {
+    val downloads = com.lagradost.cloudstream3.linux.Downloads.all()
+        .filter { it.apiName == api.name && it.url == url }
+    val active = downloads.filter {
+        it.state == com.lagradost.cloudstream3.linux.Downloads.State.RUNNING ||
+            it.state == com.lagradost.cloudstream3.linux.Downloads.State.QUEUED ||
+            it.state == com.lagradost.cloudstream3.linux.Downloads.State.PAUSED
+    }
+    val done = downloads.firstOrNull { it.state == com.lagradost.cloudstream3.linux.Downloads.State.DONE }
+    val failed = downloads.firstOrNull { it.state == com.lagradost.cloudstream3.linux.Downloads.State.FAILED }
+    val watched = com.lagradost.cloudstream3.linux.Library.titleStamp(name) == "WATCHED"
+    val rows = mutableListOf<Node>()
+    rows += Popover.row(icon(Icons.OPEN, 18.0), "Open") { onOpen() }
+    rows += Popover.row(icon(if (watched) Icons.REFRESH else Icons.CHECK, 18.0),
+        if (watched) "Mark as unwatched" else "Mark as watched") {
+        ui.launch {
+            val response = runCatching { com.lagradost.cloudstream3.linux.Engine.load(api, url) }.getOrNull()
+            val playables = response?.let { com.lagradost.cloudstream3.linux.Engine.playables(it) }.orEmpty()
+            if (response == null || playables.isEmpty()) Toasts.show("Couldn't load this title to update its watched status")
+            else if (watched) {
+                com.lagradost.cloudstream3.linux.Library.markUnwatched(api.name, url, playables.map { it.data })
+                Toasts.show("Marked as unwatched")
+            } else {
+                com.lagradost.cloudstream3.linux.Library.markWatched(api.name, url, response.name,
+                    response.posterUrl ?: posterUrl,
+                    playables.map { it.data to (if (playables.size > 1) it.label else null) })
+                Toasts.show("Marked as watched")
+            }
+        }
+    }
+    if (showDownload) {
+        rows += Popover.separator()
+        when {
+            active.isNotEmpty() -> rows += Popover.row(icon(Icons.CLOSE, 18.0), "Cancel download") {
+                active.forEach { com.lagradost.cloudstream3.linux.Downloads.delete(it.id) }
+                Toasts.show("Cancelled ${active.size} download(s)")
+            }
+            done != null -> {
+                rows += Popover.row(icon(Icons.PLAY, 18.0), "Play downloaded copy") { DownloadsUi.play(done) }
+                rows += Popover.row(icon(Icons.DELETE, 18.0), "Delete download") { com.lagradost.cloudstream3.linux.Downloads.delete(done.id) }
+            }
+            failed != null -> rows += Popover.row(icon(Icons.REFRESH, 18.0), "Retry download") {
+                com.lagradost.cloudstream3.linux.Downloads.delete(failed.id)
+                ui.launch {
+                    val response = runCatching { com.lagradost.cloudstream3.linux.Engine.load(api, url) }.getOrNull()
+                    val playable = response?.let { com.lagradost.cloudstream3.linux.Engine.playables(it).firstOrNull() }
+                    if (response != null && playable != null) DownloadsUi.start(api, response, playable)
+                    else Toasts.show("Couldn't prepare this download")
+                }
+            }
+            else -> rows += Popover.row(icon(Icons.DOWNLOAD, 18.0), "Download") {
+                ui.launch {
+                    val response = runCatching { com.lagradost.cloudstream3.linux.Engine.load(api, url) }.getOrNull()
+                    val playables = response?.let { com.lagradost.cloudstream3.linux.Engine.playables(it) }.orEmpty()
+                    when {
+                        response == null || playables.isEmpty() -> Toasts.show("No downloadable item was found")
+                        playables.size > 1 -> Nav.open(api.name, url, name, posterUrl)
+                        else -> DownloadsUi.start(api, response, playables.first())
+                    }
+                }
+            }
+        }
+    }
+    Popover.show(anchor, Popover.panel(*rows.toTypedArray()))
 }
 
 /** A small round button shown on a card when hovered. */

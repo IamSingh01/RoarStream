@@ -493,7 +493,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private fun cachedShelf(provider: String, list: com.lagradost.cloudstream3.HomePageList): Node =
         Shelf(list.name, trailing = label(provider, "tag")).apply {
             list.list.forEach { item ->
-                add(PosterCard.of(item) {
+                add(PosterCard.of(item, Engine.provider(provider), showDownloadInMenu = false) {
                     val api = Engine.provider(provider)
                     if (api != null) Nav.open(api, item)
                     else Toasts.show("$provider is still starting. Try again in a moment.")
@@ -795,7 +795,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val (_, api, section, list) = row
         return Shelf(list.name, onViewAll = { Nav.window.push(GridPage(api, list.name, section, list.list)) },
             trailing = if (mixed) label(api.name, "tag") else null).apply {
-            list.list.forEach { item -> add(PosterCard.of(item) { Nav.open(api, item) }) }
+            list.list.forEach { item -> add(PosterCard.of(item, api, showDownloadInMenu = false) { Nav.open(api, item) }) }
         }
     }
 
@@ -1047,7 +1047,7 @@ class GridPage(
 
     private fun add(item: SearchResponse): Boolean {
         if (!seen.add(item.url)) return false
-        grid.children += PosterCard.of(item) { Nav.open(api, item) }
+        grid.children += PosterCard.of(item, api) { Nav.open(api, item) }
         return true
     }
 
