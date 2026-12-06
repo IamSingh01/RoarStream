@@ -1,6 +1,9 @@
 package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.Library
+import com.lagradost.cloudstream3.linux.Engine
+import com.lagradost.cloudstream3.TvSeriesLoadResponse
+import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.linux.NextEpisodeUpdate
 import com.lagradost.cloudstream3.linux.NewEpisodeUpdate
 import javafx.geometry.Pos
@@ -8,10 +11,13 @@ import javafx.scene.Node
 import javafx.scene.image.ImageView
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 
 /** Continue and next-up episodes for shows in watch history, plus newly detected episodes. */
 class WhatsNewPage : StackPane(), Refreshable {
     private val body = VBox(22.0)
+    private var refreshJob: Job? = null
 
     init {
         children += pageScroll(vbox(22.0,
@@ -19,11 +25,44 @@ class WhatsNewPage : StackPane(), Refreshable {
             body,
         ).pad(24.0, 36.0, 44.0, 36.0))
         Library.onChange { javafx.application.Platform.runLater { if (scene != null) render() } }
+        sceneProperty().addListener { _, _, scene -> if (scene == null) refreshJob?.cancel() }
         render()
     }
 
-    override fun onShow() = render()
+    override fun onShow() {
+        render()
+        refreshJob?.cancel()
+        refreshJob = ui.launch {
+            refreshCatalogues()
+            while (scene != null) {
+                delay(15 * 60 * 1000L)
+                if (scene != null) refreshCatalogues()
+            }
+        }
+    }
 
+    private suspend fun refreshCatalogues() {
+        val entries = Library.history().distinctBy { it.apiName.lowercase() + "|" + it.url }
+        entries.forEach { entry ->
+            try {
+                val api = Engine.provider(entry.apiName) ?: return@forEach
+                val response = Engine.load(api, entry.url) ?: return@forEach
+                val episodes = when (response) {
+                    is TvSeriesLoadResponse -> Engine.playables(response)
+                    is AnimeLoadResponse -> Engine.playables(response)
+                    else -> emptyList()
+                }
+                if (episodes.isNotEmpty()) {
+                    Library.recordEpisodeCatalog(response.name, api.name, episodes.map { episode ->
+                        com.lagradost.cloudstream3.linux.CatalogEpisode(api.name, episode.data, episode.season, episode.episode, episode.name)
+                    })
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                System.err.println("W/WhatsNew: refresh failed for " + entry.name + " (" + entry.apiName + "): " + t)
+            }
+        }
+    }
     private fun render() {
         val next = Library.nextEpisodeUpdates()
         val fresh = Library.newEpisodeUpdates()
