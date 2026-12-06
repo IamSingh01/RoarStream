@@ -257,6 +257,7 @@ data class CardAction(val icon: String, val tooltip: String, val action: (javafx
 class HistoryCard(
     title: String, subtitle: String?, imageUrl: String?, progress: Double?,
     onOpen: () -> Unit, onRemove: () -> Unit, onPlay: () -> Unit,
+    actions: List<CardAction> = emptyList(),
 ) : StackPane() {
     init {
         val w = 320.0
@@ -281,29 +282,22 @@ class HistoryCard(
             .also { StackPane.setAlignment(it, Pos.BOTTOM_LEFT) }
         roundedClip(frame, 10.0)
         children += frame
-        val removeIcon = icon(Icons.CLOSE, 14.0).apply {
-            // Preserve the icon's CSS shape; only the fill color is overridden by its class.
-            styleClass += "history-remove-icon"
-            isMouseTransparent = true
-        }
-        val remove = StackPane(removeIcon).apply {
-            // Frosted-glass style: translucent dark glass, soft white edge and subtle lift.
-            style = "-fx-background-color: rgba(18,20,30,0.48); -fx-background-radius: 50%; " +
-                "-fx-border-color: rgba(255,255,255,0.58); -fx-border-radius: 50%; -fx-border-width: 1.2; " +
-                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.42), 9, 0.18, 0, 2);"
-            setMinSize(30.0, 30.0); setMaxSize(30.0, 30.0)
-            StackPane.setAlignment(this, Pos.TOP_RIGHT)
-            StackPane.setMargin(this, javafx.geometry.Insets(8.0))
-            tooltip("Remove from history")
-            // Handle press here so the card's open action never receives this click.
-            setOnMousePressed { event ->
-                if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
-                    event.consume()
-                    onRemove()
+        // Reuse the same three compact hover actions used by My List > Continue Watching.
+        val actionButtons = HBox(6.0).apply {
+            maxWidth = Region.USE_PREF_SIZE
+            maxHeight = Region.USE_PREF_SIZE
+            opacity = 0.0
+            StackPane.setAlignment(this, Pos.BOTTOM_RIGHT)
+            StackPane.setMargin(this, javafx.geometry.Insets(0.0, 8.0, 8.0, 8.0))
+            actions.forEach { action ->
+                children += StackPane(icon(action.icon, 16.0)).apply {
+                    styleClass += "card-action"
+                    tooltip(action.tooltip)
+                    setOnMouseClicked { event -> event.consume(); action.action(this) }
                 }
             }
         }
-        children += remove
+        if (actions.isNotEmpty()) frame.children += actionButtons
         val playIcon = icon(Icons.PLAY, 32.0).apply {
             styleClass += "history-play-icon"
             translateX = 2.0
@@ -325,8 +319,14 @@ class HistoryCard(
             }
         }
         children += play
-        setOnMouseEntered { play.opacity = 1.0; play.isMouseTransparent = false }
-        setOnMouseExited { play.opacity = 0.0; play.isMouseTransparent = true }
+        setOnMouseEntered {
+            play.opacity = 1.0; play.isMouseTransparent = false
+            FadeTransition(Duration.millis(150.0), actionButtons).apply { toValue = 1.0 }.play()
+        }
+        setOnMouseExited {
+            play.opacity = 0.0; play.isMouseTransparent = true
+            FadeTransition(Duration.millis(150.0), actionButtons).apply { toValue = 0.0 }.play()
+        }
         frame.hoverGrow(1.02)
         onClick(onOpen)
     }
