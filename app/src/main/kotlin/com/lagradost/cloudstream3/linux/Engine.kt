@@ -79,14 +79,18 @@ object Engine {
 
     /** Sorted by name: extensions load in parallel, so registration order isn't stable. */
     /** Extensions (and Stremio add-ons) the current profile may use: a kids profile sees only its allowed ones. */
-    fun providers(): List<MainAPI> = allProviders().filter { ContentFilter.allows(it) }
+    fun providers(): List<MainAPI> = allProviders()
+        .filter { ContentFilter.allows(it) && PersonalFeatures.isProviderAvailable(it.name) }
+        .sortedWith(compareByDescending<MainAPI> { PersonalFeatures.providerPriority(it.name) }.thenBy { it.name.lowercase() })
 
     /** Every loaded extension and add-on, whatever the profile. */
     fun allProviders(): List<MainAPI> = (APIHolder.allProviders.withLock { APIHolder.allProviders.toList() } + StremioAddons.apis())
         .onEach { SiteOverrides.apply(it) }
         .sortedBy { it.name.lowercase() }
 
-    fun provider(name: String): MainAPI? = providers().firstOrNull { it.name.equals(name, ignoreCase = true) }
+    fun provider(name: String): MainAPI? = allProviders().firstOrNull {
+        ContentFilter.allows(it) && it.name.equals(name, ignoreCase = true)
+    }
 
     private fun log(api: MainAPI, what: String, t: Throwable) {
         if (t !is CancellationException) System.err.println("W/${api.name}: $what failed: $t")
@@ -101,7 +105,7 @@ object Engine {
      * enabled catalogs in the user's order. Rows arrive as soon as each catalog loads.
      */
     fun home(apis: List<MainAPI>): Flow<HomeSection> = channelFlow {
-        apis.forEachIndexed { p, api ->
+        apis.filter { PersonalFeatures.isProviderAvailable(it.name) }.forEachIndexed { p, api ->
             // A broken provider must never cancel the other providers' Home requests.
             val entries = try {
                 Catalogs.enabled(api)
@@ -145,6 +149,7 @@ object Engine {
     }
 
     suspend fun homePage(api: MainAPI, section: MainPageData, page: Int): HomePageResponse? = withContext(dispatcher) {
+        if (!PersonalFeatures.isProviderAvailable(api.name)) return@withContext null
         val started = System.nanoTime()
         homeFailures.remove(api.name)
         try {
@@ -168,7 +173,7 @@ object Engine {
 
     /** One batch per provider, in completion order. */
     fun search(query: String, apis: List<MainAPI> = providers()): Flow<SearchBatch> = channelFlow {
-        apis.forEach { api ->
+        apis.filter { PersonalFeatures.isProviderAvailable(it.name) }.forEach { api ->
             launch(dispatcher) {
                 val started = System.nanoTime()
                 val batch = try {
