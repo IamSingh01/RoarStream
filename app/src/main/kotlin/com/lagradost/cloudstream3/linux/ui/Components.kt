@@ -242,7 +242,7 @@ fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, pos
                 val playables = response?.let { com.lagradost.cloudstream3.linux.Engine.playables(it) }.orEmpty()
                 when {
                     response == null || playables.isEmpty() -> Toasts.show("No downloadable item was found")
-                    playables.size > 1 -> Nav.open(api, url, name, posterUrl)
+                    playables.size > 1 -> Nav.open(api.name, url, name, posterUrl)
                     else -> DownloadsUi.start(api, response, playables.first())
                 }
             }
