@@ -1,5 +1,7 @@
 package com.lagradost.cloudstream3.linux.ui
 
+import com.lagradost.cloudstream3.linux.Engine
+import com.lagradost.cloudstream3.linux.ContentFilter
 import com.lagradost.cloudstream3.linux.Library
 import com.lagradost.cloudstream3.linux.PersonalFeatures
 import javafx.scene.Node
@@ -71,11 +73,34 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         selectedSeries.items.setAll(seriesItems)
         selectedSeries.selectionModel.select(seriesItems.indexOf(previousSeries).takeIf { it >= 0 } ?: 0)
 
-        val providers = PersonalFeatures.providerSummary()
-        val providerRows = if (providers.isEmpty()) listOf(row("No provider samples yet",
-            "Timings and failures will appear as providers are used. The latest 500 samples are stored locally in this profile.")) else providers.map { p ->
-            val health = if (p.failures == 0) "Healthy" else if (p.failures * 2 >= p.requests) "Unreliable" else "Some failures"
-            row(p.name, "$health  ·  ${p.requests} requests  ·  ${p.successes} ok  ·  ${p.failures} failed\nAverage ${p.averageMs} ms  ·  P95 ${p.p95Ms} ms  ·  Last used ${relative(p.lastAt)}")
+        val providerStats = PersonalFeatures.providerSummary()
+        val providerNames = (Engine.allProviders().filter { ContentFilter.allows(it) }.map { it.name } +
+            providerStats.map { it.name }).distinct().sortedBy { it.lowercase() }
+        val providerRows = if (providerNames.isEmpty()) listOf(row("No providers loaded", "Install or enable an extension to see provider health here.")) else providerNames.map { name ->
+            val p = providerStats.firstOrNull { it.name.equals(name, true) }
+            val enabled = PersonalFeatures.isProviderEnabled(name)
+            val cooldown = PersonalFeatures.providerCooldownRemaining(name)
+            val status = when {
+                !enabled -> "Manually disabled"
+                cooldown > 0 -> "Auto cooldown · ${(cooldown + 999) / 1000}s remaining"
+                p == null -> "No samples yet"
+                p.failures == 0 -> "Healthy"
+                p.failures * 2 >= p.requests -> "Unreliable"
+                else -> "Some failures"
+            }
+            val detail = if (p == null) "No provider calls recorded yet" else
+                "$status  ·  ${p.requests} requests  ·  ${p.successes} ok  ·  ${p.failures} failed\nAverage ${p.averageMs} ms  ·  P95 ${p.p95Ms} ms  ·  Last used ${relative(p.lastAt)}"
+            hbox(10.0, vbox(3.0, label(name, "bold"), label("$status  ·  Priority ${PersonalFeatures.providerPriority(name)}", "muted", "small"),
+                label(detail, "muted", "small").apply { isWrapText = true }), spacer(),
+                button(if (enabled) "Disable" else "Enable", null, "btn-ghost", "btn-small") {
+                    PersonalFeatures.setProviderEnabled(name, !enabled); render()
+                },
+                button("Priority −", null, "btn-ghost", "btn-small") {
+                    PersonalFeatures.changeProviderPriority(name, -1); render()
+                },
+                button("Priority +", null, "btn-ghost", "btn-small") {
+                    PersonalFeatures.changeProviderPriority(name, 1); render()
+                })
         }
         val topProviders = stats.topProviders.joinToString("  ·  ") { "${it.key} (${it.value})" }.ifBlank { "No history yet" }
         val healthRows = if (issues.isEmpty()) listOf(row("No issues found", "The saved list and playback history passed the available local checks.")) else
@@ -133,7 +158,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                 row("Providers represented in history", topProviders),
                 row("Data scope", "Calculated from this profile's local playback history. No external tracking or account is involved.")),
             section("Provider health monitor",
-                row("Live provider performance", "Average and P95 response times, success/failure counts, and last activity. The latest 500 samples are saved locally in this profile."),
+                row("Live provider performance", "Tracks average and P95 latency, failures and last activity. Three consecutive failures trigger a 2-minute cooldown. You can disable providers or change their priority; settings are saved locally."),
                 VBox(8.0, *providerRows.toTypedArray())),
             section("Collections",
                 row("Your own groups", "Create local collections and add titles from My List. Existing bookmarks and watch history are not changed."),
