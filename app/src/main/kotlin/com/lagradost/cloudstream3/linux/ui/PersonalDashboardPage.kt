@@ -1,14 +1,10 @@
 package com.lagradost.cloudstream3.linux.ui
 
-import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.Library
 import com.lagradost.cloudstream3.linux.PersonalFeatures
 import javafx.scene.Node
 import javafx.scene.control.ComboBox
 import javafx.scene.control.TextField
-import javafx.scene.layout.FlowPane
-import javafx.scene.layout.Priority
-import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import java.text.DecimalFormat
@@ -71,7 +67,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
 
         val providers = PersonalFeatures.providerSummary()
         val providerRows = if (providers.isEmpty()) listOf(row("No provider samples yet",
-            "Timings and failures will appear as providers are used. Samples are stored in memory only.")) else providers.map { p ->
+            "Timings and failures will appear as providers are used. The latest 500 samples are stored locally in this profile.")) else providers.map { p ->
             val health = if (p.failures == 0) "Healthy" else if (p.failures * 2 >= p.requests) "Unreliable" else "Some failures"
             row(p.name, "$health  ·  ${p.requests} requests  ·  ${p.successes} ok  ·  ${p.failures} failed\nAverage ${p.averageMs} ms  ·  P95 ${p.p95Ms} ms  ·  Last used ${relative(p.lastAt)}")
         }
@@ -126,7 +122,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                 row("Most-used providers", topProviders),
                 row("Data scope", "Calculated from this profile's local playback history. No external tracking or account is involved.")),
             section("Provider health monitor",
-                row("Live provider performance", "Average and P95 response times, success/failure counts, and last activity. Samples are kept in memory and reset when the app closes."),
+                row("Live provider performance", "Average and P95 response times, success/failure counts, and last activity. The latest 500 samples are saved locally in this profile."),
                 VBox(8.0, *providerRows.toTypedArray())),
             section("Collections",
                 row("Your own groups", "Create local collections and add titles from My List. Existing bookmarks and watch history are not changed."),
