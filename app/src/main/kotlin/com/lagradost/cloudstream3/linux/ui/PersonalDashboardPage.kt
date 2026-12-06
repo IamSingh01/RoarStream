@@ -17,7 +17,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Local-only dashboards and tools. Nothing in this page uploads viewing data. */
-class PersonalDashboardPage : StackPane(), Refreshable {
+class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
     private val body = VBox(18.0)
     private val collectionName = TextField().apply { promptText = "New collection name"; prefWidth = 260.0 }
     private val selectedCollection = ComboBox<String>().apply { prefWidth = 230.0 }
@@ -25,6 +25,8 @@ class PersonalDashboardPage : StackPane(), Refreshable {
     private val selectedSeries = ComboBox<String>().apply { prefWidth = 300.0 }
     private val audioLanguage = TextField().apply { promptText = "e.g. en, ja"; prefWidth = 180.0 }
     private val subtitleLanguage = TextField().apply { promptText = "e.g. en"; prefWidth = 180.0 }
+    private var removeProviderListener: (() -> Unit)? = null
+    private var removeLibraryListener: (() -> Unit)? = null
 
     init {
         children += pageScroll(vbox(20.0,
@@ -34,10 +36,17 @@ class PersonalDashboardPage : StackPane(), Refreshable {
             body,
         ).pad(22.0, 36.0, 42.0, 36.0))
         selectedSeries.setOnAction { loadSeriesPreferences() }
+        removeProviderListener = PersonalFeatures.onChange { javafx.application.Platform.runLater { if (scene != null) render() } }
+        removeLibraryListener = Library.onChange { javafx.application.Platform.runLater { if (scene != null) render() } }
         render()
     }
 
     override fun onShow() = render()
+
+    override fun dispose() {
+        removeProviderListener?.invoke(); removeProviderListener = null
+        removeLibraryListener?.invoke(); removeLibraryListener = null
+    }
 
     private fun section(title: String, vararg nodes: Node): Node =
         vbox(10.0, label(title.uppercase(), "section-label"),
