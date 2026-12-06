@@ -52,7 +52,7 @@ class WhatsNewPage : StackPane(), Refreshable {
                     label(update.provider, "muted", "small"),
                 ),
                 spacer(),
-                label("NEW", "new-badge"),
+                label("NEW", "tag"),
             ).apply {
                 alignment = Pos.CENTER_LEFT
                 styleClass += "card-row"
