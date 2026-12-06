@@ -51,7 +51,10 @@ class SearchPage : StackPane(), Refreshable {
     private var apis: List<MainAPI> = emptyList()
     private val sourceSelection = GlobalSearchSourceSelection<MainAPI>(emptyList()) { it.name }
     private val status = hbox(10.0)
-    private val results = VBox(30.0)
+    private val results = VBox(30.0).apply {
+        maxWidth = 1040.0
+        alignment = Pos.TOP_LEFT
+    }
     private lateinit var searchScroll: ScrollPane
     private var savedScrollValue = 0.0
     private var job: Job? = null
