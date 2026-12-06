@@ -91,6 +91,8 @@ class WhatsNewPage : StackPane(), Refreshable {
             setMinSize(112.0, 158.0)
             setMaxSize(112.0, 158.0)
             roundedClip(this, 12.0)
+            onClick { Nav.open(entry.apiName, entry.url, entry.name, entry.posterUrl) }
+            tooltip("Open " + entry.name)
         }
         val episode = update.episode
         val code = episode?.let {
@@ -105,6 +107,11 @@ class WhatsNewPage : StackPane(), Refreshable {
         val actions = vbox(8.0,
             button(if (update.continuing) "Resume Watching" else "View Next Episode", Icons.PLAY, "btn-primary") {
                 Nav.open(entry.apiName, entry.url, entry.name, entry.posterUrl)
+            },
+            button("Mark as watched", Icons.CHECK, "btn-ghost") {
+                Library.markWatched(entry)
+                render()
+                Toasts.show("Marked " + entry.name + " as watched")
             },
             button("Remove from list", Icons.DELETE, "btn-ghost") {
                 Library.removeShowFromHistory(entry.name)
