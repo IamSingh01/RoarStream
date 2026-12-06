@@ -91,7 +91,7 @@ object Avatars {
         return pane
     }
 
-    private val legacyCharacters = setOf("smile", "cat", "bear", "panda", "robot", "alien", "ghost", "fox", "frog", "owl", "monster", "astro")
+    private val legacyCharacters = setOf("smile", "cat", "bear", "panda", "robot", "alien", "ghost", "fox", "frog", "owl", "monster", "astro", "lion", "tiger", "wolf", "panther")
     private val colors: Map<String, String> = mapOf(
         "blue" to "#3b82f6",
         "purple" to "#8b5cf6",
