@@ -716,6 +716,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                             Popover.row(icon(Icons.INFO, 18.0), "Details") {
                                 Nav.open(e.apiName, e.url, e.name, e.posterUrl)
                             },
+                            minWidth = 250.0,
                         ))
                     },
                 )))
