@@ -3,6 +3,7 @@ package com.lagradost.cloudstream3.linux
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.lagradost.cloudstream3.mapper
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /** Local-only tools: provider timings, personal collections, library checks and per-title preferences. */
 object PersonalFeatures {
@@ -24,12 +25,18 @@ object PersonalFeatures {
     private val latestPlayback = java.util.concurrent.atomic.AtomicReference(
         prefs.getString("last_playback", "No playback session recorded") ?: "No playback session recorded")
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    private val providerCooldowns = ConcurrentHashMap<String, Long>()
     private var successfulSamplesSincePersist = 0
 
     init {
         runCatching {
             val saved = mapper.readValue<List<ProviderSample>>(prefs.getString("provider_samples", "[]") ?: "[]")
             samples.addAll(saved.takeLast(500))
+            samples.groupBy { it.provider }.forEach { (provider, rows) ->
+                if (rows.takeLast(3).size == 3 && rows.takeLast(3).all { !it.success }) {
+                    providerCooldowns[provider] = System.currentTimeMillis() + PROVIDER_COOLDOWN_MS
+                }
+            }
         }
     }
 
@@ -39,8 +46,15 @@ object PersonalFeatures {
     }
 
     @Synchronized fun recordProvider(provider: String, operation: String, durationMs: Long, success: Boolean, error: String? = null) {
-        samples += ProviderSample(provider, operation, durationMs.coerceAtLeast(0), success, error?.take(240), System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        samples += ProviderSample(provider, operation, durationMs.coerceAtLeast(0), success, error?.take(240), now)
         while (samples.size > 500) samples.removeAt(0)
+        if (success) providerCooldowns.remove(provider) else {
+            val recentFailures = samples.filter { it.provider.equals(provider, true) }.takeLast(3)
+            if (recentFailures.size == 3 && recentFailures.all { !it.success }) {
+                providerCooldowns[provider] = now + PROVIDER_COOLDOWN_MS
+            }
+        }
         // Avoid serializing the whole history on every successful request; persist failures
         // immediately and successful samples in small batches to keep provider calls light.
         if (!success) successfulSamplesSincePersist = 0 else successfulSamplesSincePersist++
@@ -49,6 +63,35 @@ object PersonalFeatures {
             prefs.edit().putString("provider_samples", mapper.writeValueAsString(samples.toList())).apply()
             listeners.forEach { runCatching(it) }
         }
+    }
+
+    private const val PROVIDER_COOLDOWN_MS = 120_000L
+
+    data class ProviderPreference(val enabled: Boolean = true, val priority: Int = 0)
+
+    private fun providerPreferences(): Map<String, ProviderPreference> = runCatching {
+        mapper.readValue<Map<String, ProviderPreference>>(prefs.getString("provider_preferences", "{}") ?: "{}")
+    }.getOrDefault(emptyMap())
+
+    fun isProviderEnabled(name: String): Boolean = providerPreferences()[name]?.enabled ?: true
+    fun providerPriority(name: String): Int = providerPreferences()[name]?.priority ?: 0
+    fun isProviderCoolingDown(name: String): Boolean = (providerCooldowns[name] ?: 0L) > System.currentTimeMillis()
+    fun providerCooldownRemaining(name: String): Long = ((providerCooldowns[name] ?: 0L) - System.currentTimeMillis()).coerceAtLeast(0L)
+    fun isProviderAvailable(name: String): Boolean = isProviderEnabled(name) && !isProviderCoolingDown(name)
+
+    @Synchronized fun setProviderEnabled(name: String, enabled: Boolean) {
+        val values = providerPreferences().toMutableMap()
+        values[name] = (values[name] ?: ProviderPreference()).copy(enabled = enabled)
+        prefs.edit().putString("provider_preferences", mapper.writeValueAsString(values)).apply()
+        listeners.forEach { runCatching(it) }
+    }
+
+    @Synchronized fun changeProviderPriority(name: String, delta: Int) {
+        val values = providerPreferences().toMutableMap()
+        val current = values[name] ?: ProviderPreference()
+        values[name] = current.copy(priority = (current.priority + delta).coerceIn(-100, 100))
+        prefs.edit().putString("provider_preferences", mapper.writeValueAsString(values)).apply()
+        listeners.forEach { runCatching(it) }
     }
 
     fun providerSamples(): List<ProviderSample> = samples.toList()
