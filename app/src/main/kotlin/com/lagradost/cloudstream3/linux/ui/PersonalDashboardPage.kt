@@ -118,7 +118,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     metric(stats.completedEpisodes.toString(), "Completed episodes"),
                     metric(PersonalFeatures.formatDuration(stats.progressSeconds), "Recorded progress time"),
                     metric(stats.titlesActiveLast30Days.toString(), "Titles active (30d)")),
-                row("Most-used providers", topProviders),
+                row("Providers represented in history", topProviders),
                 row("Data scope", "Calculated from this profile's local playback history. No external tracking or account is involved.")),
             section("Provider health monitor",
                 row("Live provider performance", "Average and P95 response times, success/failure counts, and last activity. The latest 500 samples are saved locally in this profile."),
