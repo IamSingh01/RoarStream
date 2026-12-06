@@ -712,12 +712,12 @@
     -fx-border-color: -cs-line; -fx-border-radius: 16;
     -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.5), 30, 0.1, 0, 10);
 }
-.popover-row { -fx-padding: 8 12 8 10; -fx-background-radius: 10; -fx-cursor: hand; -fx-min-height: 40; }
+.popover-row { -fx-padding: 5 9 5 8; -fx-background-radius: 8; -fx-cursor: hand; -fx-min-height: 32; }
 .popover-row:hover { -fx-background-color: -cs-chip; }
 .popover-row.selected { -fx-background-color: -cs-accent-soft; }
 .popover-row.selected .popover-text { -fx-text-fill: -cs-accent; }
 .popover-row .icon { -fx-background-color: -cs-muted; }
-.popover-text { -fx-font-weight: bold; -fx-font-size: 13px; }
+.popover-text { -fx-font-weight: bold; -fx-font-size: 12px; }
 .popover-separator { -fx-background-color: -cs-line; -fx-min-height: 1; -fx-max-height: 1; -fx-padding: 0; }
 .small-badge { -fx-min-width: 28; -fx-min-height: 28; -fx-max-width: 28; -fx-max-height: 28; -fx-font-size: 10.5px; }
 
