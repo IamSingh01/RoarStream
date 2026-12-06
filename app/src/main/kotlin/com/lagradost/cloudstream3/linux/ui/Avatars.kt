@@ -1,5 +1,7 @@
 package com.lagradost.cloudstream3.linux.ui
 
+import com.lagradost.cloudstream3.linux.AvatarMaker
+
 import javafx.scene.Group
 import javafx.scene.Node
 import javafx.scene.image.Image
@@ -22,74 +24,63 @@ import javafx.scene.transform.Scale
 import java.io.File
 
 /**
- * Profile pictures: Stream Goat's own pictures (goats and animals, "art:<name>", from art/ via scripts/art.py),
- * twelve simple characters drawn from shapes on a colour of your choice ("character:color"), or a picture file
- * ("file:<path>").
+ * Profile pictures (the same as on Android): DiceBear avatars drawn on this computer from their recipe (see
+ * AvatarMaker), or a picture file ("file:<path>"). Older pictures show as a ready-made avatar, the same one Android
+ * picks for them. A colour behind the picture is "…|#rrggbb".
  */
 object Avatars {
-    /** The pictures, in the order the profile editor shows them. */
-    val pictures = listOf(
-        "roar-lion", "roar-tiger", "roar-wolf", "roar-panther", "roar-crocodile", "goat-white", "goat-blue", "goat-gold", "goat-green", "goat-pink", "goat-grey", "goat-midnight", "goat-orange", "goat-coral", "goat-king", "goat-dj", "goat-cap", "goat-cowboy", "goat-professor", "goat-party", "cow", "sheep", "pig", "dog", "kitten", "cat", "duck", "chicken", "ram", "rabbit", "horse", "donkey", "llama", "rooster", "bear", "elephant", "gorilla", "giraffe", "raccoon", "penguin", "fox", "red-panda", "owl", "shark", "lion"
-    )
+    /** The picker's groups: each style's ready-made avatars (each editable in Create your own). */
+    val groups: List<Pair<String, List<String>>> get() =
+        AvatarMaker.styles.map { (id, name) -> name to AvatarMaker.presets(id).map { AvatarMaker.encode(it) } } +
+            listOf("RoarStream Animals" to listOf("art:roar-lion", "art:roar-tiger", "art:roar-wolf", "art:roar-panther", "art:roar-crocodile"))
 
-    private val pictureCache = java.util.concurrent.ConcurrentHashMap<String, Image>()
+    fun colourOf(avatar: String): String? = avatar.substringAfter('|', "").takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) }
+    fun withColour(avatar: String, colour: String?): String = avatar.substringBefore('|') + (colour?.let { "|$it" } ?: "")
+    fun random(): String = AvatarMaker.encode(AvatarMaker.presets().random())
 
-    private fun picture(name: String): Image? = pictureCache[name] ?: Avatars::class.java.getResource("/ui/avatars/$name.png")
-        ?.let { Image(it.toExternalForm(), 256.0, 256.0, true, true, false) }?.also { pictureCache[name] = it }
+    private val cache = object : java.util.LinkedHashMap<String, Image>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Image>) = size > 300
+    }
 
-    val characters = listOf("smile", "cat", "bear", "panda", "robot", "alien", "ghost", "fox", "frog", "owl", "monster", "astro", "lion", "tiger", "wolf", "panther")
-    val colors = linkedMapOf(
-        "blue" to "#3b82f6", "red" to "#ef4444", "green" to "#10b981", "purple" to "#8b5cf6",
-        "orange" to "#f97316", "pink" to "#ec4899", "teal" to "#14b8a6", "yellow" to "#eab308",
-    )
+    /** The recipe drawn at [px] pixels (JSVG), kept for the next time. */
+    fun picture(r: AvatarMaker.Recipe, px: Int): Image? = synchronized(cache) { cache[AvatarMaker.encode(r) + "@" + px] } ?: runCatching {
+        val doc = com.github.weisj.jsvg.parser.SVGLoader().load(java.io.ByteArrayInputStream(AvatarMaker.svg(r).toByteArray())) ?: return null
+        val img = java.awt.image.BufferedImage(px, px, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        val g = img.createGraphics()
+        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+        g.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE)
+        doc.render(null, g, com.github.weisj.jsvg.attributes.ViewBox(0f, 0f, px.toFloat(), px.toFloat()))
+        g.dispose()
+        val out = javafx.scene.image.WritableImage(px, px)
+        out.pixelWriter.setPixels(0, 0, px, px, javafx.scene.image.PixelFormat.getIntArgbInstance(), img.getRGB(0, 0, px, px, null, 0, px), 0, px)
+        out
+    }.getOrNull()?.also { synchronized(cache) { cache[AvatarMaker.encode(r) + "@" + px] = it } }
 
-    fun node(avatar: String, size: Double, round: Boolean = false): Node {
+    fun node(avatar: String, size: Double, round: Boolean = true): Node {
         val pane = Pane().apply {
             setMinSize(size, size); setPrefSize(size, size); setMaxSize(size, size)
             isPickOnBounds = false
+            clip = javafx.scene.shape.Circle(size / 2, size / 2, size / 2)
+            colourOf(avatar)?.let { style = "-fx-background-color: $it;" }
         }
-        // Custom RoarStream animal portraits join the upstream illustrated collection.
-        if (avatar.startsWith("art:roar-")) {
-            val character = avatar.removePrefix("art:roar-")
-            val base = when (character) {
-                "lion" -> Color.web("#b85d37")
-                "tiger" -> Color.web("#d97732")
-                "wolf" -> Color.web("#71849a")
-                "panther" -> Color.web("#38334c")
-                else -> Color.web("#597c3e")
+        if (avatar.substringBefore('|').startsWith("art:roar-")) {
+            val animal = avatar.substringBefore('|').removePrefix("art:roar-")
+            val base = when (animal) {
+                "lion" -> Color.web("#b85d37"); "tiger" -> Color.web("#d97732"); "wolf" -> Color.web("#71849a")
+                "panther" -> Color.web("#38334c"); else -> Color.web("#597c3e")
             }
             val bg = Rectangle(100.0, 100.0).apply {
                 fill = LinearGradient(0.0, 0.0, 1.0, 1.0, true, CycleMethod.NO_CYCLE, Stop(0.0, base.brighter()), Stop(1.0, base.darker()))
             }
-            pane.children += Group(listOf(bg) + draw(character, base)).apply { transforms += Scale(size / 100, size / 100, 0.0, 0.0) }
+            pane.children += Group(listOf(bg) + draw(animal, base)).apply { transforms += Scale(size / 100, size / 100, 0.0, 0.0) }
             return pane
         }
-        // Upstream portraits are illustrated badges, shown whole without clipping.
-        if (avatar.startsWith("art:")) {
-            picture(avatar.removePrefix("art:"))?.let { img ->
-                pane.children += ImageView(img).apply { fitWidth = size; fitHeight = size; isSmooth = true; isPreserveRatio = true }
-                return pane
-            }
-        }
-        val radius = if (round) size else size * 0.22
-        pane.clip = Rectangle(size, size).apply { arcWidth = radius; arcHeight = radius }
-        val file = avatar.removePrefix("file:").takeIf { avatar.startsWith("file:") }?.let(::File)?.takeIf { it.isFile }
-        if (file != null) {
-            pane.children += ImageView(Image(file.toURI().toString(), size * 2, size * 2, false, true, true)).apply {
-                fitWidth = size; fitHeight = size; isSmooth = true
-            }
-            return pane
-        }
-        val (character, color) = avatar.split(':').let { (it.getOrNull(0) ?: "smile") to (it.getOrNull(1) ?: "blue") }
-        val base = Color.web(colors[color] ?: colors.getValue("blue"))
-        val bg = Rectangle(100.0, 100.0).apply {
-            fill = LinearGradient(0.0, 0.0, 1.0, 1.0, true, CycleMethod.NO_CYCLE, Stop(0.0, base.brighter()), Stop(1.0, base.darker()))
-        }
-        val drawing = Group(listOf(bg) + draw(character, base)).apply { transforms += Scale(size / 100, size / 100, 0.0, 0.0) }
-        pane.children += drawing
+        val file = avatar.removePrefix("file:").takeIf { avatar.startsWith("file:") }?.substringBefore('|')?.let(::File)?.takeIf { it.isFile }
+        val px = (size * 2).toInt().coerceIn(64, 512)
+        val image = if (file != null) Image(file.toURI().toString(), size * 2, size * 2, false, true, true) else picture(AvatarMaker.resolve(avatar), px)
+        if (image != null) pane.children += ImageView(image).apply { fitWidth = size; fitHeight = size; isSmooth = true }
         return pane
     }
-
     private val ink = Color.web("#14121f")
     private val white = Color.WHITE
 
