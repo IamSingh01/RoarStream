@@ -61,6 +61,15 @@ object Avatars {
             clip = javafx.scene.shape.Circle(size / 2, size / 2, size / 2)
             colourOf(avatar)?.let { style = "-fx-background-color: $it;" }
         }
+        val upstreamAnimal = avatar.removePrefix("upstream:").takeIf { avatar.startsWith("upstream:") }
+        if (upstreamAnimal != null) {
+            val resource = Avatars::class.java.getResourceAsStream("/ui/avatars/$upstreamAnimal.png")
+            if (resource != null) {
+                val image = Image(resource)
+                pane.children += ImageView(image).apply { fitWidth = size; fitHeight = size; isSmooth = true }
+            }
+            return pane
+        }
         val file = avatar.removePrefix("file:").takeIf { avatar.startsWith("file:") }?.substringBefore('|')?.let(::File)?.takeIf { it.isFile }
         val px = (size * 2).toInt().coerceIn(64, 512)
         val image = if (file != null) Image(file.toURI().toString(), size * 2, size * 2, false, true, true) else picture(AvatarMaker.resolve(avatar), px)

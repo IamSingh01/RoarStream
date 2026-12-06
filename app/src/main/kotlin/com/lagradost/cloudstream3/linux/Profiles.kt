@@ -62,7 +62,7 @@ object Profiles {
 
     fun all(): List<Profile> {
         val saved = prefs.getString("list", null)?.let { runCatching { mapper.readValue<List<Profile>>(it) }.getOrNull() }
-        return saved?.takeIf { it.isNotEmpty() } ?: listOf(Profile(DEFAULT, "Me", "smile:blue"))
+        return saved?.takeIf { it.isNotEmpty() } ?: listOf(Profile(DEFAULT, "Me", "upstream:lion"))
     }
 
     private fun save(list: List<Profile>) {
