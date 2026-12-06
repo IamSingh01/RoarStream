@@ -65,11 +65,15 @@ class DesktopApp : Application() {
         stage.scene = scene
         stage.fullScreenExitHint = ""
         stage.setOnCloseRequest {
+            com.lagradost.cloudstream3.linux.CloudBackup.soon(always = true)
             Playback.active?.quit()
             Platform.exit()
             exitProcess(0)
         }
         stage.show()
+        stage.focusedProperty().addListener { _, _, focused ->
+            com.lagradost.cloudstream3.linux.CloudBackup.soon(always = !focused)
+        }
         // The window is up: an installed update works (Boot drops one that never gets here).
         com.lagradost.cloudstream3.linux.Boot.started()
         // VLC starts in the background now, so the first video or Settings doesn't freeze the window (issue #68).
@@ -418,6 +422,8 @@ class AppWindow(val stage: Stage) : StackPane() {
                 // Home uses this flag to decide when it is safe to show the final empty state.
                 // Set it only after both extension and built-in Stremio restoration have finished.
                 PluginManager.completeInitialLoad()
+                com.lagradost.cloudstream3.linux.CloudBackup.startAuto()
+                com.lagradost.cloudstream3.linux.CloudBackup.soon()
                 System.err.println("I/startup: all initial providers ready; providers=${Engine.providers().size}")
                 PluginManager.bumpVersion()
                 if (failures.isNotEmpty()) {
