@@ -246,7 +246,7 @@ fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, pos
             }
         }
     }
-    Popover.show(anchor, Popover.panel(*rows.toTypedArray()), preferRightOfAnchor = true)
+    Popover.show(anchor, Popover.panel(*rows.toTypedArray(), minWidth = 160.0))
 }
 
 /** A small round button shown on a card when hovered. */
