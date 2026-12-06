@@ -52,7 +52,7 @@ class SearchPage : StackPane(), Refreshable {
     private val sourceSelection = GlobalSearchSourceSelection<MainAPI>(emptyList()) { it.name }
     private val status = hbox(10.0)
     private val results = VBox(30.0).apply {
-        maxWidth = 1040.0
+        maxWidth = Double.MAX_VALUE
         alignment = Pos.TOP_LEFT
     }
     private lateinit var searchScroll: ScrollPane
@@ -143,15 +143,15 @@ class SearchPage : StackPane(), Refreshable {
             status,
         ).apply {
             styleClass += "global-search-header"
-            maxWidth = 1040.0
+            maxWidth = Double.MAX_VALUE
         }
         val content = vbox(34.0, top, results).apply {
             styleClass += "global-search-content"
             maxWidth = Double.MAX_VALUE
-            alignment = Pos.TOP_CENTER
+            alignment = Pos.TOP_LEFT
         }
         styleClass += "global-search-page"
-        searchScroll = pageScroll(content.pad(34.0, 52.0, 48.0, 52.0)).apply {
+        searchScroll = pageScroll(content.pad(34.0, 40.0, 48.0, 40.0)).apply {
             // Capture the position before this cached page is detached, then restore it
             // after JavaFX reattaches and lays out the page.
             sceneProperty().addListener { _, oldScene, newScene ->
