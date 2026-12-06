@@ -164,5 +164,5 @@ object Popover {
 
     fun separator(): Node = Region().apply { styleClass += "popover-separator" }
 
-    fun panel(vararg rows: Node): VBox = VBox(2.0, *rows).apply { padding = Insets(6.0); minWidth = 190.0 }
+    fun panel(vararg rows: Node, minWidth: Double = 190.0): VBox = VBox(2.0, *rows).apply { padding = Insets(5.0); this.minWidth = minWidth }
 }
