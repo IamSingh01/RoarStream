@@ -146,7 +146,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                         Toasts.show("Temporary cache cleared · ${humanBytes(after.bytes)} remaining")
                         render()
                     })
-                }),
+                })),
             section("Playback diagnostics",
                 row("Last recorded session", PersonalFeatures.playbackDiagnostics()),
                 row("What is recorded", "Player engine, title, source name, resolution when available, and last error. This diagnostic snapshot stays on this device.")),
