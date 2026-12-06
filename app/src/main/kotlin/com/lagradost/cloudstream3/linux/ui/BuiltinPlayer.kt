@@ -1266,7 +1266,9 @@ class BuiltinPlayer(
         val list = sources.subtitles.filter { it.url !in addedSubtitles }.take(20)
         if (list.isEmpty()) return
         list.forEach { addedSubtitles += it.url }
-        val wanted = Settings.subtitleLanguage
+        val seriesSubtitle = com.lagradost.cloudstream3.linux.PersonalFeatures
+            .seriesPreferences(api.name, response.url).subtitleLanguage
+        val wanted = seriesSubtitle.ifBlank { Settings.subtitleLanguage }
         ui.launch {
             for (sub in list) {
                 val file = runCatching { downloadSubtitle(sub) }.getOrNull() ?: continue
