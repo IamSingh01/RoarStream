@@ -251,9 +251,9 @@ class SearchPage : StackPane(), Refreshable {
             )
             return
         }
-        val historyList = VBox(2.0).apply {
+        val historyList = FlowPane(8.0, 8.0).apply {
             styleClass += "recent-search-list"
-            maxWidth = 420.0
+            maxWidth = 760.0
             recent.forEach { q ->
                 val openSearch = button(q, Icons.SEARCH, "btn-ghost", "btn-small") {
                     field.text = q
@@ -269,12 +269,11 @@ class SearchPage : StackPane(), Refreshable {
                     styleClass += "recent-search-remove"
                     tooltip("Remove recent search")
                 }
-                val row = hbox(10.0, openSearch, remove).apply {
-                    styleClass += "recent-search-row"
+                val chip = hbox(4.0, openSearch, remove).apply {
+                    styleClass += "recent-search-chip"
                     alignment = Pos.CENTER_LEFT
-                    maxWidth = 420.0
                 }
-                children += row
+                children += chip
             }
         }
         val section = vbox(14.0,
@@ -292,7 +291,7 @@ class SearchPage : StackPane(), Refreshable {
             historyList,
         ).apply {
             styleClass += "recent-search-section"
-            maxWidth = 420.0
+            maxWidth = 760.0
         }
         results.children.setAll(section)
     }
