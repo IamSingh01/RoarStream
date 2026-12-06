@@ -241,6 +241,12 @@ class AppWindow(val stage: Stage) : StackPane() {
         // (and its scroll, season and episode selection) must remain alive when another tab
         // is opened, then be restored exactly as it was.
         val targetStack = backStacks.getOrPut(tab) { ArrayDeque() }
+        // Home in the navbar (and the logo) is a true Home action: discard any
+        // nested Home page such as Secret/View All, rather than restoring it.
+        if (tab == Tab.HOME && targetStack.isNotEmpty()) {
+            targetStack.forEach { (it as? Disposable)?.dispose() }
+            targetStack.clear()
+        }
         val node = targetStack.lastOrNull() ?: page(tab)
         if (tab == currentTab && content.children.firstOrNull() === node) return
 
