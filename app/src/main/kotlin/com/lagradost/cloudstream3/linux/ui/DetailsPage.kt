@@ -227,7 +227,7 @@ class DetailsPage(
         val recs = com.lagradost.cloudstream3.linux.ContentFilter.filter(r.recommendations.orEmpty())
         if (recs.isNotEmpty()) {
             nodes += Shelf("More like this").apply { recs.forEach { item -> add(PosterCard.of(item) { Nav.open(api, item) }) } }
-        } else extra?.similar?.takeIf { it.isNotEmpty() && Metadata.extras }?.let { similar ->
+        } else extra?.similar?.takeIf { it.isNotEmpty() }?.let { similar ->
             // From TMDB: opening one searches your extensions for it.
             nodes += Shelf("More like this", trailing = label("from TMDB · opens a search", "faint", "small")).apply {
                 similar.forEach { s ->
