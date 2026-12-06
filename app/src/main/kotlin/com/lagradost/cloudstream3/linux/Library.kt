@@ -284,7 +284,7 @@ object Library {
                     catalog.newEpisodeAt[episode.key] ?: catalog.updatedAt, entry, true)
             }
         }
-        val known = discovered.map { "${it.provider}| ${it.episode.data}" }.toSet()
+        val known = discovered.map { "${it.provider}|${it.episode.data}" }.toSet()
         val next = nextEpisodeUpdates().mapNotNull { update ->
             if (update.continuing) return@mapNotNull null
             val episode = update.episode ?: return@mapNotNull null
