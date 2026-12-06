@@ -81,6 +81,21 @@ object Avatars {
     }
 
     private val legacyCharacters = setOf("smile", "cat", "bear", "panda", "robot", "alien", "ghost", "fox", "frog", "owl", "monster", "astro")
+    private val colors: Map<String, String> = mapOf(
+        "blue" to "#3b82f6",
+        "purple" to "#8b5cf6",
+        "pink" to "#ec4899",
+        "green" to "#22c55e",
+        "orange" to "#f97316",
+        "red" to "#ef4444",
+        "yellow" to "#eab308",
+        "teal" to "#14b8a6",
+        "cyan" to "#06b6d4",
+        "indigo" to "#6366f1",
+        "gray" to "#64748b",
+        "grey" to "#64748b",
+        "black" to "#27272a"
+    )
     private val legacyPictureCache = java.util.concurrent.ConcurrentHashMap<String, Image>()
     private fun picture(name: String): Image? = legacyPictureCache[name] ?: Avatars::class.java.getResource("/ui/avatars/$name.png")
         ?.let { Image(it.toExternalForm(), 256.0, 256.0, true, true, false) }?.also { legacyPictureCache[name] = it }
@@ -182,4 +197,5 @@ object Avatars {
                 Arc(50.0, 58.0, 14.0, 12.0, 200.0, 140.0).apply { type = ArcType.OPEN; fill = null; stroke = ink; strokeWidth = 3.2; strokeLineCap = StrokeLineCap.ROUND },
             ) + cheeks(Color.web("#ff7a59"), 60.0)
         }
+}
 }
