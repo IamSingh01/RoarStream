@@ -385,7 +385,6 @@ class BuiltinPlayer(
         }
         current = link
         findQualities(link)
-        com.lagradost.cloudstream3.linux.PersonalFeatures.recordPlayback(engine.kind.label, title, link.name, Qualities.getStringByInt(link.quality))
         com.lagradost.cloudstream3.linux.Glitch.screen = "Player: $title (${api.name})"
         com.lagradost.cloudstream3.linux.Glitch.playing = "$title (${api.name}), source ${link.name} [${link.type}] from " +
             (runCatching { java.net.URI(link.url).host }.getOrNull() ?: "?")
@@ -411,6 +410,7 @@ class BuiltinPlayer(
             engine = makeEngine(kind)
             releaseEngine(old)
         }
+        com.lagradost.cloudstream3.linux.PersonalFeatures.recordPlayback(engine.kind.label, title, link.name, Qualities.getStringByInt(link.quality))
         enginesTried.getOrPut(link.url) { mutableSetOf() } += engine.kind
         val target = if (engine.kind == EngineKind.MPV) streamUrl(link) else url
         com.lagradost.cloudstream3.linux.Glitch.step("Playing ${link.name} with ${engine.kind.label}")
