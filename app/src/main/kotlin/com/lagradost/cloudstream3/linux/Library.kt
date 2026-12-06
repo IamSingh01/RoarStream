@@ -218,7 +218,7 @@ object Library {
         val newKeys = (newlyAdded + previous?.newEpisodeKeys.orEmpty().filter { it in currentKeys }).distinct()
         val updatedAt = System.currentTimeMillis()
         val detectedAt = previous?.newEpisodeAt.orEmpty().filterKeys { it in newKeys }.toMutableMap()
-        newlyAdded.forEach { detectedAt.putIfAbsent(it.key, updatedAt) }
+        newlyAdded.forEach { detectedAt.putIfAbsent(it, updatedAt) }
         catalogs[key] = EpisodeCatalog(title, provider, episodes.distinctBy { it.key }, newKeys, updatedAt, detectedAt)
         write("episode_catalogs", catalogs)
     }
