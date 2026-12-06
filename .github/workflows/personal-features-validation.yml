@@ -6,6 +6,10 @@ on:
       - feature/personal-dashboard-suite
   workflow_dispatch:
 
+concurrency:
+  group: personal-feature-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
