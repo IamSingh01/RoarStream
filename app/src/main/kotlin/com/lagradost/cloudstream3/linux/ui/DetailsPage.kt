@@ -329,9 +329,9 @@ class DetailsPage(
     }
 
     private fun episodeCard(ep: Playable): Node {
-        // Wider landscape cards use the available shelf width more effectively on desktop.
-        val w = 320.0
-        val h = 180.0
+        // Keep episode cards compact so four columns fit on a typical desktop window.
+        val w = 272.0
+        val h = 153.0
         val r = response!!
         val image = ImageView()
         Images.load(image, ep.posterUrl ?: r.backgroundPosterUrl ?: r.posterUrl, w, h, r.posterHeaders)
