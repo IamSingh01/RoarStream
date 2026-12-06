@@ -288,7 +288,7 @@ object Library {
         val next = nextEpisodeUpdates().mapNotNull { update ->
             if (update.continuing) return@mapNotNull null
             val episode = update.episode ?: return@mapNotNull null
-            val key = "${update.provider}| ${episode.data}"
+            val key = "${update.provider}|${episode.data}"
             if (key in known) return@mapNotNull null
             EpisodeCalendarEntry(update.title, update.provider, episode, 0L, update.watchEntry, false)
         }
