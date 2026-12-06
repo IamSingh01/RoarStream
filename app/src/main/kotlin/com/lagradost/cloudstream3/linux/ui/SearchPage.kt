@@ -80,7 +80,12 @@ class SearchPage : StackPane(), Refreshable {
             isManaged = false
             tooltip("Clear search")
         }
-        val fieldBox = StackPane(field, searchIcon, clearButton).apply { maxWidth = 760.0 }
+        val fieldBox = StackPane(field, searchIcon, clearButton).apply {
+            styleClass += "global-search-input-wrap"
+            maxWidth = 680.0
+            minWidth = 280.0
+            HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+        }
         StackPane.setAlignment(searchIcon, Pos.CENTER_LEFT)
         StackPane.setMargin(searchIcon, javafx.geometry.Insets(0.0, 0.0, 0.0, 16.0))
         StackPane.setAlignment(clearButton, Pos.CENTER_RIGHT)
@@ -119,13 +124,30 @@ class SearchPage : StackPane(), Refreshable {
             }
         }
         field.focusedProperty().addListener { _, _, f -> if (!f) PauseTransition(Duration.millis(150.0)).apply { setOnFinished { hideSuggestions() } }.play() }
-        val top = vbox(12.0,
-            label("Search", "h2"),
-            hbox(12.0, fieldBox, sourceSelector),
+        val searchHeading = vbox(5.0,
+            label("Discover something to watch", "h1").apply { styleClass += "global-search-title" },
+            label("Search across your installed extensions", "muted").apply { styleClass += "global-search-subtitle" },
+        )
+        val controls = hbox(12.0, fieldBox, sourceSelector).apply {
+            styleClass += "global-search-controls"
+            alignment = Pos.CENTER_LEFT
+            maxWidth = 920.0
+        }
+        val top = vbox(18.0,
+            searchHeading,
+            controls,
             suggestBox,
             status,
-        )
-        searchScroll = pageScroll(vbox(26.0, top, results).pad(22.0, 36.0, 40.0, 36.0)).apply {
+        ).apply {
+            styleClass += "global-search-header"
+            maxWidth = 1040.0
+        }
+        val content = vbox(34.0, top, results).apply {
+            styleClass += "global-search-content"
+            maxWidth = Double.MAX_VALUE
+        }
+        styleClass += "global-search-page"
+        searchScroll = pageScroll(content.pad(34.0, 52.0, 48.0, 52.0)).apply {
             // Capture the position before this cached page is detached, then restore it
             // after JavaFX reattaches and lays out the page.
             sceneProperty().addListener { _, oldScene, newScene ->
@@ -216,20 +238,55 @@ class SearchPage : StackPane(), Refreshable {
     private fun showRecent() {
         val recent = SearchHistory.all()
         if (recent.isEmpty()) {
-            results.children.setAll(emptyState(Icons.SEARCH, "Find something to watch", "Results stream in from every installed extension as each one answers. Press / anywhere to search."))
+            results.children.setAll(
+                emptyState(
+                    Icons.SEARCH,
+                    "Ready when you are",
+                    "Search movies, series and anime across your installed extensions. Start typing above to see suggestions.",
+                ).apply { styleClass += "global-search-empty" },
+            )
             return
         }
-        results.children.setAll(vbox(6.0,
-            hbox(12.0, label("Recent searches", "h3"), spacer(), button("Clear", null, "btn-ghost", "btn-small") { SearchHistory.clear(); showRecent() }),
-            *recent.map { q ->
-                hbox(12.0, icon(Icons.SEARCH, 16.0).apply { styleClass += "faint-icon" }, label(q, "suggest-text"), spacer(),
-                    button(null, Icons.CLOSE, "btn-ghost", "btn-small") { SearchHistory.remove(q); showRecent() }.tooltip("Remove")).apply {
-                    styleClass += "suggest-row"
-                    maxWidth = 760.0
+        val chips = FlowPane(10.0, 10.0).apply {
+            styleClass += "recent-search-list"
+            recent.forEach { q ->
+                val remove = button(null, Icons.CLOSE, "btn-ghost", "btn-small") {
+                    SearchHistory.remove(q)
+                    showRecent()
+                }.apply {
+                    styleClass += "recent-search-remove"
+                    tooltip("Remove recent search")
+                }
+                val chip = hbox(10.0,
+                    icon(Icons.SEARCH, 14.0).apply { styleClass += "faint-icon" },
+                    label(q, "suggest-text"),
+                    remove,
+                ).apply {
+                    styleClass += "recent-search-chip"
+                    alignment = Pos.CENTER_LEFT
                     onClick { field.text = q; run(q) }
                 }
-            }.toTypedArray(),
-        ))
+                chips.children += chip
+            }
+        }
+        val section = vbox(14.0,
+            hbox(12.0,
+                vbox(3.0,
+                    label("Recent searches", "h3"),
+                    label("Pick up where you left off", "muted"),
+                ),
+                spacer(),
+                button("Clear history", null, "btn-ghost", "btn-small") {
+                    SearchHistory.clear()
+                    showRecent()
+                },
+            ).apply { alignment = Pos.CENTER_LEFT },
+            chips,
+        ).apply {
+            styleClass += "recent-search-section"
+            maxWidth = 1040.0
+        }
+        results.children.setAll(section)
     }
 
     private fun suggest() {
