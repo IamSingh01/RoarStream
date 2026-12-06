@@ -313,6 +313,45 @@ class DetailsPage(
                 StackPane.setAlignment(it, Pos.TOP_RIGHT); StackPane.setMargin(it, javafx.geometry.Insets(8.0))
             }
             children += DownloadsUi.episodeBadge(api, r, ep).also { StackPane.setAlignment(it, Pos.TOP_LEFT); StackPane.setMargin(it, javafx.geometry.Insets(8.0)) }
+            children += cardMenuButton { anchor ->
+                val watchedNow = Library.isWatched(api.name, ep.data)
+                val download = com.lagradost.cloudstream3.linux.Downloads.get(api.name, ep.data)
+                val rows = mutableListOf<Node>()
+                rows += Popover.row(icon(Icons.OPEN, 18.0), "Open") { Playback.open(api, r, ep) }
+                rows += Popover.row(icon(if (watchedNow) Icons.REFRESH else Icons.CHECK, 18.0),
+                    if (watchedNow) "Mark as unwatched" else "Mark as watched") {
+                    if (watchedNow) {
+                        Library.markUnwatched(api.name, r.url, listOf(ep.data))
+                        Toasts.show("Marked episode as unwatched")
+                    } else {
+                        Library.markWatched(api.name, r.url, r.name, r.posterUrl ?: poster, listOf(ep.data to ep.label))
+                        Toasts.show("Marked episode as watched")
+                    }
+                }
+                rows += Popover.separator()
+                when (download?.state) {
+                    null -> rows += Popover.row(icon(Icons.DOWNLOAD, 18.0), "Download") { DownloadsUi.start(api, r, ep) }
+                    com.lagradost.cloudstream3.linux.Downloads.State.RUNNING,
+                    com.lagradost.cloudstream3.linux.Downloads.State.QUEUED,
+                    com.lagradost.cloudstream3.linux.Downloads.State.PAUSED ->
+                        rows += Popover.row(icon(Icons.CLOSE, 18.0), "Cancel download") {
+                            com.lagradost.cloudstream3.linux.Downloads.delete(download.id)
+                            Toasts.show("Download cancelled")
+                        }
+                    com.lagradost.cloudstream3.linux.Downloads.State.DONE -> {
+                        rows += Popover.row(icon(Icons.PLAY, 18.0), "Play downloaded copy") { DownloadsUi.play(download) }
+                        rows += Popover.row(icon(Icons.DELETE, 18.0), "Delete download") {
+                            com.lagradost.cloudstream3.linux.Downloads.delete(download.id)
+                        }
+                    }
+                    com.lagradost.cloudstream3.linux.Downloads.State.FAILED ->
+                        rows += Popover.row(icon(Icons.REFRESH, 18.0), "Retry download") {
+                            com.lagradost.cloudstream3.linux.Downloads.delete(download.id)
+                            DownloadsUi.start(api, r, ep)
+                        }
+                }
+                Popover.show(anchor, Popover.panel(*rows.toTypedArray()))
+            }.also { StackPane.setAlignment(it, Pos.TOP_RIGHT); StackPane.setMargin(it, javafx.geometry.Insets(8.0)) }
             roundedClip(this, 10.0)
         }
         val number = listOfNotNull(ep.season?.let { "S$it" }, ep.episode?.let { "EPISODE $it" }).joinToString(" · ").ifEmpty { "EPISODE" }
