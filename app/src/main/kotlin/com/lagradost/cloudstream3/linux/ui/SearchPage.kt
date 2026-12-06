@@ -84,7 +84,7 @@ class SearchPage : StackPane(), Refreshable {
             styleClass += "global-search-input-wrap"
             maxWidth = 680.0
             minWidth = 280.0
-            HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+            javafx.scene.layout.HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
         }
         StackPane.setAlignment(searchIcon, Pos.CENTER_LEFT)
         StackPane.setMargin(searchIcon, javafx.geometry.Insets(0.0, 0.0, 0.0, 16.0))
