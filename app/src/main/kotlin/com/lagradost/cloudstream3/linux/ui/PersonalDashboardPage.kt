@@ -23,6 +23,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
     private val subtitleLanguage = TextField().apply { promptText = "e.g. en"; prefWidth = 180.0 }
     private var removeProviderListener: (() -> Unit)? = null
     private var removeLibraryListener: (() -> Unit)? = null
+    private var activeSeriesKey: String? = null
 
     init {
         children += pageScroll(vbox(20.0,
@@ -57,13 +58,17 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         val issues = PersonalFeatures.checkLibrary()
         val bookmarks = Library.bookmarks()
         val collections = PersonalFeatures.collectionsSnapshot()
+        val previousCollection = selectedCollection.value
+        val previousBookmark = selectedBookmark.value
+        val previousSeries = selectedSeries.value
         selectedCollection.items.setAll(collections.map { it.name })
-        selectedCollection.selectionModel.selectFirst()
-        selectedBookmark.items.setAll(bookmarks.map { "${it.name}  ·  ${it.apiName}" })
-        selectedBookmark.selectionModel.selectFirst()
-        val seriesItems = bookmarks.map { "${it.name}  ·  ${it.apiName}" }
+        selectedCollection.selectionModel.select(collections.indexOfFirst { it.name == previousCollection }.takeIf { it >= 0 } ?: 0)
+        val bookmarkItems = bookmarks.map { "${it.name}  ·  ${it.apiName}" }
+        selectedBookmark.items.setAll(bookmarkItems)
+        selectedBookmark.selectionModel.select(bookmarkItems.indexOf(previousBookmark).takeIf { it >= 0 } ?: 0)
+        val seriesItems = bookmarkItems
         selectedSeries.items.setAll(seriesItems)
-        selectedSeries.selectionModel.selectFirst()
+        selectedSeries.selectionModel.select(seriesItems.indexOf(previousSeries).takeIf { it >= 0 } ?: 0)
 
         val providers = PersonalFeatures.providerSummary()
         val providerRows = if (providers.isEmpty()) listOf(row("No provider samples yet",
@@ -106,13 +111,6 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     Toasts.show("Added to collection"); render()
                 } else Toasts.show("Choose a collection and saved title")
             })
-        val series = bookmarks.getOrNull(selectedSeries.selectionModel.selectedIndex)
-        val seriesPrefs = series?.let { PersonalFeatures.seriesPreferences(it.apiName, it.url) }
-        if (series != null) {
-            audioLanguage.text = seriesPrefs?.audioLanguage.orEmpty()
-            subtitleLanguage.text = seriesPrefs?.subtitleLanguage.orEmpty()
-        }
-
         body.children.setAll(
             section("Watch statistics",
                 hbox(20.0,
@@ -165,6 +163,9 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
 
     private fun loadSeriesPreferences() {
         val b = Library.bookmarks().getOrNull(selectedSeries.selectionModel.selectedIndex) ?: return
+        val key = "${b.apiName}\u0000${b.url}"
+        if (key == activeSeriesKey) return
+        activeSeriesKey = key
         val p = PersonalFeatures.seriesPreferences(b.apiName, b.url)
         audioLanguage.text = p.audioLanguage
         subtitleLanguage.text = p.subtitleLanguage
