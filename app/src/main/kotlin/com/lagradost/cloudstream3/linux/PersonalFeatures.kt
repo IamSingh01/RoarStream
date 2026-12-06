@@ -22,11 +22,27 @@ object PersonalFeatures {
 
     private val prefs get() = Platform.context.getSharedPreferences(Profiles.file("personal_features"), 0)
     private val samples = java.util.concurrent.CopyOnWriteArrayList<ProviderSample>()
-    private val latestPlayback = java.util.concurrent.atomic.AtomicReference("No playback session recorded")
+    private val latestPlayback = java.util.concurrent.atomic.AtomicReference(
+        prefs.getString("last_playback", "No playback session recorded") ?: "No playback session recorded")
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
-    fun recordProvider(provider: String, operation: String, durationMs: Long, success: Boolean, error: String? = null) {
+    init {
+        runCatching {
+            val saved = mapper.readValue<List<ProviderSample>>(prefs.getString("provider_samples", "[]") ?: "[]")
+            samples.addAll(saved.takeLast(500))
+        }
+    }
+
+    fun onChange(listener: () -> Unit): () -> Unit {
+        listeners += listener
+        return { listeners -= listener }
+    }
+
+    @Synchronized fun recordProvider(provider: String, operation: String, durationMs: Long, success: Boolean, error: String? = null) {
         samples += ProviderSample(provider, operation, durationMs.coerceAtLeast(0), success, error?.take(240), System.currentTimeMillis())
-        while (samples.size > 2000) samples.removeAt(0)
+        while (samples.size > 500) samples.removeAt(0)
+        prefs.edit().putString("provider_samples", mapper.writeValueAsString(samples.toList())).apply()
+        listeners.forEach { runCatching(it) }
     }
 
     fun providerSamples(): List<ProviderSample> = samples.toList()
@@ -43,6 +59,8 @@ object PersonalFeatures {
     fun recordPlayback(engine: String, title: String, source: String, resolution: String = "Unknown", error: String? = null) {
         latestPlayback.set(listOf("Title: $title", "Engine: $engine", "Source: $source", "Resolution: $resolution",
             "Last error: ${error ?: "None"}", "Recorded: ${java.time.Instant.now()}").joinToString("\n"))
+        prefs.edit().putString("last_playback", latestPlayback.get()).apply()
+        listeners.forEach { runCatching(it) }
     }
     fun playbackDiagnostics(): String = latestPlayback.get()
 
