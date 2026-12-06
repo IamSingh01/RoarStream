@@ -67,14 +67,14 @@ class WhatsNewPage : StackPane(), Refreshable {
         val queue = Library.nextEpisodeUpdates()
         if (queue.isEmpty()) {
             body.children.setAll(emptyState(Icons.TV, "Your watchlist is clear",
-                "Shows with unfinished episodes or a saved episode catalogue will appear here."))
+                "Your in-progress movies and shows will appear here."))
         } else {
             body.children.setAll(
                 vbox(16.0,
                     hbox(10.0,
-                        vbox(4.0, label("Your Shows", "h3"), label("Pick up where you left off or continue with the next episode", "muted", "small")),
+                        vbox(4.0, label("Your Watchlist", "h3"), label("Pick up where you left off or continue with the next episode", "muted", "small")),
                         spacer(),
-                        label(queue.size.toString() + (if (queue.size == 1) " SHOW" else " SHOWS"), "tag"),
+                        label(queue.size.toString() + (if (queue.size == 1) " ITEM" else " ITEMS"), "tag"),
                     ),
                     VBox(12.0, *queue.map { nextCard(it) }.toTypedArray()),
                 )
