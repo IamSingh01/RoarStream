@@ -690,27 +690,31 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         }.onFailure { Toasts.show(it.message ?: "Couldn't start playback") }
                     }
                 }, listOf(
-                    CardAction(Icons.CHECK, "Mark as seen") {
+                    CardAction(Icons.CHECK, "Mark as watched") {
                         Library.markWatched(e)
-                        Toasts.show("Marked ${e.name} as seen")
+                        Toasts.show("Marked ${e.name} as watched")
                         render()
                     },
-                    CardAction(Icons.CLOSE, "Drop show") {
+                    CardAction(Icons.CLOSE, "Remove from History") {
                         Library.removeHistory(e.apiName, e.url)
-                        Toasts.show("Dropped ${e.name}")
+                        Toasts.show("Removed ${e.name} from History")
                         render()
                     },
                     CardAction(Icons.MORE, "More") { anchor ->
                         Popover.show(anchor, Popover.panel(
-                            Popover.row(icon(Icons.CHECK, 18.0), "Mark as seen") {
+                            Popover.row(icon(Icons.CHECK, 18.0), "Mark as watched") {
                                 Library.markWatched(e)
-                                Toasts.show("Marked ${e.name} as seen")
+                                Toasts.show("Marked ${e.name} as watched")
                                 render()
                             },
-                            Popover.row(icon(Icons.CLOSE, 18.0), "Drop show") {
+                            Popover.row(icon(Icons.CLOSE, 18.0), "Remove from History") {
                                 Library.removeHistory(e.apiName, e.url)
-                                Toasts.show("Dropped ${e.name}")
+                                Toasts.show("Removed ${e.name} from History")
                                 render()
+                            },
+                            Popover.separator(),
+                            Popover.row(icon(Icons.INFO, 18.0), "Details") {
+                                Nav.open(e.apiName, e.url, e.name, e.posterUrl)
                             },
                         ))
                     },
