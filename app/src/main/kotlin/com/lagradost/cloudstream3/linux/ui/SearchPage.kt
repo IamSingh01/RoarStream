@@ -51,7 +51,10 @@ class SearchPage : StackPane(), Refreshable {
     private var apis: List<MainAPI> = emptyList()
     private val sourceSelection = GlobalSearchSourceSelection<MainAPI>(emptyList()) { it.name }
     private val status = hbox(10.0)
-    private val results = VBox(30.0)
+    private val results = VBox(30.0).apply {
+        maxWidth = Double.MAX_VALUE
+        alignment = Pos.TOP_LEFT
+    }
     private lateinit var searchScroll: ScrollPane
     private var savedScrollValue = 0.0
     private var job: Job? = null
@@ -80,7 +83,12 @@ class SearchPage : StackPane(), Refreshable {
             isManaged = false
             tooltip("Clear search")
         }
-        val fieldBox = StackPane(field, searchIcon, clearButton).apply { maxWidth = 760.0 }
+        val fieldBox = StackPane(field, searchIcon, clearButton).apply {
+            styleClass += "global-search-input-wrap"
+            maxWidth = 680.0
+            minWidth = 280.0
+            javafx.scene.layout.HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+        }
         StackPane.setAlignment(searchIcon, Pos.CENTER_LEFT)
         StackPane.setMargin(searchIcon, javafx.geometry.Insets(0.0, 0.0, 0.0, 16.0))
         StackPane.setAlignment(clearButton, Pos.CENTER_RIGHT)
@@ -119,13 +127,31 @@ class SearchPage : StackPane(), Refreshable {
             }
         }
         field.focusedProperty().addListener { _, _, f -> if (!f) PauseTransition(Duration.millis(150.0)).apply { setOnFinished { hideSuggestions() } }.play() }
-        val top = vbox(12.0,
-            label("Search", "h2"),
-            hbox(12.0, fieldBox, sourceSelector),
+        val searchHeading = vbox(5.0,
+            label("Discover something to watch", "h1").apply { styleClass += "global-search-title" },
+            label("Search across your installed extensions", "muted").apply { styleClass += "global-search-subtitle" },
+        )
+        val controls = hbox(12.0, fieldBox, sourceSelector).apply {
+            styleClass += "global-search-controls"
+            alignment = Pos.CENTER_LEFT
+            maxWidth = 920.0
+        }
+        val top = vbox(18.0,
+            searchHeading,
+            controls,
             suggestBox,
             status,
-        )
-        searchScroll = pageScroll(vbox(26.0, top, results).pad(22.0, 36.0, 40.0, 36.0)).apply {
+        ).apply {
+            styleClass += "global-search-header"
+            maxWidth = Double.MAX_VALUE
+        }
+        val content = vbox(34.0, top, results).apply {
+            styleClass += "global-search-content"
+            maxWidth = Double.MAX_VALUE
+            alignment = Pos.TOP_LEFT
+        }
+        styleClass += "global-search-page"
+        searchScroll = pageScroll(content.pad(34.0, 40.0, 48.0, 40.0)).apply {
             // Capture the position before this cached page is detached, then restore it
             // after JavaFX reattaches and lays out the page.
             sceneProperty().addListener { _, oldScene, newScene ->
@@ -216,20 +242,58 @@ class SearchPage : StackPane(), Refreshable {
     private fun showRecent() {
         val recent = SearchHistory.all()
         if (recent.isEmpty()) {
-            results.children.setAll(emptyState(Icons.SEARCH, "Find something to watch", "Results stream in from every installed extension as each one answers. Press / anywhere to search."))
+            results.children.setAll(
+                emptyState(
+                    Icons.SEARCH,
+                    "Ready when you are",
+                    "Search movies, series and anime across your installed extensions. Start typing above to see suggestions.",
+                ).apply { styleClass += "global-search-empty" },
+            )
             return
         }
-        results.children.setAll(vbox(6.0,
-            hbox(12.0, label("Recent searches", "h3"), spacer(), button("Clear", null, "btn-ghost", "btn-small") { SearchHistory.clear(); showRecent() }),
-            *recent.map { q ->
-                hbox(12.0, icon(Icons.SEARCH, 16.0).apply { styleClass += "faint-icon" }, label(q, "suggest-text"), spacer(),
-                    button(null, Icons.CLOSE, "btn-ghost", "btn-small") { SearchHistory.remove(q); showRecent() }.tooltip("Remove")).apply {
-                    styleClass += "suggest-row"
-                    maxWidth = 760.0
-                    onClick { field.text = q; run(q) }
+        val historyList = FlowPane(8.0, 8.0).apply {
+            styleClass += "recent-search-list"
+            maxWidth = 760.0
+            recent.forEach { q ->
+                val openSearch = button(q, Icons.SEARCH, "btn-ghost", "btn-small") {
+                    field.text = q
+                    run(q)
+                }.apply {
+                    styleClass += "recent-search-open"
+                    tooltip("Search again for $q")
                 }
-            }.toTypedArray(),
-        ))
+                val remove = button(null, Icons.CLOSE, "btn-ghost", "btn-small") {
+                    SearchHistory.remove(q)
+                    showRecent()
+                }.apply {
+                    styleClass += "recent-search-remove"
+                    tooltip("Remove recent search")
+                }
+                val chip = hbox(4.0, openSearch, remove).apply {
+                    styleClass += "recent-search-chip"
+                    alignment = Pos.CENTER_LEFT
+                }
+                children += chip
+            }
+        }
+        val section = vbox(14.0,
+            hbox(12.0,
+                vbox(3.0,
+                    label("Recent searches", "h3"),
+                    label("Pick up where you left off", "muted"),
+                ),
+                spacer(),
+                button("Clear history", null, "btn-ghost", "btn-small") {
+                    SearchHistory.clear()
+                    showRecent()
+                }.apply { styleClass += "global-search-clear-history" },
+            ).apply { alignment = Pos.CENTER_LEFT },
+            historyList,
+        ).apply {
+            styleClass += "recent-search-section"
+            maxWidth = 760.0
+        }
+        results.children.setAll(section)
     }
 
     private fun suggest() {

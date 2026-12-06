@@ -214,7 +214,33 @@ val packageMac by tasks.registering(Exec::class) {
         (findProperty("vlcDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("vlc")) }
         // libmpv (the main player, see ui/Mpv.kt) goes into <app>/mpv.
         (findProperty("mpvDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("mpv")) }
-        if (type == "app-image") out.get().asFile.deleteRecursively()
+        if (type == "app-image") {
+            out.get().asFile.deleteRecursively()
+        } else if (type == "dmg") {
+            val destination = out.get().asFile
+            destination.deleteRecursively()
+            destination.mkdirs()
+            val imageArgs = buildList {
+                addAll(listOf("jpackage", "--type", "app-image", "--name", "RoarStream", "--app-version", version))
+                addAll(listOf("--vendor", "Aman Singh", "--dest", destination.path))
+                addAll(listOf("--description", "RoarStream: movies, series, anime and live TV"))
+                addAll(listOf("--input", input.get().asFile.path, "--main-jar", "app.jar", "--main-class", application.mainClass.get()))
+                addAll(listOf("--icon", iconFile.get().asFile.path))
+                addAll(listOf("--mac-package-identifier", "com.aman.roarstream", "--mac-package-name", "RoarStream"))
+                addAll(listOf("--mac-app-category", "public.app-category.entertainment"))
+                addAll(listOf("--jlink-options", "--strip-debug --no-man-pages --no-header-files --strip-native-commands"))
+                addAll(listOf("--add-modules", listOf(
+                    "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
+                    "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
+                    "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
+                ).joinToString(",")))
+                application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
+            }
+            val result = ProcessBuilder(imageArgs).inheritIO().start().waitFor()
+            check(result == 0 && destination.resolve("RoarStream.app").isDirectory) {
+                "Could not create RoarStream.app before packaging the DMG"
+            }
+        }
     }
     commandLine(buildList {
         addAll(listOf("jpackage", "--type", type, "--name", "RoarStream", "--app-version", version))

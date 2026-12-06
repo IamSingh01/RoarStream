@@ -1171,3 +1171,596 @@
     -fx-background-color: rgba(255,255,255,0.16);
     -fx-background-radius: 999;
 }
+
+/* Global Search: keep the query field and source picker on one visual baseline. */
+.search-field {
+    -fx-font-size: 14px;
+    -fx-padding: 9 16 9 44;
+    -fx-background-color: rgba(105,108,122,0.34);
+    -fx-background-radius: 11;
+    -fx-border-color: rgba(220,222,232,0.28);
+    -fx-border-width: 1;
+    -fx-border-radius: 11;
+    -fx-text-fill: #ffffff;
+    -fx-prompt-text-fill: rgba(222,222,235,0.58);
+}
+.search-field:focused {
+    -fx-border-color: rgba(220,222,232,0.52);
+    -fx-background-color: rgba(115,118,132,0.40);
+}
+.search-field .text { -fx-fill: #ffffff; }
+
+.combo-box.source-selector {
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
+    -fx-background-color: rgba(105,108,122,0.34);
+    -fx-background-radius: 11;
+    -fx-border-color: rgba(220,222,232,0.28);
+    -fx-border-width: 1;
+    -fx-border-radius: 11;
+    -fx-padding: 2 7 2 10;
+}
+.combo-box.source-selector:hover {
+    -fx-background-color: rgba(115,118,132,0.42);
+    -fx-border-color: rgba(220,222,232,0.46);
+}
+.combo-box.source-selector:focused {
+    -fx-border-color: rgba(220,222,232,0.52);
+    -fx-effect: none;
+}
+.combo-box.source-selector .list-cell {
+    -fx-font-size: 13px;
+    -fx-font-weight: 600;
+    -fx-padding: 5 7 5 5;
+}
+.combo-box.source-selector .arrow { -fx-background-color: rgba(235,235,245,0.68); }
+.combo-box.source-selector .arrow-button { -fx-padding: 0 8 0 5; }
+
+/* Search page control geometry — visual-only; search behaviour remains unchanged. */
+#search-query-field {
+    -fx-min-width: 256px;
+    -fx-pref-width: 256px;
+    -fx-max-width: 256px;
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
+    -fx-padding: 8 14 8 44;
+    -fx-font-size: 14px;
+    -fx-background-radius: 11;
+    -fx-border-radius: 11;
+}
+#search-source-selector {
+    -fx-min-width: 220px;
+    -fx-pref-width: 220px;
+    -fx-max-width: 220px;
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
+    -fx-background-radius: 11;
+    -fx-border-radius: 11;
+}
+
+/* Home hero search — premium pill treatment, matching the rounded navbar controls. */
+.home-hero-search {
+    -fx-background-color: transparent;
+}
+.home-hero-search-field {
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
+    -fx-background-color: linear-gradient(to bottom, rgba(75,78,96,0.82), rgba(49,52,70,0.88));
+    -fx-background-insets: 0;
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(226,228,240,0.25);
+    -fx-border-width: 1;
+    -fx-border-insets: 0;
+    -fx-border-radius: 999;
+    -fx-padding: 9 44 9 44;
+    -fx-font-size: 13px;
+    -fx-text-fill: #ffffff;
+    -fx-prompt-text-fill: rgba(238,239,248,0.78);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.24), 14, 0.12, 0, 3);
+}
+.home-hero-search-field:hover {
+    -fx-background-color: linear-gradient(to bottom, rgba(84,87,106,0.88), rgba(56,59,78,0.92));
+    -fx-border-color: rgba(226,228,240,0.38);
+}
+.home-hero-search-field:focused {
+    -fx-background-color: linear-gradient(to bottom, rgba(78,81,101,0.94), rgba(51,54,73,0.96));
+    -fx-border-color: rgba(238,240,250,0.56);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.30), 17, 0.14, 0, 3);
+}
+.home-hero-search-field .text {
+    -fx-fill: #ffffff;
+}
+.home-hero-search-icon {
+    -fx-background-color: rgba(245,246,252,0.94);
+}
+.home-hero-search-clear {
+    -fx-text-fill: rgba(255,255,255,0.92);
+    -fx-font-size: 18px;
+    -fx-background-radius: 999;
+}
+.home-hero-search-clear:hover {
+    -fx-background-color: rgba(255,255,255,0.14);
+}
+
+/* Recent searches and autocomplete: avoid the heavy grey hover slab. */
+.suggest-row {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 10;
+}
+.suggest-row:hover,
+.suggest-row.on {
+    -fx-background-color: rgba(255,255,255,0.055);
+}
+.suggest-row:pressed {
+    -fx-background-color: rgba(255,255,255,0.085);
+}
+.suggest-row .btn-ghost {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+.suggest-row .btn-ghost:hover {
+    -fx-background-color: rgba(255,255,255,0.09);
+    -fx-background-radius: 999;
+}
+
+/* ================= Global Search — refreshed discovery layout ================= */
+.global-search-page {
+    -fx-background-color: transparent;
+}
+.global-search-content {
+    -fx-padding: 0;
+}
+.global-search-header {
+    -fx-padding: 4 0 2 0;
+}
+.global-search-title {
+    -fx-font-size: 30px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #ffffff;
+}
+.global-search-subtitle {
+    -fx-font-size: 14px;
+    -fx-text-fill: rgba(220,220,238,0.66);
+}
+.global-search-controls {
+    -fx-spacing: 12px;
+    -fx-padding: 7 0 0 0;
+}
+.global-search-page #search-query-field {
+    -fx-min-width: 680px;
+    -fx-pref-width: 680px;
+    -fx-max-width: 680px;
+    -fx-min-height: 52px;
+    -fx-pref-height: 52px;
+    -fx-max-height: 52px;
+    -fx-background-color: rgba(35,32,59,0.94);
+    -fx-background-insets: 0;
+    -fx-background-radius: 16;
+    -fx-border-color: rgba(190,184,224,0.26);
+    -fx-border-width: 1;
+    -fx-border-insets: 0;
+    -fx-border-radius: 16;
+    -fx-padding: 10 48 10 48;
+    -fx-font-size: 15px;
+    -fx-text-fill: #ffffff;
+    -fx-prompt-text-fill: rgba(224,222,240,0.56);
+    -fx-highlight-fill: rgba(224,54,96,0.72);
+    -fx-highlight-text-fill: #ffffff;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 16, 0.10, 0, 4);
+}
+.global-search-page #search-query-field:hover {
+    -fx-background-color: rgba(40,37,66,0.98);
+    -fx-border-color: rgba(190,184,224,0.38);
+}
+.global-search-page #search-query-field:focused {
+    -fx-background-color: rgba(39,35,66,0.99);
+    -fx-border-color: rgba(218,210,250,0.62);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.24), 18, 0.12, 0, 4);
+}
+.global-search-page #search-query-field .text {
+    -fx-fill: #ffffff;
+}
+.global-search-page .global-search-input-wrap .faint-icon {
+    -fx-background-color: rgba(226,222,245,0.76);
+}
+.global-search-page #search-source-selector {
+    -fx-min-width: 220px;
+    -fx-pref-width: 220px;
+    -fx-max-width: 220px;
+    -fx-min-height: 52px;
+    -fx-pref-height: 52px;
+    -fx-max-height: 52px;
+    -fx-background-color: rgba(35,32,59,0.94);
+    -fx-background-radius: 16;
+    -fx-border-color: rgba(190,184,224,0.26);
+    -fx-border-width: 1;
+    -fx-border-radius: 16;
+    -fx-padding: 4 10 4 12;
+}
+.global-search-page #search-source-selector:hover {
+    -fx-background-color: rgba(40,37,66,0.98);
+    -fx-border-color: rgba(190,184,224,0.38);
+}
+.global-search-page #search-source-selector:focused {
+    -fx-border-color: rgba(218,210,250,0.62);
+    -fx-effect: none;
+}
+.global-search-page #search-source-selector .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: rgba(245,243,255,0.90);
+    -fx-font-size: 14px;
+    -fx-padding: 7 6 7 5;
+}
+.global-search-page #search-source-selector .arrow {
+    -fx-background-color: rgba(226,222,245,0.72);
+}
+.global-search-page #search-clear-button {
+    -fx-min-width: 30px;
+    -fx-pref-width: 30px;
+    -fx-max-width: 30px;
+    -fx-min-height: 30px;
+    -fx-pref-height: 30px;
+    -fx-max-height: 30px;
+    -fx-background-radius: 999;
+    -fx-background-color: rgba(255,255,255,0.07);
+}
+.global-search-page #search-clear-button:hover {
+    -fx-background-color: rgba(255,255,255,0.14);
+}
+.global-search-page .suggest-box {
+    -fx-background-color: rgba(25,22,45,0.985);
+    -fx-background-radius: 14;
+    -fx-border-color: rgba(190,184,224,0.20);
+    -fx-border-radius: 14;
+    -fx-padding: 7;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 20, 0.12, 0, 7);
+}
+.global-search-page .suggest-row {
+    -fx-padding: 11 13 11 13;
+    -fx-background-radius: 9;
+}
+.global-search-page .suggest-row:hover,
+.global-search-page .suggest-row.on {
+    -fx-background-color: rgba(255,255,255,0.065);
+}
+.global-search-page .recent-search-section {
+    -fx-padding: 6 0 0 0;
+}
+.global-search-page .recent-search-list {
+    -fx-padding: 2 0 0 0;
+}
+.global-search-page .recent-search-chip {
+    -fx-background-color: rgba(37,33,62,0.82);
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(190,184,224,0.17);
+    -fx-border-radius: 12;
+    -fx-padding: 7 8 7 12;
+    -fx-cursor: hand;
+}
+.global-search-page .recent-search-chip:hover {
+    -fx-background-color: rgba(53,47,82,0.94);
+    -fx-border-color: rgba(204,195,239,0.32);
+}
+.global-search-page .recent-search-chip .suggest-text {
+    -fx-font-size: 13px;
+    -fx-text-fill: rgba(245,243,255,0.88);
+}
+.global-search-page .recent-search-remove {
+    -fx-min-width: 26px;
+    -fx-pref-width: 26px;
+    -fx-max-width: 26px;
+    -fx-min-height: 26px;
+    -fx-pref-height: 26px;
+    -fx-max-height: 26px;
+    -fx-background-color: transparent;
+    -fx-background-radius: 999;
+    -fx-padding: 3;
+}
+.global-search-page .recent-search-remove:hover {
+    -fx-background-color: rgba(255,255,255,0.12);
+}
+.global-search-page .recent-search-remove .icon {
+    -fx-background-color: rgba(225,222,240,0.72);
+}
+.global-search-page .global-search-empty {
+    -fx-padding: 42 0 0 0;
+}
+.global-search-page .global-search-header .progress-indicator {
+    -fx-progress-color: -cs-accent;
+}
+
+/* Global Search polish — flatter controls, calmer history, clear actions. */
+.global-search-content {
+    -fx-spacing: 22px;
+}
+.global-search-page #search-query-field {
+    -fx-background-color: rgba(29,26,49,0.94);
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(190,184,224,0.22);
+    -fx-border-radius: 999;
+    -fx-border-width: 1;
+    -fx-effect: none;
+}
+.global-search-page #search-query-field:hover {
+    -fx-background-color: rgba(34,30,56,0.98);
+    -fx-border-color: rgba(190,184,224,0.34);
+}
+.global-search-page #search-query-field:focused {
+    -fx-background-color: rgba(32,28,53,0.99);
+    -fx-border-color: rgba(218,210,250,0.55);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.16), 10, 0.08, 0, 2);
+}
+.global-search-page #search-source-selector {
+    -fx-background-color: rgba(29,26,49,0.94);
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(190,184,224,0.22);
+    -fx-border-radius: 999;
+    -fx-effect: none;
+}
+.global-search-page #search-source-selector:hover {
+    -fx-background-color: rgba(34,30,56,0.98);
+    -fx-border-color: rgba(190,184,224,0.34);
+}
+.global-search-page #search-clear-button,
+.global-search-page #search-clear-button:hover,
+.global-search-page #search-clear-button:focused,
+.global-search-page #search-clear-button:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-effect: none;
+    -fx-padding: 3;
+}
+.global-search-page #search-clear-button .icon {
+    -fx-background-color: rgba(235,232,248,0.78);
+}
+.global-search-page #search-clear-button:hover .icon {
+    -fx-background-color: white;
+}
+.global-search-page .recent-search-section {
+    -fx-padding: 2 0 0 0;
+}
+.global-search-page .recent-search-list {
+    -fx-spacing: 2px;
+    -fx-padding: 2 0 0 0;
+}
+.global-search-page .recent-search-row {
+    -fx-min-height: 42px;
+    -fx-padding: 2 8 2 2;
+    -fx-border-color: transparent transparent rgba(210,204,232,0.09) transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-background-color: transparent;
+}
+.global-search-page .recent-search-open,
+.global-search-page .recent-search-open:hover,
+.global-search-page .recent-search-open:focused,
+.global-search-page .recent-search-open:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-padding: 7 5 7 5;
+    -fx-text-fill: rgba(239,236,250,0.84);
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
+    -fx-effect: none;
+    -fx-cursor: hand;
+}
+.global-search-page .recent-search-open .icon {
+    -fx-background-color: rgba(190,184,224,0.64);
+}
+.global-search-page .recent-search-open:hover {
+    -fx-underline: true;
+    -fx-text-fill: white;
+}
+.global-search-page .recent-search-open:hover .icon {
+    -fx-background-color: -cs-accent;
+}
+.global-search-page .recent-search-remove,
+.global-search-page .recent-search-remove:hover,
+.global-search-page .recent-search-remove:focused,
+.global-search-page .recent-search-remove:pressed {
+    -fx-min-width: 26px;
+    -fx-pref-width: 26px;
+    -fx-max-width: 26px;
+    -fx-min-height: 26px;
+    -fx-pref-height: 26px;
+    -fx-max-height: 26px;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 999;
+    -fx-padding: 4;
+    -fx-effect: none;
+}
+.global-search-page .recent-search-remove .icon {
+    -fx-background-color: rgba(190,184,224,0.58);
+}
+.global-search-page .recent-search-remove:hover .icon {
+    -fx-background-color: -cs-accent;
+}
+.global-search-page .global-search-clear-history,
+.global-search-page .global-search-clear-history:hover,
+.global-search-page .global-search-clear-history:focused,
+.global-search-page .global-search-clear-history:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 2 0 3 0;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-text-fill: rgba(214,208,234,0.76);
+    -fx-font-size: 12px;
+    -fx-font-weight: normal;
+    -fx-underline: true;
+    -fx-effect: none;
+    -fx-cursor: hand;
+}
+.global-search-page .global-search-clear-history:hover {
+    -fx-text-fill: -cs-accent;
+}
+
+/* Match Home's 40px horizontal content gutter without narrowing result shelves. */
+.global-search-content {
+    -fx-padding: 34 40 48 40;
+    -fx-alignment: top-left;
+    -fx-spacing: 30px;
+}
+.global-search-header {
+    -fx-padding: 0;
+}
+.global-search-controls {
+    -fx-alignment: center-left;
+}
+.global-search-page .recent-search-section {
+    -fx-padding: 0;
+    -fx-spacing: 10px;
+}
+.global-search-page .recent-search-list {
+    -fx-spacing: 3px;
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+}
+.global-search-page .recent-search-row {
+    -fx-min-height: 34px;
+    -fx-pref-height: 34px;
+    -fx-padding: 0 2 0 0;
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+}
+.global-search-page .recent-search-open,
+.global-search-page .recent-search-open:hover,
+.global-search-page .recent-search-open:focused,
+.global-search-page .recent-search-open:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 7;
+    -fx-padding: 7 9 7 5;
+    -fx-text-fill: rgba(239,236,250,0.82);
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
+    -fx-effect: none;
+}
+.global-search-page .recent-search-open:hover {
+    -fx-background-color: rgba(255,255,255,0.045);
+    -fx-text-fill: white;
+    -fx-underline: false;
+}
+.global-search-page .recent-search-remove,
+.global-search-page .recent-search-remove:hover,
+.global-search-page .recent-search-remove:focused,
+.global-search-page .recent-search-remove:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-effect: none;
+}
+.global-search-page .recent-search-remove:hover {
+    -fx-background-color: rgba(255,255,255,0.055);
+}
+.global-search-page .global-search-clear-history,
+.global-search-page .global-search-clear-history:hover,
+.global-search-page .global-search-clear-history:focused,
+.global-search-page .global-search-clear-history:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 2 0 3 0;
+    -fx-text-fill: rgba(214,208,234,0.76);
+    -fx-font-size: 12px;
+    -fx-underline: true;
+    -fx-effect: none;
+}
+
+/* Recent searches: compact, lightweight chips rather than textbox-like rows. */
+.global-search-page .recent-search-section {
+    -fx-spacing: 12px;
+    -fx-padding: 0;
+}
+.global-search-page .recent-search-list {
+    -fx-hgap: 9px;
+    -fx-vgap: 9px;
+    -fx-padding: 2px 0 0 0;
+    -fx-background-color: transparent;
+}
+.global-search-page .recent-search-chip {
+    -fx-alignment: center-left;
+    -fx-spacing: 3px;
+    -fx-padding: 2px 5px 2px 3px;
+    -fx-background-color: rgba(255,255,255,0.045);
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(205,198,232,0.12);
+    -fx-border-radius: 999;
+    -fx-border-width: 1px;
+}
+.global-search-page .recent-search-chip:hover {
+    -fx-background-color: rgba(255,255,255,0.075);
+    -fx-border-color: rgba(205,198,232,0.23);
+}
+.global-search-page .recent-search-open,
+.global-search-page .recent-search-open:hover,
+.global-search-page .recent-search-open:focused,
+.global-search-page .recent-search-open:pressed {
+    -fx-min-height: 30px;
+    -fx-pref-height: 30px;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 4px 8px 4px 7px;
+    -fx-text-fill: rgba(241,238,250,0.86);
+    -fx-font-size: 12px;
+    -fx-font-weight: normal;
+    -fx-effect: none;
+    -fx-underline: false;
+}
+.global-search-page .recent-search-open:hover {
+    -fx-text-fill: white;
+}
+.global-search-page .recent-search-open .icon {
+    -fx-background-color: rgba(190,184,224,0.64);
+}
+.global-search-page .recent-search-remove,
+.global-search-page .recent-search-remove:hover,
+.global-search-page .recent-search-remove:focused,
+.global-search-page .recent-search-remove:pressed {
+    -fx-min-width: 23px;
+    -fx-pref-width: 23px;
+    -fx-max-width: 23px;
+    -fx-min-height: 23px;
+    -fx-pref-height: 23px;
+    -fx-max-height: 23px;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 4px;
+    -fx-effect: none;
+}
+.global-search-page .recent-search-remove .icon {
+    -fx-background-color: rgba(190,184,224,0.55);
+}
+.global-search-page .recent-search-remove:hover {
+    -fx-background-color: rgba(255,255,255,0.10);
+}
+.global-search-page .recent-search-remove:hover .icon {
+    -fx-background-color: white;
+}
+
