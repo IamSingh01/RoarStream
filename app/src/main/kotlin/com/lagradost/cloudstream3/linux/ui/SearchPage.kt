@@ -247,9 +247,17 @@ class SearchPage : StackPane(), Refreshable {
             )
             return
         }
-        val chips = FlowPane(10.0, 10.0).apply {
+        val historyList = VBox(2.0).apply {
             styleClass += "recent-search-list"
+            maxWidth = 560.0
             recent.forEach { q ->
+                val openSearch = button(q, Icons.SEARCH, "btn-ghost", "btn-small") {
+                    field.text = q
+                    run(q)
+                }.apply {
+                    styleClass += "recent-search-open"
+                    tooltip("Search again for $q")
+                }
                 val remove = button(null, Icons.CLOSE, "btn-ghost", "btn-small") {
                     SearchHistory.remove(q)
                     showRecent()
@@ -257,16 +265,12 @@ class SearchPage : StackPane(), Refreshable {
                     styleClass += "recent-search-remove"
                     tooltip("Remove recent search")
                 }
-                val chip = hbox(10.0,
-                    icon(Icons.SEARCH, 14.0).apply { styleClass += "faint-icon" },
-                    label(q, "suggest-text"),
-                    remove,
-                ).apply {
-                    styleClass += "recent-search-chip"
+                val row = hbox(12.0, openSearch, spacer(), remove).apply {
+                    styleClass += "recent-search-row"
                     alignment = Pos.CENTER_LEFT
-                    onClick { field.text = q; run(q) }
+                    maxWidth = Double.MAX_VALUE
                 }
-                children += chip
+                children += row
             }
         }
         val section = vbox(14.0,
@@ -279,9 +283,9 @@ class SearchPage : StackPane(), Refreshable {
                 button("Clear history", null, "btn-ghost", "btn-small") {
                     SearchHistory.clear()
                     showRecent()
-                },
+                }.apply { styleClass += "global-search-clear-history" },
             ).apply { alignment = Pos.CENTER_LEFT },
-            chips,
+            historyList,
         ).apply {
             styleClass += "recent-search-section"
             maxWidth = 1040.0
