@@ -22,23 +22,34 @@ object PersonalFeatures {
 
     private val prefs get() = Platform.context.getSharedPreferences(Profiles.file("personal_features"), 0)
     private val samples = java.util.concurrent.CopyOnWriteArrayList<ProviderSample>()
-    private val latestPlayback = java.util.concurrent.atomic.AtomicReference(
-        prefs.getString("last_playback", "No playback session recorded") ?: "No playback session recorded")
+    private val latestPlayback = java.util.concurrent.atomic.AtomicReference("No playback session recorded")
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private val providerCooldowns = ConcurrentHashMap<String, Long>()
     @Volatile private var cachedProviderPreferences: Map<String, ProviderPreference>? = null
+    private var activeProfileKey: String? = null
     private var successfulSamplesSincePersist = 0
 
-    init {
+    init { ensureProfileLoaded() }
+
+    @Synchronized private fun ensureProfileLoaded() {
+        val key = Profiles.file("personal_features")
+        if (activeProfileKey == key) return
+        samples.clear()
+        providerCooldowns.clear()
+        cachedProviderPreferences = null
+        successfulSamplesSincePersist = 0
+        latestPlayback.set(prefs.getString("last_playback", "No playback session recorded") ?: "No playback session recorded")
         runCatching {
             val saved = mapper.readValue<List<ProviderSample>>(prefs.getString("provider_samples", "[]") ?: "[]")
             samples.addAll(saved.takeLast(500))
             samples.groupBy { it.provider }.forEach { (provider, rows) ->
-                if (rows.takeLast(3).size == 3 && rows.takeLast(3).all { !it.success }) {
+                val recent = rows.takeLast(3)
+                if (recent.size == 3 && recent.all { !it.success }) {
                     providerCooldowns[provider] = System.currentTimeMillis() + PROVIDER_COOLDOWN_MS
                 }
             }
         }
+        activeProfileKey = key
     }
 
     fun onChange(listener: () -> Unit): () -> Unit {
@@ -47,6 +58,7 @@ object PersonalFeatures {
     }
 
     @Synchronized fun recordProvider(provider: String, operation: String, durationMs: Long, success: Boolean, error: String? = null) {
+        ensureProfileLoaded()
         val now = System.currentTimeMillis()
         samples += ProviderSample(provider, operation, durationMs.coerceAtLeast(0), success, error?.take(240), now)
         while (samples.size > 500) samples.removeAt(0)
@@ -70,14 +82,23 @@ object PersonalFeatures {
 
     data class ProviderPreference(val enabled: Boolean = true, val priority: Int = 0)
 
-    private fun providerPreferences(): Map<String, ProviderPreference> = cachedProviderPreferences ?: runCatching {
-        mapper.readValue<Map<String, ProviderPreference>>(prefs.getString("provider_preferences", "{}") ?: "{}")
-    }.getOrDefault(emptyMap()).also { cachedProviderPreferences = it }
+    private fun providerPreferences(): Map<String, ProviderPreference> {
+        ensureProfileLoaded()
+        return cachedProviderPreferences ?: runCatching {
+            mapper.readValue<Map<String, ProviderPreference>>(prefs.getString("provider_preferences", "{}") ?: "{}")
+        }.getOrDefault(emptyMap()).also { cachedProviderPreferences = it }
+    }
 
     fun isProviderEnabled(name: String): Boolean = providerPreferences()[name]?.enabled ?: true
     fun providerPriority(name: String): Int = providerPreferences()[name]?.priority ?: 0
-    fun isProviderCoolingDown(name: String): Boolean = (providerCooldowns[name] ?: 0L) > System.currentTimeMillis()
-    fun providerCooldownRemaining(name: String): Long = ((providerCooldowns[name] ?: 0L) - System.currentTimeMillis()).coerceAtLeast(0L)
+    fun isProviderCoolingDown(name: String): Boolean {
+        ensureProfileLoaded()
+        return (providerCooldowns[name] ?: 0L) > System.currentTimeMillis()
+    }
+    fun providerCooldownRemaining(name: String): Long {
+        ensureProfileLoaded()
+        return ((providerCooldowns[name] ?: 0L) - System.currentTimeMillis()).coerceAtLeast(0L)
+    }
     fun isProviderAvailable(name: String): Boolean = isProviderEnabled(name) && !isProviderCoolingDown(name)
 
     @Synchronized fun setProviderEnabled(name: String, enabled: Boolean) {
@@ -97,24 +118,31 @@ object PersonalFeatures {
         listeners.forEach { runCatching(it) }
     }
 
-    fun providerSamples(): List<ProviderSample> = samples.toList()
-    fun providerSummary(): List<ProviderSummary> = samples.groupBy { it.provider }.map { (name, rows) ->
+    fun providerSamples(): List<ProviderSample> {
+        ensureProfileLoaded()
+        return samples.toList()
+    }
+    fun providerSummary(): List<ProviderSummary> {
+        ensureProfileLoaded()
+        return samples.groupBy { it.provider }.map { (name, rows) ->
         val times = rows.map { it.durationMs }.sorted()
         ProviderSummary(name, rows.size, rows.count { it.success }, rows.count { !it.success },
             times.average().toLong(), times.getOrNull((times.size * 0.95).toInt().coerceAtMost(times.lastIndex)) ?: 0L,
             rows.maxOfOrNull { it.at } ?: 0L)
     }.sortedWith(compareBy<ProviderSummary> { it.failures }.thenByDescending { it.averageMs })
+    }
 
     data class ProviderSummary(val name: String, val requests: Int, val successes: Int, val failures: Int,
         val averageMs: Long, val p95Ms: Long, val lastAt: Long)
 
     fun recordPlayback(engine: String, title: String, source: String, resolution: String = "Unknown", error: String? = null) {
+        ensureProfileLoaded()
         latestPlayback.set(listOf("Title: $title", "Engine: $engine", "Source: $source", "Resolution: $resolution",
             "Last error: ${error ?: "None"}", "Recorded: ${java.time.Instant.now()}").joinToString("\n"))
         prefs.edit().putString("last_playback", latestPlayback.get()).apply()
         listeners.forEach { runCatching(it) }
     }
-    fun playbackDiagnostics(): String = latestPlayback.get()
+    fun playbackDiagnostics(): String { ensureProfileLoaded(); return latestPlayback.get() }
 
     private fun collections(): List<PersonalCollection> = runCatching {
         mapper.readValue<List<PersonalCollection>>(prefs.getString("collections", "[]") ?: "[]")
