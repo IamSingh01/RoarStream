@@ -44,8 +44,9 @@ object PersonalFeatures {
             samples.addAll(saved.takeLast(500))
             samples.groupBy { it.provider }.forEach { (provider, rows) ->
                 val recent = rows.takeLast(3)
-                if (recent.size == 3 && recent.all { !it.success }) {
-                    providerCooldowns[provider] = System.currentTimeMillis() + PROVIDER_COOLDOWN_MS
+                val cooldownUntil = (recent.lastOrNull()?.at ?: 0L) + PROVIDER_COOLDOWN_MS
+                if (recent.size == 3 && recent.all { !it.success } && cooldownUntil > System.currentTimeMillis()) {
+                    providerCooldowns[provider] = cooldownUntil
                 }
             }
         }
