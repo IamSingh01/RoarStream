@@ -51,6 +51,7 @@ data class EpisodeCatalog(
     val episodes: List<CatalogEpisode>,
     val newEpisodeKeys: List<String> = emptyList(),
     val updatedAt: Long,
+    val newEpisodeAt: Map<String, Long> = emptyMap(),
 )
 
 data class NewEpisodeUpdate(
@@ -58,6 +59,16 @@ data class NewEpisodeUpdate(
     val provider: String,
     val episodes: List<CatalogEpisode>,
     val watchEntry: WatchEntry,
+)
+
+data class EpisodeCalendarEntry(
+    val title: String,
+    val provider: String,
+    val episode: CatalogEpisode,
+    /** First time this episode was observed in a provider catalogue; zero for inferred next-up entries. */
+    val detectedAt: Long,
+    val watchEntry: WatchEntry,
+    val newlyDetected: Boolean,
 )
 
 data class NextEpisodeUpdate(
@@ -205,7 +216,10 @@ object Library {
             number > (previousMax[season] ?: 0)
         }.map { it.key }
         val newKeys = (newlyAdded + previous?.newEpisodeKeys.orEmpty().filter { it in currentKeys }).distinct()
-        catalogs[key] = EpisodeCatalog(title, provider, episodes.distinctBy { it.key }, newKeys, System.currentTimeMillis())
+        val updatedAt = System.currentTimeMillis()
+        val detectedAt = previous?.newEpisodeAt.orEmpty().filterKeys { it in newKeys }.toMutableMap()
+        newlyAdded.forEach { detectedAt.putIfAbsent(it.key, updatedAt) }
+        catalogs[key] = EpisodeCatalog(title, provider, episodes.distinctBy { it.key }, newKeys, updatedAt, detectedAt)
         write("episode_catalogs", catalogs)
     }
 
@@ -255,6 +269,32 @@ object Library {
                 NewEpisodeUpdate(catalog.title, catalog.provider, it, entry)
             }
         }.sortedByDescending { it.watchEntry.updatedAt }
+    }
+
+    /** Newly detected releases plus the next unwatched episode for each completed show. */
+    fun episodeCalendar(): List<EpisodeCalendarEntry> {
+        val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values
+        val watchedTitles = history().associateBy { normalizedTitle(it.name) }
+        val discovered = catalogs.flatMap { catalog ->
+            val entry = watchedTitles[normalizedTitle(catalog.title)] ?: return@flatMap emptyList()
+            catalog.episodes.filter { episode ->
+                episode.key in catalog.newEpisodeKeys && !isWatched(episode.apiName, episode.data)
+            }.map { episode ->
+                EpisodeCalendarEntry(catalog.title, catalog.provider, episode,
+                    catalog.newEpisodeAt[episode.key] ?: catalog.updatedAt, entry, true)
+            }
+        }
+        val known = discovered.map { "${it.provider}| ${it.episode.data}" }.toSet()
+        val next = nextEpisodeUpdates().mapNotNull { update ->
+            if (update.continuing) return@mapNotNull null
+            val episode = update.episode ?: return@mapNotNull null
+            val key = "${update.provider}| ${episode.data}"
+            if (key in known) return@mapNotNull null
+            EpisodeCalendarEntry(update.title, update.provider, episode, 0L, update.watchEntry, false)
+        }
+        return (discovered + next).distinctBy { "${it.provider}|${it.episode.data}" }
+            .sortedWith(compareByDescending<EpisodeCalendarEntry> { it.newlyDetected }
+                .thenByDescending { it.detectedAt }.thenBy { it.title.lowercase() })
     }
 
     fun hasNewEpisodes(title: String): Boolean {
