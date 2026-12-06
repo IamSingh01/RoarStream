@@ -78,6 +78,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         val collectionRows = collections.map { c ->
             val entryRows = c.entries.map { entry ->
                 hbox(8.0, label(entry.title, "small"), label(entry.provider, "faint", "small"), spacer(),
+                    button("Open", Icons.OPEN, "btn-ghost", "btn-small") { Nav.open(entry.provider, entry.url, entry.title, entry.poster) },
                     button(null, Icons.DELETE, "btn-ghost", "btn-small") {
                         PersonalFeatures.removeFromCollection(c.id, entry.provider, entry.url); render()
                     })
