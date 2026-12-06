@@ -956,7 +956,7 @@ class SettingsPage : StackPane(), Refreshable {
 
     private fun personalTools(): List<Node> = listOf(
         section("Personal tools",
-            row("Local dashboards and tools", "Provider health, playback diagnostics, watch statistics, custom collections, library checks, cache management and per-series language preferences.",
+            row("Local dashboards and tools", "Provider health, playback diagnostics, watch statistics, custom collections, episode calendar, library checks, cache management and per-series language preferences.",
                 button("Open personal tools", Icons.SPARK, "btn-ghost") { Nav.window.push(PersonalDashboardPage()) }),
         ),
     )
