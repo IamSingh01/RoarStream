@@ -182,7 +182,7 @@ object Engine {
                     val results = SearchRelevance.filter(query, response?.items.orEmpty().let(ContentFilter::filter)) { it.name }
                     SearchBatch(api, results, null, response?.hasNext == true)
                 } catch (t: Throwable) {
-                    PersonalFeatures.recordProvider(api.name, "Search", (System.nanoTime() - started) / 1_000_000, false, t.message)
+                    PersonalFeatures.recordProvider(api.name, "Search", (System.nanoTime() - started) / 1_000_000, false, t.javaClass.simpleName)
                     log(api, "search", t)
                     SearchBatch(api, emptyList(), t)
                 }
