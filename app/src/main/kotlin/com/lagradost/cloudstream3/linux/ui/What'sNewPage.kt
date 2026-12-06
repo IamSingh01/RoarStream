@@ -105,7 +105,7 @@ class WhatsNewPage : StackPane(), Refreshable {
             else -> "Open the show to load its episode list"
         }
         val actions = vbox(8.0,
-            button(if (update.continuing) "Resume Watching" else "View Next Episode", Icons.PLAY, "btn-primary") {
+            button(if (update.continuing) "Continue Watching" else "Open Show", Icons.PLAY, "btn-primary") {
                 Nav.open(entry.apiName, entry.url, entry.name, entry.posterUrl)
             },
             button("Mark as watched", Icons.CHECK, "btn-ghost") {
