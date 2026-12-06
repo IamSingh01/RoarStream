@@ -118,6 +118,13 @@ object Library {
     @Synchronized
     fun removeHistory(apiName: String, url: String) = write("history", history().filterNot { it.apiName == apiName && it.url == url })
 
+    /** Dismiss a show across providers so it stays out of the watch queue. */
+    @Synchronized
+    fun removeShowFromHistory(title: String) {
+        val wanted = normalizedTitle(title)
+        write("history", history().filterNot { normalizedTitle(it.name) == wanted })
+    }
+
     fun clearHistory() = write("history", emptyList<WatchEntry>())
 
     /**
