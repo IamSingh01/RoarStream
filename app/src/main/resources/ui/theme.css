@@ -1610,3 +1610,80 @@
     -fx-text-fill: -cs-accent;
 }
 
+/* Final layout correction: centered content and unboxed recent-search actions. */
+.global-search-content {
+    -fx-padding: 34 48 48 48;
+    -fx-alignment: top-center;
+    -fx-spacing: 30px;
+}
+.global-search-header {
+    -fx-padding: 0;
+}
+.global-search-controls {
+    -fx-alignment: center-left;
+}
+.global-search-page .recent-search-section {
+    -fx-padding: 0;
+    -fx-spacing: 10px;
+}
+.global-search-page .recent-search-list {
+    -fx-spacing: 3px;
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+}
+.global-search-page .recent-search-row {
+    -fx-min-height: 34px;
+    -fx-pref-height: 34px;
+    -fx-padding: 0 2 0 0;
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+}
+.global-search-page .recent-search-open,
+.global-search-page .recent-search-open:hover,
+.global-search-page .recent-search-open:focused,
+.global-search-page .recent-search-open:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 7;
+    -fx-padding: 7 9 7 5;
+    -fx-text-fill: rgba(239,236,250,0.82);
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
+    -fx-effect: none;
+}
+.global-search-page .recent-search-open:hover {
+    -fx-background-color: rgba(255,255,255,0.045);
+    -fx-text-fill: white;
+    -fx-underline: false;
+}
+.global-search-page .recent-search-remove,
+.global-search-page .recent-search-remove:hover,
+.global-search-page .recent-search-remove:focused,
+.global-search-page .recent-search-remove:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-effect: none;
+}
+.global-search-page .recent-search-remove:hover {
+    -fx-background-color: rgba(255,255,255,0.055);
+}
+.global-search-page .global-search-clear-history,
+.global-search-page .global-search-clear-history:hover,
+.global-search-page .global-search-clear-history:focused,
+.global-search-page .global-search-clear-history:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 2 0 3 0;
+    -fx-text-fill: rgba(214,208,234,0.76);
+    -fx-font-size: 12px;
+    -fx-underline: true;
+    -fx-effect: none;
+}
+
