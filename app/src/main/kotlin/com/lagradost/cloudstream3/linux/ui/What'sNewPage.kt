@@ -13,6 +13,7 @@ import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Continue and next-up episodes for shows in watch history, plus newly detected episodes. */
 class WhatsNewPage : StackPane(), Refreshable {
