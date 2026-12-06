@@ -26,7 +26,7 @@ class TopBar(private val window: AppWindow) : VBox() {
     init {
         val logo = StackPane(Logo(36.0)).apply {
             styleClass += "nav-logo"
-            onClick { window.show(Tab.HOME) }
+            onClick { window.showHomeRoot() }
             tooltip("Home")
         }
         val brand = hbox(0.0, label("Roar", "nav-word"), label("Stream", "nav-word-accent"))
