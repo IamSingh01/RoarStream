@@ -433,6 +433,10 @@ object CloudBackup {
     private suspend fun synced(stores: Set<String>) {
         runCatching { Library.notifyChanged() }
         if (stores.any { it.startsWith("rebuild_preference") }) runCatching { PluginManager.installMissing(includeNew = false) }
+        // Another device's theme: shown at once.
+        if (stores.any { it.startsWith("profile_settings") }) runCatching {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { io.github.sherazi5110.cloudstream.ui.ThemeState.load() }
+        }
     }
 
     /**
