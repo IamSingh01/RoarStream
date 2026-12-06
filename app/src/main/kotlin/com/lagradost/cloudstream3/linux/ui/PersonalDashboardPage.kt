@@ -52,7 +52,7 @@ class PersonalDashboardPage : StackPane(), Refreshable {
         val issues = PersonalFeatures.checkLibrary()
         val bookmarks = Library.bookmarks()
         val collections = PersonalFeatures.collectionsSnapshot()
-        selectedCollection.items.setAll(collections.map { it.id })
+        selectedCollection.items.setAll(collections.map { it.name })
         selectedCollection.selectionModel.selectFirst()
         selectedBookmark.items.setAll(bookmarks.map { "${it.name}  ·  ${it.apiName}" })
         selectedBookmark.selectionModel.selectFirst()
@@ -71,21 +71,29 @@ class PersonalDashboardPage : StackPane(), Refreshable {
             issues.take(100).map { row(it.kind + " · " + it.title, it.detail) }
 
         val collectionRows = collections.map { c ->
-            val entries = c.entries.joinToString("  ·  ") { it.title }.ifBlank { "Empty collection" }
-            hbox(10.0, vbox(3.0, label(c.name, "bold"), label("${c.entries.size} titles · $entries", "muted", "small").apply { isWrapText = true; maxWidth = 650.0 }),
-                spacer(), button(null, Icons.DELETE, "btn-ghost", "btn-small") {
-                    PersonalFeatures.deleteCollection(c.id); render()
-                })
+            val entryRows = c.entries.map { entry ->
+                hbox(8.0, label(entry.title, "small"), label(entry.provider, "faint", "small"), spacer(),
+                    button(null, Icons.DELETE, "btn-ghost", "btn-small") {
+                        PersonalFeatures.removeFromCollection(c.id, entry.provider, entry.url); render()
+                    })
+            }
+            vbox(8.0,
+                hbox(10.0, vbox(3.0, label(c.name, "bold"), label("${c.entries.size} saved titles", "muted", "small")),
+                    spacer(), button(null, Icons.DELETE, "btn-ghost", "btn-small") {
+                        PersonalFeatures.deleteCollection(c.id); render()
+                    }),
+                if (entryRows.isEmpty()) label("Empty collection", "muted", "small") else VBox(5.0, *entryRows.toTypedArray()),
+            )
         }
         val collectionControls = hbox(8.0, collectionName,
-            button("Create", Icons.ADD, "btn-primary", "btn-small") {
+            button("Create", Icons.BOOKMARK_OUTLINE, "btn-primary", "btn-small") {
                 if (PersonalFeatures.createCollection(collectionName.text)) {
                     collectionName.clear(); render(); Toasts.show("Collection created")
                 } else Toasts.show("Enter a unique collection name")
             })
         val addControls = hbox(8.0, selectedCollection, selectedBookmark,
-            button("Add title", Icons.ADD, "btn-ghost", "btn-small") {
-                val c = collections.firstOrNull { it.id == selectedCollection.value }
+            button("Add title", Icons.BOOKMARK_OUTLINE, "btn-ghost", "btn-small") {
+                val c = collections.getOrNull(selectedCollection.selectionModel.selectedIndex)
                 val b = bookmarks.getOrNull(selectedBookmark.selectionModel.selectedIndex)
                 if (c != null && b != null && PersonalFeatures.addToCollection(c.id,
                         PersonalFeatures.CollectionEntry(b.apiName, b.url, b.name, b.posterUrl))) {
@@ -94,7 +102,7 @@ class PersonalDashboardPage : StackPane(), Refreshable {
             })
         val series = bookmarks.getOrNull(selectedSeries.selectionModel.selectedIndex)
         val seriesPrefs = series?.let { PersonalFeatures.seriesPreferences(it.apiName, it.url) }
-        if (series != null && audioLanguage.text.isBlank() && subtitleLanguage.text.isBlank()) {
+        if (series != null) {
             audioLanguage.text = seriesPrefs?.audioLanguage.orEmpty()
             subtitleLanguage.text = seriesPrefs?.subtitleLanguage.orEmpty()
         }
