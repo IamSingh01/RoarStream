@@ -24,6 +24,7 @@ object PersonalFeatures {
     private val latestPlayback = java.util.concurrent.atomic.AtomicReference(
         prefs.getString("last_playback", "No playback session recorded") ?: "No playback session recorded")
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    private var successfulSamplesSincePersist = 0
 
     init {
         runCatching {
@@ -42,7 +43,9 @@ object PersonalFeatures {
         while (samples.size > 500) samples.removeAt(0)
         // Avoid serializing the whole history on every successful request; persist failures
         // immediately and successful samples in small batches to keep provider calls light.
-        if (!success || samples.size % 5 == 0) {
+        if (!success) successfulSamplesSincePersist = 0 else successfulSamplesSincePersist++
+        if (!success || successfulSamplesSincePersist >= 5) {
+            successfulSamplesSincePersist = 0
             prefs.edit().putString("provider_samples", mapper.writeValueAsString(samples.toList())).apply()
             listeners.forEach { runCatching(it) }
         }
