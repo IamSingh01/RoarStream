@@ -2,6 +2,7 @@ package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.EpisodeResponse
 import com.lagradost.cloudstream3.LoadResponse
+import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.linux.Bookmark
 import com.lagradost.cloudstream3.linux.Engine
@@ -37,6 +38,9 @@ class DetailsPage(
     /** Extra details from TMDB / Cinemeta / AniList (Settings → Metadata & integrations). */
     private var info: Metadata.Info? = null
     private var playables: List<Playable> = emptyList()
+    /** Curated items from this extension's Home catalogs, used when it supplies no related titles. */
+    private var suggestions: List<SearchResponse> = emptyList()
+    private var suggestionsJob: Job? = null
     private var groupIndex = 0
     private val episodesBox = VBox(18.0)
     private var job: Job? = null
@@ -92,6 +96,7 @@ class DetailsPage(
                     if (scene != null) Engine.prefetch(api, t.data)
                 }
                 enrich(r)
+                loadSuggestions(r)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 content.children.setAll(topBar(), emptyState(Icons.INFO, "Couldn't open this title", t.message ?: t.toString(),
@@ -227,16 +232,49 @@ class DetailsPage(
         val recs = com.lagradost.cloudstream3.linux.ContentFilter.filter(r.recommendations.orEmpty())
         if (recs.isNotEmpty()) {
             nodes += Shelf("More like this").apply { recs.forEach { item -> add(PosterCard.of(item) { Nav.open(api, item) }) } }
-        } else extra?.similar?.takeIf { it.isNotEmpty() }?.let { similar ->
-            // From TMDB: opening one searches your extensions for it.
-            nodes += Shelf("More like this", trailing = label("from TMDB · opens a search", "faint", "small")).apply {
-                similar.forEach { s ->
-                    add(PosterCard(s.title, s.poster, topLeft = s.vote?.let { "TMDB %.1f".format(it) }) { Nav.window.search(s.title) })
+        } else {
+            val similar = extra?.similar.orEmpty()
+            when {
+                similar.isNotEmpty() -> nodes += Shelf("More like this", trailing = label("from TMDB · opens a search", "faint", "small")).apply {
+                    similar.forEach { s ->
+                        add(PosterCard(s.title, s.poster, topLeft = s.vote?.let { "TMDB %.1f".format(it) }) { Nav.window.search(s.title) })
+                    }
+                }
+                suggestions.isNotEmpty() -> nodes += Shelf("Suggestions").apply {
+                    suggestions.forEach { item -> add(PosterCard.of(item) { Nav.open(api, item) }) }
                 }
             }
         }
         if (playables.isEmpty()) nodes += emptyState(Icons.INFO, "Nothing to play", "${api.name} didn't list any playable items for this title.")
         content.children.setAll(nodes)
+    }
+
+    /**
+     * Some providers do not populate LoadResponse.recommendations and metadata matching is
+     * optional. Use the provider's curated Home catalogs as a clickable fallback instead
+     * of leaving the lower part of the details page blank.
+     */
+    private fun loadSuggestions(r: LoadResponse) {
+        if (ContentFilter.filter(r.recommendations.orEmpty()).isNotEmpty()) return
+        suggestionsJob?.cancel()
+        suggestionsJob = ui.launch {
+            val seen = linkedSetOf<String>()
+            val found = mutableListOf<SearchResponse>()
+            for (section in api.mainPage.take(4)) {
+                val page = Engine.homePage(api, section, 1) ?: continue
+                for (row in page.items) {
+                    for (item in ContentFilter.filter(row.list)) {
+                        if (item.url != url && seen.add(item.url)) found += item
+                        if (found.size >= 20) break
+                    }
+                    if (found.size >= 20) break
+                }
+                if (found.size >= 20) break
+            }
+            if (response !== r) return@launch
+            suggestions = found
+            render()
+        }
     }
 
     private fun target(): Playable? = playTarget(api.name, url, playables)
