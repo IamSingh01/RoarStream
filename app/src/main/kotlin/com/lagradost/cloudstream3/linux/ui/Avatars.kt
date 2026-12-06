@@ -51,7 +51,23 @@ object Avatars {
             setMinSize(size, size); setPrefSize(size, size); setMaxSize(size, size)
             isPickOnBounds = false
         }
-        // Stream Goat's pictures are round with horns, ears and food sticking out: shown whole, not clipped.
+        // Custom RoarStream animal portraits join the upstream illustrated collection.
+        if (avatar.startsWith("art:roar-")) {
+            val character = avatar.removePrefix("art:roar-")
+            val base = when (character) {
+                "lion" -> Color.web("#b85d37")
+                "tiger" -> Color.web("#d97732")
+                "wolf" -> Color.web("#71849a")
+                "panther" -> Color.web("#38334c")
+                else -> Color.web("#597c3e")
+            }
+            val bg = Rectangle(100.0, 100.0).apply {
+                fill = LinearGradient(0.0, 0.0, 1.0, 1.0, true, CycleMethod.NO_CYCLE, Stop(0.0, base.brighter()), Stop(1.0, base.darker()))
+            }
+            pane.children += Group(listOf(bg) + draw(character, base)).apply { transforms += Scale(size / 100, size / 100, 0.0, 0.0) }
+            return pane
+        }
+        // Upstream portraits are illustrated badges, shown whole without clipping.
         if (avatar.startsWith("art:")) {
             picture(avatar.removePrefix("art:"))?.let { img ->
                 pane.children += ImageView(img).apply { fitWidth = size; fitHeight = size; isSmooth = true; isPreserveRatio = true }
@@ -168,6 +184,14 @@ object Avatars {
                 circle(40.0, 51.0, 4.0, ink), circle(60.0, 51.0, 4.0, ink),
                 path("M44 65 Q50 60 56 65 L50 71 Z", Color.web("#242b35")),
                 path("M50 71 Q45 77 40 73 M50 71 Q55 77 60 73", null, ink, 2.0)
+            )
+            "crocodile" -> listOf(
+                path("M14 43 C19 29 36 24 52 29 L83 35 Q92 37 91 46 Q90 53 81 54 L57 57 C53 71 43 82 29 83 L20 75 L28 65 L16 61 Z", Color.web("#668c42")),
+                path("M23 47 Q40 39 58 45 L84 44 Q91 45 87 51 L58 55 Q40 53 25 61 Z", Color.web("#e8c88a")),
+                path("M30 40 L35 31 L42 39 L49 29 L55 41 L63 32 L68 43", null, Color.web("#405d32"), 3.0),
+                circle(57.0, 38.0, 5.0, Color.web("#e9bd45")), circle(58.0, 38.0, 2.2, ink),
+                poly(white, 69.0, 53.0, 74.0, 53.0, 72.0, 59.0), poly(white, 80.0, 51.0, 84.0, 50.0, 82.0, 56.0),
+                path("M26 65 Q38 74 50 65", null, Color.web("#354b2d"), 2.5)
             )
             "panther" -> listOf(
                 poly(Color.web("#242333"), 24.0, 43.0, 22.0, 17.0, 44.0, 34.0), poly(Color.web("#242333"), 76.0, 43.0, 78.0, 17.0, 56.0, 34.0),
