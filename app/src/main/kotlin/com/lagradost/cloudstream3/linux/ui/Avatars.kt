@@ -75,7 +75,11 @@ object Avatars {
         }
         val file = avatar.removePrefix("file:").takeIf { avatar.startsWith("file:") }?.substringBefore('|')?.let(::File)?.takeIf { it.isFile }
         val px = (size * 2).toInt().coerceIn(64, 512)
-        val image = if (file != null) Image(file.toURI().toString(), size * 2, size * 2, false, true, true) else picture(AvatarMaker.resolve(avatar)
+        val image = if (file != null) Image(file.toURI().toString(), size * 2, size * 2, false, true, true) else picture(AvatarMaker.resolve(avatar), px)
+        if (image != null) pane.children += ImageView(image).apply { fitWidth = size; fitHeight = size; isSmooth = true }
+        return pane
+    }
+
     private val legacyCharacters = setOf("smile", "cat", "bear", "panda", "robot", "alien", "ghost", "fox", "frog", "owl", "monster", "astro")
     private val legacyPictureCache = java.util.concurrent.ConcurrentHashMap<String, Image>()
     private fun picture(name: String): Image? = legacyPictureCache[name] ?: Avatars::class.java.getResource("/ui/avatars/$name.png")
@@ -178,8 +182,4 @@ object Avatars {
                 Arc(50.0, 58.0, 14.0, 12.0, 200.0, 140.0).apply { type = ArcType.OPEN; fill = null; stroke = ink; strokeWidth = 3.2; strokeLineCap = StrokeLineCap.ROUND },
             ) + cheeks(Color.web("#ff7a59"), 60.0)
         }
-    }, px)
-        if (image != null) pane.children += ImageView(image).apply { fitWidth = size; fitHeight = size; isSmooth = true }
-        return pane
-    }
 }
