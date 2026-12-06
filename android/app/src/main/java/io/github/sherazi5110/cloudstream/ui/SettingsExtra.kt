@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -189,32 +188,11 @@ internal fun GeneralSection() {
     }
 }
 
-/** App updates and backup (Updates and Backup in the official app). */
+/** Backup and restore. */
 @Composable
 internal fun BackupSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val versionName = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "0" }
-
-    Heading("App updates")
-    var check by remember { mutableStateOf(Settings.checkUpdates) }
-    SwitchRow("Check for updates", "Once a day, from this project's GitHub releases. Updates download and install inside the app.", check) { check = it; Settings.checkUpdates = it }
-    var testChannel by remember { mutableStateOf(Updates.channel == "test") }
-    SwitchRow("Test builds", "Get the newest test builds instead of the published versions (may have bugs).", testChannel) {
-        testChannel = it; Updates.channel = if (it) "test" else "release"
-    }
-    var checking by remember { mutableStateOf(false) }
-    PillButton(if (checking) "Checking…" else "Check now (version $versionName)", Icons.Filled.SystemUpdate, primary = false, compact = true,
-        modifier = Modifier.padding(top = 6.dp)) {
-        if (checking) return@PillButton
-        checking = true
-        scope.launch {
-            val r = runCatching { Updates.check(versionName) }
-            checking = false
-            r.onSuccess { rel -> if (rel == null) App.toast("You have the latest version") else UpdateState.available = rel }
-                .onFailure { App.toast("Couldn't check: ${it.message}") }
-        }
-    }
 
     CloudBackupSection()
 
