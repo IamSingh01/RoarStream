@@ -107,6 +107,9 @@ object Library {
     fun progress(apiName: String, episodeData: String): Progress? =
         read<Map<String, Progress>>("progress", emptyMap())["$apiName|$episodeData"]
 
+    /** Snapshot of all locally recorded episode progress, keyed by provider and episode data. */
+    fun progressSnapshot(): Map<String, Progress> = read("progress", emptyMap())
+
     @Synchronized
     fun record(entry: WatchEntry) {
         write("history", (listOf(entry) + history().filterNot { it.apiName == entry.apiName && it.url == entry.url }).take(500))
