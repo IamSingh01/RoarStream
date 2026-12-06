@@ -690,9 +690,15 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         }.onFailure { Toasts.show(it.message ?: "Couldn't start playback") }
                     }
                 }, listOf(
-                    CardAction(Icons.CHECK, "Mark as watched") {
-                        Library.markWatched(e)
-                        Toasts.show("Marked ${e.name} as watched")
+                    CardAction(if (e.finished) Icons.REFRESH else Icons.CHECK,
+                        if (e.finished) "Mark as unwatched" else "Mark as watched") {
+                        if (e.finished) {
+                            Library.markUnwatched(e.apiName, e.url, listOf(e.episodeData))
+                            Toasts.show("Marked ${e.name} as unwatched")
+                        } else {
+                            Library.markWatched(e)
+                            Toasts.show("Marked ${e.name} as watched")
+                        }
                         render()
                     },
                     CardAction(Icons.CLOSE, "Remove from History") {
@@ -702,9 +708,17 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     },
                     CardAction(Icons.MORE, "More") { anchor ->
                         Popover.show(anchor, Popover.panel(
-                            Popover.row(icon(Icons.CHECK, 18.0), "Mark as watched") {
-                                Library.markWatched(e)
-                                Toasts.show("Marked ${e.name} as watched")
+                            Popover.row(
+                                icon(if (e.finished) Icons.REFRESH else Icons.CHECK, 18.0),
+                                if (e.finished) "Mark as unwatched" else "Mark as watched"
+                            ) {
+                                if (e.finished) {
+                                    Library.markUnwatched(e.apiName, e.url, listOf(e.episodeData))
+                                    Toasts.show("Marked ${e.name} as unwatched")
+                                } else {
+                                    Library.markWatched(e)
+                                    Toasts.show("Marked ${e.name} as watched")
+                                }
                                 render()
                             },
                             Popover.row(icon(Icons.CLOSE, 18.0), "Remove from History") {
