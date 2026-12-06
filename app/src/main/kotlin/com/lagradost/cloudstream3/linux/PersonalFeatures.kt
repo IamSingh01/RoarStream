@@ -104,7 +104,7 @@ object PersonalFeatures {
         val history = Library.history()
         val progress = Library.progressSnapshot().values
         val now = System.currentTimeMillis()
-        val month = history.count { now - it.updatedAt in 0..(30L * 24 * 60 * 60 * 1000) }
+        val month = history.count { now >= it.updatedAt && now - it.updatedAt <= 30L * 24 * 60 * 60 * 1000 }
         val providers = history.groupingBy { it.apiName }.eachCount().entries.sortedByDescending { it.value }.take(5)
         val completed = progress.count { it.duration > 0 && it.position / it.duration >= Library.WATCHED_AT }
         val progressSeconds = progress.sumOf { it.position.coerceIn(0.0, it.duration.coerceAtLeast(0.0)) }.toLong()
