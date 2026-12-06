@@ -114,8 +114,8 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         body.children.setAll(
             section("Watch statistics",
                 hbox(20.0,
-                    metric(stats.trackedEpisodes.toString(), "Tracked episodes"),
-                    metric(stats.completedEpisodes.toString(), "Completed episodes"),
+                    metric(stats.trackedEpisodes.toString(), "Tracked items"),
+                    metric(stats.completedEpisodes.toString(), "Completed items"),
                     metric(PersonalFeatures.formatDuration(stats.progressSeconds), "Recorded progress time"),
                     metric(stats.titlesActiveLast30Days.toString(), "Titles active (30d)")),
                 row("Providers represented in history", topProviders),
