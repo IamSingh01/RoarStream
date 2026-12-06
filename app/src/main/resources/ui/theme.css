@@ -1474,3 +1474,139 @@
     -fx-progress-color: -cs-accent;
 }
 
+/* Global Search polish — flatter controls, calmer history, clear actions. */
+.global-search-content {
+    -fx-spacing: 22px;
+}
+.global-search-page #search-query-field {
+    -fx-background-color: rgba(29,26,49,0.94);
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(190,184,224,0.22);
+    -fx-border-radius: 999;
+    -fx-border-width: 1;
+    -fx-effect: none;
+}
+.global-search-page #search-query-field:hover {
+    -fx-background-color: rgba(34,30,56,0.98);
+    -fx-border-color: rgba(190,184,224,0.34);
+}
+.global-search-page #search-query-field:focused {
+    -fx-background-color: rgba(32,28,53,0.99);
+    -fx-border-color: rgba(218,210,250,0.55);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.16), 10, 0.08, 0, 2);
+}
+.global-search-page #search-source-selector {
+    -fx-background-color: rgba(29,26,49,0.94);
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(190,184,224,0.22);
+    -fx-border-radius: 999;
+    -fx-effect: none;
+}
+.global-search-page #search-source-selector:hover {
+    -fx-background-color: rgba(34,30,56,0.98);
+    -fx-border-color: rgba(190,184,224,0.34);
+}
+.global-search-page #search-clear-button,
+.global-search-page #search-clear-button:hover,
+.global-search-page #search-clear-button:focused,
+.global-search-page #search-clear-button:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-effect: none;
+    -fx-padding: 3;
+}
+.global-search-page #search-clear-button .icon {
+    -fx-background-color: rgba(235,232,248,0.78);
+}
+.global-search-page #search-clear-button:hover .icon {
+    -fx-background-color: white;
+}
+.global-search-page .recent-search-section {
+    -fx-padding: 2 0 0 0;
+}
+.global-search-page .recent-search-list {
+    -fx-spacing: 2px;
+    -fx-padding: 2 0 0 0;
+}
+.global-search-page .recent-search-row {
+    -fx-min-height: 42px;
+    -fx-padding: 2 8 2 2;
+    -fx-border-color: transparent transparent rgba(210,204,232,0.09) transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-background-color: transparent;
+}
+.global-search-page .recent-search-open,
+.global-search-page .recent-search-open:hover,
+.global-search-page .recent-search-open:focused,
+.global-search-page .recent-search-open:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-padding: 7 5 7 5;
+    -fx-text-fill: rgba(239,236,250,0.84);
+    -fx-font-size: 13px;
+    -fx-font-weight: normal;
+    -fx-effect: none;
+    -fx-cursor: hand;
+}
+.global-search-page .recent-search-open .icon {
+    -fx-background-color: rgba(190,184,224,0.64);
+}
+.global-search-page .recent-search-open:hover {
+    -fx-underline: true;
+    -fx-text-fill: white;
+}
+.global-search-page .recent-search-open:hover .icon {
+    -fx-background-color: -cs-accent;
+}
+.global-search-page .recent-search-remove,
+.global-search-page .recent-search-remove:hover,
+.global-search-page .recent-search-remove:focused,
+.global-search-page .recent-search-remove:pressed {
+    -fx-min-width: 26px;
+    -fx-pref-width: 26px;
+    -fx-max-width: 26px;
+    -fx-min-height: 26px;
+    -fx-pref-height: 26px;
+    -fx-max-height: 26px;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 999;
+    -fx-padding: 4;
+    -fx-effect: none;
+}
+.global-search-page .recent-search-remove .icon {
+    -fx-background-color: rgba(190,184,224,0.58);
+}
+.global-search-page .recent-search-remove:hover .icon {
+    -fx-background-color: -cs-accent;
+}
+.global-search-page .global-search-clear-history,
+.global-search-page .global-search-clear-history:hover,
+.global-search-page .global-search-clear-history:focused,
+.global-search-page .global-search-clear-history:pressed {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 2 0 3 0;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-text-fill: rgba(214,208,234,0.76);
+    -fx-font-size: 12px;
+    -fx-font-weight: normal;
+    -fx-underline: true;
+    -fx-effect: none;
+    -fx-cursor: hand;
+}
+.global-search-page .global-search-clear-history:hover {
+    -fx-text-fill: -cs-accent;
+}
+
