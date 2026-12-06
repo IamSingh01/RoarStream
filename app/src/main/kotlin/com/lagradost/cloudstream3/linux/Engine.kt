@@ -151,11 +151,14 @@ object Engine {
             val response = withTimeoutOrNull(api.getMainPageTimeoutMs ?: DEFAULT_TIMEOUT) {
                 api.getMainPage(page, MainPageRequest(section.name, section.data, section.horizontalImages))
             }
-            System.err.println("I/providers: ${api.name} / ${section.name} page ${page} ${(System.nanoTime() - started) / 1_000_000} ms ${if (response == null) "timeout/empty" else "ok"}")
+            val elapsed = (System.nanoTime() - started) / 1_000_000
+            PersonalFeatures.recordProvider(api.name, "Home", elapsed, response != null, if (response == null) "timeout/empty" else null)
+            System.err.println("I/providers: ${api.name} / ${section.name} page ${page} $elapsed ms ${if (response == null) "timeout/empty" else "ok"}")
             if (response == null) homeFailures[api.name] = "Provider returned no response or timed out"
             response
         } catch (t: Throwable) {
             System.err.println("I/providers: ${api.name} / ${section.name} page ${page} failed after ${(System.nanoTime() - started) / 1_000_000} ms")
+            PersonalFeatures.recordProvider(api.name, "Home", (System.nanoTime() - started) / 1_000_000, false, t.message)
             log(api, "home '${section.name}'", t)
             homeFailures[api.name] = t.javaClass.name + ": " + (t.message ?: "(no message)")
             System.err.println("E/provider-home: " + api.name + " / " + section.name + ": " + homeFailures[api.name])
@@ -167,11 +170,14 @@ object Engine {
     fun search(query: String, apis: List<MainAPI> = providers()): Flow<SearchBatch> = channelFlow {
         apis.forEach { api ->
             launch(dispatcher) {
+                val started = System.nanoTime()
                 val batch = try {
                     val response = withTimeout(api.searchTimeoutMs ?: DEFAULT_TIMEOUT) { api.search(query, 1) }
+                    PersonalFeatures.recordProvider(api.name, "Search", (System.nanoTime() - started) / 1_000_000, true)
                     val results = SearchRelevance.filter(query, response?.items.orEmpty().let(ContentFilter::filter)) { it.name }
                     SearchBatch(api, results, null, response?.hasNext == true)
                 } catch (t: Throwable) {
+                    PersonalFeatures.recordProvider(api.name, "Search", (System.nanoTime() - started) / 1_000_000, false, t.message)
                     log(api, "search", t)
                     SearchBatch(api, emptyList(), t)
                 }
@@ -181,7 +187,15 @@ object Engine {
     }
 
     suspend fun load(api: MainAPI, url: String): LoadResponse? = withContext(dispatcher) {
-        withTimeout(api.loadTimeoutMs ?: DEFAULT_TIMEOUT) { api.load(url) }
+        val started = System.nanoTime()
+        try {
+            withTimeout(api.loadTimeoutMs ?: DEFAULT_TIMEOUT) { api.load(url) }.also {
+                PersonalFeatures.recordProvider(api.name, "Load", (System.nanoTime() - started) / 1_000_000, it != null, if (it == null) "empty response" else null)
+            }
+        } catch (t: Throwable) {
+            PersonalFeatures.recordProvider(api.name, "Load", (System.nanoTime() - started) / 1_000_000, false, t.message)
+            throw t
+        }
     }
 
     fun playables(response: LoadResponse): List<Playable> = when (response) {
@@ -248,6 +262,7 @@ object Engine {
                 true
             }
             s.complete = error == null && finished != null && found > 0
+            PersonalFeatures.recordProvider(api.name, "Load links", (System.nanoTime() - now) / 1_000_000, s.complete, error?.message ?: if (finished == null) "timeout" else if (found == 0) "no sources" else null)
             s.done = true
             add(LinkEvent.Done(error, timedOut = finished == null))
         }
