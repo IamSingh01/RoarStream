@@ -1687,3 +1687,80 @@
     -fx-effect: none;
 }
 
+/* Recent searches: compact, lightweight chips rather than textbox-like rows. */
+.global-search-page .recent-search-section {
+    -fx-spacing: 12px;
+    -fx-padding: 0;
+}
+.global-search-page .recent-search-list {
+    -fx-hgap: 9px;
+    -fx-vgap: 9px;
+    -fx-padding: 2px 0 0 0;
+    -fx-background-color: transparent;
+}
+.global-search-page .recent-search-chip {
+    -fx-alignment: center-left;
+    -fx-spacing: 3px;
+    -fx-padding: 2px 5px 2px 3px;
+    -fx-background-color: rgba(255,255,255,0.045);
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(205,198,232,0.12);
+    -fx-border-radius: 999;
+    -fx-border-width: 1px;
+}
+.global-search-page .recent-search-chip:hover {
+    -fx-background-color: rgba(255,255,255,0.075);
+    -fx-border-color: rgba(205,198,232,0.23);
+}
+.global-search-page .recent-search-open,
+.global-search-page .recent-search-open:hover,
+.global-search-page .recent-search-open:focused,
+.global-search-page .recent-search-open:pressed {
+    -fx-min-height: 30px;
+    -fx-pref-height: 30px;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 4px 8px 4px 7px;
+    -fx-text-fill: rgba(241,238,250,0.86);
+    -fx-font-size: 12px;
+    -fx-font-weight: normal;
+    -fx-effect: none;
+    -fx-underline: false;
+}
+.global-search-page .recent-search-open:hover {
+    -fx-text-fill: white;
+}
+.global-search-page .recent-search-open .icon {
+    -fx-background-color: rgba(190,184,224,0.64);
+}
+.global-search-page .recent-search-remove,
+.global-search-page .recent-search-remove:hover,
+.global-search-page .recent-search-remove:focused,
+.global-search-page .recent-search-remove:pressed {
+    -fx-min-width: 23px;
+    -fx-pref-width: 23px;
+    -fx-max-width: 23px;
+    -fx-min-height: 23px;
+    -fx-pref-height: 23px;
+    -fx-max-height: 23px;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 999;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 4px;
+    -fx-effect: none;
+}
+.global-search-page .recent-search-remove .icon {
+    -fx-background-color: rgba(190,184,224,0.55);
+}
+.global-search-page .recent-search-remove:hover {
+    -fx-background-color: rgba(255,255,255,0.10);
+}
+.global-search-page .recent-search-remove:hover .icon {
+    -fx-background-color: white;
+}
+
