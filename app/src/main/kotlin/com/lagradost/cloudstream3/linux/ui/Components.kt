@@ -184,7 +184,7 @@ private fun showPosterCardMenu(anchor: Node, api: MainAPI, item: SearchResponse,
 fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, posterUrl: String?, onOpen: () -> Unit) {
     val downloads = com.lagradost.cloudstream3.linux.Downloads.all()
         .filter { it.apiName == api.name && it.url == url }
-    val active = downloads.firstOrNull {
+    val active = downloads.filter {
         it.state == com.lagradost.cloudstream3.linux.Downloads.State.RUNNING ||
             it.state == com.lagradost.cloudstream3.linux.Downloads.State.QUEUED ||
             it.state == com.lagradost.cloudstream3.linux.Downloads.State.PAUSED
@@ -214,9 +214,9 @@ fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, pos
     }
     rows += Popover.separator()
     when {
-        active != null -> rows += Popover.row(icon(Icons.CLOSE, 18.0), "Cancel download") {
-            com.lagradost.cloudstream3.linux.Downloads.delete(active.id)
-            Toasts.show("Download cancelled")
+        active.isNotEmpty() -> rows += Popover.row(icon(Icons.CLOSE, 18.0), "Cancel download") {
+            active.forEach { com.lagradost.cloudstream3.linux.Downloads.delete(it.id) }
+            Toasts.show("Cancelled ${active.size} download(s)")
         }
         done != null -> {
             rows += Popover.row(icon(Icons.PLAY, 18.0), "Play downloaded copy") {
