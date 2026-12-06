@@ -145,8 +145,6 @@ val packageWindows by tasks.registering(Exec::class) {
         if (type == "app-image") {
             out.get().asFile.deleteRecursively()
         } else if (type == "dmg") {
-            // A DMG wraps an app image; jpackage does not create that image automatically.
-            // Build it first so a clean -PjpackageType=dmg invocation works on its own.
             val destination = out.get().asFile
             destination.deleteRecursively()
             destination.mkdirs()
@@ -166,8 +164,8 @@ val packageWindows by tasks.registering(Exec::class) {
                 ).joinToString(",")))
                 application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
             }
-            val imageResult = ProcessBuilder(imageArgs).inheritIO().start().waitFor()
-            check(imageResult == 0 && destination.resolve("RoarStream.app").isDirectory) {
+            val result = ProcessBuilder(imageArgs).inheritIO().start().waitFor()
+            check(result == 0 && destination.resolve("RoarStream.app").isDirectory) {
                 "Could not create RoarStream.app before packaging the DMG"
             }
         }
