@@ -29,10 +29,7 @@ import java.io.File
 object Avatars {
     /** The pictures, in the order the profile editor shows them. */
     val pictures = listOf(
-        "goat-white", "goat-blue", "goat-gold", "goat-green", "goat-pink", "goat-grey", "goat-midnight", "goat-orange", "goat-coral",
-        "goat-king", "goat-dj", "goat-cap", "goat-cowboy", "goat-professor", "goat-party",
-        "cow", "sheep", "pig", "dog", "kitten", "cat", "duck", "chicken", "ram", "rabbit", "horse", "donkey", "llama", "rooster", "bear",
-        "elephant", "gorilla", "giraffe", "raccoon", "penguin", "fox", "red-panda", "owl", "shark", "lion",
+        "roar-lion", "roar-tiger", "roar-wolf", "roar-panther", "roar-crocodile", "goat-white", "goat-blue", "goat-gold", "goat-green", "goat-pink", "goat-grey", "goat-midnight", "goat-orange", "goat-coral", "goat-king", "goat-dj", "goat-cap", "goat-cowboy", "goat-professor", "goat-party", "cow", "sheep", "pig", "dog", "kitten", "cat", "duck", "chicken", "ram", "rabbit", "horse", "donkey", "llama", "rooster", "bear", "elephant", "gorilla", "giraffe", "raccoon", "penguin", "fox", "red-panda", "owl", "shark", "lion"
     )
 
     private val pictureCache = java.util.concurrent.ConcurrentHashMap<String, Image>()
