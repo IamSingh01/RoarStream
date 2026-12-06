@@ -40,7 +40,7 @@ object Avatars {
     private fun picture(name: String): Image? = pictureCache[name] ?: Avatars::class.java.getResource("/ui/avatars/$name.png")
         ?.let { Image(it.toExternalForm(), 256.0, 256.0, true, true, false) }?.also { pictureCache[name] = it }
 
-    val characters = listOf("smile", "cat", "bear", "panda", "robot", "alien", "ghost", "fox", "frog", "owl", "monster", "astro")
+    val characters = listOf("smile", "cat", "bear", "panda", "robot", "alien", "ghost", "fox", "frog", "owl", "monster", "astro", "lion", "tiger", "wolf", "panther")
     val colors = linkedMapOf(
         "blue" to "#3b82f6", "red" to "#ef4444", "green" to "#10b981", "purple" to "#8b5cf6",
         "orange" to "#f97316", "pink" to "#ec4899", "teal" to "#14b8a6", "yellow" to "#eab308",
@@ -138,6 +138,46 @@ object Avatars {
             "astro" -> listOf(circle(50.0, 52.0, 32.0, white), Rectangle(28.0, 38.0, 44.0, 30.0).apply { fill = ink; arcWidth = 26.0; arcHeight = 26.0 },
                 path("M34 46 Q38 41 46 41", null, Color.web("#7dd3fc"), 3.0), circle(41.0, 54.0, 3.5, Color.web("#7dd3fc")), circle(59.0, 54.0, 3.5, Color.web("#7dd3fc")),
                 path("M44 61 Q50 65 56 61", null, Color.web("#7dd3fc"), 2.4), circle(78.0, 34.0, 5.0, Color.web("#ffd34d")))
+            "lion" -> {
+                val mane = Color.web("#c66a22")
+                val fur = Color.web("#f5bd58")
+                listOf(
+                    path("M50 12 C58 18 68 12 73 22 C85 24 84 36 91 43 C83 51 91 63 80 71 C79 84 65 84 58 91 C49 84 39 94 31 84 C18 84 19 72 10 66 C17 55 8 45 17 37 C16 25 29 22 35 15 C41 19 46 14 50 12 Z", mane),
+                    poly(fur, 27.0, 43.0, 27.0, 27.0, 42.0, 35.0), poly(fur, 73.0, 43.0, 73.0, 27.0, 58.0, 35.0),
+                    path("M50 27 C68 27 77 40 75 57 C73 76 62 83 50 84 C38 83 27 76 25 57 C23 40 32 27 50 27 Z", fur),
+                    ellipse(50.0, 67.0, 17.0, 11.0, Color.web("#fff0d1")),
+                    circle(43.0, 52.0, 3.8, ink), circle(57.0, 52.0, 3.8, ink),
+                    path("M45 65 Q50 70 55 65 L50 72 Z", Color.web("#6f3828")),
+                    path("M50 71 Q45 77 40 73 M50 71 Q55 77 60 73", null, ink, 2.0),
+                    path("M31 42 Q37 36 43 40 M69 42 Q63 36 57 40", null, Color.web("#9a541e"), 3.0)
+                )
+            }
+            "tiger" -> listOf(
+                poly(Color.web("#e98732"), 24.0, 42.0, 22.0, 15.0, 43.0, 33.0), poly(Color.web("#e98732"), 76.0, 42.0, 78.0, 15.0, 57.0, 33.0),
+                path("M50 23 C69 23 80 38 78 57 C76 77 63 86 50 86 C37 86 24 77 22 57 C20 38 31 23 50 23 Z", Color.web("#f39a3e")),
+                path("M28 39 L40 47 L35 30 Z M72 39 L60 47 L65 30 Z M22 57 L39 59 L26 49 Z M78 57 L61 59 L74 49 Z M37 26 L46 40 L46 24 Z M63 26 L54 40 L54 24 Z", Color.web("#302329")),
+                ellipse(50.0, 68.0, 17.0, 12.0, Color.web("#fff0d9")),
+                circle(41.0, 53.0, 3.8, ink), circle(59.0, 53.0, 3.8, ink),
+                path("M46 66 L54 66 L50 71 Z", Color.web("#4b2924")), path("M50 71 Q44 77 39 72 M50 71 Q56 77 61 72", null, ink, 2.0)
+            )
+            "wolf" -> listOf(
+                path("M18 48 L15 14 L40 31 Q50 24 60 31 L85 14 L82 48 C88 68 70 87 50 88 C30 87 12 68 18 48 Z", Color.web("#8795a8")),
+                poly(Color.web("#d7e0e9"), 21.0, 25.0, 19.0, 19.0, 35.0, 34.0), poly(Color.web("#d7e0e9"), 79.0, 25.0, 81.0, 19.0, 65.0, 34.0),
+                path("M25 53 Q31 40 43 48 L50 56 L57 48 Q69 40 75 53 Q72 75 50 83 Q28 75 25 53 Z", Color.web("#e8edf2")),
+                ellipse(50.0, 67.0, 13.0, 10.0, Color.web("#f7f8fa")),
+                circle(40.0, 51.0, 4.0, ink), circle(60.0, 51.0, 4.0, ink),
+                path("M44 65 Q50 60 56 65 L50 71 Z", Color.web("#242b35")),
+                path("M50 71 Q45 77 40 73 M50 71 Q55 77 60 73", null, ink, 2.0)
+            )
+            "panther" -> listOf(
+                poly(Color.web("#242333"), 24.0, 43.0, 22.0, 17.0, 44.0, 34.0), poly(Color.web("#242333"), 76.0, 43.0, 78.0, 17.0, 56.0, 34.0),
+                path("M50 23 C69 23 79 39 77 58 C75 77 63 85 50 85 C37 85 25 77 23 58 C21 39 31 23 50 23 Z", Color.web("#343247")),
+                path("M30 49 Q38 41 45 49 M70 49 Q62 41 55 49", null, Color.web("#d9b56c"), 3.0),
+                ellipse(50.0, 68.0, 16.0, 11.0, Color.web("#b9a9a1")),
+                circle(41.0, 54.0, 4.0, Color.web("#e9c46a")), circle(59.0, 54.0, 4.0, Color.web("#e9c46a")),
+                circle(41.0, 54.0, 1.8, ink), circle(59.0, 54.0, 1.8, ink),
+                path("M46 66 L54 66 L50 71 Z", Color.web("#241c25")), path("M50 71 Q45 77 40 73 M50 71 Q55 77 60 73", null, ink, 2.0)
+            )
             else -> listOf(circle(50.0, 54.0, 30.0, Color.web("#ffd34d"))) + eyes(50.0, 10.0, 4.0) + listOf(
                 Arc(50.0, 58.0, 14.0, 12.0, 200.0, 140.0).apply { type = ArcType.OPEN; fill = null; stroke = ink; strokeWidth = 3.2; strokeLineCap = StrokeLineCap.ROUND },
             ) + cheeks(Color.web("#ff7a59"), 60.0)
