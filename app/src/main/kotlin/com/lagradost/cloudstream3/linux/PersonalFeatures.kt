@@ -129,12 +129,12 @@ object PersonalFeatures {
         val times = rows.map { it.durationMs }.sorted()
         ProviderSummary(name, rows.size, rows.count { it.success }, rows.count { !it.success },
             times.average().toLong(), times.getOrNull((times.size * 0.95).toInt().coerceAtMost(times.lastIndex)) ?: 0L,
-            rows.maxOfOrNull { it.at } ?: 0L)
+            rows.maxOfOrNull { it.at } ?: 0L, rows.filter { it.success }.maxOfOrNull { it.at })
     }.sortedWith(compareBy<ProviderSummary> { it.failures }.thenByDescending { it.averageMs })
     }
 
     data class ProviderSummary(val name: String, val requests: Int, val successes: Int, val failures: Int,
-        val averageMs: Long, val p95Ms: Long, val lastAt: Long)
+        val averageMs: Long, val p95Ms: Long, val lastAt: Long, val lastSuccessAt: Long?)
 
     fun recordPlayback(engine: String, title: String, source: String, resolution: String = "Unknown", error: String? = null) {
         ensureProfileLoaded()
