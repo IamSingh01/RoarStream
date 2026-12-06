@@ -70,10 +70,13 @@ class WhatsNewPage : StackPane(), Refreshable {
                 "Shows with unfinished episodes or a saved episode catalogue will appear here."))
         } else {
             body.children.setAll(
-                vbox(12.0,
-                    label("Continue Watching & Up Next", "h3"),
-                    label("One entry per show in your History", "muted", "small"),
-                    VBox(14.0, *queue.map { nextCard(it) }.toTypedArray()),
+                vbox(16.0,
+                    hbox(10.0,
+                        vbox(4.0, label("Your Shows", "h3"), label("Pick up where you left off or continue with the next episode", "muted", "small")),
+                        spacer(),
+                        label(queue.size.toString() + (if (queue.size == 1) " SHOW" else " SHOWS"), "tag"),
+                    ),
+                    VBox(12.0, *queue.map { nextCard(it) }.toTypedArray()),
                 )
             )
         }
@@ -82,38 +85,43 @@ class WhatsNewPage : StackPane(), Refreshable {
     private fun nextCard(update: NextEpisodeUpdate): Node {
         val entry = update.watchEntry
         val image = ImageView()
-        Images.load(image, entry.posterUrl, 104.0, 148.0)
+        Images.load(image, entry.posterUrl, 96.0, 136.0)
         val art = StackPane(image).apply {
             styleClass += "poster-frame"
-            setMinSize(104.0, 148.0)
-            setMaxSize(104.0, 148.0)
-            roundedClip(this, 10.0)
+            setMinSize(96.0, 136.0)
+            setMaxSize(96.0, 136.0)
+            roundedClip(this, 9.0)
         }
         val episode = update.episode
         val code = episode?.let {
             listOfNotNull(it.season?.let { n -> "S%02d".format(n) }, it.episode?.let { n -> "E%02d".format(n) }).joinToString("")
         }.orEmpty()
         val episodeTitle = episode?.name?.takeIf { it.isNotBlank() }
-        val status = if (update.continuing) "CONTINUE" else "UP NEXT"
         val detail = when {
             update.continuing -> entry.episodeLabel ?: code.ifBlank { "Resume where you left off" }
             episode != null -> listOfNotNull(code.takeIf { it.isNotBlank() }, episodeTitle).joinToString(" · ").ifBlank { "Next unwatched episode" }
             else -> "Open the show to load its episode list"
         }
-        return hbox(16.0, art, vbox(8.0,
+        val actions = vbox(8.0,
+            button(if (update.continuing) "Resume Watching" else "View Next Episode", Icons.PLAY, "btn-primary") {
+                Nav.open(entry.apiName, entry.url, entry.name, entry.posterUrl)
+            },
+            button("Remove from list", Icons.DELETE, "btn-ghost") {
+                Library.removeShowFromHistory(entry.name)
+                render()
+            },
+        ).apply { alignment = Pos.CENTER_RIGHT }
+        val info = vbox(8.0,
             label(update.title, "h3"),
             label(detail, "bold"),
             label(update.provider, "muted", "small"),
-            label(status, "tag"),
-            hbox(8.0,
-                button(if (update.continuing) "Resume" else "Open show", Icons.PLAY, "btn-primary") {
-                    Nav.open(entry.apiName, entry.url, entry.name, entry.posterUrl)
-                },
-                button("Remove", Icons.DELETE, "btn-ghost") {
-                    Library.removeShowFromHistory(entry.name)
-                    render()
-                },
-            ),
-        )).apply { alignment = Pos.CENTER_LEFT; styleClass += "section"; pad(12.0) }
+            label(if (update.continuing) "CONTINUE WATCHING" else "UP NEXT", "tag"),
+        )
+        return hbox(18.0, art, info, spacer(), actions).apply {
+            alignment = Pos.CENTER_LEFT
+            styleClass += "section"
+            maxWidth = Double.MAX_VALUE
+            pad(14.0)
+        }
     }
 }
