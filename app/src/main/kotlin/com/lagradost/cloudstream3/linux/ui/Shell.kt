@@ -129,7 +129,7 @@ class TopBar(private val window: AppWindow) : VBox() {
  * rather than as a separate popup window, so it follows the theme like everything else.
  */
 object Popover {
-    fun show(anchor: Node, panel: Region, alignRight: Boolean = true) {
+    fun show(anchor: Node, panel: Region, alignRight: Boolean = true, preferRightOfAnchor: Boolean = false) {
         val bounds = anchor.localToScene(anchor.boundsInLocal)
         val layer = Pane().apply {
             styleClass += "popover-layer"
@@ -138,12 +138,18 @@ object Popover {
         panel.styleClass += "popover"
         panel.setOnMouseClicked { it.consume() }
         // Let the overlay's normal JavaFX layout pulse size and style the panel.
-        // Forcing CSS and autosize synchronously here delays every menu opening.
+        // For card menus, prefer the space to the right so the popup does not cover
+        // the preceding poster; flip left only when there is not enough room.
         layer.children += panel
         val sceneWidth = anchor.scene.width
-        panel.layoutY = bounds.maxY + 8
+        panel.layoutY = bounds.maxY + 6
         panel.layoutXProperty().bind(panel.widthProperty().map { w ->
-            if (alignRight) (bounds.maxX - w.toDouble()).coerceAtLeast(8.0) else bounds.minX.coerceAtMost(sceneWidth - w.toDouble() - 8)
+            when {
+                preferRightOfAnchor && bounds.maxX + 8 + w.toDouble() <= sceneWidth - 8 -> bounds.maxX + 8
+                preferRightOfAnchor -> (bounds.minX - w.toDouble() - 8).coerceAtLeast(8.0)
+                alignRight -> (bounds.maxX - w.toDouble()).coerceAtLeast(8.0)
+                else -> bounds.minX.coerceAtMost(sceneWidth - w.toDouble() - 8)
+            }
         })
         Nav.window.showOverlay(layer)
     }
@@ -158,5 +164,5 @@ object Popover {
 
     fun separator(): Node = Region().apply { styleClass += "popover-separator" }
 
-    fun panel(vararg rows: Node): VBox = VBox(2.0, *rows).apply { padding = Insets(8.0); minWidth = 240.0 }
+    fun panel(vararg rows: Node): VBox = VBox(2.0, *rows).apply { padding = Insets(6.0); minWidth = 190.0 }
 }
