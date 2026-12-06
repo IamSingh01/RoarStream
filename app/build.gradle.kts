@@ -276,7 +276,7 @@ val cloudConfig = tasks.register("cloudConfig") {
     outputs.dir(out)
     doLast {
         out.get().file("stream-goat-cloud.properties").asFile.apply { parentFile.mkdirs() }
-            .writeText("GOOGLE_CLIENT_ID=${id.get()}\\nGOOGLE_CLIENT_SECRET=${secret.get()}\\n")
+            .writeText("GOOGLE_CLIENT_ID=${id.get()}\nGOOGLE_CLIENT_SECRET=${secret.get()}\n")
     }
 }
 
