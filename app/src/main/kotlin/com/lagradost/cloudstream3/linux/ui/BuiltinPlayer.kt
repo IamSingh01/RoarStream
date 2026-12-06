@@ -384,6 +384,7 @@ class BuiltinPlayer(
         }
         current = link
         findQualities(link)
+        com.lagradost.cloudstream3.linux.PersonalFeatures.recordPlayback(engine.kind.label, title, link.name, Qualities.getStringByInt(link.quality))
         com.lagradost.cloudstream3.linux.Glitch.screen = "Player: $title (${api.name})"
         com.lagradost.cloudstream3.linux.Glitch.playing = "$title (${api.name}), source ${link.name} [${link.type}] from " +
             (runCatching { java.net.URI(link.url).host }.getOrNull() ?: "?")
@@ -648,6 +649,8 @@ class BuiltinPlayer(
 
     /** A source that fails is skipped automatically, keeping the position. */
     private fun onError() {
+        com.lagradost.cloudstream3.linux.PersonalFeatures.recordPlayback(engine.kind.label, title, current.name,
+            Qualities.getStringByInt(current.quality), "Playback source failed or ended unexpectedly")
         // First the same source on the other player, then the next source.
         val other = if (engine.kind == EngineKind.MPV) EngineKind.VLC else EngineKind.MPV
         val tried = enginesTried[current.url].orEmpty()
@@ -1065,7 +1068,8 @@ class BuiltinPlayer(
 
     /** Selects the first audio track in a preferred language (Settings → Playback). */
     private fun pickAudioLanguage() {
-        val wanted = Settings.audioLanguage
+        val saved = com.lagradost.cloudstream3.linux.PersonalFeatures.seriesPreferences(api.name, response.url)
+        val wanted = saved.audioLanguage.ifBlank { Settings.audioLanguage }
         if (audioPicked || wanted.isBlank()) return
         val tracks = engine.audioTracks().filter { it.id() >= 0 }
         if (tracks.size < 2) return
@@ -1195,7 +1199,8 @@ class BuiltinPlayer(
     }
 
     /** OpenSubtitles results for this title/episode, preferred language first. */
-    private fun showOnline(languageFilter: String? = Settings.subtitleLanguage.ifBlank { "en" }) {
+    private fun showOnline(languageFilter: String? = com.lagradost.cloudstream3.linux.PersonalFeatures
+        .seriesPreferences(api.name, response.url).subtitleLanguage.ifBlank { Settings.subtitleLanguage.ifBlank { "en" } }) {
         val results = onlineResults
         if (results == null && onlineJob?.isActive != true) {
             onlineError = null
