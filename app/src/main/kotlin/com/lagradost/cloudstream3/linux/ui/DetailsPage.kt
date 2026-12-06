@@ -374,6 +374,7 @@ class DetailsPage(
     }
 
     override fun dispose() {
+        suggestionsJob?.cancel()
         job?.cancel()
         unsubscribe()
     }
