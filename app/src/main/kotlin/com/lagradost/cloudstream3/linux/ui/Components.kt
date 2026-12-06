@@ -205,7 +205,7 @@ fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, pos
                 com.lagradost.cloudstream3.linux.Library.markUnwatched(api.name, url, playables.map { it.data })
                 Toasts.show("Marked as unwatched")
             } else {
-                com.lagradost.cloudstream3.linux.Library.markWatched(api.name, item.url, response.name,
+                com.lagradost.cloudstream3.linux.Library.markWatched(api.name, url, response.name,
                     response.posterUrl ?: posterUrl,
                     playables.map { it.data to (if (playables.size > 1) it.label else null) })
                 Toasts.show("Marked as watched")
@@ -229,7 +229,7 @@ fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, pos
         failed != null -> rows += Popover.row(icon(Icons.REFRESH, 18.0), "Retry download") {
             com.lagradost.cloudstream3.linux.Downloads.delete(failed.id)
             ui.launch {
-                val response = runCatching { com.lagradost.cloudstream3.linux.Engine.load(api, item.url) }.getOrNull()
+                val response = runCatching { com.lagradost.cloudstream3.linux.Engine.load(api, url) }.getOrNull()
                 val playable = response?.let { com.lagradost.cloudstream3.linux.Engine.playables(it).firstOrNull() }
                 if (response != null && playable != null) DownloadsUi.start(api, response, playable)
                 else Toasts.show("Couldn't prepare this download")
