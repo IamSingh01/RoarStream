@@ -1610,9 +1610,9 @@
     -fx-text-fill: -cs-accent;
 }
 
-/* Global Search follows Home's shared content gutters and full-width shelves. */
+/* Match Home's 40px horizontal content gutter without narrowing result shelves. */
 .global-search-content {
-    -fx-padding: 0;
+    -fx-padding: 34 40 48 40;
     -fx-alignment: top-left;
     -fx-spacing: 30px;
 }
