@@ -102,14 +102,16 @@ object PersonalFeatures {
 
     fun watchStatistics(): WatchStatistics {
         val history = Library.history()
+        val progress = Library.progressSnapshot().values
         val now = System.currentTimeMillis()
-        val month = history.filter { now - it.updatedAt < 30L * 24 * 60 * 60 * 1000 }
+        val month = history.count { now - it.updatedAt in 0..(30L * 24 * 60 * 60 * 1000) }
         val providers = history.groupingBy { it.apiName }.eachCount().entries.sortedByDescending { it.value }.take(5)
-        return WatchStatistics(history.size, history.count { it.finished }, history.sumOf { it.position }.toLong(),
-            month.size, providers)
+        val completed = progress.count { it.duration > 0 && it.position / it.duration >= Library.WATCHED_AT }
+        val progressSeconds = progress.sumOf { it.position.coerceIn(0.0, it.duration.coerceAtLeast(0.0)) }.toLong()
+        return WatchStatistics(progress.size, completed, progressSeconds, month, providers)
     }
-    data class WatchStatistics(val sessions: Int, val completed: Int, val watchedSeconds: Long,
-        val last30Days: Int, val topProviders: List<Map.Entry<String, Int>>)
+    data class WatchStatistics(val trackedEpisodes: Int, val completedEpisodes: Int, val progressSeconds: Long,
+        val titlesActiveLast30Days: Int, val topProviders: List<Map.Entry<String, Int>>)
 
     fun checkLibrary(): List<LibraryIssue> {
         val issues = mutableListOf<LibraryIssue>()
