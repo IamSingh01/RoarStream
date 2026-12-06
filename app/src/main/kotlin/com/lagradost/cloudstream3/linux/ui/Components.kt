@@ -287,8 +287,8 @@ class HistoryCard(
             maxWidth = Region.USE_PREF_SIZE
             maxHeight = Region.USE_PREF_SIZE
             opacity = 0.0
-            StackPane.setAlignment(this, Pos.BOTTOM_RIGHT)
-            StackPane.setMargin(this, javafx.geometry.Insets(0.0, 8.0, 8.0, 8.0))
+            StackPane.setAlignment(this, Pos.TOP_RIGHT)
+            StackPane.setMargin(this, javafx.geometry.Insets(8.0, 8.0, 0.0, 8.0))
             actions.forEach { action ->
                 children += StackPane(icon(action.icon, 16.0)).apply {
                     styleClass += "card-action"
@@ -365,7 +365,7 @@ class WideCard(
         val buttons = HBox(6.0).apply {
             maxWidth = Region.USE_PREF_SIZE; maxHeight = Region.USE_PREF_SIZE
             opacity = 0.0
-            StackPane.setAlignment(this, Pos.BOTTOM_RIGHT); StackPane.setMargin(this, javafx.geometry.Insets(0.0, 8.0, 8.0, 8.0))
+            StackPane.setAlignment(this, Pos.TOP_RIGHT); StackPane.setMargin(this, javafx.geometry.Insets(8.0, 8.0, 0.0, 8.0))
             actions.forEach { a ->
                 children += StackPane(icon(a.icon, 16.0)).apply {
                     styleClass += "card-action"
