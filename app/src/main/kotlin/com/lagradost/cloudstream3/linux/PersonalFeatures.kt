@@ -40,8 +40,12 @@ object PersonalFeatures {
     @Synchronized fun recordProvider(provider: String, operation: String, durationMs: Long, success: Boolean, error: String? = null) {
         samples += ProviderSample(provider, operation, durationMs.coerceAtLeast(0), success, error?.take(240), System.currentTimeMillis())
         while (samples.size > 500) samples.removeAt(0)
-        prefs.edit().putString("provider_samples", mapper.writeValueAsString(samples.toList())).apply()
-        listeners.forEach { runCatching(it) }
+        // Avoid serializing the whole history on every successful request; persist failures
+        // immediately and successful samples in small batches to keep provider calls light.
+        if (!success || samples.size % 5 == 0) {
+            prefs.edit().putString("provider_samples", mapper.writeValueAsString(samples.toList())).apply()
+            listeners.forEach { runCatching(it) }
+        }
     }
 
     fun providerSamples(): List<ProviderSample> = samples.toList()
