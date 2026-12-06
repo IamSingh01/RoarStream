@@ -1,6 +1,9 @@
 package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.Library
+import com.lagradost.cloudstream3.linux.Engine
+import com.lagradost.cloudstream3.TvSeriesLoadResponse
+import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.linux.NextEpisodeUpdate
 import javafx.geometry.Pos
 import javafx.scene.Node
