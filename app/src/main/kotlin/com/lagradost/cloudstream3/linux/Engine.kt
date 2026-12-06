@@ -173,7 +173,7 @@ object Engine {
                 val started = System.nanoTime()
                 val batch = try {
                     val response = withTimeout(api.searchTimeoutMs ?: DEFAULT_TIMEOUT) { api.search(query, 1) }
-                    PersonalFeatures.recordProvider(api.name, "Search", (System.nanoTime() - started) / 1_000_000, true)
+                    PersonalFeatures.recordProvider(api.name, "Search", (System.nanoTime() - started) / 1_000_000, response != null, if (response == null) "empty response" else null)
                     val results = SearchRelevance.filter(query, response?.items.orEmpty().let(ContentFilter::filter)) { it.name }
                     SearchBatch(api, results, null, response?.hasNext == true)
                 } catch (t: Throwable) {
