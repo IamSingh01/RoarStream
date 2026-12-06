@@ -55,6 +55,7 @@ class SettingsPage : StackPane(), Refreshable {
         Category("extensions", "Extensions", Icons.EXTENSION, ::extensions),
         Category("developer", "Developer & logs", Icons.CODE, ::developer),
         Category("storage", "Storage", Icons.STORAGE, ::storage),
+        Category("personal", "Personal tools", Icons.SPARK, ::personalTools),
         Category("shortcuts", "Keyboard shortcuts", Icons.KEYBOARD, ::shortcuts),
         Category("about", "About", Icons.INFO, ::about),
     )
@@ -952,6 +953,13 @@ class SettingsPage : StackPane(), Refreshable {
             ),
         )
     }
+
+    private fun personalTools(): List<Node> = listOf(
+        section("Personal tools",
+            row("Local dashboards and tools", "Provider health, playback diagnostics, watch statistics, custom collections, library checks, cache management and per-series language preferences.",
+                button("Open personal tools", Icons.SPARK, "btn-ghost") { Nav.window.push(PersonalDashboardPage()) }),
+        ),
+    )
 
     private fun storage(): List<Node> {
         val rows = StorageInfo.entries().map { e ->
