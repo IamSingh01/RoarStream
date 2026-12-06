@@ -627,7 +627,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                     receivedRows++
                     if (receivedRows == 1) homeTrace("first catalog row provider=${row.api.name} section=${row.list.name} items=${items.size}")
-                    slowLoadTimer?.cancel()
+                    slowLoadTimer.cancel()
                     loading = false
                     loadingTimedOut = false
                     if (!preserveHero && row.order <= heroIndex) {
