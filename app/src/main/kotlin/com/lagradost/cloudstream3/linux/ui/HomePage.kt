@@ -676,6 +676,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     Nav.open(e.apiName, e.url, e.name, e.posterUrl)
                 }, {
                     Library.removeHistory(e.apiName, e.url)
+                    render()
                 }, {
                     ui.launch {
                         runCatching {
@@ -688,7 +689,32 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                             Playback.open(api, response, playable)
                         }.onFailure { Toasts.show(it.message ?: "Couldn't start playback") }
                     }
-                }))
+                }, listOf(
+                    CardAction(Icons.CHECK, "Mark as seen") {
+                        Library.markWatched(e)
+                        Toasts.show("Marked ${e.name} as seen")
+                        render()
+                    },
+                    CardAction(Icons.CLOSE, "Drop show") {
+                        Library.removeHistory(e.apiName, e.url)
+                        Toasts.show("Dropped ${e.name}")
+                        render()
+                    },
+                    CardAction(Icons.MORE, "More") { anchor ->
+                        Popover.show(anchor, Popover.panel(
+                            Popover.row(icon(Icons.CHECK, 18.0), "Mark as seen") {
+                                Library.markWatched(e)
+                                Toasts.show("Marked ${e.name} as seen")
+                                render()
+                            },
+                            Popover.row(icon(Icons.CLOSE, 18.0), "Drop show") {
+                                Library.removeHistory(e.apiName, e.url)
+                                Toasts.show("Dropped ${e.name}")
+                                render()
+                            },
+                        ))
+                    },
+                )))
             }
             add(StackPane(Button("Show\nall").apply {
                 styleClass += "history-show-all"
