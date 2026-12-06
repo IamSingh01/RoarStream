@@ -1308,3 +1308,169 @@
     -fx-background-radius: 999;
 }
 
+/* ================= Global Search — refreshed discovery layout ================= */
+.global-search-page {
+    -fx-background-color: transparent;
+}
+.global-search-content {
+    -fx-padding: 0;
+}
+.global-search-header {
+    -fx-padding: 4 0 2 0;
+}
+.global-search-title {
+    -fx-font-size: 30px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #ffffff;
+}
+.global-search-subtitle {
+    -fx-font-size: 14px;
+    -fx-text-fill: rgba(220,220,238,0.66);
+}
+.global-search-controls {
+    -fx-spacing: 12px;
+    -fx-padding: 7 0 0 0;
+}
+.global-search-page #search-query-field {
+    -fx-min-width: 680px;
+    -fx-pref-width: 680px;
+    -fx-max-width: 680px;
+    -fx-min-height: 52px;
+    -fx-pref-height: 52px;
+    -fx-max-height: 52px;
+    -fx-background-color: rgba(35,32,59,0.94);
+    -fx-background-insets: 0;
+    -fx-background-radius: 16;
+    -fx-border-color: rgba(190,184,224,0.26);
+    -fx-border-width: 1;
+    -fx-border-insets: 0;
+    -fx-border-radius: 16;
+    -fx-padding: 10 48 10 48;
+    -fx-font-size: 15px;
+    -fx-text-fill: #ffffff;
+    -fx-prompt-text-fill: rgba(224,222,240,0.56);
+    -fx-highlight-fill: rgba(224,54,96,0.72);
+    -fx-highlight-text-fill: #ffffff;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 16, 0.10, 0, 4);
+}
+.global-search-page #search-query-field:hover {
+    -fx-background-color: rgba(40,37,66,0.98);
+    -fx-border-color: rgba(190,184,224,0.38);
+}
+.global-search-page #search-query-field:focused {
+    -fx-background-color: rgba(39,35,66,0.99);
+    -fx-border-color: rgba(218,210,250,0.62);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.24), 18, 0.12, 0, 4);
+}
+.global-search-page #search-query-field .text {
+    -fx-fill: #ffffff;
+}
+.global-search-page .global-search-input-wrap .faint-icon {
+    -fx-background-color: rgba(226,222,245,0.76);
+}
+.global-search-page #search-source-selector {
+    -fx-min-width: 220px;
+    -fx-pref-width: 220px;
+    -fx-max-width: 220px;
+    -fx-min-height: 52px;
+    -fx-pref-height: 52px;
+    -fx-max-height: 52px;
+    -fx-background-color: rgba(35,32,59,0.94);
+    -fx-background-radius: 16;
+    -fx-border-color: rgba(190,184,224,0.26);
+    -fx-border-width: 1;
+    -fx-border-radius: 16;
+    -fx-padding: 4 10 4 12;
+}
+.global-search-page #search-source-selector:hover {
+    -fx-background-color: rgba(40,37,66,0.98);
+    -fx-border-color: rgba(190,184,224,0.38);
+}
+.global-search-page #search-source-selector:focused {
+    -fx-border-color: rgba(218,210,250,0.62);
+    -fx-effect: none;
+}
+.global-search-page #search-source-selector .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: rgba(245,243,255,0.90);
+    -fx-font-size: 14px;
+    -fx-padding: 7 6 7 5;
+}
+.global-search-page #search-source-selector .arrow {
+    -fx-background-color: rgba(226,222,245,0.72);
+}
+.global-search-page #search-clear-button {
+    -fx-min-width: 30px;
+    -fx-pref-width: 30px;
+    -fx-max-width: 30px;
+    -fx-min-height: 30px;
+    -fx-pref-height: 30px;
+    -fx-max-height: 30px;
+    -fx-background-radius: 999;
+    -fx-background-color: rgba(255,255,255,0.07);
+}
+.global-search-page #search-clear-button:hover {
+    -fx-background-color: rgba(255,255,255,0.14);
+}
+.global-search-page .suggest-box {
+    -fx-background-color: rgba(25,22,45,0.985);
+    -fx-background-radius: 14;
+    -fx-border-color: rgba(190,184,224,0.20);
+    -fx-border-radius: 14;
+    -fx-padding: 7;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 20, 0.12, 0, 7);
+}
+.global-search-page .suggest-row {
+    -fx-padding: 11 13 11 13;
+    -fx-background-radius: 9;
+}
+.global-search-page .suggest-row:hover,
+.global-search-page .suggest-row.on {
+    -fx-background-color: rgba(255,255,255,0.065);
+}
+.global-search-page .recent-search-section {
+    -fx-padding: 6 0 0 0;
+}
+.global-search-page .recent-search-list {
+    -fx-padding: 2 0 0 0;
+}
+.global-search-page .recent-search-chip {
+    -fx-background-color: rgba(37,33,62,0.82);
+    -fx-background-radius: 12;
+    -fx-border-color: rgba(190,184,224,0.17);
+    -fx-border-radius: 12;
+    -fx-padding: 7 8 7 12;
+    -fx-cursor: hand;
+}
+.global-search-page .recent-search-chip:hover {
+    -fx-background-color: rgba(53,47,82,0.94);
+    -fx-border-color: rgba(204,195,239,0.32);
+}
+.global-search-page .recent-search-chip .suggest-text {
+    -fx-font-size: 13px;
+    -fx-text-fill: rgba(245,243,255,0.88);
+}
+.global-search-page .recent-search-remove {
+    -fx-min-width: 26px;
+    -fx-pref-width: 26px;
+    -fx-max-width: 26px;
+    -fx-min-height: 26px;
+    -fx-pref-height: 26px;
+    -fx-max-height: 26px;
+    -fx-background-color: transparent;
+    -fx-background-radius: 999;
+    -fx-padding: 3;
+}
+.global-search-page .recent-search-remove:hover {
+    -fx-background-color: rgba(255,255,255,0.12);
+}
+.global-search-page .recent-search-remove .icon {
+    -fx-background-color: rgba(225,222,240,0.72);
+}
+.global-search-page .global-search-empty {
+    -fx-padding: 42 0 0 0;
+}
+.global-search-page .global-search-header .progress-indicator {
+    -fx-progress-color: -cs-accent;
+}
+
