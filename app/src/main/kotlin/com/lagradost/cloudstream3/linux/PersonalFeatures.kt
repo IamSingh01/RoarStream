@@ -26,6 +26,7 @@ object PersonalFeatures {
         prefs.getString("last_playback", "No playback session recorded") ?: "No playback session recorded")
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
     private val providerCooldowns = ConcurrentHashMap<String, Long>()
+    @Volatile private var cachedProviderPreferences: Map<String, ProviderPreference>? = null
     private var successfulSamplesSincePersist = 0
 
     init {
@@ -69,9 +70,9 @@ object PersonalFeatures {
 
     data class ProviderPreference(val enabled: Boolean = true, val priority: Int = 0)
 
-    private fun providerPreferences(): Map<String, ProviderPreference> = runCatching {
+    private fun providerPreferences(): Map<String, ProviderPreference> = cachedProviderPreferences ?: runCatching {
         mapper.readValue<Map<String, ProviderPreference>>(prefs.getString("provider_preferences", "{}") ?: "{}")
-    }.getOrDefault(emptyMap())
+    }.getOrDefault(emptyMap()).also { cachedProviderPreferences = it }
 
     fun isProviderEnabled(name: String): Boolean = providerPreferences()[name]?.enabled ?: true
     fun providerPriority(name: String): Int = providerPreferences()[name]?.priority ?: 0
@@ -82,6 +83,7 @@ object PersonalFeatures {
     @Synchronized fun setProviderEnabled(name: String, enabled: Boolean) {
         val values = providerPreferences().toMutableMap()
         values[name] = (values[name] ?: ProviderPreference()).copy(enabled = enabled)
+        cachedProviderPreferences = values
         prefs.edit().putString("provider_preferences", mapper.writeValueAsString(values)).apply()
         listeners.forEach { runCatching(it) }
     }
@@ -90,6 +92,7 @@ object PersonalFeatures {
         val values = providerPreferences().toMutableMap()
         val current = values[name] ?: ProviderPreference()
         values[name] = current.copy(priority = (current.priority + delta).coerceIn(-100, 100))
+        cachedProviderPreferences = values
         prefs.edit().putString("provider_preferences", mapper.writeValueAsString(values)).apply()
         listeners.forEach { runCatching(it) }
     }
