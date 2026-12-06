@@ -241,7 +241,7 @@ class DetailsPage(
                     }
                 }
                 suggestions.isNotEmpty() -> nodes += Shelf("Suggestions").apply {
-                    suggestions.forEach { item -> add(PosterCard.of(item) { Nav.open(api, item) }) }
+                    suggestions.forEach { item -> add(PosterCard.of(item, api) { Nav.open(api, item) }) }
                 }
             }
         }
