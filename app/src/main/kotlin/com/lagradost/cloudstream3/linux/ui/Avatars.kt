@@ -77,6 +77,9 @@ object Avatars {
         val px = (size * 2).toInt().coerceIn(64, 512)
         val image = if (file != null) Image(file.toURI().toString(), size * 2, size * 2, false, true, true) else picture(AvatarMaker.resolve(avatar)
     private val legacyCharacters = setOf("smile", "cat", "bear", "panda", "robot", "alien", "ghost", "fox", "frog", "owl", "monster", "astro")
+    private val legacyPictureCache = java.util.concurrent.ConcurrentHashMap<String, Image>()
+    private fun picture(name: String): Image? = legacyPictureCache[name] ?: Avatars::class.java.getResource("/ui/avatars/$name.png")
+        ?.let { Image(it.toExternalForm(), 256.0, 256.0, true, true, false) }?.also { legacyPictureCache[name] = it }
 
     private fun legacyNode(avatar: String, size: Double, round: Boolean = false): Node {
         val pane = Pane().apply {
