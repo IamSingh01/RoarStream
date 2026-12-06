@@ -255,7 +255,7 @@ class DetailsPage(
      * of leaving the lower part of the details page blank.
      */
     private fun loadSuggestions(r: LoadResponse) {
-        if (ContentFilter.filter(r.recommendations.orEmpty()).isNotEmpty()) return
+        if (com.lagradost.cloudstream3.linux.ContentFilter.filter(r.recommendations.orEmpty()).isNotEmpty()) return
         suggestionsJob?.cancel()
         suggestionsJob = ui.launch {
             val seen = linkedSetOf<String>()
@@ -263,7 +263,7 @@ class DetailsPage(
             for (section in api.mainPage.take(4)) {
                 val page = Engine.homePage(api, section, 1) ?: continue
                 for (row in page.items) {
-                    for (item in ContentFilter.filter(row.list)) {
+                    for (item in com.lagradost.cloudstream3.linux.ContentFilter.filter(row.list)) {
                         if (item.url != url && seen.add(item.url)) found += item
                         if (found.size >= 20) break
                     }
