@@ -158,7 +158,7 @@ object Engine {
             response
         } catch (t: Throwable) {
             System.err.println("I/providers: ${api.name} / ${section.name} page ${page} failed after ${(System.nanoTime() - started) / 1_000_000} ms")
-            PersonalFeatures.recordProvider(api.name, "Home", (System.nanoTime() - started) / 1_000_000, false, t.message)
+            PersonalFeatures.recordProvider(api.name, "Home", (System.nanoTime() - started) / 1_000_000, false, t.javaClass.simpleName)
             log(api, "home '${section.name}'", t)
             homeFailures[api.name] = t.javaClass.name + ": " + (t.message ?: "(no message)")
             System.err.println("E/provider-home: " + api.name + " / " + section.name + ": " + homeFailures[api.name])
@@ -262,7 +262,7 @@ object Engine {
                 true
             }
             s.complete = error == null && finished != null && found > 0
-            PersonalFeatures.recordProvider(api.name, "Load links", (System.nanoTime() - now) / 1_000_000, s.complete, error?.message ?: if (finished == null) "timeout" else if (found == 0) "no sources" else null)
+            PersonalFeatures.recordProvider(api.name, "Load links", (System.nanoTime() - now) / 1_000_000, s.complete, error?.javaClass?.simpleName ?: if (finished == null) "timeout" else if (found == 0) "no sources" else null)
             s.done = true
             add(LinkEvent.Done(error, timedOut = finished == null))
         }
