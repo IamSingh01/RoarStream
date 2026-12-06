@@ -76,6 +76,7 @@ class PosterCard(
     rating: (suspend () -> String?)? = null,
     api: MainAPI? = null,
     private val menuItem: SearchResponse? = null,
+    private val menuAction: ((Node) -> Unit)? = null,
     onOpen: () -> Unit,
 ) : VBox() {
     init {
@@ -122,8 +123,11 @@ class PosterCard(
             children += Region().apply { styleClass += "poster-ring"; setMinSize(width, height) }
         }
         roundedClip(frame, 10.0)
-        api?.let { provider ->
-            frame.children += cardMenuButton { anchor -> menuItem?.let { showPosterCardMenu(anchor, provider, it, onOpen) } }
+        val menuHandler: ((Node) -> Unit)? = menuAction ?: api?.let { provider ->
+            { anchor -> menuItem?.let { showPosterCardMenu(anchor, provider, it, onOpen) } }
+        }
+        menuHandler?.let { handler ->
+            frame.children += cardMenuButton(handler)
                 .also { StackPane.setAlignment(it, Pos.TOP_RIGHT); StackPane.setMargin(it, javafx.geometry.Insets(8.0)) }
         }
         val name = label(title, "poster-title").apply {
@@ -174,9 +178,12 @@ fun cardMenuButton(action: (Node) -> Unit): Button = Button().apply {
     setOnMouseClicked { it.consume() }
 }
 
-private fun showPosterCardMenu(anchor: Node, api: MainAPI, item: SearchResponse, onOpen: () -> Unit) {
+private fun showPosterCardMenu(anchor: Node, api: MainAPI, item: SearchResponse, onOpen: () -> Unit) =
+    showTitleCardMenu(anchor, api, item.url, item.name, item.posterUrl, onOpen)
+
+fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, posterUrl: String?, onOpen: () -> Unit) {
     val downloads = com.lagradost.cloudstream3.linux.Downloads.all()
-        .filter { it.apiName == api.name && it.url == item.url }
+        .filter { it.apiName == api.name && it.url == url }
     val active = downloads.firstOrNull {
         it.state == com.lagradost.cloudstream3.linux.Downloads.State.RUNNING ||
             it.state == com.lagradost.cloudstream3.linux.Downloads.State.QUEUED ||
@@ -184,22 +191,22 @@ private fun showPosterCardMenu(anchor: Node, api: MainAPI, item: SearchResponse,
     }
     val done = downloads.firstOrNull { it.state == com.lagradost.cloudstream3.linux.Downloads.State.DONE }
     val failed = downloads.firstOrNull { it.state == com.lagradost.cloudstream3.linux.Downloads.State.FAILED }
-    val watched = com.lagradost.cloudstream3.linux.Library.titleStamp(item.name) == "WATCHED"
+    val watched = com.lagradost.cloudstream3.linux.Library.titleStamp(name) == "WATCHED"
     val rows = mutableListOf<Node>()
     rows += Popover.row(icon(Icons.OPEN, 18.0), "Open") { onOpen() }
     rows += Popover.row(icon(if (watched) Icons.REFRESH else Icons.CHECK, 18.0),
         if (watched) "Mark as unwatched" else "Mark as watched") {
         ui.launch {
-            val response = runCatching { com.lagradost.cloudstream3.linux.Engine.load(api, item.url) }.getOrNull()
+            val response = runCatching { com.lagradost.cloudstream3.linux.Engine.load(api, url) }.getOrNull()
             val playables = response?.let { com.lagradost.cloudstream3.linux.Engine.playables(it) }.orEmpty()
             if (response == null || playables.isEmpty()) {
                 Toasts.show("Couldn't load this title to update its watched status")
             } else if (watched) {
-                com.lagradost.cloudstream3.linux.Library.markUnwatched(api.name, item.url, playables.map { it.data })
+                com.lagradost.cloudstream3.linux.Library.markUnwatched(api.name, url, playables.map { it.data })
                 Toasts.show("Marked as unwatched")
             } else {
                 com.lagradost.cloudstream3.linux.Library.markWatched(api.name, item.url, response.name,
-                    response.posterUrl ?: item.posterUrl,
+                    response.posterUrl ?: posterUrl,
                     playables.map { it.data to (if (playables.size > 1) it.label else null) })
                 Toasts.show("Marked as watched")
             }
@@ -229,13 +236,13 @@ private fun showPosterCardMenu(anchor: Node, api: MainAPI, item: SearchResponse,
             }
         }
         else -> rows += Popover.row(icon(Icons.DOWNLOAD, 18.0),
-            if (item.type == com.lagradost.cloudstream3.TvType.Movie || item.type == com.lagradost.cloudstream3.TvType.AnimeMovie) "Download" else "Download episodes…") {
+            "Download") {
             ui.launch {
                 val response = runCatching { com.lagradost.cloudstream3.linux.Engine.load(api, item.url) }.getOrNull()
                 val playables = response?.let { com.lagradost.cloudstream3.linux.Engine.playables(it) }.orEmpty()
                 when {
                     response == null || playables.isEmpty() -> Toasts.show("No downloadable item was found")
-                    playables.size > 1 -> Nav.open(api, item)
+                    playables.size > 1 -> Nav.open(api, url, name, posterUrl)
                     else -> DownloadsUi.start(api, response, playables.first())
                 }
             }
