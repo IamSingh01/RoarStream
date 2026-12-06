@@ -238,7 +238,7 @@ fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, pos
         else -> rows += Popover.row(icon(Icons.DOWNLOAD, 18.0),
             "Download") {
             ui.launch {
-                val response = runCatching { com.lagradost.cloudstream3.linux.Engine.load(api, item.url) }.getOrNull()
+                val response = runCatching { com.lagradost.cloudstream3.linux.Engine.load(api, url) }.getOrNull()
                 val playables = response?.let { com.lagradost.cloudstream3.linux.Engine.playables(it) }.orEmpty()
                 when {
                     response == null || playables.isEmpty() -> Toasts.show("No downloadable item was found")
