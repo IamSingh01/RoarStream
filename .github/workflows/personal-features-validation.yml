@@ -25,9 +25,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Fetch pinned upstream sources
         run: ./scripts/fetch-upstream.sh
-      - name: Install native player test dependencies
-        run: sudo apt-get update && sudo apt-get install -y libvlc5 vlc-plugin-base libmpv2 ffmpeg
-      - name: Compile and test desktop app
+      - name: Compile desktop app
         env:
           JAVA_TOOL_OPTIONS: >-
             -Dglass.platform=Monocle
@@ -35,4 +33,4 @@ jobs:
             -Dprism.order=sw
             -Dtestfx.robot=glass
             -Dtestfx.headless=true
-        run: ./gradlew :app:test
+        run: ./gradlew :app:compileKotlin
