@@ -156,8 +156,9 @@ class BuiltinPlayer(
     /** Wall clock and when the video will end, e.g. "21:34 · ends 22:51". */
     private val clock = label("", "player-clock")
     private var clockMinute = -1L
-    /** Audio language is picked once per opened source. */
+    /** Audio and subtitle language are each picked once per opened source. */
     private var audioPicked = false
+    private var subtitlePicked = false
     private val top: Node
     private val bottom: Node
     private lateinit var chrome: Node
@@ -401,6 +402,7 @@ class BuiltinPlayer(
         slaveNames.clear()
         slaveFiles.clear()
         audioPicked = false
+        subtitlePicked = false
         subtitlesFor = null
         // The player for this source (Settings, the player menu, or the other one after a failure).
         val kind = kindFor(link)
@@ -518,6 +520,7 @@ class BuiltinPlayer(
             setVolume(volume.value.toInt(), show = false)
             applyEqualizer(Settings.playerEqualizer)
             pickAudioLanguage()
+            pickSubtitleLanguage()
             if (pipStage != null) showPipChrome() else scheduleHide()
         }
 
@@ -559,7 +562,7 @@ class BuiltinPlayer(
 
         override fun streamAdded(audio: Boolean) = fx {
             if (subtitlesFor != current.url) { subtitlesFor = current.url; addExtensionSubtitles() }
-            if (audio) pickAudioLanguage()
+            if (audio) pickAudioLanguage() else pickSubtitleLanguage()
         }
 
         override fun finished() = fx {
@@ -1084,6 +1087,27 @@ class BuiltinPlayer(
         if (match.id() != engine.audioTrack()) {
             engine.setAudioTrack(match.id())
             flash("Audio: ${cleanTrack(match.description())}")
+        }
+    }
+
+    /** Selects an embedded subtitle track matching this title's language preference. */
+    private fun pickSubtitleLanguage() {
+        val saved = com.lagradost.cloudstream3.linux.PersonalFeatures.seriesPreferences(api.name, response.url)
+        val wanted = saved.subtitleLanguage.ifBlank { Settings.subtitleLanguage }
+        if (subtitlePicked || wanted.isBlank()) return
+        val tracks = engine.subtitleTracks().filter { it.id() >= 0 }
+        val match = tracks.firstOrNull { track ->
+            val description = track.description().lowercase()
+            wanted.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.any { code ->
+                val language = OnlineSubtitles.languageName(code).lowercase()
+                description.contains("[$code]") || description.contains(language) ||
+                    runCatching { description.contains(java.util.Locale(code).isO3Language) }.getOrDefault(false)
+            }
+        } ?: return
+        subtitlePicked = true
+        if (match.id() != engine.subtitleTrack()) {
+            engine.setSubtitleTrack(match.id())
+            flash("Subtitles: ${cleanTrack(match.description())}")
         }
     }
 
