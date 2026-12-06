@@ -83,6 +83,11 @@ object Library {
         return { listeners -= listener }
     }
 
+    /** Notify profile-owned library screens after a cloud restore or external merge. */
+    fun notifyChanged() {
+        listeners.forEach { it() }
+    }
+
     private inline fun <reified T> read(key: String, default: T): T =
         prefs.getString(key, null)?.let { runCatching { mapper.readValue<T>(it) }.getOrNull() } ?: default
 
