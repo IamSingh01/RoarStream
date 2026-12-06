@@ -205,8 +205,10 @@ object Library {
         val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values
         return history().groupBy { normalizedTitle(it.name) }.values.mapNotNull { entries ->
             val entry = entries.maxByOrNull { it.updatedAt } ?: return@mapNotNull null
-            val continuing = !entry.finished
             val matchingCatalogs = catalogs.filter { normalizedTitle(it.title) == normalizedTitle(entry.name) }
+            // Movies have no episode label and no saved series catalogue; keep this page series-only.
+            if (entries.none { !it.episodeLabel.isNullOrBlank() } && matchingCatalogs.isEmpty()) return@mapNotNull null
+            val continuing = !entry.finished
             if (continuing) {
                 val catalog = matchingCatalogs.firstOrNull { catalog ->
                     catalog.episodes.any { it.apiName.equals(entry.apiName, true) && it.data == entry.episodeData }
