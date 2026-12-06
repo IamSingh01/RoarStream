@@ -66,7 +66,7 @@ class TopBar(private val window: AppWindow) : VBox() {
     fun render() {
         val kids = Profiles.isKids
         tabs.children.setAll(
-            listOf(Tab.HOME, Tab.LIVE, Tab.LIBRARY)
+            listOf(Tab.HOME, Tab.LIVE, Tab.WHATS_NEW, Tab.LIBRARY)
                 .filter { (!kids || it.forKids) && (it != Tab.LIVE || com.lagradost.cloudstream3.linux.LiveTv.availableToProfile) }
                 .map { item ->
                     label(item.label, "nav-tab").apply {
