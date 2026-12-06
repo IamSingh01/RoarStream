@@ -56,6 +56,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         val stats = PersonalFeatures.watchStatistics()
         val cache = PersonalFeatures.cacheReport()
         val issues = PersonalFeatures.checkLibrary()
+        val calendar = Library.episodeCalendar()
         val bookmarks = Library.bookmarks()
         val collections = PersonalFeatures.collectionsSnapshot()
         val previousCollection = selectedCollection.value
@@ -79,6 +80,17 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         val topProviders = stats.topProviders.joinToString("  ·  ") { "${it.key} (${it.value})" }.ifBlank { "No history yet" }
         val healthRows = if (issues.isEmpty()) listOf(row("No issues found", "The saved list and playback history passed the available local checks.")) else
             issues.take(100).map { row(it.kind + " · " + it.title, it.detail) }
+        val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy").withZone(ZoneId.systemDefault())
+        val calendarRows = if (calendar.isEmpty()) listOf(row("No episode updates yet",
+            "New episodes appear after a provider catalogue is refreshed for a show in your watch history.")) else calendar.map { entry ->
+            val code = listOfNotNull(entry.episode.season?.let { "S$it" }, entry.episode.episode?.let { "E$it" }).joinToString("")
+            val episodeName = listOf(code, entry.episode.name.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Episode" }
+            val date = if (entry.newlyDetected && entry.detectedAt > 0) "Detected ${dateFormat.format(Instant.ofEpochMilli(entry.detectedAt))}" else "Next unwatched"
+            hbox(12.0, vbox(3.0, label(entry.title, "bold"), label("$episodeName  ·  ${entry.provider}  ·  $date", "muted", "small")),
+                spacer(), button("Open show", Icons.OPEN, "btn-ghost", "btn-small") {
+                    Nav.open(entry.watchEntry.apiName, entry.watchEntry.url, entry.watchEntry.name, entry.watchEntry.posterUrl)
+                })
+        }
 
         val collectionRows = collections.map { c ->
             val entryRows = c.entries.map { entry ->
@@ -128,6 +140,9 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                 collectionControls, addControls,
                 if (collectionRows.isEmpty()) row("No collections yet", "Create your first collection above.")
                 else VBox(8.0, *collectionRows.toTypedArray())),
+            section("Episode calendar",
+                row("Newly detected and next unwatched episodes", "Provider catalogues do not supply reliable scheduled air dates. New-release dates show when RoarStream first observed an episode; next-up entries follow the provider's episode order."),
+                VBox(8.0, *calendarRows.toTypedArray())),
             section("Library health checker",
                 row("${issues.size} issue(s) found", "Checks duplicate saved titles, missing poster URLs, duplicate history records and unusual playback progress."),
                 VBox(8.0, *healthRows.toTypedArray())),
