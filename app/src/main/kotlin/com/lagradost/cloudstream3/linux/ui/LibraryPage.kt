@@ -72,7 +72,7 @@ class LibraryPage : StackPane(), Refreshable {
                     menuAction = provider?.let { source ->
                         { anchor -> showTitleCardMenu(anchor, source, b.url, b.name, b.posterUrl, onOpen = {
                             Nav.open(b.apiName, b.url, b.name, b.posterUrl)
-                        }) }
+                        }, showDownload = false) }
                     },
                 ) { Nav.open(b.apiName, b.url, b.name, b.posterUrl) }
             }
