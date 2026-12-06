@@ -89,7 +89,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                 else -> "Some failures"
             }
             val detail = if (p == null) "No provider calls recorded yet" else
-                "$status  ·  ${p.requests} requests  ·  ${p.successes} ok  ·  ${p.failures} failed\nAverage ${p.averageMs} ms  ·  P95 ${p.p95Ms} ms  ·  Last used ${relative(p.lastAt)}"
+                "$status  ·  ${p.requests} requests  ·  ${p.successes} ok  ·  ${p.failures} failed\nAverage ${p.averageMs} ms  ·  P95 ${p.p95Ms} ms  ·  Last used ${relative(p.lastAt)}  ·  Last success ${p.lastSuccessAt?.let(::relative) ?: "never"}"
             hbox(10.0, vbox(3.0, label(name, "bold"), label("$status  ·  Priority ${PersonalFeatures.providerPriority(name)}", "muted", "small"),
                 label(detail, "muted", "small").apply { isWrapText = true }), spacer(),
                 button(if (enabled) "Disable" else "Enable", null, "btn-ghost", "btn-small") {
