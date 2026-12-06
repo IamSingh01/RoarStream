@@ -1,11 +1,7 @@
 package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.Library
-import com.lagradost.cloudstream3.linux.Engine
-import com.lagradost.cloudstream3.TvSeriesLoadResponse
-import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.linux.NextEpisodeUpdate
-import com.lagradost.cloudstream3.linux.NewEpisodeUpdate
 import javafx.geometry.Pos
 import javafx.scene.Node
 import javafx.scene.image.ImageView
@@ -110,8 +106,8 @@ class WhatsNewPage : StackPane(), Refreshable {
                 button(if (update.continuing) "Resume" else "Open show", Icons.PLAY, "btn-primary") {
                     Nav.open(entry.apiName, entry.url, entry.name, entry.posterUrl)
                 },
-                button("Remove", Icons.TRASH, "btn-ghost") {
-                    Library.removeHistory(entry.apiName, entry.url)
+                button("Remove", Icons.DELETE, "btn-ghost") {
+                    Library.removeShowFromHistory(entry.name)
                     render()
                 },
             ),
