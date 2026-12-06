@@ -77,6 +77,7 @@ class PosterCard(
     api: MainAPI? = null,
     private val menuItem: SearchResponse? = null,
     private val menuAction: ((Node) -> Unit)? = null,
+    private val showDownloadInMenu: Boolean = true,
     onOpen: () -> Unit,
 ) : VBox() {
     init {
@@ -124,7 +125,7 @@ class PosterCard(
         }
         roundedClip(frame, 10.0)
         val menuHandler: ((Node) -> Unit)? = menuAction ?: api?.let { provider ->
-            { anchor -> menuItem?.let { showPosterCardMenu(anchor, provider, it, onOpen) } }
+            { anchor -> menuItem?.let { showPosterCardMenu(anchor, provider, it, onOpen, showDownloadInMenu) } }
         }
         menuHandler?.let { handler ->
             frame.children += cardMenuButton(handler)
@@ -141,7 +142,7 @@ class PosterCard(
     }
 
     companion object {
-        fun of(item: SearchResponse, api: MainAPI? = null, onOpen: () -> Unit) = PosterCard(
+        fun of(item: SearchResponse, api: MainAPI? = null, showDownloadInMenu: Boolean = true, onOpen: () -> Unit) = PosterCard(
             item.name, item.posterUrl, item.posterHeaders,
             topLeft = item.score?.toDouble(10)?.takeIf { it > 0 }?.let { "★ %.1f".format(it) },
             topRight = qualityText(item.quality),
@@ -152,6 +153,7 @@ class PosterCard(
             } else null,
             api = api,
             menuItem = item,
+            showDownloadInMenu = showDownloadInMenu,
             onOpen = onOpen,
         )
     }
@@ -178,10 +180,10 @@ fun cardMenuButton(action: (Node) -> Unit): Button = Button().apply {
     setOnMouseClicked { it.consume() }
 }
 
-private fun showPosterCardMenu(anchor: Node, api: MainAPI, item: SearchResponse, onOpen: () -> Unit) =
-    showTitleCardMenu(anchor, api, item.url, item.name, item.posterUrl, onOpen)
+private fun showPosterCardMenu(anchor: Node, api: MainAPI, item: SearchResponse, onOpen: () -> Unit, showDownload: Boolean) =
+    showTitleCardMenu(anchor, api, item.url, item.name, item.posterUrl, onOpen, showDownload)
 
-fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, posterUrl: String?, onOpen: () -> Unit) {
+fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, posterUrl: String?, onOpen: () -> Unit, showDownload: Boolean = true) {
     val downloads = com.lagradost.cloudstream3.linux.Downloads.all()
         .filter { it.apiName == api.name && it.url == url }
     val active = downloads.filter {
@@ -212,8 +214,9 @@ fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, pos
             }
         }
     }
-    rows += Popover.separator()
-    when {
+    if (showDownload) {
+        rows += Popover.separator()
+        when {
         active.isNotEmpty() -> rows += Popover.row(icon(Icons.CLOSE, 18.0), "Cancel download") {
             active.forEach { com.lagradost.cloudstream3.linux.Downloads.delete(it.id) }
             Toasts.show("Cancelled ${active.size} download(s)")
@@ -246,6 +249,7 @@ fun showTitleCardMenu(anchor: Node, api: MainAPI, url: String, name: String, pos
                     else -> DownloadsUi.start(api, response, playables.first())
                 }
             }
+        }
         }
     }
     Popover.show(anchor, Popover.panel(*rows.toTypedArray()))
