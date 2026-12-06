@@ -53,6 +53,13 @@ data class EpisodeCatalog(
     val updatedAt: Long,
 )
 
+data class NewEpisodeUpdate(
+    val title: String,
+    val provider: String,
+    val episodes: List<CatalogEpisode>,
+    val watchEntry: WatchEntry,
+)
+
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class Progress(val position: Double, val duration: Double)
 
@@ -176,6 +183,21 @@ object Library {
         val newKeys = (newlyAdded + previous?.newEpisodeKeys.orEmpty().filter { it in currentKeys }).distinct()
         catalogs[key] = EpisodeCatalog(title, provider, episodes.distinctBy { it.key }, newKeys, System.currentTimeMillis())
         write("episode_catalogs", catalogs)
+    }
+
+    /** New episodes discovered in catalogues for shows present in the user's watch history. */
+    fun newEpisodeUpdates(): List<NewEpisodeUpdate> {
+        val watchedTitles = history().associateBy { normalizedTitle(it.name) }
+        return read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values.mapNotNull { catalog ->
+            val entry = watchedTitles[normalizedTitle(catalog.title)] ?: return@mapNotNull null
+            val keys = catalog.newEpisodeKeys.toSet()
+            val fresh = catalog.episodes.filter { episode ->
+                episode.key in keys && !isWatched(episode.apiName, episode.data)
+            }.sortedWith(compareBy({ it.season ?: Int.MAX_VALUE }, { it.episode ?: Int.MAX_VALUE }))
+            fresh.takeIf { it.isNotEmpty() }?.let {
+                NewEpisodeUpdate(catalog.title, catalog.provider, it, entry)
+            }
+        }.sortedByDescending { it.watchEntry.updatedAt }
     }
 
     fun hasNewEpisodes(title: String): Boolean {
