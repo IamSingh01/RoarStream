@@ -85,6 +85,7 @@ object Library {
 
     /** Notify profile-owned library screens after a cloud restore or external merge. */
     fun notifyChanged() {
+        stampIndex = null
         listeners.forEach { it() }
     }
 
