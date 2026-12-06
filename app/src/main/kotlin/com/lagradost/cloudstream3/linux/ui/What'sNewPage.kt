@@ -85,12 +85,12 @@ class WhatsNewPage : StackPane(), Refreshable {
     private fun nextCard(update: NextEpisodeUpdate): Node {
         val entry = update.watchEntry
         val image = ImageView()
-        Images.load(image, entry.posterUrl, 96.0, 136.0)
+        Images.load(image, entry.posterUrl, 112.0, 158.0)
         val art = StackPane(image).apply {
             styleClass += "poster-frame"
-            setMinSize(96.0, 136.0)
-            setMaxSize(96.0, 136.0)
-            roundedClip(this, 9.0)
+            setMinSize(112.0, 158.0)
+            setMaxSize(112.0, 158.0)
+            roundedClip(this, 12.0)
         }
         val episode = update.episode
         val code = episode?.let {
@@ -115,13 +115,13 @@ class WhatsNewPage : StackPane(), Refreshable {
             label(update.title, "h3"),
             label(detail, "bold"),
             label(update.provider, "muted", "small"),
-            label(if (update.continuing) "CONTINUE WATCHING" else "UP NEXT", "tag"),
+            label(if (update.continuing) "CONTINUE WATCHING" else "UP NEXT", if (update.continuing) "tag accent" else "tag"),
         )
-        return hbox(18.0, art, info, spacer(), actions).apply {
+        return hbox(20.0, art, info, spacer(), actions).apply {
             alignment = Pos.CENTER_LEFT
-            styleClass += "section"
+            styleClass += "card"
             maxWidth = Double.MAX_VALUE
-            pad(14.0)
+            pad(18.0)
         }
     }
 }
