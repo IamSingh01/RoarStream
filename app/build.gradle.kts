@@ -266,6 +266,20 @@ val packageMac by tasks.registering(Exec::class) {
     })
 }
 
+// Google Drive backup: client credentials are supplied by the build environment (GitHub Actions secrets).
+val cloudConfig = tasks.register("cloudConfig") {
+    val out = layout.buildDirectory.dir("generated/cloud")
+    val id = providers.environmentVariable("GOOGLE_CLIENT_ID").orElse("")
+    val secret = providers.environmentVariable("GOOGLE_CLIENT_SECRET").orElse("")
+    inputs.property("id", id)
+    inputs.property("secret", secret)
+    outputs.dir(out)
+    doLast {
+        out.get().file("stream-goat-cloud.properties").asFile.apply { parentFile.mkdirs() }
+            .writeText("GOOGLE_CLIENT_ID=${id.get()}\\nGOOGLE_CLIENT_SECRET=${secret.get()}\\n")
+    }
+}
+
 // Update patches (Boot.java, Updates): which build this is, and the certificate patches must be signed with
 // (the GitHub builds export it from the signing key: ROARSTREAM_UPDATE_CERT; without it patches are off).
 val updateConfig = tasks.register("updateConfig") {
@@ -281,4 +295,4 @@ val updateConfig = tasks.register("updateConfig") {
         cert.get().takeIf { it.isNotBlank() }?.let(::file)?.takeIf { it.isFile }?.copyTo(dir.resolve("roarstream-update.pem"))
     }
 }
-sourceSets.main { resources.srcDir(updateConfig) }
+sourceSets.main { resources.srcDir(cloudConfig); resources.srcDir(updateConfig) }
