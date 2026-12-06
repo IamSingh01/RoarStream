@@ -225,7 +225,10 @@ object Library {
                         (it.season!! > (entry.episodeLabel?.let { label -> Regex("S(\\d+)", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.toIntOrNull() } ?: 0) ||
                          (it.season == (entry.episodeLabel?.let { label -> Regex("S(\\d+)", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.toIntOrNull() }) &&
                           it.episode!! > (entry.episodeLabel?.let { label -> Regex("E(\\d+)", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.toIntOrNull() } ?: 0))) }
-                if (next == null && catalog == null) return@mapNotNull null
+                // A completed title belongs in the queue only when a genuinely unwatched
+                // episode remains. Keeping a null-episode row here made fully watched
+                // seasons appear as "Open the show to load its episode list".
+                if (next == null) return@mapNotNull null
                 NextEpisodeUpdate(entry.name, catalog?.provider ?: entry.apiName, next, entry, false)
             }
         }.sortedByDescending { it.watchEntry.updatedAt }
