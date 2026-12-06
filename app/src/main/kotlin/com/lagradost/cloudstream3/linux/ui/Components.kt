@@ -77,7 +77,7 @@ class PosterCard(
     api: MainAPI? = null,
     private val menuItem: SearchResponse? = null,
     private val menuAction: ((Node) -> Unit)? = null,
-    private val showDownloadInMenu: Boolean = true,
+    private val showDownloadInMenu: Boolean = false,
     onOpen: () -> Unit,
 ) : VBox() {
     init {
