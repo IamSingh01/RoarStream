@@ -215,6 +215,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     override fun topBarActions(): List<Node> = listOf(
         refreshButton,
         sourceButton,
+        button("Episodes", null, "btn-ghost", "btn-small") {
+            Nav.window.push(EpisodeCalendarPage())
+        },
         Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) },
         homeSearchRow,
     )
