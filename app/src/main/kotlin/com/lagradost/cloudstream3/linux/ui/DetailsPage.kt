@@ -218,9 +218,18 @@ class DetailsPage(
         }
         val trailer = extra?.trailer?.takeIf { Metadata.extras }?.let { t -> button("Trailer", Icons.PLAY_CIRCLE, "btn-ghost") { openUrl(t) }.tooltip("Opens on YouTube") }
         val download = playables.singleOrNull()?.takeIf { api !is com.lagradost.cloudstream3.linux.OfflineApi }?.let { DownloadsUi.button(api, r, it) }
+        val seriesSettingsButton = button(
+            if (com.lagradost.cloudstream3.linux.PersonalFeatures.isFeatureNew("playback")) "Series settings · NEW" else "Series settings",
+            Icons.SETTINGS, "btn-ghost") {
+            com.lagradost.cloudstream3.linux.PersonalFeatures.markFeatureSeen("playback")
+            Nav.window.push(PersonalDashboardPage("playback", initialProvider = api.name, initialUrl = url))
+        }.apply {
+            isDisable = !bookmarked
+            tooltip(if (bookmarked) "Audio and subtitle preferences for this series" else "Add this title to your Library to configure per-series preferences")
+        }
         val actions = FlowPane(10.0, 10.0, *listOfNotNull(playSlot, button("Sources", Icons.MOVIE, "btn-ghost") {
             target()?.let { Playback.open(api, r, it, chooseManually = true) }
-        }.apply { isDisable = playables.isEmpty() }, trailer, download, watchedButton, bookmarkButton).toTypedArray()).apply { alignment = Pos.CENTER_LEFT; maxWidth = 900.0 }
+        }.apply { isDisable = playables.isEmpty() }, trailer, download, watchedButton, bookmarkButton, seriesSettingsButton).toTypedArray()).apply { alignment = Pos.CENTER_LEFT; maxWidth = 900.0 }
 
         val logo = (r.logoUrl ?: extra?.logo?.takeIf { Metadata.artwork })?.let { url ->
             ImageView(javafx.scene.image.Image(url, 880.0, 280.0, true, true, true)).apply { isPreserveRatio = true; fitWidth = 440.0; fitHeight = 140.0 }
