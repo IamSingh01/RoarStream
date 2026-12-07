@@ -1,19 +1,21 @@
 package com.lagradost.cloudstream3.linux.ui
 
-import com.lagradost.cloudstream3.linux.EpisodeCalendarEntry
 import com.lagradost.cloudstream3.linux.Library
-import javafx.application.Platform
 import javafx.scene.Node
+import javafx.scene.layout.GridPane
 import javafx.scene.layout.StackPane
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
 
-/** Lightweight, on-demand view of locally detected and next-up episodes. */
+/** On-demand calendar shell. Dates are only populated when providers supply actual air dates. */
 class EpisodeCalendarPage : StackPane(), Refreshable, Disposable {
-    private val body = vbox(12.0)
-    private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy").withZone(ZoneId.systemDefault())
-    private val unsubscribe: () -> Unit
+    private val body = vbox(18.0)
+    private var month = YearMonth.now()
+    private val monthLabel = label("", "h2")
+    private val schedule = GridPane().apply { hgap = 8.0; vgap = 8.0 }
+    private val queue = vbox(10.0)
 
     init {
         val page = vbox(18.0,
@@ -21,52 +23,64 @@ class EpisodeCalendarPage : StackPane(), Refreshable, Disposable {
                 button(null, Icons.BACK, "btn-ghost") { Nav.window.back() },
                 label("Episode Calendar", "h2"),
                 spacer(),
+                button(null, Icons.CHEVRON_LEFT, "btn-ghost") { month = month.minusMonths(1); render() },
+                monthLabel,
+                button(null, Icons.CHEVRON_RIGHT, "btn-ghost") { month = month.plusMonths(1); render() },
                 button("Refresh", Icons.REFRESH, "btn-ghost", "btn-small") { render() }),
             body
         ).pad(22.0, 36.0, 42.0, 36.0)
         children += pageScroll(page)
-        unsubscribe = Library.onChange {
-            Platform.runLater { if (scene != null) render() }
-        }
         render()
     }
 
     override fun onShow() = render()
-    override fun dispose() = unsubscribe()
+    override fun dispose() = Unit
 
     private fun render() {
-        val entries = Library.episodeCalendar()
-        val detected = entries.filter { it.newlyDetected && it.detectedAt > 0 }
-        val nextUp = entries.filterNot { it.newlyDetected && it.detectedAt > 0 }
-        body.children.setAll(
-            section("New episodes", if (detected.isEmpty()) {
-                listOf(row("No new episodes detected", "New episodes appear here after you open and refresh a saved series."))
-            } else detected.map { episodeRow(it, "Detected ${dateFormat.format(Instant.ofEpochMilli(it.detectedAt))}") }),
-            section("Next up", if (nextUp.isEmpty()) {
-                listOf(row("Nothing queued", "Your next unwatched episodes will appear here when available."))
-            } else nextUp.map { episodeRow(it, "Next unwatched") })
-        )
-    }
-
-    private fun episodeRow(entry: EpisodeCalendarEntry, date: String): Node {
-        val code = listOfNotNull(entry.episode.season?.let { "S$it" }, entry.episode.episode?.let { "E$it" }).joinToString("")
-        val subtitle = listOf(code, entry.episode.name.orEmpty(), entry.provider, date)
-            .filter { it.isNotBlank() }.joinToString(" · ")
-        return hbox(12.0,
-            vbox(4.0, label(entry.title, "bold"), label(subtitle, "muted", "small")),
-            spacer(),
-            button("Open", Icons.OPEN, "btn-ghost", "btn-small") {
-                Nav.open(entry.watchEntry.apiName, entry.watchEntry.url, entry.watchEntry.name, entry.watchEntry.posterUrl)
+        monthLabel.text = month.month.getDisplayName(TextStyle.FULL, Locale.getDefault()) + " " + month.year
+        schedule.children.clear()
+        val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        weekdays.forEachIndexed { col, day ->
+            schedule.add(label(day, "muted", "small"), col, 0)
+        }
+        val firstOffset = month.atDay(1).dayOfWeek.value - 1
+        val days = month.lengthOfMonth()
+        for (day in 1..days) {
+            val index = firstOffset + day - 1
+            val cell = StackPane(label(day.toString(), "bold")).apply {
+                styleClass += "card"
+                minWidth = 54.0
+                minHeight = 48.0
+                maxWidth = Double.MAX_VALUE
+                maxHeight = Double.MAX_VALUE
             }
+            schedule.add(cell, index % 7, 1 + index / 7)
+        }
+        val upcoming = Library.nextEpisodeUpdates().filter { !it.continuing && it.episode != null }
+        val noDates = vbox(5.0,
+            label("No scheduled releases for this month", "bold"),
+            label("Your providers currently supply episode numbers and titles, but no reliable air dates. RoarStream won't guess dates or show old episodes as upcoming.", "muted", "small").apply { isWrapText = true }
+        ).apply { styleClass += "card"; pad(16.0, 18.0) }
+        queue.children.setAll(
+            label("NEXT UNWATCHED", "section-label"),
+            if (upcoming.isEmpty()) label("Nothing queued", "muted") else vbox(8.0, *upcoming.map { update ->
+                val ep = update.episode!!
+                val code = listOfNotNull(ep.season?.let { "S$it" }, ep.episode?.let { "E$it" }).joinToString("")
+                hbox(12.0,
+                    vbox(4.0, label(update.title, "bold"),
+                        label(listOf(code, ep.name.orEmpty(), update.provider).filter { it.isNotBlank() }.joinToString(" · "), "muted", "small")),
+                    spacer(),
+                    button("Open", Icons.OPEN, "btn-ghost", "btn-small") {
+                        Nav.open(update.watchEntry.apiName, update.watchEntry.url, update.watchEntry.name, update.watchEntry.posterUrl)
+                    }
+                )
+            }.toTypedArray())
+        )
+        body.children.setAll(
+            label("RELEASE SCHEDULE", "section-label"),
+            schedule,
+            noDates,
+            queue
         )
     }
-
-    private fun section(title: String, rows: List<Node>): Node =
-        vbox(10.0, label(title.uppercase(), "section-label"), javafx.scene.layout.VBox(8.0, *rows.toTypedArray()).apply {
-            styleClass += "card"
-            pad(14.0, 18.0)
-        })
-
-    private fun row(title: String, detail: String): Node =
-        vbox(3.0, label(title, "bold"), label(detail, "muted", "small").apply { isWrapText = true })
 }
