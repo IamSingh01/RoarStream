@@ -19,7 +19,7 @@ object Backup {
      * Settings stores that hold nothing worth moving (caches, this device's paths), or that belong to this device
      * only: its last crash report (crash).
      */
-    private val skip = Regex("^(WebView|androidx|com\\.google)|cache|^(cloud_backup|crash)$", RegexOption.IGNORE_CASE)
+    private val skip = Regex("^(WebView|androidx|com\\.google)|cache|^(cloud_backup|crash|personal_features(?:@.*)?)$", RegexOption.IGNORE_CASE)
 
     private fun names(): List<String> = File(AppDirs.data, "prefs").listFiles { f -> f.name.endsWith(".json") }
         ?.map { it.name.removeSuffix(".json") }.orEmpty().filterNot { skip.containsMatchIn(it) }.sorted()

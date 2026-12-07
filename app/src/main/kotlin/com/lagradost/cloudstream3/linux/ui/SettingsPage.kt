@@ -970,6 +970,12 @@ class SettingsPage : StackPane(), Refreshable {
             ))
         }
         return listOf(
+            section("Temporary cache",
+                row("Cache usage, cleanup and limits", "Manage temporary cache categories and expiry. Downloaded media remains separate and is never removed by cache cleanup.",
+                    button(if (com.lagradost.cloudstream3.linux.PersonalFeatures.isFeatureNew("cache")) "Manage cache · NEW" else "Manage cache", Icons.STORAGE, "btn-ghost", "btn-small") {
+                        com.lagradost.cloudstream3.linux.PersonalFeatures.markFeatureSeen("cache")
+                        Nav.window.push(PersonalDashboardPage("cache"))
+                    })),
             section("Space used", *rows.toTypedArray()),
             section("Folders",
                 row("App data", AppDirs.data.absolutePath, button("Open", Icons.FOLDER, "btn-ghost", "btn-small") { openFolder(AppDirs.data) }),

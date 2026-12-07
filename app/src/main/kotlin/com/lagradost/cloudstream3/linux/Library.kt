@@ -51,6 +51,7 @@ data class EpisodeCatalog(
     val episodes: List<CatalogEpisode>,
     val newEpisodeKeys: List<String> = emptyList(),
     val updatedAt: Long,
+    val newEpisodeAt: Map<String, Long> = emptyMap(),
 )
 
 data class NewEpisodeUpdate(
@@ -58,6 +59,16 @@ data class NewEpisodeUpdate(
     val provider: String,
     val episodes: List<CatalogEpisode>,
     val watchEntry: WatchEntry,
+)
+
+data class EpisodeCalendarEntry(
+    val title: String,
+    val provider: String,
+    val episode: CatalogEpisode,
+    /** First time this episode was observed in a provider catalogue; zero for inferred next-up entries. */
+    val detectedAt: Long,
+    val watchEntry: WatchEntry,
+    val newlyDetected: Boolean,
 )
 
 data class NextEpisodeUpdate(
@@ -81,6 +92,12 @@ object Library {
     fun onChange(listener: () -> Unit): () -> Unit {
         listeners += listener
         return { listeners -= listener }
+    }
+
+    /** Notify profile-owned library screens after a cloud restore or external merge. */
+    fun notifyChanged() {
+        stampIndex = null
+        listeners.forEach { it() }
     }
 
     private inline fun <reified T> read(key: String, default: T): T =
@@ -107,12 +124,16 @@ object Library {
     fun progress(apiName: String, episodeData: String): Progress? =
         read<Map<String, Progress>>("progress", emptyMap())["$apiName|$episodeData"]
 
+    /** Snapshot of all locally recorded episode progress, keyed by provider and episode data. */
+    fun progressSnapshot(): Map<String, Progress> = read("progress", emptyMap())
+
     @Synchronized
     fun record(entry: WatchEntry) {
         write("history", (listOf(entry) + history().filterNot { it.apiName == entry.apiName && it.url == entry.url }).take(500))
         val progress = read<Map<String, Progress>>("progress", emptyMap()).toMutableMap()
         progress["${entry.apiName}|${entry.episodeData}"] = Progress(entry.position, entry.duration)
         write("progress", progress)
+        PersonalFeatures.recordWatchProgress(entry)
     }
 
     @Synchronized
@@ -176,10 +197,10 @@ object Library {
 
     /** Save each provider's episode catalogue and detect later-numbered episodes. */
     @Synchronized
-    fun recordEpisodeCatalog(title: String, provider: String, episodes: List<CatalogEpisode>) {
-        if (episodes.isEmpty()) return
+    fun recordEpisodeCatalog(title: String, provider: String, episodes: List<CatalogEpisode>): List<CatalogEpisode> {
+        if (episodes.isEmpty()) return emptyList()
         val normalized = normalizedTitle(title)
-        if (normalized.isBlank()) return
+        if (normalized.isBlank()) return emptyList()
         val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).toMutableMap()
         val key = "$normalized|$provider"
         val previous = catalogs[key]
@@ -196,9 +217,16 @@ object Library {
             number > (previousMax[season] ?: 0)
         }.map { it.key }
         val newKeys = (newlyAdded + previous?.newEpisodeKeys.orEmpty().filter { it in currentKeys }).distinct()
-        catalogs[key] = EpisodeCatalog(title, provider, episodes.distinctBy { it.key }, newKeys, System.currentTimeMillis())
+        val updatedAt = System.currentTimeMillis()
+        val detectedAt = previous?.newEpisodeAt.orEmpty().filterKeys { it in newKeys }.toMutableMap()
+        newlyAdded.forEach { detectedAt.putIfAbsent(it, updatedAt) }
+        catalogs[key] = EpisodeCatalog(title, provider, episodes.distinctBy { it.key }, newKeys, updatedAt, detectedAt)
         write("episode_catalogs", catalogs)
+        return episodes.distinctBy { it.key }.filter { it.key in newlyAdded }
     }
+
+    fun episodeCatalogsSnapshot(): List<EpisodeCatalog> =
+        read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values.toList()
 
     /** One queue item per show in History: resume unfinished playback or find its next unwatched episode. */
     fun nextEpisodeUpdates(): List<NextEpisodeUpdate> {
@@ -246,6 +274,32 @@ object Library {
                 NewEpisodeUpdate(catalog.title, catalog.provider, it, entry)
             }
         }.sortedByDescending { it.watchEntry.updatedAt }
+    }
+
+    /** Newly detected releases plus the next unwatched episode for each completed show. */
+    fun episodeCalendar(): List<EpisodeCalendarEntry> {
+        val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values
+        val watchedTitles = history().associateBy { normalizedTitle(it.name) }
+        val discovered = catalogs.flatMap { catalog ->
+            val entry = watchedTitles[normalizedTitle(catalog.title)] ?: return@flatMap emptyList()
+            catalog.episodes.filter { episode ->
+                episode.key in catalog.newEpisodeKeys && !isWatched(episode.apiName, episode.data)
+            }.map { episode ->
+                EpisodeCalendarEntry(catalog.title, catalog.provider, episode,
+                    catalog.newEpisodeAt[episode.key] ?: catalog.updatedAt, entry, true)
+            }
+        }
+        val known = discovered.map { "${it.provider}|${it.episode.data}" }.toSet()
+        val next = nextEpisodeUpdates().mapNotNull { update ->
+            if (update.continuing) return@mapNotNull null
+            val episode = update.episode ?: return@mapNotNull null
+            val key = "${update.provider}|${episode.data}"
+            if (key in known) return@mapNotNull null
+            EpisodeCalendarEntry(update.title, update.provider, episode, 0L, update.watchEntry, false)
+        }
+        return (discovered + next).distinctBy { "${it.provider}|${it.episode.data}" }
+            .sortedWith(compareByDescending<EpisodeCalendarEntry> { it.newlyDetected }
+                .thenByDescending { it.detectedAt }.thenBy { it.title.lowercase() })
     }
 
     fun hasNewEpisodes(title: String): Boolean {
@@ -305,6 +359,17 @@ object Library {
     fun bookmarks(): List<Bookmark> = read<List<Bookmark>>("bookmarks", emptyList()).sortedByDescending { it.addedAt }
 
     fun isBookmarked(apiName: String, url: String) = bookmarks().any { it.apiName == apiName && it.url == url }
+
+    @Synchronized
+    fun updateBookmarkMetadata(apiName: String, url: String, posterUrl: String?) {
+        val current = bookmarks()
+        val updated = current.map { bookmark ->
+            if (bookmark.apiName == apiName && bookmark.url == url)
+                bookmark.copy(posterUrl = posterUrl?.takeIf { it.isNotBlank() } ?: bookmark.posterUrl)
+            else bookmark
+        }
+        if (updated != current) write("bookmarks", updated)
+    }
 
     /** Returns true if the title is now bookmarked. */
     @Synchronized

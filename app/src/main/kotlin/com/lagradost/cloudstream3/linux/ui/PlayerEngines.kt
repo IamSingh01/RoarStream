@@ -66,6 +66,8 @@ interface PlayerEngine {
     fun setSubtitleTrack(id: Int)
     fun subtitleDelay(): Long
     fun setSubtitleDelay(us: Long)
+    /** Apply per-title subtitle presentation. Engines without runtime styling may ignore it. */
+    fun setSubtitleStyle(size: String, color: String, outline: Int, background: Boolean) {}
     /** A subtitle file (SRT or WebVTT); [select] shows it at once. */
     fun addSubtitle(file: File, select: Boolean)
     fun snapshot(file: File): Boolean
@@ -396,6 +398,15 @@ class MpvEngine(private val video: VideoView, private val events: EngineEvents) 
     override fun setSubtitleTrack(id: Int) { set("sid", if (id < 0) "no" else id.toString()) }
     override fun subtitleDelay() = ((prop("sub-delay")?.toDoubleOrNull() ?: 0.0) * 1_000_000).toLong()
     override fun setSubtitleDelay(us: Long) { set("sub-delay", "%.3f".format(java.util.Locale.ROOT, us / 1_000_000.0)) }
+    override fun setSubtitleStyle(size: String, color: String, outline: Int, background: Boolean) {
+        val fontSize = when (size.uppercase()) { "SMALL" -> 36; "LARGE" -> 56; "HUGE" -> 70; else -> 44 }
+        val safeColor = color.takeIf { Regex("#[0-9a-fA-F]{6}").matches(it) } ?: "#FFFFFF"
+        set("sub-font-size", fontSize.toString())
+        set("sub-color", safeColor)
+        set("sub-border-size", (outline.coerceIn(0, 8) * 0.7).toString())
+        set("sub-border-style", if (background) "opaque-box" else "outline")
+        set("sub-back-color", if (background) "#AA000000" else "#00000000")
+    }
     override fun addSubtitle(file: File, select: Boolean) { command("sub-add", file.absolutePath, if (select) "select" else "auto") }
     override fun snapshot(file: File) = command("screenshot-to-file", file.absolutePath, "subtitles") >= 0 && file.isFile
 }

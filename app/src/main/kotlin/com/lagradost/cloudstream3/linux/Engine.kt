@@ -79,14 +79,18 @@ object Engine {
 
     /** Sorted by name: extensions load in parallel, so registration order isn't stable. */
     /** Extensions (and Stremio add-ons) the current profile may use: a kids profile sees only its allowed ones. */
-    fun providers(): List<MainAPI> = allProviders().filter { ContentFilter.allows(it) }
+    fun providers(): List<MainAPI> = allProviders()
+        .filter { ContentFilter.allows(it) && PersonalFeatures.isProviderAvailable(it.name) }
+        .sortedWith(compareByDescending<MainAPI> { PersonalFeatures.providerPriority(it.name) }.thenBy { it.name.lowercase() })
 
     /** Every loaded extension and add-on, whatever the profile. */
     fun allProviders(): List<MainAPI> = (APIHolder.allProviders.withLock { APIHolder.allProviders.toList() } + StremioAddons.apis())
         .onEach { SiteOverrides.apply(it) }
         .sortedBy { it.name.lowercase() }
 
-    fun provider(name: String): MainAPI? = providers().firstOrNull { it.name.equals(name, ignoreCase = true) }
+    fun provider(name: String): MainAPI? = allProviders().firstOrNull {
+        ContentFilter.allows(it) && it.name.equals(name, ignoreCase = true)
+    }
 
     private fun log(api: MainAPI, what: String, t: Throwable) {
         if (t !is CancellationException) System.err.println("W/${api.name}: $what failed: $t")
@@ -101,7 +105,7 @@ object Engine {
      * enabled catalogs in the user's order. Rows arrive as soon as each catalog loads.
      */
     fun home(apis: List<MainAPI>): Flow<HomeSection> = channelFlow {
-        apis.forEachIndexed { p, api ->
+        apis.filter { PersonalFeatures.isProviderAvailable(it.name) }.forEachIndexed { p, api ->
             // A broken provider must never cancel the other providers' Home requests.
             val entries = try {
                 Catalogs.enabled(api)
@@ -145,17 +149,21 @@ object Engine {
     }
 
     suspend fun homePage(api: MainAPI, section: MainPageData, page: Int): HomePageResponse? = withContext(dispatcher) {
+        if (!PersonalFeatures.isProviderAvailable(api.name)) return@withContext null
         val started = System.nanoTime()
         homeFailures.remove(api.name)
         try {
             val response = withTimeoutOrNull(api.getMainPageTimeoutMs ?: DEFAULT_TIMEOUT) {
                 api.getMainPage(page, MainPageRequest(section.name, section.data, section.horizontalImages))
             }
-            System.err.println("I/providers: ${api.name} / ${section.name} page ${page} ${(System.nanoTime() - started) / 1_000_000} ms ${if (response == null) "timeout/empty" else "ok"}")
+            val elapsed = (System.nanoTime() - started) / 1_000_000
+            PersonalFeatures.recordProvider(api.name, "Home", elapsed, response != null, if (response == null) "timeout/empty" else null)
+            System.err.println("I/providers: ${api.name} / ${section.name} page ${page} $elapsed ms ${if (response == null) "timeout/empty" else "ok"}")
             if (response == null) homeFailures[api.name] = "Provider returned no response or timed out"
             response
         } catch (t: Throwable) {
             System.err.println("I/providers: ${api.name} / ${section.name} page ${page} failed after ${(System.nanoTime() - started) / 1_000_000} ms")
+            PersonalFeatures.recordProvider(api.name, "Home", (System.nanoTime() - started) / 1_000_000, false, t.javaClass.simpleName)
             log(api, "home '${section.name}'", t)
             homeFailures[api.name] = t.javaClass.name + ": " + (t.message ?: "(no message)")
             System.err.println("E/provider-home: " + api.name + " / " + section.name + ": " + homeFailures[api.name])
@@ -165,13 +173,16 @@ object Engine {
 
     /** One batch per provider, in completion order. */
     fun search(query: String, apis: List<MainAPI> = providers()): Flow<SearchBatch> = channelFlow {
-        apis.forEach { api ->
+        apis.filter { PersonalFeatures.isProviderAvailable(it.name) }.forEach { api ->
             launch(dispatcher) {
+                val started = System.nanoTime()
                 val batch = try {
                     val response = withTimeout(api.searchTimeoutMs ?: DEFAULT_TIMEOUT) { api.search(query, 1) }
+                    PersonalFeatures.recordProvider(api.name, "Search", (System.nanoTime() - started) / 1_000_000, response != null, if (response == null) "empty response" else null)
                     val results = SearchRelevance.filter(query, response?.items.orEmpty().let(ContentFilter::filter)) { it.name }
                     SearchBatch(api, results, null, response?.hasNext == true)
                 } catch (t: Throwable) {
+                    PersonalFeatures.recordProvider(api.name, "Search", (System.nanoTime() - started) / 1_000_000, false, t.javaClass.simpleName)
                     log(api, "search", t)
                     SearchBatch(api, emptyList(), t)
                 }
@@ -181,7 +192,15 @@ object Engine {
     }
 
     suspend fun load(api: MainAPI, url: String): LoadResponse? = withContext(dispatcher) {
-        withTimeout(api.loadTimeoutMs ?: DEFAULT_TIMEOUT) { api.load(url) }
+        val started = System.nanoTime()
+        try {
+            withTimeout(api.loadTimeoutMs ?: DEFAULT_TIMEOUT) { api.load(url) }.also {
+                PersonalFeatures.recordProvider(api.name, "Load", (System.nanoTime() - started) / 1_000_000, it != null, if (it == null) "empty response" else null)
+            }
+        } catch (t: Throwable) {
+            PersonalFeatures.recordProvider(api.name, "Load", (System.nanoTime() - started) / 1_000_000, false, t.message)
+            throw t
+        }
     }
 
     fun playables(response: LoadResponse): List<Playable> = when (response) {
@@ -248,6 +267,7 @@ object Engine {
                 true
             }
             s.complete = error == null && finished != null && found > 0
+            PersonalFeatures.recordProvider(api.name, "Load links", (System.nanoTime() - now) / 1_000_000, s.complete, error?.javaClass?.simpleName ?: if (finished == null) "timeout" else if (found == 0) "no sources" else null)
             s.done = true
             add(LinkEvent.Done(error, timedOut = finished == null))
         }

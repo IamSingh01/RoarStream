@@ -150,8 +150,17 @@ class ExtensionsPage : StackPane(), Refreshable {
     }
 
     init {
+        lateinit var providerHealthButton: Button
+        providerHealthButton = button(
+            if (com.lagradost.cloudstream3.linux.PersonalFeatures.isFeatureNew("providers")) "Provider health · NEW" else "Provider health",
+            Icons.SPARK, "btn-ghost") {
+            com.lagradost.cloudstream3.linux.PersonalFeatures.markFeatureSeen("providers")
+            providerHealthButton.text = "Provider health"
+            Nav.window.push(PersonalDashboardPage("providers"))
+        }
         val header = hbox(12.0,
             vbox(4.0, label("Extensions", "h2"), stats),
+            providerHealthButton,
             spacer(),
             button("Test extensions", Icons.REFRESH, "btn-ghost") { testExtensions() }.also { testButton = it; addPressFeedback(it) },
             button("Load report", Icons.INFO, "btn-ghost") { showLoadReport() }.also { loadReportButton = it; addPressFeedback(it) },
