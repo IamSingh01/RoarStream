@@ -241,6 +241,59 @@ object PersonalFeatures {
     }.getOrDefault(SeriesPreferences())
     fun saveSeriesPreferences(provider: String, url: String, value: SeriesPreferences) {
         prefs.edit().putString(seriesKey(provider, url), mapper.writeValueAsString(value)).apply()
+        listeners.forEach { runCatching(it) }
+    }
+
+    private fun metadataKey(provider: String, url: String) = seriesKey("metadata:$provider", url)
+    private fun metadataMap(): MutableMap<String, TitleMetadata> = runCatching {
+        mapper.readValue<Map<String, TitleMetadata>>(prefs.getString("title_metadata", "{}") ?: "{}").toMutableMap()
+    }.getOrDefault(mutableMapOf())
+    fun titleMetadata(provider: String, url: String): TitleMetadata? = metadataMap()[metadataKey(provider, url)]
+
+    fun recordTitleMetadata(provider: String, url: String, title: String, poster: String?, genres: List<String>, actors: List<String>, mediaType: String, year: Int?) {
+        val all = metadataMap()
+        val key = metadataKey(provider, url)
+        val old = all[key]
+        all[key] = TitleMetadata(provider, url, title, poster?.takeIf { it.isNotBlank() } ?: old?.poster,
+            (genres + old?.genres.orEmpty()).map { it.trim() }.filter { it.isNotBlank() }.distinct().take(40),
+            (actors + old?.actors.orEmpty()).map { it.trim() }.filter { it.isNotBlank() }.distinct().take(60),
+            old?.directors.orEmpty(), mediaType.ifBlank { old?.mediaType.orEmpty() }, year ?: old?.year, System.currentTimeMillis())
+        prefs.edit().putString("title_metadata", mapper.writeValueAsString(all)).apply()
+        listeners.forEach { runCatching(it) }
+    }
+
+    fun correctTitleMetadata(provider: String, url: String, title: String, poster: String?, genres: List<String>, actors: List<String>, directors: List<String>, mediaType: String, year: Int?): Boolean {
+        val key = metadataKey(provider, url)
+        val all = metadataMap()
+        val old = all[key]
+        all[key] = TitleMetadata(provider, url, title.ifBlank { old?.title ?: title }, poster?.trim()?.takeIf { it.isNotBlank() } ?: old?.poster,
+            genres.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(40),
+            actors.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(60),
+            directors.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(30),
+            mediaType.ifBlank { old?.mediaType.orEmpty() }, year ?: old?.year, System.currentTimeMillis())
+        prefs.edit().putString("title_metadata", mapper.writeValueAsString(all)).apply()
+        listeners.forEach { runCatching(it) }
+        return true
+    }
+
+    @Synchronized fun recordWatchProgress(entry: WatchEntry) {
+        val now = System.currentTimeMillis()
+        val key = "\${entry.apiName}|\${entry.episodeData}"
+        val samplesMap = runCatching { mapper.readValue<Map<String, WatchSample>>(prefs.getString("watch_samples", "{}") ?: "{}").toMutableMap() }.getOrDefault(mutableMapOf())
+        val previous = samplesMap[key]
+        if (previous != null && entry.position >= previous.position) {
+            val elapsed = ((now - previous.at) / 1000).coerceIn(0L, 60L)
+            val delta = (entry.position - previous.position).toLong().coerceAtLeast(0L).coerceAtMost((elapsed * 2L + 3L).coerceAtMost(60L))
+            if (delta > 0) {
+                val daily = runCatching { mapper.readValue<Map<String, Long>>(prefs.getString("watch_daily", "{}") ?: "{}").toMutableMap() }.getOrDefault(mutableMapOf())
+                val day = java.time.LocalDate.now().toString()
+                daily[day] = (daily[day] ?: 0L) + delta
+                prefs.edit().putString("watch_daily", mapper.writeValueAsString(daily)).apply()
+            }
+        }
+        samplesMap[key] = WatchSample(entry.position, now)
+        while (samplesMap.size > 1200) samplesMap.remove(samplesMap.minByOrNull { it.value.at }?.key)
+        prefs.edit().putString("watch_samples", mapper.writeValueAsString(samplesMap)).apply()
     }
 
     fun watchStatistics(): WatchStatistics {
@@ -250,12 +303,21 @@ object PersonalFeatures {
         val month = history.count { now >= it.updatedAt && now - it.updatedAt <= 30L * 24 * 60 * 60 * 1000 }
         val providers = history.groupingBy { it.apiName }.eachCount().entries.sortedByDescending { it.value }.take(5)
         val completed = progress.count { it.duration > 0 && it.position / it.duration >= Library.WATCHED_AT }
-        val progressSeconds = progress.sumOf { it.position.coerceIn(0.0, it.duration.coerceAtLeast(0.0)) }.toLong()
-        return WatchStatistics(progress.size, completed, progressSeconds, month, providers)
+        val daily = runCatching { mapper.readValue<Map<String, Long>>(prefs.getString("watch_daily", "{}") ?: "{}") }.getOrDefault(emptyMap())
+        val monthly = daily.entries.groupBy { it.key.take(7) }.mapValues { (_, rows) -> rows.sumOf { it.value } }.toSortedMap()
+        val yearly = daily.entries.groupBy { it.key.take(4) }.mapValues { (_, rows) -> rows.sumOf { it.value } }.toSortedMap()
+        val fallback = progress.sumOf { it.position.coerceIn(0.0, it.duration.coerceAtLeast(0.0)) }.toLong()
+        val totalSeconds = daily.values.sum().takeIf { it > 0 } ?: fallback
+        val genres = history.flatMap { entry -> titleMetadata(entry.apiName, entry.url)?.genres.orEmpty().map { it.lowercase() } }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(8)
+        val longest = Library.episodeCatalogsSnapshot().groupBy { it.title }.map { (title, catalogs) ->
+            title to (catalogs.maxOfOrNull { it.episodes.size } ?: 0)
+        }.sortedByDescending { it.second }.take(5)
+        val milestones = mutableListOf<String>()
+        listOf(1, 10, 25, 50, 100, 250, 500).filter { completed >= it }.forEach { milestones += "$it episodes completed" }
+        listOf(1, 10, 25, 50, 100, 250).filter { totalSeconds >= it * 3600L }.forEach { milestones += "$it hours watched" }
+        return WatchStatistics(progress.size, completed, totalSeconds, month, providers, monthly, yearly, genres, longest, milestones)
     }
-    data class WatchStatistics(val trackedEpisodes: Int, val completedEpisodes: Int, val progressSeconds: Long,
-        val titlesActiveLast30Days: Int, val topProviders: List<Map.Entry<String, Int>>)
-
     fun checkLibrary(): List<LibraryIssue> {
         val issues = mutableListOf<LibraryIssue>()
         val bookmarks = Library.bookmarks()
