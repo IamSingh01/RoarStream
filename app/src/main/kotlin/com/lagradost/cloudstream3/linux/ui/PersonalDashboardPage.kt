@@ -226,42 +226,75 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         body.children.setAll(
             section("Watch statistics",
                 hbox(20.0,
-                    metric(stats.trackedEpisodes.toString(), "Tracked items"),
-                    metric(stats.completedEpisodes.toString(), "Completed items"),
-                    metric(PersonalFeatures.formatDuration(stats.progressSeconds), "Recorded progress time"),
+                    metric(stats.trackedEpisodes.toString(), "Tracked episodes"),
+                    metric(stats.completedEpisodes.toString(), "Completed episodes"),
+                    metric(PersonalFeatures.formatDuration(stats.progressSeconds), "Estimated watch time"),
                     metric(stats.titlesActiveLast30Days.toString(), "Titles active (30d)")),
-                row("Providers represented in history", topProviders),
-                row("Data scope", "Calculated from this profile's local playback history. No external tracking or account is involved.")),
+                monthlyChart, yearlyChart,
+                row("Top genres", genreSummary),
+                row("Top providers", topProviders),
+                row("Longest series by known episode catalogue", longestSummary),
+                row("Milestones", milestones),
+                row("Data scope", "Watch-time charts accumulate playback progress locally from this update onward. Older history has an estimated fallback total; monthly/yearly charts do not invent past dates.")),
             section("Provider health monitor",
                 row("Live provider performance", "Tracks average and P95 latency, failures and last activity. Three consecutive failures trigger a 2-minute cooldown. You can disable providers or change their priority; settings are saved locally."),
                 VBox(8.0, *providerRows.toTypedArray())),
             section("Collections",
-                row("Your own groups", "Create local collections and add titles from My List. Existing bookmarks and watch history are not changed."),
+                row("Custom, franchise, actor, director, genre and theme groups", "Create manual collections or Smart filter collections. Smart filters support genre:Drama; actor:Name; director:Name; provider:Name; type:Movie; year:2024; title:keyword. Matching uses locally saved title metadata."),
                 collectionControls, addControls,
                 if (collectionRows.isEmpty()) row("No collections yet", "Create your first collection above.")
                 else VBox(8.0, *collectionRows.toTypedArray())),
-            section("Episode calendar",
-                row("Newly detected and next unwatched episodes", "Provider catalogues do not supply reliable scheduled air dates. New-release dates show when RoarStream first observed an episode; next-up entries follow the provider's episode order."),
-                VBox(8.0, *calendarRows.toTypedArray())),
-            section("Library health checker",
-                row("${issues.size} issue(s) found", "Checks duplicate saved titles, missing poster URLs, duplicate history records and unusual playback progress."),
-                VBox(8.0, *healthRows.toTypedArray())),
-            section("Cache and storage",
-                row("Temporary cache", "${humanBytes(cache.bytes)} across ${cache.files} files"),
-                row("Cache location", cache.path),
-                hbox(8.0,
-                    button("Open cache folder", Icons.FOLDER, "btn-ghost", "btn-small") {
-                        com.lagradost.cloudstream3.linux.Os.open(cache.path)
-                    },
-                    button("Clear temporary cache", Icons.DELETE, "btn-danger", "btn-small") {
-                    Nav.window.showOverlay(ConfirmSheet("Clear temporary cache?",
-                        "This removes temporary files under the app cache directory. Downloads, watch history, bookmarks, settings and cloud backup data are kept.",
-                        "Clear cache") {
-                        val after = PersonalFeatures.clearTemporaryCache()
-                        Toasts.show("Temporary cache cleared · ${humanBytes(after.bytes)} remaining")
+            section("Episode and release calendar",
+                row("Newly detected episodes, next-up episodes and season premieres", "Calendar dates show when RoarStream first detected an episode, not a fabricated broadcast date. Official future air dates are shown only when a provider supplies them."),
+                hbox(8.0, label("View", "muted"), calendarMode,
+                    button(if (PersonalFeatures.newEpisodeNotifications) "Notifications: On" else "Notifications: Off", Icons.BELL, "btn-ghost", "btn-small") {
+                        PersonalFeatures.newEpisodeNotifications = !PersonalFeatures.newEpisodeNotifications
                         render()
-                    })
-                })),
+                    }),
+                calendarGrouped),
+            section("Library health checker",
+                row("${issues.size} issue(s) found", "Checks duplicates, missing artwork and metadata, incomplete episode identifiers, unusual progress and unreliable providers."),
+                VBox(8.0, *healthRows.toTypedArray()),
+                row("Manual metadata correction", "Select a saved title and correct its artwork, genres, actors, directors, release year and media type. These edits remain on this device."),
+                hbox(8.0, selectedBookmark, metadataYear, metadataPoster),
+                hbox(8.0, metadataGenres),
+                hbox(8.0, metadataActors),
+                hbox(8.0, metadataDirectors),
+                button("Save metadata corrections", Icons.CHECK, "btn-primary", "btn-small") {
+                    val b = bookmarks.getOrNull(selectedBookmark.selectionModel.selectedIndex)
+                    if (b == null) Toasts.show("Choose a saved title first") else {
+                        val saved = PersonalFeatures.correctTitleMetadata(b.apiName, b.url, b.name, metadataPoster.text,
+                            splitValues(metadataGenres.text), splitValues(metadataActors.text), splitValues(metadataDirectors.text),
+                            PersonalFeatures.titleMetadata(b.apiName, b.url)?.mediaType.orEmpty(), metadataYear.text.toIntOrNull())
+                        Library.updateBookmarkMetadata(b.apiName, b.url, metadataPoster.text.takeIf { it.isNotBlank() })
+                        Toasts.show(if (saved) "Metadata corrections saved" else "Couldn't save metadata")
+                        render()
+                    }
+                }),
+            section("Cache and storage manager",
+                row("Temporary cache", "${humanBytes(cache.bytes)} across ${cache.files} files · configured limit ${PersonalFeatures.cacheLimitMb} MB · expiry ${PersonalFeatures.cacheExpiryDays} days"),
+                row("Cache location", cache.path),
+                hbox(8.0, cacheLimit, cacheExpiry,
+                    button("Save limits", Icons.CHECK, "btn-ghost", "btn-small") {
+                        PersonalFeatures.cacheLimitMb = cacheLimit.text.toIntOrNull()?.coerceIn(128, 65536) ?: PersonalFeatures.cacheLimitMb
+                        PersonalFeatures.cacheExpiryDays = cacheExpiry.text.toIntOrNull()?.coerceIn(1, 365) ?: PersonalFeatures.cacheExpiryDays
+                        Toasts.show("Cache limits saved")
+                        render()
+                    }),
+                hbox(8.0,
+                    button("Open cache folder", Icons.FOLDER, "btn-ghost", "btn-small") { com.lagradost.cloudstream3.linux.Os.open(cache.path) },
+                    button("Clean expired temporary files", Icons.CLOCK, "btn-ghost", "btn-small") {
+                        val removed = PersonalFeatures.cleanupExpiredCache()
+                        Toasts.show("Removed $removed expired cache file(s)")
+                        render()
+                    },
+                    button("Trim to size limit", Icons.DELETE, "btn-ghost", "btn-small") {
+                        val removed = PersonalFeatures.trimCacheToLimit()
+                        Toasts.show("Removed $removed old cache file(s) to meet the limit")
+                        render()
+                    }),
+                VBox(8.0, *cacheRows.toTypedArray()),
+                row("Downloads safety", "Downloaded media is stored separately from the temporary cache. Cache cleanup and size trimming never touch downloaded media.")),
             section("Playback diagnostics",
                 row("Last recorded session", PersonalFeatures.playbackDiagnostics()),
                 row("What is recorded", "Player engine, title, source name, resolution when available, and last error. This diagnostic snapshot stays on this device.")),
