@@ -157,7 +157,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     vbox(6.0, label(java.time.YearMonth.parse(month).let { DateTimeFormatter.ofPattern("MMMM yyyy").format(it) }, "bold"),
                         VBox(6.0, *calendar.filter { it in entries }.mapIndexed { _, item ->
                             val code = listOfNotNull(item.episode.season?.let { "S$it" }, item.episode.episode?.let { "E$it" }).joinToString("")
-                            row(item.title, "\$code · ${item.episode.name.orEmpty()} · ${item.provider} · ${dateFormat.format(Instant.ofEpochMilli(item.detectedAt))}")
+                            row(item.title, "${code} · ${item.episode.name.orEmpty()} · ${item.provider} · ${dateFormat.format(Instant.ofEpochMilli(item.detectedAt))}")
                         }.toTypedArray()))
                 }.toTypedArray(),
                 if (upcoming.isNotEmpty()) vbox(6.0, label("Next unwatched", "bold"),
