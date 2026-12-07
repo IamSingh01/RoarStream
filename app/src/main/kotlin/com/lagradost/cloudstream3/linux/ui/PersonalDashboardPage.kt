@@ -177,7 +177,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
             vbox(8.0,
                 hbox(10.0, vbox(3.0, label(c.name, "bold"), label("\${c.kind} · \${resolvedEntries.size} titles", "muted", "small")),
                     spacer(),
-                    button("Edit", Icons.EDIT, "btn-ghost", "btn-small") {
+                    button("Edit", Icons.CHECK, "btn-ghost", "btn-small") {
                         collectionName.text = c.name; collectionKind.selectionModel.select(c.kind)
                         collectionDescription.text = c.description; collectionArtwork.text = c.artwork; collectionFilter.text = c.smartFilter
                         selectedCollection.selectionModel.select(c.name)
@@ -247,7 +247,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
             section("Episode and release calendar",
                 row("Newly detected episodes, next-up episodes and season premieres", "Calendar dates show when RoarStream first detected an episode, not a fabricated broadcast date. Official future air dates are shown only when a provider supplies them."),
                 hbox(8.0, label("View", "muted"), calendarMode,
-                    button(if (PersonalFeatures.newEpisodeNotifications) "Notifications: On" else "Notifications: Off", Icons.BELL, "btn-ghost", "btn-small") {
+                    button(if (PersonalFeatures.newEpisodeNotifications) "Notifications: On" else "Notifications: Off", Icons.CHECK, "btn-ghost", "btn-small") {
                         PersonalFeatures.newEpisodeNotifications = !PersonalFeatures.newEpisodeNotifications
                         render()
                     }),
@@ -283,7 +283,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     }),
                 hbox(8.0,
                     button("Open cache folder", Icons.FOLDER, "btn-ghost", "btn-small") { com.lagradost.cloudstream3.linux.Os.open(cache.path) },
-                    button("Clean expired temporary files", Icons.CLOCK, "btn-ghost", "btn-small") {
+                    button("Clean expired temporary files", Icons.REFRESH, "btn-ghost", "btn-small") {
                         val removed = PersonalFeatures.cleanupExpiredCache()
                         Toasts.show("Removed $removed expired cache file(s)")
                         render()
@@ -349,7 +349,6 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         val chart = BarChart(CategoryAxis(), NumberAxis()).apply {
             this.title = title
             legendVisible = false
-            animated = false
             prefHeight = 190.0
             isAnimated = false
             categoryGap = 12.0
