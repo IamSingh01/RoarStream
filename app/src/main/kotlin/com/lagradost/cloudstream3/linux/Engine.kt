@@ -101,7 +101,7 @@ object Engine {
      * enabled catalogs in the user's order. Rows arrive as soon as each catalog loads.
      */
     fun home(apis: List<MainAPI>): Flow<HomeSection> = channelFlow {
-        data class CatalogTask(val providerOrder: Int, val api: MainAPI, val entry: Catalogs.Entry)
+        data class CatalogTask(val providerOrder: Int, val catalogOrder: Int, val api: MainAPI, val entry: Catalogs.Entry)
 
         // Preserve provider order and each provider's configured catalog order. The first
         // catalog is the priority request: start it alone so it gets the next free worker
@@ -116,14 +116,14 @@ object Engine {
                 System.err.println("W/providers: ${api.name} skipped; catalog registration failed: ${t.javaClass.simpleName}: ${t.message}")
                 emptyList()
             }
-            entries.forEach { tasks += CatalogTask(providerOrder, api, it) }
+            entries.forEachIndexed { catalogOrder, entry -> tasks += CatalogTask(providerOrder, catalogOrder, api, entry) }
         }
         if (tasks.isEmpty()) return@channelFlow
 
         // Emit every available cached shelf before starting network work. This is a
         // first-paint optimization and must not wait behind the priority request.
         tasks.forEach { task ->
-            val baseOrder = task.providerOrder * 1_000_000 + task.entry.index * 100
+            val baseOrder = task.providerOrder * 1_000_000 + task.catalogOrder * 100
             runCatching { HomeCache.get(task.api.name, task.entry.section.name) }
                 .onFailure { log(task.api, "read Home cache '${task.entry.section.name}'", it) }
                 .getOrNull()
