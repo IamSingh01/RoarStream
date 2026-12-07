@@ -188,12 +188,13 @@ object PersonalFeatures {
         return true
     }
 
-    @Synchronized fun updateCollection(id: String, name: String, description: String, artwork: String, smartFilter: String): Boolean {
+    @Synchronized fun updateCollection(id: String, name: String, kind: String, description: String, artwork: String, smartFilter: String): Boolean {
         val clean = name.trim().take(60)
         if (clean.isBlank()) return false
         val all = collections()
         if (all.any { it.id != id && it.name.equals(clean, true) } || all.none { it.id == id }) return false
         saveCollections(all.map { if (it.id == id) it.copy(name = clean, description = description.trim().take(500),
+            kind = kind.takeIf { value -> value in setOf("Custom", "Franchise", "Actor", "Director", "Genre", "Theme", "Smart filter") } ?: it.kind,
             artwork = artwork.trim().take(1000), smartFilter = smartFilter.trim().take(240), updatedAt = System.currentTimeMillis()) else it })
         return true
     }
