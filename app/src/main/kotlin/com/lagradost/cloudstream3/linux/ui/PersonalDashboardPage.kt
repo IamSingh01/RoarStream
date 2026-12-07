@@ -45,6 +45,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
     private val metadataActors = TextField().apply { promptText = "Actors, comma separated"; prefWidth = 360.0 }
     private val metadataDirectors = TextField().apply { promptText = "Directors, comma separated"; prefWidth = 360.0 }
     private val metadataYear = TextField().apply { promptText = "Year"; prefWidth = 80.0 }
+    private val metadataType = TextField().apply { promptText = "Movie / TV series / Anime"; prefWidth = 180.0 }
     private var removeProviderListener: (() -> Unit)? = null
     private var removeLibraryListener: (() -> Unit)? = null
     private var activeSeriesKey: String? = null
@@ -271,7 +272,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                 row("${issues.size} issue(s) found", "Checks duplicates, missing artwork and metadata, incomplete episode identifiers, unusual progress and unreliable providers."),
                 VBox(8.0, *healthRows.toTypedArray()),
                 row("Manual metadata correction", "Select a saved title and correct its artwork, genres, actors, directors, release year and media type. These edits remain on this device."),
-                hbox(8.0, selectedBookmark, metadataYear, metadataPoster),
+                hbox(8.0, selectedBookmark, metadataYear, metadataType, metadataPoster),
                 hbox(8.0, metadataGenres),
                 hbox(8.0, metadataActors),
                 hbox(8.0, metadataDirectors),
@@ -280,7 +281,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     if (b == null) Toasts.show("Choose a saved title first") else {
                         val saved = PersonalFeatures.correctTitleMetadata(b.apiName, b.url, b.name, metadataPoster.text,
                             splitValues(metadataGenres.text), splitValues(metadataActors.text), splitValues(metadataDirectors.text),
-                            PersonalFeatures.titleMetadata(b.apiName, b.url)?.mediaType.orEmpty(), metadataYear.text.toIntOrNull())
+                            metadataType.text.trim(), metadataYear.text.toIntOrNull())
                         Library.updateBookmarkMetadata(b.apiName, b.url, metadataPoster.text.takeIf { it.isNotBlank() })
                         Toasts.show(if (saved) "Metadata corrections saved" else "Couldn't save metadata")
                         render()
@@ -356,6 +357,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         metadataActors.text = meta?.actors.orEmpty().joinToString(", ")
         metadataDirectors.text = meta?.directors.orEmpty().joinToString(", ")
         metadataYear.text = meta?.year?.toString().orEmpty()
+        metadataType.text = meta?.mediaType.orEmpty()
     }
 
     private fun splitValues(value: String): List<String> = value.split(",", ";").map { it.trim() }.filter { it.isNotBlank() }
