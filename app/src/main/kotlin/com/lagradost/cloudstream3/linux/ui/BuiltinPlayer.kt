@@ -410,6 +410,21 @@ class BuiltinPlayer(
             engine = makeEngine(kind)
             releaseEngine(old)
         }
+        val seriesStyle = com.lagradost.cloudstream3.linux.PersonalFeatures.seriesPreferences(api.name, response.url)
+        val subtitleSize = seriesStyle.subtitleSize.ifBlank { com.lagradost.cloudstream3.linux.Settings.subtitleSize }
+        val subtitleColor = seriesStyle.subtitleColor.ifBlank { com.lagradost.cloudstream3.linux.Settings.subtitleColor }
+        val subtitleOutline = seriesStyle.subtitleOutline ?: com.lagradost.cloudstream3.linux.Settings.subtitleOutline
+        val subtitleBackground = seriesStyle.subtitleBackground ?: com.lagradost.cloudstream3.linux.Settings.subtitleBackground
+        if (engine.kind == EngineKind.MPV) {
+            engine.setSubtitleStyle(subtitleSize, subtitleColor, subtitleOutline, subtitleBackground)
+        } else {
+            val fontScale = when (subtitleSize.uppercase()) { "SMALL" -> 85; "LARGE" -> 125; "HUGE" -> 155; else -> 100 }
+            val color = subtitleColor.removePrefix("#").toLongOrNull(16)?.toString() ?: "16777215"
+            opts += ":freetype-rel-fontsize=$fontScale"
+            opts += ":freetype-color=$color"
+            opts += ":freetype-outline-thickness=${subtitleOutline.coerceIn(0, 8)}"
+            opts += ":freetype-background-opacity=${if (subtitleBackground) 128 else 0}"
+        }
         com.lagradost.cloudstream3.linux.PersonalFeatures.recordPlayback(engine.kind.label, title, link.name, Qualities.getStringByInt(link.quality))
         enginesTried.getOrPut(link.url) { mutableSetOf() } += engine.kind
         val target = if (engine.kind == EngineKind.MPV) streamUrl(link) else url
