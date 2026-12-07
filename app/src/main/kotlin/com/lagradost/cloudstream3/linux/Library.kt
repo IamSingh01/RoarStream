@@ -360,6 +360,17 @@ object Library {
 
     fun isBookmarked(apiName: String, url: String) = bookmarks().any { it.apiName == apiName && it.url == url }
 
+    @Synchronized
+    fun updateBookmarkMetadata(apiName: String, url: String, posterUrl: String?) {
+        val current = bookmarks()
+        val updated = current.map { bookmark ->
+            if (bookmark.apiName == apiName && bookmark.url == url)
+                bookmark.copy(posterUrl = posterUrl?.takeIf { it.isNotBlank() } ?: bookmark.posterUrl)
+            else bookmark
+        }
+        if (updated != current) write("bookmarks", updated)
+    }
+
     /** Returns true if the title is now bookmarked. */
     @Synchronized
     fun toggleBookmark(b: Bookmark): Boolean {
