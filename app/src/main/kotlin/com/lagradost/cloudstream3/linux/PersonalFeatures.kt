@@ -338,16 +338,70 @@ object PersonalFeatures {
     }
 
     data class CacheReport(val path: String, val bytes: Long, val files: Int)
+    var cacheLimitMb: Int
+        get() = prefs.getInt("cache_limit_mb", 2048).coerceIn(128, 65536)
+        set(value) { prefs.edit().putInt("cache_limit_mb", value.coerceIn(128, 65536)).apply() }
+    var cacheExpiryDays: Int
+        get() = prefs.getInt("cache_expiry_days", 30).coerceIn(1, 365)
+        set(value) { prefs.edit().putInt("cache_expiry_days", value.coerceIn(1, 365)).apply() }
+
+    private fun cacheRoot() = File(AppDirs.data, "cache").canonicalFile
+    private fun isInsideCache(file: File): Boolean = runCatching { file.canonicalFile.toPath().startsWith(cacheRoot().toPath()) }.getOrDefault(false)
+    fun cacheCategories(): List<CacheCategory> {
+        val root = cacheRoot()
+        if (!root.exists()) return emptyList()
+        val children = root.listFiles().orEmpty().filter { isInsideCache(it) }.sortedBy { it.name.lowercase() }
+        val dirs = children.filter { it.isDirectory }
+        val files = children.filter { it.isFile }
+        val groups = dirs.map { it.name to it } + (if (files.isNotEmpty()) listOf("Other" to root) else emptyList())
+        return groups.map { (name, dir) ->
+            val actual = if (name == "Other") files else dir.walkTopDown().filter { it.isFile && isInsideCache(it) }.toList()
+            CacheCategory(name, if (name == "Other") root.absolutePath else dir.absolutePath,
+                actual.sumOf { it.length() }, actual.size, actual.maxOfOrNull { it.lastModified() } ?: 0L,
+                actual.minOfOrNull { it.lastModified() } ?: 0L)
+        }
+    }
     fun cacheReport(): CacheReport {
-        val dir = File(AppDirs.data, "cache")
-        var bytes = 0L
-        var count = 0
-        if (dir.exists()) dir.walkTopDown().filter { it.isFile }.forEach { bytes += it.length(); count++ }
-        return CacheReport(dir.absolutePath, bytes, count)
+        val categories = cacheCategories()
+        return CacheReport(cacheRoot().absolutePath, categories.sumOf { it.bytes }, categories.sumOf { it.files })
+    }
+    fun clearCacheCategory(name: String): CacheReport {
+        val root = cacheRoot()
+        val target = if (name == "Other") root else File(root, name)
+        if (!target.exists() || !isInsideCache(target) || (name != "Other" && target.canonicalFile.parentFile != root)) return cacheReport()
+        if (name == "Other") target.listFiles().orEmpty().filter { it.isFile && isInsideCache(it) }.forEach { it.delete() }
+        else target.deleteRecursively()
+        return cacheReport()
+    }
+    fun cleanupExpiredCache(days: Int = cacheExpiryDays): Int {
+        val root = cacheRoot()
+        if (!root.exists()) return 0
+        val cutoff = System.currentTimeMillis() - days.coerceIn(1, 365).toLong() * 24 * 60 * 60 * 1000
+        var removed = 0
+        root.walkBottomUp().filter { it.isFile && isInsideCache(it) && it.lastModified() in 1..cutoff }.forEach {
+            if (it.delete()) removed++
+        }
+        root.walkBottomUp().filter { it.isDirectory && it != root && isInsideCache(it) }.forEach {
+            if (it.list().isNullOrEmpty()) it.delete()
+        }
+        return removed
+    }
+    fun trimCacheToLimit(): Int {
+        val root = cacheRoot()
+        if (!root.exists()) return 0
+        val files = root.walkTopDown().filter { it.isFile && isInsideCache(it) }.sortedBy { it.lastModified() }.toList()
+        var bytes = files.sumOf { it.length() }
+        val limit = cacheLimitMb.toLong() * 1024L * 1024L
+        var removed = 0
+        for (file in files) {
+            if (bytes <= limit) break
+            val size = file.length()
+            if (file.delete()) { bytes -= size; removed++ }
+        }
+        return removed
     }
     fun clearTemporaryCache(): CacheReport {
-        val dir = File(AppDirs.data, "cache")
-        if (dir.exists()) dir.listFiles()?.forEach { child -> child.deleteRecursively() }
+        cacheCategories().forEach { clearCacheCategory(it.name) }
         return cacheReport()
     }
 
