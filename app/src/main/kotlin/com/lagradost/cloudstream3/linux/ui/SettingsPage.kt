@@ -55,7 +55,6 @@ class SettingsPage : StackPane(), Refreshable {
         Category("extensions", "Extensions", Icons.EXTENSION, ::extensions),
         Category("developer", "Developer & logs", Icons.CODE, ::developer),
         Category("storage", "Storage", Icons.STORAGE, ::storage),
-        Category("personal", "Personal tools", Icons.SPARK, ::personalTools),
         Category("shortcuts", "Keyboard shortcuts", Icons.KEYBOARD, ::shortcuts),
         Category("about", "About", Icons.INFO, ::about),
     )
@@ -954,13 +953,6 @@ class SettingsPage : StackPane(), Refreshable {
         )
     }
 
-    private fun personalTools(): List<Node> = listOf(
-        section("Personal tools",
-            row("Local dashboards and tools", "Provider health, playback diagnostics, watch statistics, custom collections, episode calendar, library checks, cache management and per-series language preferences.",
-                button("Open personal tools", Icons.SPARK, "btn-ghost") { Nav.window.push(PersonalDashboardPage()) }),
-        ),
-    )
-
     private fun storage(): List<Node> {
         val rows = StorageInfo.entries().map { e ->
             val size = label("…", "stat-value")
@@ -978,6 +970,12 @@ class SettingsPage : StackPane(), Refreshable {
             ))
         }
         return listOf(
+            section("Temporary cache",
+                row("Cache usage, cleanup and limits", "Manage temporary cache categories and expiry. Downloaded media remains separate and is never removed by cache cleanup.",
+                    button(if (com.lagradost.cloudstream3.linux.PersonalFeatures.isFeatureNew("cache")) "Manage cache · NEW" else "Manage cache", Icons.STORAGE, "btn-ghost", "btn-small") {
+                        com.lagradost.cloudstream3.linux.PersonalFeatures.markFeatureSeen("cache")
+                        Nav.window.push(PersonalDashboardPage("cache"))
+                    })),
             section("Space used", *rows.toTypedArray()),
             section("Folders",
                 row("App data", AppDirs.data.absolutePath, button("Open", Icons.FOLDER, "btn-ghost", "btn-small") { openFolder(AppDirs.data) }),
