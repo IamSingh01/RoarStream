@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/personal-dashboard-suite
+      - feature/native-feature-navigation
   workflow_dispatch:
 
 concurrency:
