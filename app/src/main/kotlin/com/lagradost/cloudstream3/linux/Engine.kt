@@ -134,7 +134,7 @@ object Engine {
         }
 
         suspend fun refresh(task: CatalogTask) {
-            val baseOrder = task.providerOrder * 1_000_000 + task.entry.index * 100
+            val baseOrder = task.providerOrder * 1_000_000 + task.catalogOrder * 100
             try {
                 val response = homePage(task.api, task.entry.section, 1)
                 if (response != null) {
