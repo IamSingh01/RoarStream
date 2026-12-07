@@ -22,7 +22,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Local-only dashboards and tools. Nothing in this page uploads viewing data. */
-class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
+class PersonalDashboardPage(
+    private val focus: String? = null,
+    private val embedded: Boolean = false,
+    private val initialProvider: String? = null,
+    private val initialUrl: String? = null,
+) : StackPane(), Refreshable, Disposable {
     private val body = VBox(18.0)
     private val collectionName = TextField().apply { promptText = "New collection name"; prefWidth = 260.0 }
     private val selectedCollection = ComboBox<String>().apply { prefWidth = 230.0 }
@@ -52,12 +57,22 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
     private var activeSeriesKey: String? = null
 
     init {
-        children += pageScroll(vbox(20.0,
-            hbox(12.0, button(null, Icons.BACK, "btn-ghost") { Nav.window.back() },
-                label("Personal tools", "h2"), spacer(),
-                button("Refresh", Icons.REFRESH, "btn-ghost", "btn-small") { render() }),
-            body,
-        ).pad(22.0, 36.0, 42.0, 36.0))
+        val titles = mapOf(
+            "activity" to "Viewing activity", "providers" to "Provider health",
+            "collections" to "Collections", "calendar" to "Episode calendar",
+            "health" to "Library health", "cache" to "Cache & storage",
+            "diagnostics" to "Playback diagnostics", "playback" to "Series playback preferences",
+        )
+        val title = titles[focus] ?: "Personal tools"
+        val header = hbox(12.0,
+            if (embedded) Region() else button(null, Icons.BACK, "btn-ghost") { Nav.window.back() },
+            label(title, "h2"),
+            if (focus != null && PersonalFeatures.isFeatureNew(focus)) label("NEW", "tag") else Region(),
+            spacer(),
+            button("Refresh", Icons.REFRESH, "btn-ghost", "btn-small") { render() })
+        val page = vbox(20.0, header, body).pad(22.0, 36.0, 42.0, 36.0)
+        if (embedded) children += page else children += pageScroll(page)
+        focus?.let(PersonalFeatures::markFeatureSeen)
         selectedSeries.setOnAction { loadSeriesPreferences() }
         selectedBookmark.setOnAction { loadMetadataEditor() }
         calendarMode.setOnAction { render() }
@@ -100,7 +115,10 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         selectedBookmark.selectionModel.select(bookmarkItems.indexOf(previousBookmark).takeIf { it >= 0 } ?: 0)
         val seriesItems = bookmarkItems
         selectedSeries.items.setAll(seriesItems)
-        selectedSeries.selectionModel.select(seriesItems.indexOf(previousSeries).takeIf { it >= 0 } ?: 0)
+        val initialIndex = if (focus == "playback" && initialProvider != null && initialUrl != null)
+            bookmarks.indexOfFirst { it.apiName == initialProvider && it.url == initialUrl } else -1
+        selectedSeries.selectionModel.select(initialIndex.takeIf { it >= 0 }
+            ?: seriesItems.indexOf(previousSeries).takeIf { it >= 0 } ?: 0)
 
         val providerStats = PersonalFeatures.providerSummary()
         val providerNames = (Engine.allProviders().filter { ContentFilter.allows(it) }.map { it.name } +
@@ -268,7 +286,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     })
                 })
         }
-        body.children.setAll(
+        val sections = listOf(
             section("Watch statistics",
                 hbox(20.0,
                     metric(stats.trackedEpisodes.toString(), "Tracked episodes"),
@@ -367,6 +385,18 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     }
                 }),
         )
+        val index = when (focus) {
+            "activity" -> 0
+            "providers" -> 1
+            "collections" -> 2
+            "calendar" -> 3
+            "health" -> 4
+            "cache" -> 5
+            "diagnostics" -> 6
+            "playback" -> 7
+            else -> -1
+        }
+        body.children.setAll(if (index in sections.indices) listOf(sections[index]) else sections)
     }
 
     private fun loadSeriesPreferences() {
