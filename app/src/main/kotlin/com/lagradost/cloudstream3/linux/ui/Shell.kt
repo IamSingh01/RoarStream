@@ -20,6 +20,7 @@ class TopBar(private val window: AppWindow) : VBox() {
         actions.maxWidth = Double.MAX_VALUE
     }
     private var tab = Tab.HOME
+    private var homeRootVisible = true
 
 
 
@@ -65,16 +66,21 @@ class TopBar(private val window: AppWindow) : VBox() {
 
     fun render() {
         val kids = Profiles.isKids
-        tabs.children.setAll(
-            listOf(Tab.HOME, Tab.LIVE, Tab.WHATS_NEW, Tab.LIBRARY)
-                .filter { (!kids || it.forKids) && (it != Tab.LIVE || com.lagradost.cloudstream3.linux.LiveTv.availableToProfile) }
-                .map { item ->
-                    label(item.label, "nav-tab").apply {
-                        if (item == tab) styleClass += "active"
-                        onClick { window.show(item) }
-                    }
+        val navItems = listOf(Tab.HOME, Tab.LIVE, Tab.WHATS_NEW, Tab.LIBRARY)
+            .filter { (!kids || it.forKids) && (it != Tab.LIVE || com.lagradost.cloudstream3.linux.LiveTv.availableToProfile) }
+            .map { item ->
+                label(item.label, "nav-tab").apply {
+                    if (item == tab && homeRootVisible) styleClass += "active"
+                    onClick { window.show(item) }
                 }
-        )
+            }.toMutableList<Node>()
+        // Calendar is a Home-only destination, not a permanent application tab.
+        if (!kids && tab == Tab.HOME && homeRootVisible) {
+            navItems.add(1, label("Calendar", "nav-tab").apply {
+                onClick { window.push(EpisodeCalendarPage()) }
+            })
+        }
+        tabs.children.setAll(navItems)
         fun roundButton(item: Tab, iconName: String, action: () -> Unit) =
             StackPane(icon(iconName, 18.0)).apply {
                 styleClass += "nav-round"
@@ -103,6 +109,7 @@ class TopBar(private val window: AppWindow) : VBox() {
 
     fun pageChanged(node: Node, selectedTab: Tab) {
         tab = selectedTab
+        homeRootVisible = node is HomePage
         val pageActions = (node as? TopBarActions)?.topBarActions().orEmpty()
         actions.children.setAll(pageActions)
         actionRow.isVisible = pageActions.isNotEmpty()
