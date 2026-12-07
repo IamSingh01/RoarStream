@@ -32,7 +32,6 @@ class EpisodeCalendarPage : StackPane(), Refreshable, Disposable {
     }
 
     override fun onShow() = render()
-    override fun refresh() = render()
     override fun dispose() = unsubscribe()
 
     private fun render() {
