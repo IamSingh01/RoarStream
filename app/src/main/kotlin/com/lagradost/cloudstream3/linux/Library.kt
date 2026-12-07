@@ -133,6 +133,7 @@ object Library {
         val progress = read<Map<String, Progress>>("progress", emptyMap()).toMutableMap()
         progress["${entry.apiName}|${entry.episodeData}"] = Progress(entry.position, entry.duration)
         write("progress", progress)
+        PersonalFeatures.recordWatchProgress(entry)
     }
 
     @Synchronized
@@ -196,10 +197,10 @@ object Library {
 
     /** Save each provider's episode catalogue and detect later-numbered episodes. */
     @Synchronized
-    fun recordEpisodeCatalog(title: String, provider: String, episodes: List<CatalogEpisode>) {
-        if (episodes.isEmpty()) return
+    fun recordEpisodeCatalog(title: String, provider: String, episodes: List<CatalogEpisode>): List<CatalogEpisode> {
+        if (episodes.isEmpty()) return emptyList()
         val normalized = normalizedTitle(title)
-        if (normalized.isBlank()) return
+        if (normalized.isBlank()) return emptyList()
         val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).toMutableMap()
         val key = "$normalized|$provider"
         val previous = catalogs[key]
@@ -221,7 +222,11 @@ object Library {
         newlyAdded.forEach { detectedAt.putIfAbsent(it, updatedAt) }
         catalogs[key] = EpisodeCatalog(title, provider, episodes.distinctBy { it.key }, newKeys, updatedAt, detectedAt)
         write("episode_catalogs", catalogs)
+        episodes.filter { it.key in newlyAdded }
     }
+
+    fun episodeCatalogsSnapshot(): List<EpisodeCatalog> =
+        read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values.toList()
 
     /** One queue item per show in History: resume unfinished playback or find its next unwatched episode. */
     fun nextEpisodeUpdates(): List<NextEpisodeUpdate> {
