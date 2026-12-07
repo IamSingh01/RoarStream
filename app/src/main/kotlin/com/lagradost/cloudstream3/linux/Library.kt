@@ -133,7 +133,6 @@ object Library {
         val progress = read<Map<String, Progress>>("progress", emptyMap()).toMutableMap()
         progress["${entry.apiName}|${entry.episodeData}"] = Progress(entry.position, entry.duration)
         write("progress", progress)
-        PersonalFeatures.recordWatchProgress(entry)
     }
 
     @Synchronized
