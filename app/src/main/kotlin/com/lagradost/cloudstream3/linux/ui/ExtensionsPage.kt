@@ -151,7 +151,7 @@ class ExtensionsPage : StackPane(), Refreshable {
 
     init {
         lateinit var providerHealthButton: Button
-        providerHealthButton = button("Provider health · NEW", Icons.ACTIVITY, "btn-ghost") {
+        providerHealthButton = button("Provider health · NEW", Icons.SPARK, "btn-ghost") {
             com.lagradost.cloudstream3.linux.PersonalFeatures.markFeatureSeen("providers")
             providerHealthButton.text = "Provider health"
             Nav.window.push(PersonalDashboardPage("providers"))
