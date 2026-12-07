@@ -299,14 +299,20 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                 row("Last recorded session", PersonalFeatures.playbackDiagnostics()),
                 row("What is recorded", "Player engine, title, source name, resolution when available, and last error. This diagnostic snapshot stays on this device.")),
             section("Per-series playback preferences",
-                row("Override global audio and subtitle language", "Set comma-separated language codes for a saved series. Leave a field blank to use the global Playback setting."),
+                row("Override audio, subtitle language and subtitle styling", "Leave any field at Default/blank to inherit the global Playback settings. Applies when the title is played again."),
                 hbox(8.0, label("Series", "muted"), selectedSeries),
                 hbox(8.0, label("Audio", "muted"), audioLanguage, label("Subtitles", "muted"), subtitleLanguage),
+                hbox(8.0, label("Size", "muted"), subtitleSize, label("Colour", "muted"), subtitleColor,
+                    label("Outline", "muted"), subtitleOutline, subtitleBackground),
                 button("Save series preferences", Icons.CHECK, "btn-primary", "btn-small") {
                     val chosen = bookmarks.getOrNull(selectedSeries.selectionModel.selectedIndex)
                     if (chosen == null) Toasts.show("Choose a saved series first") else {
+                        val size = subtitleSize.value?.takeIf { it != "Default" }.orEmpty()
+                        val color = subtitleColor.text.trim().takeIf { it.isNotBlank() }.orEmpty()
+                        val outline = subtitleOutline.text.toIntOrNull()?.coerceIn(0, 8)
                         PersonalFeatures.saveSeriesPreferences(chosen.apiName, chosen.url,
-                            PersonalFeatures.SeriesPreferences(audioLanguage.text.trim(), subtitleLanguage.text.trim()))
+                            PersonalFeatures.SeriesPreferences(audioLanguage.text.trim(), subtitleLanguage.text.trim(),
+                                size, color, outline, subtitleBackground.isSelected))
                         Toasts.show("Series preferences saved")
                     }
                 }),
@@ -321,6 +327,37 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         val p = PersonalFeatures.seriesPreferences(b.apiName, b.url)
         audioLanguage.text = p.audioLanguage
         subtitleLanguage.text = p.subtitleLanguage
+        subtitleSize.selectionModel.select(p.subtitleSize.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() } ?: "Default")
+        subtitleColor.text = p.subtitleColor
+        subtitleOutline.text = p.subtitleOutline?.toString().orEmpty()
+        subtitleBackground.isSelected = p.subtitleBackground ?: com.lagradost.cloudstream3.linux.Settings.subtitleBackground
+    }
+
+    private fun loadMetadataEditor() {
+        val b = Library.bookmarks().getOrNull(selectedBookmark.selectionModel.selectedIndex) ?: return
+        val meta = PersonalFeatures.titleMetadata(b.apiName, b.url)
+        metadataPoster.text = meta?.poster ?: b.posterUrl.orEmpty()
+        metadataGenres.text = meta?.genres.orEmpty().joinToString(", ")
+        metadataActors.text = meta?.actors.orEmpty().joinToString(", ")
+        metadataDirectors.text = meta?.directors.orEmpty().joinToString(", ")
+        metadataYear.text = meta?.year?.toString().orEmpty()
+    }
+
+    private fun splitValues(value: String): List<String> = value.split(",", ";").map { it.trim() }.filter { it.isNotBlank() }
+
+    private fun barChart(title: String, values: Map<String, Long>): Node {
+        val chart = BarChart(CategoryAxis(), NumberAxis()).apply {
+            this.title = title
+            legendVisible = false
+            animated = false
+            prefHeight = 190.0
+            isAnimated = false
+            categoryGap = 12.0
+        }
+        val series = XYChart.Series<String, Number>()
+        values.forEach { (period, hours) -> series.data += XYChart.Data(period, hours) }
+        chart.data.add(series)
+        return chart
     }
 
     private fun metric(value: String, caption: String): Node = vbox(3.0,
