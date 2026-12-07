@@ -79,6 +79,9 @@ class TopBar(private val window: AppWindow) : VBox() {
             navItems.add(1, label("Calendar", "nav-tab").apply {
                 onClick { window.push(EpisodeCalendarPage()) }
             })
+            navItems.add(2, label("Health", "nav-tab").apply {
+                onClick { window.push(LibraryHealthPage()) }
+            })
         }
         tabs.children.setAll(navItems)
         fun roundButton(item: Tab, iconName: String, action: () -> Unit) =
