@@ -16,8 +16,30 @@ object PersonalFeatures {
         val at: Long,
     )
     data class CollectionEntry(val provider: String, val url: String, val title: String, val poster: String?)
-    data class PersonalCollection(val id: String, val name: String, val entries: List<CollectionEntry>, val updatedAt: Long)
-    data class SeriesPreferences(val audioLanguage: String = "", val subtitleLanguage: String = "")
+    data class PersonalCollection(
+        val id: String, val name: String, val entries: List<CollectionEntry>, val updatedAt: Long,
+        val kind: String = "Custom", val description: String = "", val artwork: String = "", val smartFilter: String = "",
+    )
+    data class SeriesPreferences(
+        val audioLanguage: String = "", val subtitleLanguage: String = "",
+        val subtitleSize: String = "", val subtitleColor: String = "",
+        val subtitleOutline: Int? = null, val subtitleBackground: Boolean? = null,
+    )
+    data class TitleMetadata(
+        val provider: String, val url: String, val title: String, val poster: String? = null,
+        val genres: List<String> = emptyList(), val actors: List<String> = emptyList(),
+        val directors: List<String> = emptyList(), val mediaType: String = "", val year: Int? = null,
+        val updatedAt: Long = System.currentTimeMillis(),
+    )
+    data class WatchSample(val position: Double, val at: Long)
+    data class CacheCategory(val name: String, val path: String, val bytes: Long, val files: Int, val newestAt: Long, val oldestAt: Long)
+    data class WatchStatistics(
+        val trackedEpisodes: Int, val completedEpisodes: Int, val progressSeconds: Long,
+        val titlesActiveLast30Days: Int, val topProviders: List<Map.Entry<String, Int>>,
+        val monthlySeconds: Map<String, Long>, val yearlySeconds: Map<String, Long>,
+        val topGenres: List<Map.Entry<String, Int>>, val longestSeries: List<Pair<String, Int>>,
+        val milestones: List<String>,
+    )
     data class LibraryIssue(val kind: String, val title: String, val detail: String)
 
     private val prefs get() = Platform.context.getSharedPreferences(Profiles.file("personal_features"), 0)
@@ -150,11 +172,50 @@ object PersonalFeatures {
     }.getOrDefault(emptyList())
 
     fun collectionsSnapshot(): List<PersonalCollection> = collections()
-    @Synchronized fun createCollection(name: String): Boolean {
+    @Synchronized fun createCollection(name: String): Boolean = createCollection(name, "Custom", "", "", "")
+
+    @Synchronized fun createCollection(name: String, kind: String, description: String, artwork: String, smartFilter: String): Boolean {
         val clean = name.trim().take(60)
         if (clean.isBlank() || collections().any { it.name.equals(clean, true) }) return false
-        saveCollections(collections() + PersonalCollection(java.util.UUID.randomUUID().toString(), clean, emptyList(), System.currentTimeMillis()))
+        val allowed = setOf("Custom", "Franchise", "Actor", "Director", "Genre", "Theme", "Smart filter")
+        val item = PersonalCollection(java.util.UUID.randomUUID().toString(), clean, emptyList(), System.currentTimeMillis(),
+            kind.takeIf { it in allowed } ?: "Custom", description.trim().take(500), artwork.trim().take(1000), smartFilter.trim().take(240))
+        saveCollections(collections() + item)
         return true
+    }
+
+    @Synchronized fun updateCollection(id: String, name: String, description: String, artwork: String, smartFilter: String): Boolean {
+        val clean = name.trim().take(60)
+        if (clean.isBlank()) return false
+        val all = collections()
+        if (all.any { it.id != id && it.name.equals(clean, true) } || all.none { it.id == id }) return false
+        saveCollections(all.map { if (it.id == id) it.copy(name = clean, description = description.trim().take(500),
+            artwork = artwork.trim().take(1000), smartFilter = smartFilter.trim().take(240), updatedAt = System.currentTimeMillis()) else it })
+        return true
+    }
+
+    fun collectionEntries(collection: PersonalCollection): List<CollectionEntry> {
+        if (collection.kind != "Smart filter" && collection.smartFilter.isBlank()) return collection.entries
+        val filters = collection.smartFilter.split(";", ",").map { it.trim() }.filter { it.isNotBlank() }
+        if (filters.isEmpty()) return collection.entries
+        val matched = Library.bookmarks().map { CollectionEntry(it.apiName, it.url, it.name, it.posterUrl) }.filter { entry ->
+            val meta = titleMetadata(entry.provider, entry.url)
+            filters.all { token ->
+                val key = token.substringBefore(':').trim().lowercase()
+                val value = token.substringAfter(':', token).trim()
+                when (key) {
+                    "genre", "tag" -> meta?.genres.orEmpty().any { it.contains(value, true) }
+                    "actor" -> meta?.actors.orEmpty().any { it.contains(value, true) }
+                    "director" -> meta?.directors.orEmpty().any { it.contains(value, true) }
+                    "provider" -> entry.provider.contains(value, true)
+                    "type" -> meta?.mediaType?.contains(value, true) == true
+                    "year" -> meta?.year?.toString() == value
+                    "title", "keyword" -> entry.title.contains(value, true) || meta?.genres.orEmpty().any { it.contains(value, true) }
+                    else -> entry.title.contains(token, true) || entry.provider.contains(token, true)
+                }
+            }
+        }
+        return (collection.entries + matched).distinctBy { it.provider to it.url }
     }
     @Synchronized fun deleteCollection(id: String) = saveCollections(collections().filterNot { it.id == id })
     @Synchronized fun addToCollection(id: String, entry: CollectionEntry): Boolean {
