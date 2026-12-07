@@ -220,7 +220,7 @@ class DetailsPage(
         val download = playables.singleOrNull()?.takeIf { api !is com.lagradost.cloudstream3.linux.OfflineApi }?.let { DownloadsUi.button(api, r, it) }
         val seriesSettingsButton = button(
             if (com.lagradost.cloudstream3.linux.PersonalFeatures.isFeatureNew("playback")) "Series settings · NEW" else "Series settings",
-            Icons.SETTINGS, "btn-ghost") {
+            Icons.SPARK, "btn-ghost") {
             com.lagradost.cloudstream3.linux.PersonalFeatures.markFeatureSeen("playback")
             Nav.window.push(PersonalDashboardPage("playback", initialProvider = api.name, initialUrl = url))
         }.apply {
