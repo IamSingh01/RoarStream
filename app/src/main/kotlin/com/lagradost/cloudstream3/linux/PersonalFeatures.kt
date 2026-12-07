@@ -43,6 +43,10 @@ object PersonalFeatures {
     data class LibraryIssue(val kind: String, val title: String, val detail: String)
 
     private val prefs get() = Platform.context.getSharedPreferences(Profiles.file("personal_features"), 0)
+
+    var newEpisodeNotifications: Boolean
+        get() = prefs.getBoolean("notify_new_episodes", true)
+        set(value) { prefs.edit().putBoolean("notify_new_episodes", value).apply() }
     private val samples = java.util.concurrent.CopyOnWriteArrayList<ProviderSample>()
     private val latestPlayback = java.util.concurrent.atomic.AtomicReference("No playback session recorded")
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
