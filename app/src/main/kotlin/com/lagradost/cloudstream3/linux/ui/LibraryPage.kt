@@ -15,6 +15,7 @@ import java.time.format.DateTimeFormatter
 class LibraryPage : StackPane(), Refreshable {
     private val tabs = ChipGroup { selected -> onTabSelected(selected) }
     private val body = VBox(20.0)
+    private var activeFeaturePage: PersonalDashboardPage? = null
 
     init {
         tabs.setItems(tabLabels())
@@ -53,7 +54,9 @@ class LibraryPage : StackPane(), Refreshable {
     }
 
     private fun render() {
-        body.children.setAll(when (tabs.selected) {
+        activeFeaturePage?.dispose()
+        activeFeaturePage = null
+        val page = when (tabs.selected) {
             0 -> continueWatching()
             1 -> bookmarks()
             2 -> history()
@@ -62,7 +65,9 @@ class LibraryPage : StackPane(), Refreshable {
             5 -> PersonalDashboardPage("activity", embedded = true)
             6 -> PersonalDashboardPage("calendar", embedded = true)
             else -> PersonalDashboardPage("health", embedded = true)
-        })
+        }
+        activeFeaturePage = page as? PersonalDashboardPage
+        body.children.setAll(page)
     }
 
     private fun continueWatching(): Node {
