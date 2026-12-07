@@ -1,10 +1,8 @@
 package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.Library
-import javafx.scene.Node
 import javafx.scene.layout.GridPane
 import javafx.scene.layout.StackPane
-import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
@@ -23,9 +21,9 @@ class EpisodeCalendarPage : StackPane(), Refreshable, Disposable {
                 button(null, Icons.BACK, "btn-ghost") { Nav.window.back() },
                 label("Episode Calendar", "h2"),
                 spacer(),
-                button(null, Icons.CHEVRON_LEFT, "btn-ghost") { month = month.minusMonths(1); render() },
+                button("‹", null, "btn-ghost") { month = month.minusMonths(1); render() },
                 monthLabel,
-                button(null, Icons.CHEVRON_RIGHT, "btn-ghost") { month = month.plusMonths(1); render() },
+                button("›", null, "btn-ghost") { month = month.plusMonths(1); render() },
                 button("Refresh", Icons.REFRESH, "btn-ghost", "btn-small") { render() }),
             body
         ).pad(22.0, 36.0, 42.0, 36.0)
