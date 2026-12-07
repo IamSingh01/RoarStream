@@ -161,6 +161,10 @@ object Engine {
             System.err.println("I/providers: ${api.name} / ${section.name} page ${page} $elapsed ms ${if (response == null) "timeout/empty" else "ok"}")
             if (response == null) homeFailures[api.name] = "Provider returned no response or timed out"
             response
+        } catch (cancelled: CancellationException) {
+            // A source switch or page refresh cancels the request intentionally.
+            // Never report coroutine cancellation as a provider/network failure.
+            throw cancelled
         } catch (t: Throwable) {
             System.err.println("I/providers: ${api.name} / ${section.name} page ${page} failed after ${(System.nanoTime() - started) / 1_000_000} ms")
             PersonalFeatures.recordProvider(api.name, "Home", (System.nanoTime() - started) / 1_000_000, false, t.javaClass.simpleName)
