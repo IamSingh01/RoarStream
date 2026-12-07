@@ -396,12 +396,18 @@ object PersonalFeatures {
         val categories = cacheCategories()
         return CacheReport(cacheRoot().absolutePath, categories.sumOf { it.bytes }, categories.sumOf { it.files })
     }
+    private fun deleteCacheTree(file: File) {
+        if (!isInsideCache(file)) return
+        if (file.isDirectory) file.listFiles().orEmpty().forEach { child -> deleteCacheTree(child) }
+        file.delete()
+    }
+
     fun clearCacheCategory(name: String): CacheReport {
         val root = cacheRoot()
         val target = if (name == "Other") root else File(root, name)
         if (!target.exists() || !isInsideCache(target) || (name != "Other" && target.canonicalFile.parentFile != root)) return cacheReport()
         if (name == "Other") target.listFiles().orEmpty().filter { it.isFile && isInsideCache(it) }.forEach { it.delete() }
-        else target.deleteRecursively()
+        else deleteCacheTree(target)
         return cacheReport()
     }
     fun cleanupExpiredCache(days: Int = cacheExpiryDays): Int {
