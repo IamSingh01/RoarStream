@@ -82,6 +82,9 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
     private fun render() {
         val stats = PersonalFeatures.watchStatistics()
         val cache = PersonalFeatures.cacheReport()
+        val downloadsFolder = com.lagradost.cloudstream3.linux.Downloads.folder()
+        val downloadFiles = if (downloadsFolder.exists()) downloadsFolder.walkTopDown().filter { it.isFile }.toList() else emptyList()
+        val downloadBytes = downloadFiles.sumOf { it.length() }
         val issues = PersonalFeatures.checkLibrary()
         val calendar = Library.episodeCalendar()
         val bookmarks = Library.bookmarks()
@@ -290,6 +293,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
             section("Cache and storage manager",
                 row("Temporary cache", "${humanBytes(cache.bytes)} across ${cache.files} files · configured limit ${PersonalFeatures.cacheLimitMb} MB · expiry ${PersonalFeatures.cacheExpiryDays} days"),
                 row("Cache location", cache.path),
+                row("Downloaded media (protected)", "${humanBytes(downloadBytes)} across ${downloadFiles.size} files · ${downloadsFolder.absolutePath}"),
                 hbox(8.0, cacheLimit, cacheExpiry,
                     button("Save limits", Icons.CHECK, "btn-ghost", "btn-small") {
                         PersonalFeatures.cacheLimitMb = cacheLimit.text.toIntOrNull()?.coerceIn(128, 65536) ?: PersonalFeatures.cacheLimitMb
@@ -305,9 +309,13 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                         render()
                     },
                     button("Trim to size limit", Icons.DELETE, "btn-ghost", "btn-small") {
-                        val removed = PersonalFeatures.trimCacheToLimit()
-                        Toasts.show("Removed $removed old cache file(s) to meet the limit")
-                        render()
+                        Nav.window.showOverlay(ConfirmSheet("Trim temporary cache?",
+                            "Oldest temporary cache files will be removed until the configured limit is met. Downloaded media is outside this cache and is never touched.",
+                            "Trim cache") {
+                            val removed = PersonalFeatures.trimCacheToLimit()
+                            Toasts.show("Removed $removed old cache file(s) to meet the limit")
+                            render()
+                        })
                     }),
                 VBox(8.0, *cacheRows.toTypedArray()),
                 row("Downloads safety", "Downloaded media is stored separately from the temporary cache. Cache cleanup and size trimming never touch downloaded media.")),
