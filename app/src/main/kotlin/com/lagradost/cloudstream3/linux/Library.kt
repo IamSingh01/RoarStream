@@ -203,17 +203,19 @@ object Library {
         val catalogs = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).toMutableMap()
         val key = "$normalized|$provider"
         val previous = catalogs[key]
-        // Compare against every provider's saved catalogue so a different extension can reveal new episodes.
-        val knownEpisodes = catalogs.values.filter { normalizedTitle(it.title) == normalized }
-            .flatMap { it.episodes }
-        val previousMax = knownEpisodes
+        // Only compare against this provider's previous snapshot. A first-time provider
+        // catalogue is a baseline, not evidence that every episode in it is newly released.
+        // Cross-provider comparisons caused entire older seasons to be flagged as "new"
+        // whenever the other provider had no matching season in its catalogue.
+        val previousMax = previous?.episodes.orEmpty()
             .filter { it.season != null && it.episode != null }
             .groupBy { it.season!! }.mapValues { (_, values) -> values.maxOf { it.episode!! } }
         val currentKeys = episodes.map { it.key }.toSet()
-        val newlyAdded = if (knownEpisodes.isEmpty()) emptyList() else episodes.filter { ep ->
+        val newlyAdded = if (previous == null) emptyList() else episodes.filter { ep ->
             val season = ep.season ?: return@filter false
             val number = ep.episode ?: return@filter false
-            number > (previousMax[season] ?: 0)
+            val knownMax = previousMax[season] ?: return@filter false
+            number > knownMax
         }.map { it.key }
         val newKeys = (newlyAdded + previous?.newEpisodeKeys.orEmpty().filter { it in currentKeys }).distinct()
         val updatedAt = System.currentTimeMillis()
