@@ -14,6 +14,7 @@ import javafx.scene.chart.NumberAxis
 import javafx.scene.chart.XYChart
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
+import javafx.scene.layout.GridPane
 import javafx.scene.image.ImageView
 import java.text.DecimalFormat
 import java.time.Instant
@@ -154,16 +155,41 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         val calendarGrouped = if (calendarMode.value == "List") VBox(8.0, *calendarRows.toTypedArray()) else {
             val discovered = calendar.filter { it.newlyDetected && it.detectedAt > 0 }.groupBy {
                 java.time.Instant.ofEpochMilli(it.detectedAt).atZone(ZoneId.systemDefault()).toLocalDate().withDayOfMonth(1).toString()
-            }.toSortedMap(compareByDescending { it })
+            }.toSortedMap()
             val upcoming = calendar.filterNot { it.newlyDetected && it.detectedAt > 0 }
-            VBox(10.0,
-                *discovered.map { (month, entries) ->
-                    vbox(6.0, label(java.time.YearMonth.parse(month).let { DateTimeFormatter.ofPattern("MMMM yyyy").format(it) }, "bold"),
-                        VBox(6.0, *calendar.filter { it in entries }.mapIndexed { _, item ->
+            val monthViews = discovered.map { (month, entries) ->
+                val yearMonth = java.time.YearMonth.parse(month)
+                val grid = GridPane().apply { hgap = 6.0; vgap = 6.0 }
+                listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEachIndexed { column, day ->
+                    grid.add(label(day, "muted", "small"), column, 0)
+                }
+                val firstColumn = yearMonth.atDay(1).dayOfWeek.value - 1
+                for (day in 1..yearMonth.lengthOfMonth()) {
+                    val date = yearMonth.atDay(day)
+                    val dayEntries = entries.filter {
+                        java.time.Instant.ofEpochMilli(it.detectedAt).atZone(ZoneId.systemDefault()).toLocalDate() == date
+                    }
+                    val cell = VBox(3.0).apply {
+                        styleClass += "card"
+                        pad(6.0, 7.0, 6.0, 7.0)
+                        minWidth = 92.0
+                        prefWidth = 112.0
+                        minHeight = 66.0
+                        children += label(day.toString(), "bold")
+                        dayEntries.take(2).forEach { item ->
                             val code = listOfNotNull(item.episode.season?.let { "S$it" }, item.episode.episode?.let { "E$it" }).joinToString("")
-                            row(item.title, "${code} · ${item.episode.name.orEmpty()} · ${item.provider} · ${dateFormat.format(Instant.ofEpochMilli(item.detectedAt))}")
-                        }.toTypedArray()))
-                }.toTypedArray(),
+                            children += button("${item.title} ${code}", null, "btn-ghost", "btn-small") {
+                                Nav.open(item.watchEntry.apiName, item.watchEntry.url, item.watchEntry.name, item.watchEntry.posterUrl)
+                            }
+                        }
+                        if (dayEntries.size > 2) children += label("+${dayEntries.size - 2} more", "muted", "small")
+                    }
+                    val offset = firstColumn + day - 1
+                    grid.add(cell, offset % 7, 1 + offset / 7)
+                }
+                vbox(8.0, label(DateTimeFormatter.ofPattern("MMMM yyyy").format(yearMonth), "bold"), grid)
+            }
+            VBox(12.0, *monthViews.toTypedArray(),
                 if (upcoming.isNotEmpty()) vbox(6.0, label("Next unwatched", "bold"),
                     VBox(6.0, *upcoming.map { item ->
                         row(item.title, "${item.episode.season?.let { "S$it" } ?: ""}${item.episode.episode?.let { "E$it" } ?: ""} · ${item.episode.name.orEmpty()} · ${item.provider}")
