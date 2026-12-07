@@ -283,7 +283,7 @@ object PersonalFeatures {
 
     @Synchronized fun recordWatchProgress(entry: WatchEntry) {
         val now = System.currentTimeMillis()
-        val key = "\${entry.apiName}|\${entry.episodeData}"
+        val key = "${entry.apiName}|${entry.episodeData}"
         val samplesMap = runCatching { mapper.readValue<Map<String, WatchSample>>(prefs.getString("watch_samples", "{}") ?: "{}").toMutableMap() }.getOrDefault(mutableMapOf())
         val previous = samplesMap[key]
         if (previous != null && entry.position >= previous.position) {
@@ -328,10 +328,10 @@ object PersonalFeatures {
         val bookmarks = Library.bookmarks()
         bookmarks.groupBy { it.name.trim().lowercase() }.filterValues { it.size > 1 }.forEach { (_, rows) ->
             issues += LibraryIssue("Duplicate saved title", rows.first().name,
-                "\${rows.size} saved entries across providers: \${rows.joinToString { it.apiName }}")
+                "${rows.size} saved entries across providers: ${rows.joinToString { it.apiName }}")
         }
         bookmarks.filter { it.posterUrl.isNullOrBlank() }.forEach {
-            issues += LibraryIssue("Missing artwork", it.name, "No poster URL is saved for \${it.apiName}")
+            issues += LibraryIssue("Missing artwork", it.name, "No poster URL is saved for ${it.apiName}")
         }
         bookmarks.forEach { bookmark ->
             val meta = titleMetadata(bookmark.apiName, bookmark.url)
@@ -348,20 +348,20 @@ object PersonalFeatures {
             issues += LibraryIssue("Progress data", it.name, "Unusual playback position/duration; review this history entry")
         }
         history.groupBy { it.apiName to it.url }.filterValues { it.size > 1 }.forEach { (key, rows) ->
-            issues += LibraryIssue("Duplicate history", rows.first().name, "\${rows.size} history records for \${key.first}")
+            issues += LibraryIssue("Duplicate history", rows.first().name, "${rows.size} history records for ${key.first}")
         }
         Library.episodeCatalogsSnapshot().forEach { catalog ->
             val duplicateKeys = catalog.episodes.groupBy { it.key }.filterValues { it.size > 1 }
             if (duplicateKeys.isNotEmpty()) issues += LibraryIssue("Duplicate episodes", catalog.title,
-                "\${duplicateKeys.size} duplicate episode identifier(s) in \${catalog.provider}'s catalogue")
+                "${duplicateKeys.size} duplicate episode identifier(s) in ${catalog.provider}'s catalogue")
             val unnumbered = catalog.episodes.count { it.season == null || it.episode == null }
             if (unnumbered > 0) issues += LibraryIssue("Incomplete episode metadata", catalog.title,
-                "\$unnumbered episode(s) have no season/episode number in \${catalog.provider}'s catalogue")
+                "\$unnumbered episode(s) have no season/episode number in ${catalog.provider}'s catalogue")
         }
         providerSummary().filter { it.requests >= 3 && it.failures * 2 >= it.requests }.forEach {
-            issues += LibraryIssue("Unreliable provider", it.name, "\${it.failures} of \${it.requests} recent requests failed; last success \${it.lastSuccessAt?.let(::relativeTime) ?: "not recorded"}")
+            issues += LibraryIssue("Unreliable provider", it.name, "${it.failures} of ${it.requests} recent requests failed; last success ${it.lastSuccessAt?.let(::relativeTime) ?: "not recorded"}")
         }
-        return issues.distinctBy { "\${it.kind}|\${it.title}|\${it.detail}" }
+        return issues.distinctBy { "${it.kind}|${it.title}|${it.detail}" }
     }
 
     private fun relativeTime(at: Long): String = if (at <= 0) "never" else
