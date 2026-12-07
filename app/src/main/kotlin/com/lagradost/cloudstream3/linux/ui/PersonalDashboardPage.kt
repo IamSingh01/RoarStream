@@ -154,7 +154,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         }
         val calendarGrouped = if (calendarMode.value == "List") VBox(8.0, *calendarRows.toTypedArray()) else {
             val discovered = calendar.filter { it.newlyDetected && it.detectedAt > 0 }.groupBy {
-                java.time.Instant.ofEpochMilli(it.detectedAt).atZone(ZoneId.systemDefault()).toLocalDate().withDayOfMonth(1).toString()
+                java.time.YearMonth.from(java.time.Instant.ofEpochMilli(it.detectedAt).atZone(ZoneId.systemDefault()).toLocalDate()).toString()
             }.toSortedMap()
             val upcoming = calendar.filterNot { it.newlyDetected && it.detectedAt > 0 }
             val monthViews = discovered.map { (month, entries) ->
