@@ -7,6 +7,11 @@ import com.lagradost.cloudstream3.linux.PersonalFeatures
 import javafx.scene.Node
 import javafx.scene.control.ComboBox
 import javafx.scene.control.TextField
+import javafx.scene.control.CheckBox
+import javafx.scene.chart.BarChart
+import javafx.scene.chart.CategoryAxis
+import javafx.scene.chart.NumberAxis
+import javafx.scene.chart.XYChart
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import java.text.DecimalFormat
@@ -23,6 +28,22 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
     private val selectedSeries = ComboBox<String>().apply { prefWidth = 300.0 }
     private val audioLanguage = TextField().apply { promptText = "e.g. en, ja"; prefWidth = 180.0 }
     private val subtitleLanguage = TextField().apply { promptText = "e.g. en"; prefWidth = 180.0 }
+    private val subtitleSize = ComboBox<String>().apply { items.setAll("Default", "Small", "Normal", "Large", "Huge"); prefWidth = 130.0 }
+    private val subtitleColor = TextField().apply { promptText = "#FFFFFF"; prefWidth = 110.0 }
+    private val subtitleOutline = TextField().apply { promptText = "0–8"; prefWidth = 70.0 }
+    private val subtitleBackground = CheckBox("Dark background")
+    private val collectionKind = ComboBox<String>().apply { items.setAll("Custom", "Franchise", "Actor", "Director", "Genre", "Theme", "Smart filter"); selectionModel.selectFirst() }
+    private val collectionDescription = TextField().apply { promptText = "Description"; prefWidth = 220.0 }
+    private val collectionArtwork = TextField().apply { promptText = "Artwork URL (optional)"; prefWidth = 240.0 }
+    private val collectionFilter = TextField().apply { promptText = "Smart filter: genre:Drama; actor:Name; year:2024"; prefWidth = 340.0 }
+    private val calendarMode = ComboBox<String>().apply { items.setAll("Calendar", "List"); selectionModel.selectFirst() }
+    private val cacheLimit = TextField().apply { promptText = "Limit MB"; prefWidth = 90.0 }
+    private val cacheExpiry = TextField().apply { promptText = "Expiry days"; prefWidth = 90.0 }
+    private val metadataPoster = TextField().apply { promptText = "Poster URL"; prefWidth = 360.0 }
+    private val metadataGenres = TextField().apply { promptText = "Genres, comma separated"; prefWidth = 360.0 }
+    private val metadataActors = TextField().apply { promptText = "Actors, comma separated"; prefWidth = 360.0 }
+    private val metadataDirectors = TextField().apply { promptText = "Directors, comma separated"; prefWidth = 360.0 }
+    private val metadataYear = TextField().apply { promptText = "Year"; prefWidth = 80.0 }
     private var removeProviderListener: (() -> Unit)? = null
     private var removeLibraryListener: (() -> Unit)? = null
     private var activeSeriesKey: String? = null
@@ -35,6 +56,8 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
             body,
         ).pad(22.0, 36.0, 42.0, 36.0))
         selectedSeries.setOnAction { loadSeriesPreferences() }
+        selectedBookmark.setOnAction { loadMetadataEditor() }
+        calendarMode.setOnAction { render() }
         removeProviderListener = PersonalFeatures.onChange { javafx.application.Platform.runLater { if (scene != null) render() } }
         removeLibraryListener = Library.onChange { javafx.application.Platform.runLater { if (scene != null) render() } }
         render()
