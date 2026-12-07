@@ -14,6 +14,7 @@ import javafx.scene.chart.NumberAxis
 import javafx.scene.chart.XYChart
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
+import javafx.scene.image.ImageView
 import java.text.DecimalFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -168,14 +169,21 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         val collectionRows = collections.map { c ->
             val resolvedEntries = PersonalFeatures.collectionEntries(c)
             val entryRows = resolvedEntries.map { entry ->
-                hbox(8.0, label(entry.title, "small"), label(entry.provider, "faint", "small"), spacer(),
-                    button("Open", Icons.OPEN, "btn-ghost", "btn-small") { Nav.open(entry.provider, entry.url, entry.title, entry.poster) },
+                val removeButton = if (c.kind == "Smart filter" || c.smartFilter.isNotBlank()) emptyList() else listOf(
                     button(null, Icons.DELETE, "btn-ghost", "btn-small") {
                         PersonalFeatures.removeFromCollection(c.id, entry.provider, entry.url); render()
                     })
+                hbox(8.0, label(entry.title, "small"), label(entry.provider, "faint", "small"), spacer(),
+                    button("Open", Icons.OPEN, "btn-ghost", "btn-small") { Nav.open(entry.provider, entry.url, entry.title, entry.poster) },
+                    *removeButton.toTypedArray())
+            }
+            val artworkNode = c.artwork.takeIf { it.isNotBlank() }?.let { url ->
+                ImageView().apply { fitWidth = 84.0; fitHeight = 120.0; isPreserveRatio = true; Images.load(this, url, 84.0, 120.0, null) }
             }
             vbox(8.0,
-                hbox(10.0, vbox(3.0, label(c.name, "bold"), label("${c.kind} · ${resolvedEntries.size} titles", "muted", "small")),
+                hbox(10.0, artworkNode ?: label("", "faint", "small"),
+                    vbox(3.0, label(c.name, "bold"), label("${c.kind} · ${resolvedEntries.size} titles", "muted", "small"),
+                        if (c.description.isNotBlank()) label(c.description, "muted", "small").apply { isWrapText = true } else label("", "faint", "small")),
                     spacer(),
                     button("Edit", Icons.CHECK, "btn-ghost", "btn-small") {
                         collectionName.text = c.name; collectionKind.selectionModel.select(c.kind)
@@ -183,7 +191,6 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                         selectedCollection.selectionModel.select(c.name)
                     },
                     button(null, Icons.DELETE, "btn-ghost", "btn-small") { PersonalFeatures.deleteCollection(c.id); render() }),
-                if (c.description.isNotBlank()) row("Description", c.description) else label(c.artwork.takeIf { it.isNotBlank() } ?: "", "faint", "small"),
                 if (c.smartFilter.isNotBlank()) row("Smart filter", c.smartFilter) else label("", "faint", "small"),
                 if (entryRows.isEmpty()) label("No matching titles yet", "muted", "small") else VBox(5.0, *entryRows.toTypedArray()),
             )
