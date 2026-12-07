@@ -325,21 +325,47 @@ object PersonalFeatures {
     fun checkLibrary(): List<LibraryIssue> {
         val issues = mutableListOf<LibraryIssue>()
         val bookmarks = Library.bookmarks()
-        bookmarks.groupBy { it.name.trim().lowercase() }.filterValues { it.size > 1 }.forEach { (title, rows) ->
-            issues += LibraryIssue("Duplicate saved title", rows.first().name, "${rows.size} saved entries across providers: ${rows.joinToString { it.apiName }}")
+        bookmarks.groupBy { it.name.trim().lowercase() }.filterValues { it.size > 1 }.forEach { (_, rows) ->
+            issues += LibraryIssue("Duplicate saved title", rows.first().name,
+                "\${rows.size} saved entries across providers: \${rows.joinToString { it.apiName }}")
         }
         bookmarks.filter { it.posterUrl.isNullOrBlank() }.forEach {
-            issues += LibraryIssue("Missing artwork", it.name, "No poster URL is saved for ${it.apiName}")
+            issues += LibraryIssue("Missing artwork", it.name, "No poster URL is saved for \${it.apiName}")
+        }
+        bookmarks.forEach { bookmark ->
+            val meta = titleMetadata(bookmark.apiName, bookmark.url)
+            if (meta == null) {
+                issues += LibraryIssue("Missing metadata", bookmark.name, "Open this title's details to fetch metadata, or use Manual metadata correction below")
+            } else {
+                if (meta.genres.isEmpty()) issues += LibraryIssue("Missing genres", bookmark.name, "No genres are saved")
+                if (meta.year == null) issues += LibraryIssue("Missing release year", bookmark.name, "No release year is saved")
+                if (meta.mediaType.isBlank()) issues += LibraryIssue("Missing media type", bookmark.name, "No movie/series type is saved")
+            }
         }
         val history = Library.history()
         history.filter { it.duration <= 0 || it.position < 0 || it.position > it.duration + 60 }.forEach {
             issues += LibraryIssue("Progress data", it.name, "Unusual playback position/duration; review this history entry")
         }
         history.groupBy { it.apiName to it.url }.filterValues { it.size > 1 }.forEach { (key, rows) ->
-            issues += LibraryIssue("Duplicate history", rows.first().name, "${rows.size} history records for ${key.first}")
+            issues += LibraryIssue("Duplicate history", rows.first().name, "\${rows.size} history records for \${key.first}")
         }
-        return issues
+        Library.episodeCatalogsSnapshot().forEach { catalog ->
+            val duplicateKeys = catalog.episodes.groupBy { it.key }.filterValues { it.size > 1 }
+            if (duplicateKeys.isNotEmpty()) issues += LibraryIssue("Duplicate episodes", catalog.title,
+                "\${duplicateKeys.size} duplicate episode identifier(s) in \${catalog.provider}'s catalogue")
+            val unnumbered = catalog.episodes.count { it.season == null || it.episode == null }
+            if (unnumbered > 0) issues += LibraryIssue("Incomplete episode metadata", catalog.title,
+                "\$unnumbered episode(s) have no season/episode number in \${catalog.provider}'s catalogue")
+        }
+        providerSummary().filter { it.requests >= 3 && it.failures * 2 >= it.requests }.forEach {
+            issues += LibraryIssue("Unreliable provider", it.name, "\${it.failures} of \${it.requests} recent requests failed; last success \${it.lastSuccessAt?.let(::relativeTime) ?: "not recorded"}")
+        }
+        return issues.distinctBy { "\${it.kind}|\${it.title}|\${it.detail}" }
     }
+
+    private fun relativeTime(at: Long): String = if (at <= 0) "never" else
+        java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(java.time.ZoneId.systemDefault())
+            .format(java.time.Instant.ofEpochMilli(at))
 
     data class CacheReport(val path: String, val bytes: Long, val files: Int)
     var cacheLimitMb: Int
