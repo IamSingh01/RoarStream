@@ -13,11 +13,11 @@ import java.time.format.DateTimeFormatter
 
 /** Continue Watching, bookmarks and full history. */
 class LibraryPage : StackPane(), Refreshable {
-    private val tabs = ChipGroup { render() }
+    private val tabs = ChipGroup { selected -> onTabSelected(selected) }
     private val body = VBox(20.0)
 
     init {
-        tabs.setItems(listOf("Continue Watching", "My list", "History", "Downloads"))
+        tabs.setItems(tabLabels())
         children += pageScroll(vbox(22.0, label("Library", "h2"), tabs, body).pad(22.0, 36.0, 40.0, 36.0))
         Library.onChange { ui.launch { if (scene != null) render() } }
         // The Downloads tab rows update themselves; re-render only when one is added or removed.
@@ -35,12 +35,33 @@ class LibraryPage : StackPane(), Refreshable {
         render()
     }
 
+    private fun tabLabels() = listOf(
+        "Continue Watching", "My list", "History", "Downloads",
+        "Collections" + if (com.lagradost.cloudstream3.linux.PersonalFeatures.isFeatureNew("collections")) " · NEW" else "",
+        "Activity" + if (com.lagradost.cloudstream3.linux.PersonalFeatures.isFeatureNew("activity")) " · NEW" else "",
+        "Episodes" + if (com.lagradost.cloudstream3.linux.PersonalFeatures.isFeatureNew("calendar")) " · NEW" else "",
+        "Library health" + if (com.lagradost.cloudstream3.linux.PersonalFeatures.isFeatureNew("health")) " · NEW" else "",
+    )
+
+    private fun onTabSelected(selected: Int) {
+        val keys = mapOf(4 to "collections", 5 to "activity", 6 to "calendar", 7 to "health")
+        keys[selected]?.let { key ->
+            com.lagradost.cloudstream3.linux.PersonalFeatures.markFeatureSeen(key)
+            tabs.setItems(tabLabels(), selected)
+        }
+        render()
+    }
+
     private fun render() {
         body.children.setAll(when (tabs.selected) {
             0 -> continueWatching()
             1 -> bookmarks()
             2 -> history()
-            else -> DownloadsUi.page()
+            3 -> DownloadsUi.page()
+            4 -> PersonalDashboardPage("collections", embedded = true)
+            5 -> PersonalDashboardPage("activity", embedded = true)
+            6 -> PersonalDashboardPage("calendar", embedded = true)
+            else -> PersonalDashboardPage("health", embedded = true)
         })
     }
 
