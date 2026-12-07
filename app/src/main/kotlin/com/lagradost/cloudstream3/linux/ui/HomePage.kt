@@ -229,7 +229,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     /** Startup recovery without cancelling a Home request that is already in progress. */
     fun ensureStartupReady() {
-        if (current == null || (sections.isEmpty() && !loading)) {
+        if (current == null || (sections.isEmpty() && !loading && job?.isActive != true)) {
             refreshProviders(force = true)
         }
     }
@@ -529,7 +529,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 render()
                 // The final startup-ready signal is also a recovery point: if an earlier
                 // attempt failed before producing any shelf, retry the selected source once.
-                if (force && sections.isEmpty() && !loading) {
+                // A first-content timeout changes the UI state, not the lifetime of
+                // the request. Do not cancel and restart that still-running request when
+                // another extension registers or the registry announces startup completion.
+                if (force && sections.isEmpty() && !loading && job?.isActive != true) {
                     homeTrace("retrying selected source after provider registry refresh: ${active.key}")
                     select(active, force = true, preserveSnapshot = true)
                 }
