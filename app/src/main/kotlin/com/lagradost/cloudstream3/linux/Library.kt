@@ -222,7 +222,7 @@ object Library {
         newlyAdded.forEach { detectedAt.putIfAbsent(it, updatedAt) }
         catalogs[key] = EpisodeCatalog(title, provider, episodes.distinctBy { it.key }, newKeys, updatedAt, detectedAt)
         write("episode_catalogs", catalogs)
-        return episodes.filter { it.key in newlyAdded }
+        return episodes.distinctBy { it.key }.filter { it.key in newlyAdded }
     }
 
     fun episodeCatalogsSnapshot(): List<EpisodeCatalog> =
