@@ -47,6 +47,12 @@ object PersonalFeatures {
     var newEpisodeNotifications: Boolean
         get() = prefs.getBoolean("notify_new_episodes", true)
         set(value) { prefs.edit().putBoolean("notify_new_episodes", value).apply() }
+
+    /** First-run badges are profile-local and disappear permanently after the feature is opened. */
+    fun isFeatureNew(key: String): Boolean = prefs.getBoolean("new_badge_${key}", true)
+    fun markFeatureSeen(key: String) {
+        if (key.isNotBlank()) prefs.edit().putBoolean("new_badge_${key}", false).apply()
+    }
     private val samples = java.util.concurrent.CopyOnWriteArrayList<ProviderSample>()
     private val latestPlayback = java.util.concurrent.atomic.AtomicReference("No playback session recorded")
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
