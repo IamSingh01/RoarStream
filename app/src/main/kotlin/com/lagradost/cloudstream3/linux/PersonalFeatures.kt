@@ -356,7 +356,7 @@ object PersonalFeatures {
                 "${duplicateKeys.size} duplicate episode identifier(s) in ${catalog.provider}'s catalogue")
             val unnumbered = catalog.episodes.count { it.season == null || it.episode == null }
             if (unnumbered > 0) issues += LibraryIssue("Incomplete episode metadata", catalog.title,
-                "\$unnumbered episode(s) have no season/episode number in ${catalog.provider}'s catalogue")
+                "${unnumbered} episode(s) have no season/episode number in ${catalog.provider}'s catalogue")
         }
         providerSummary().filter { it.requests >= 3 && it.failures * 2 >= it.requests }.forEach {
             issues += LibraryIssue("Unreliable provider", it.name, "${it.failures} of ${it.requests} recent requests failed; last success ${it.lastSuccessAt?.let(::relativeTime) ?: "not recorded"}")
