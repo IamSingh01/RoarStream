@@ -101,8 +101,13 @@ object Engine {
      * enabled catalogs in the user's order. Rows arrive as soon as each catalog loads.
      */
     fun home(apis: List<MainAPI>): Flow<HomeSection> = channelFlow {
-        apis.forEachIndexed { p, api ->
-            // A broken provider must never cancel the other providers' Home requests.
+        data class CatalogTask(val providerOrder: Int, val api: MainAPI, val entry: Catalogs.Entry)
+
+        // Preserve provider order and each provider's configured catalog order. The first
+        // catalog is the priority request: start it alone so it gets the next free worker
+        // instead of competing with every catalog in a combined feed.
+        val tasks = mutableListOf<CatalogTask>()
+        apis.forEachIndexed { providerOrder, api ->
             val entries = try {
                 Catalogs.enabled(api)
             } catch (t: Throwable) {
@@ -111,36 +116,48 @@ object Engine {
                 System.err.println("W/providers: ${api.name} skipped; catalog registration failed: ${t.javaClass.simpleName}: ${t.message}")
                 emptyList()
             }
-            entries.forEachIndexed { position, entry ->
-                launch(dispatcher) {
-                    try {
-                        val baseOrder = p * 1_000_000 + position * 100
-                        // Paint the last successful response first so Home remains useful during refresh.
-                        runCatching { HomeCache.get(api.name, entry.section.name) }
-                            .onFailure { log(api, "read Home cache '${entry.section.name}'", it) }
-                            .getOrNull()
-                            ?.items
-                            ?.map { it.copy(list = ContentFilter.filter(it.list)) }
-                            ?.filter { it.list.isNotEmpty() }
-                            ?.forEachIndexed { i, list -> send(HomeSection(baseOrder + i, api, entry.section, list)) }
+            entries.forEach { tasks += CatalogTask(providerOrder, api, it) }
+        }
+        if (tasks.isEmpty()) return@channelFlow
 
-                        // Refresh this catalog independently. A timeout or exception here is isolated
-                        // to this one provider/catalog and cannot cancel the remaining Home shelves.
-                        val response = homePage(api, entry.section, 1)
-                        if (response != null) {
-                            runCatching { HomeCache.put(api.name, entry.section.name, baseOrder, response) }
-                                .onFailure { log(api, "write Home cache '${entry.section.name}'", it) }
-                            response.items.map { it.copy(list = ContentFilter.filter(it.list)) }
-                                .filter { it.list.isNotEmpty() }
-                                .forEachIndexed { i, list -> send(HomeSection(baseOrder + i, api, entry.section, list)) }
-                        }
-                    } catch (t: Throwable) {
-                        if (t is CancellationException) throw t
-                        log(api, "Home catalog '${entry.section.name}'", t)
-                        System.err.println("W/providers: ${api.name} / ${entry.section.name} isolated failure: ${t.javaClass.simpleName}: ${t.message}")
-                    }
+        // Emit every available cached shelf before starting network work. This is a
+        // first-paint optimization and must not wait behind the priority request.
+        tasks.forEach { task ->
+            val baseOrder = task.providerOrder * 1_000_000 + task.entry.index * 100
+            runCatching { HomeCache.get(task.api.name, task.entry.section.name) }
+                .onFailure { log(task.api, "read Home cache '${task.entry.section.name}'", it) }
+                .getOrNull()
+                ?.items
+                ?.map { it.copy(list = ContentFilter.filter(it.list)) }
+                ?.filter { it.list.isNotEmpty() }
+                ?.forEachIndexed { i, list -> send(HomeSection(baseOrder + i, task.api, task.entry.section, list)) }
+        }
+
+        suspend fun refresh(task: CatalogTask) {
+            val baseOrder = task.providerOrder * 1_000_000 + task.entry.index * 100
+            try {
+                val response = homePage(task.api, task.entry.section, 1)
+                if (response != null) {
+                    runCatching { HomeCache.put(task.api.name, task.entry.section.name, baseOrder, response) }
+                        .onFailure { log(task.api, "write Home cache '${task.entry.section.name}'", it) }
+                    response.items.map { it.copy(list = ContentFilter.filter(it.list)) }
+                        .filter { it.list.isNotEmpty() }
+                        .forEachIndexed { i, list -> send(HomeSection(baseOrder + i, task.api, task.entry.section, list)) }
                 }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                log(task.api, "Home catalog '${task.entry.section.name}'", t)
+                System.err.println("W/providers: ${task.api.name} / ${task.entry.section.name} isolated failure: ${t.javaClass.simpleName}: ${t.message}")
             }
+        }
+
+        // Give the first configured catalog a short head start, not an unlimited lock
+        // on the feed. If it is slow, remaining catalogs start after 1.2 seconds while
+        // the priority request continues in parallel.
+        val priority = launch(dispatcher) { refresh(tasks.first()) }
+        if (tasks.size > 1) {
+            kotlinx.coroutines.withTimeoutOrNull(1_200L) { priority.join() }
+            tasks.drop(1).forEach { task -> launch(dispatcher) { refresh(task) } }
         }
     }
 
