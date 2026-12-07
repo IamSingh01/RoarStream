@@ -125,9 +125,9 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     PersonalFeatures.changeProviderPriority(name, 1); render()
                 })
         }
-        val topProviders = stats.topProviders.joinToString("  ·  ") { "\${it.key} (\${it.value})" }.ifBlank { "No history yet" }
-        val genreSummary = stats.topGenres.joinToString("  ·  ") { "\${it.key} (\${it.value})" }.ifBlank { "Genre data appears after titles are opened or corrected" }
-        val longestSummary = stats.longestSeries.joinToString("  ·  ") { "\${it.first} (\${it.second} eps)" }.ifBlank { "No episode catalogues recorded yet" }
+        val topProviders = stats.topProviders.joinToString("  ·  ") { "${it.key} (${it.value})" }.ifBlank { "No history yet" }
+        val genreSummary = stats.topGenres.joinToString("  ·  ") { "${it.key} (${it.value})" }.ifBlank { "Genre data appears after titles are opened or corrected" }
+        val longestSummary = stats.longestSeries.joinToString("  ·  ") { "${it.first} (${it.second} eps)" }.ifBlank { "No episode catalogues recorded yet" }
         val milestones = stats.milestones.joinToString("  ·  ").ifBlank { "Your first milestones will appear as you watch" }
         val monthlyChart = barChart("Monthly watch time (hours)", stats.monthlySeconds.mapValues { it.value / 3600L }.toList().takeLast(12).toMap())
         val yearlyChart = barChart("Yearly watch time (hours)", stats.yearlySeconds.mapValues { it.value / 3600L }.toList().takeLast(6).toMap())
@@ -139,7 +139,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
             val code = listOfNotNull(entry.episode.season?.let { "S$it" }, entry.episode.episode?.let { "E$it" }).joinToString("")
             val episodeName = listOf(code, entry.episode.name.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Episode" }
             val premiere = entry.episode.episode == 1
-            val date = if (entry.newlyDetected && entry.detectedAt > 0) "Detected \${dateFormat.format(Instant.ofEpochMilli(entry.detectedAt))}" else "Next unwatched"
+            val date = if (entry.newlyDetected && entry.detectedAt > 0) "Detected ${dateFormat.format(Instant.ofEpochMilli(entry.detectedAt))}" else "Next unwatched"
             val labelText = listOf(episodeName, entry.provider, date, if (premiere) "Season premiere" else null).filterNotNull().joinToString(" · ")
             hbox(12.0, vbox(3.0, label(entry.title, "bold"), label(labelText, "muted", "small")),
                 spacer(), button("Open show", Icons.OPEN, "btn-ghost", "btn-small") {
@@ -156,12 +156,12 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     vbox(6.0, label(java.time.YearMonth.parse(month).let { DateTimeFormatter.ofPattern("MMMM yyyy").format(it) }, "bold"),
                         VBox(6.0, *calendar.filter { it in entries }.mapIndexed { _, item ->
                             val code = listOfNotNull(item.episode.season?.let { "S$it" }, item.episode.episode?.let { "E$it" }).joinToString("")
-                            row(item.title, "\$code · \${item.episode.name.orEmpty()} · \${item.provider} · \${dateFormat.format(Instant.ofEpochMilli(item.detectedAt))}")
+                            row(item.title, "\$code · ${item.episode.name.orEmpty()} · ${item.provider} · ${dateFormat.format(Instant.ofEpochMilli(item.detectedAt))}")
                         }.toTypedArray()))
                 }.toTypedArray(),
                 if (upcoming.isNotEmpty()) vbox(6.0, label("Next unwatched", "bold"),
                     VBox(6.0, *upcoming.map { item ->
-                        row(item.title, "\${item.episode.season?.let { "S$it" } ?: ""}\${item.episode.episode?.let { "E$it" } ?: ""} · \${item.episode.name.orEmpty()} · \${item.provider}")
+                        row(item.title, "${item.episode.season?.let { "S$it" } ?: ""}${item.episode.episode?.let { "E$it" } ?: ""} · ${item.episode.name.orEmpty()} · ${item.provider}")
                     }.toTypedArray())) else label("No next-up episodes", "muted", "small"))
         }
 
@@ -175,7 +175,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     })
             }
             vbox(8.0,
-                hbox(10.0, vbox(3.0, label(c.name, "bold"), label("\${c.kind} · \${resolvedEntries.size} titles", "muted", "small")),
+                hbox(10.0, vbox(3.0, label(c.name, "bold"), label("${c.kind} · ${resolvedEntries.size} titles", "muted", "small")),
                     spacer(),
                     button("Edit", Icons.CHECK, "btn-ghost", "btn-small") {
                         collectionName.text = c.name; collectionKind.selectionModel.select(c.kind)
@@ -221,10 +221,10 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         val cacheCategories = PersonalFeatures.cacheCategories()
         val cacheRows = if (cacheCategories.isEmpty()) listOf(row("No cache files", "Temporary cache folders will appear as the app uses them.")) else cacheCategories.map { category ->
             hbox(8.0, vbox(3.0, label(category.name, "bold"),
-                label("\${humanBytes(category.bytes)} · \${category.files} files", "muted", "small")), spacer(),
+                label("${humanBytes(category.bytes)} · ${category.files} files", "muted", "small")), spacer(),
                 button("Open", Icons.FOLDER, "btn-ghost", "btn-small") { com.lagradost.cloudstream3.linux.Os.open(category.path) },
                 button("Clear", Icons.DELETE, "btn-danger", "btn-small") {
-                    Nav.window.showOverlay(ConfirmSheet("Clear \${category.name} cache?",
+                    Nav.window.showOverlay(ConfirmSheet("Clear ${category.name} cache?",
                         "Only this temporary cache category will be removed. Downloaded media is stored separately and will not be touched.",
                         "Clear category") {
                         PersonalFeatures.clearCacheCategory(category.name); render()
