@@ -87,7 +87,19 @@ object PersonalFeatures {
     @Synchronized fun recordProvider(provider: String, operation: String, durationMs: Long, success: Boolean, error: String? = null) {
         ensureProfileLoaded()
         val now = System.currentTimeMillis()
-        samples += ProviderSample(provider, operation, durationMs.coerceAtLeast(0), success, error?.take(240), now)
+        val safeError = error?.lowercase()?.let { message ->
+            when {
+                "timeout" in message || "timed out" in message -> "timeout"
+                "403" in message -> "HTTP 403"
+                "404" in message -> "HTTP 404"
+                "429" in message -> "rate limited"
+                "401" in message -> "HTTP 401"
+                "5xx" in message || "500" in message || "502" in message || "503" in message -> "server error"
+                "cancellation" in message -> "cancelled"
+                else -> "request failed"
+            }
+        }
+        samples += ProviderSample(provider, operation, durationMs.coerceAtLeast(0), success, safeError, now)
         while (samples.size > 500) samples.removeAt(0)
         if (success) providerCooldowns.remove(provider) else {
             val recentFailures = samples.filter { it.provider.equals(provider, true) }.takeLast(3)
