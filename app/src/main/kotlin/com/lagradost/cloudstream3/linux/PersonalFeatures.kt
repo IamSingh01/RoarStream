@@ -264,6 +264,7 @@ object PersonalFeatures {
             (actors + old?.actors.orEmpty()).map { it.trim() }.filter { it.isNotBlank() }.distinct().take(60),
             old?.directors.orEmpty(), mediaType.ifBlank { old?.mediaType.orEmpty() }, year ?: old?.year, System.currentTimeMillis())
         prefs.edit().putString("title_metadata", mapper.writeValueAsString(all)).apply()
+        Library.updateBookmarkMetadata(provider, url, all[key]?.poster)
         listeners.forEach { runCatching(it) }
     }
 
@@ -330,11 +331,11 @@ object PersonalFeatures {
             issues += LibraryIssue("Duplicate saved title", rows.first().name,
                 "${rows.size} saved entries across providers: ${rows.joinToString { it.apiName }}")
         }
-        bookmarks.filter { it.posterUrl.isNullOrBlank() }.forEach {
-            issues += LibraryIssue("Missing artwork", it.name, "No poster URL is saved for ${it.apiName}")
-        }
         bookmarks.forEach { bookmark ->
             val meta = titleMetadata(bookmark.apiName, bookmark.url)
+            if (bookmark.posterUrl.isNullOrBlank() && meta?.poster.isNullOrBlank()) {
+                issues += LibraryIssue("Missing artwork", bookmark.name, "No poster URL is saved for ${bookmark.apiName}")
+            }
             if (meta == null) {
                 issues += LibraryIssue("Missing metadata", bookmark.name, "Open this title's details to fetch metadata, or use Manual metadata correction below")
             } else {
