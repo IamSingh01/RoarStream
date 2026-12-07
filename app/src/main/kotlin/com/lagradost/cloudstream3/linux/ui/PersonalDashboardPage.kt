@@ -192,13 +192,21 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
             hbox(8.0, collectionName, collectionKind),
             hbox(8.0, collectionDescription, collectionArtwork),
             hbox(8.0, collectionFilter),
-            button("Create collection", Icons.BOOKMARK_OUTLINE, "btn-primary", "btn-small") {
-                if (PersonalFeatures.createCollection(collectionName.text, collectionKind.value ?: "Custom",
-                        collectionDescription.text, collectionArtwork.text, collectionFilter.text)) {
-                    collectionName.clear(); collectionDescription.clear(); collectionArtwork.clear(); collectionFilter.clear()
-                    collectionKind.selectionModel.selectFirst(); render(); Toasts.show("Collection created")
-                } else Toasts.show("Enter a unique collection name")
-            })
+            hbox(8.0,
+                button("Create collection", Icons.BOOKMARK_OUTLINE, "btn-primary", "btn-small") {
+                    if (PersonalFeatures.createCollection(collectionName.text, collectionKind.value ?: "Custom",
+                            collectionDescription.text, collectionArtwork.text, collectionFilter.text)) {
+                        collectionName.clear(); collectionDescription.clear(); collectionArtwork.clear(); collectionFilter.clear()
+                        collectionKind.selectionModel.selectFirst(); render(); Toasts.show("Collection created")
+                    } else Toasts.show("Enter a unique collection name")
+                },
+                button("Save selected", Icons.CHECK, "btn-ghost", "btn-small") {
+                    val selected = collections.firstOrNull { it.name == selectedCollection.value }
+                    if (selected != null && PersonalFeatures.updateCollection(selected.id, collectionName.text,
+                            collectionKind.value ?: "Custom", collectionDescription.text, collectionArtwork.text, collectionFilter.text)) {
+                        Toasts.show("Collection updated"); render()
+                    } else Toasts.show("Select a collection and enter a valid name")
+                }))
         val addControls = hbox(8.0, selectedCollection, selectedBookmark,
             button("Add title", Icons.BOOKMARK_OUTLINE, "btn-ghost", "btn-small") {
                 val c = collections.getOrNull(selectedCollection.selectionModel.selectedIndex)
