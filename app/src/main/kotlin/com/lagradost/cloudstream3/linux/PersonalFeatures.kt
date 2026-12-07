@@ -325,7 +325,7 @@ object PersonalFeatures {
         val monthly = daily.entries.groupBy { it.key.take(7) }.mapValues { (_, rows) -> rows.sumOf { it.value } }.toSortedMap()
         val yearly = daily.entries.groupBy { it.key.take(4) }.mapValues { (_, rows) -> rows.sumOf { it.value } }.toSortedMap()
         val fallback = progress.sumOf { it.position.coerceIn(0.0, it.duration.coerceAtLeast(0.0)) }.toLong()
-        val totalSeconds = daily.values.sum().takeIf { it > 0 } ?: fallback
+        val totalSeconds = maxOf(daily.values.sum(), fallback)
         val genres = history.flatMap { entry -> titleMetadata(entry.apiName, entry.url)?.genres.orEmpty().map { it.lowercase() } }
             .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(8)
         val longest = Library.episodeCatalogsSnapshot().groupBy { it.title }.map { (title, catalogs) ->
