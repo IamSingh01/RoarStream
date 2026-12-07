@@ -399,9 +399,9 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
     private fun barChart(title: String, values: Map<String, Double>): Node {
         val chart = BarChart(CategoryAxis(), NumberAxis()).apply {
             this.title = title
-            legendVisible = false
+            setLegendVisible(false)
             prefHeight = 190.0
-            isAnimated = false
+            setAnimated(false)
             categoryGap = 12.0
         }
         val series = XYChart.Series<String, Number>()
