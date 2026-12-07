@@ -134,8 +134,8 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
         val genreSummary = stats.topGenres.joinToString("  ·  ") { "${it.key} (${it.value})" }.ifBlank { "Genre data appears after titles are opened or corrected" }
         val longestSummary = stats.longestSeries.joinToString("  ·  ") { "${it.first} (${it.second} eps)" }.ifBlank { "No episode catalogues recorded yet" }
         val milestones = stats.milestones.joinToString("  ·  ").ifBlank { "Your first milestones will appear as you watch" }
-        val monthlyChart = barChart("Monthly watch time (hours)", stats.monthlySeconds.mapValues { it.value / 3600L }.toList().takeLast(12).toMap())
-        val yearlyChart = barChart("Yearly watch time (hours)", stats.yearlySeconds.mapValues { it.value / 3600L }.toList().takeLast(6).toMap())
+        val monthlyChart = barChart("Monthly watch time (hours)", stats.monthlySeconds.mapValues { it.value / 3600.0 }.toList().takeLast(12).toMap())
+        val yearlyChart = barChart("Yearly watch time (hours)", stats.yearlySeconds.mapValues { it.value / 3600.0 }.toList().takeLast(6).toMap())
         val healthRows = if (issues.isEmpty()) listOf(row("No issues found", "The available local checks found no issues.")) else
             issues.take(100).map { row(it.kind + " · " + it.title, it.detail) }
         val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy").withZone(ZoneId.systemDefault())
@@ -370,7 +370,7 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
 
     private fun splitValues(value: String): List<String> = value.split(",", ";").map { it.trim() }.filter { it.isNotBlank() }
 
-    private fun barChart(title: String, values: Map<String, Long>): Node {
+    private fun barChart(title: String, values: Map<String, Double>): Node {
         val chart = BarChart(CategoryAxis(), NumberAxis()).apply {
             this.title = title
             legendVisible = false
