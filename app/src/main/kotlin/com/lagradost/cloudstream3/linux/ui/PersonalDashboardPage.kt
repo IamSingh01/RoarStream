@@ -125,23 +125,49 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     PersonalFeatures.changeProviderPriority(name, 1); render()
                 })
         }
-        val topProviders = stats.topProviders.joinToString("  ·  ") { "${it.key} (${it.value})" }.ifBlank { "No history yet" }
-        val healthRows = if (issues.isEmpty()) listOf(row("No issues found", "The saved list and playback history passed the available local checks.")) else
+        val topProviders = stats.topProviders.joinToString("  ·  ") { "\${it.key} (\${it.value})" }.ifBlank { "No history yet" }
+        val genreSummary = stats.topGenres.joinToString("  ·  ") { "\${it.key} (\${it.value})" }.ifBlank { "Genre data appears after titles are opened or corrected" }
+        val longestSummary = stats.longestSeries.joinToString("  ·  ") { "\${it.first} (\${it.second} eps)" }.ifBlank { "No episode catalogues recorded yet" }
+        val milestones = stats.milestones.joinToString("  ·  ").ifBlank { "Your first milestones will appear as you watch" }
+        val monthlyChart = barChart("Monthly watch time (hours)", stats.monthlySeconds.mapValues { it.value / 3600L }.toList().takeLast(12).toMap())
+        val yearlyChart = barChart("Yearly watch time (hours)", stats.yearlySeconds.mapValues { it.value / 3600L }.toList().takeLast(6).toMap())
+        val healthRows = if (issues.isEmpty()) listOf(row("No issues found", "The available local checks found no issues.")) else
             issues.take(100).map { row(it.kind + " · " + it.title, it.detail) }
         val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy").withZone(ZoneId.systemDefault())
         val calendarRows = if (calendar.isEmpty()) listOf(row("No episode updates yet",
-            "New episodes appear after a provider catalogue is refreshed for a show in your watch history.")) else calendar.map { entry ->
+            "Episode updates appear after a show catalogue is refreshed. Scheduled premiere dates are only shown when a provider supplies them.")) else calendar.map { entry ->
             val code = listOfNotNull(entry.episode.season?.let { "S$it" }, entry.episode.episode?.let { "E$it" }).joinToString("")
             val episodeName = listOf(code, entry.episode.name.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Episode" }
-            val date = if (entry.newlyDetected && entry.detectedAt > 0) "Detected ${dateFormat.format(Instant.ofEpochMilli(entry.detectedAt))}" else "Next unwatched"
-            hbox(12.0, vbox(3.0, label(entry.title, "bold"), label("$episodeName  ·  ${entry.provider}  ·  $date", "muted", "small")),
+            val premiere = entry.episode.episode == 1
+            val date = if (entry.newlyDetected && entry.detectedAt > 0) "Detected \${dateFormat.format(Instant.ofEpochMilli(entry.detectedAt))}" else "Next unwatched"
+            val labelText = listOf(episodeName, entry.provider, date, if (premiere) "Season premiere" else null).filterNotNull().joinToString(" · ")
+            hbox(12.0, vbox(3.0, label(entry.title, "bold"), label(labelText, "muted", "small")),
                 spacer(), button("Open show", Icons.OPEN, "btn-ghost", "btn-small") {
                     Nav.open(entry.watchEntry.apiName, entry.watchEntry.url, entry.watchEntry.name, entry.watchEntry.posterUrl)
                 })
         }
+        val calendarGrouped = if (calendarMode.value == "List") VBox(8.0, *calendarRows.toTypedArray()) else {
+            val discovered = calendar.filter { it.newlyDetected && it.detectedAt > 0 }.groupBy {
+                java.time.Instant.ofEpochMilli(it.detectedAt).atZone(ZoneId.systemDefault()).toLocalDate().withDayOfMonth(1).toString()
+            }.toSortedMap(compareByDescending { it })
+            val upcoming = calendar.filterNot { it.newlyDetected && it.detectedAt > 0 }
+            VBox(10.0,
+                *discovered.map { (month, entries) ->
+                    vbox(6.0, label(java.time.YearMonth.parse(month).let { DateTimeFormatter.ofPattern("MMMM yyyy").format(it) }, "bold"),
+                        VBox(6.0, *calendar.filter { it in entries }.mapIndexed { _, item ->
+                            val code = listOfNotNull(item.episode.season?.let { "S$it" }, item.episode.episode?.let { "E$it" }).joinToString("")
+                            row(item.title, "\$code · \${item.episode.name.orEmpty()} · \${item.provider} · \${dateFormat.format(Instant.ofEpochMilli(item.detectedAt))}")
+                        }.toTypedArray()))
+                }.toTypedArray(),
+                if (upcoming.isNotEmpty()) vbox(6.0, label("Next unwatched", "bold"),
+                    VBox(6.0, *upcoming.map { item ->
+                        row(item.title, "\${item.episode.season?.let { "S$it" } ?: ""}\${item.episode.episode?.let { "E$it" } ?: ""} · \${item.episode.name.orEmpty()} · \${item.provider}")
+                    }.toTypedArray())) else label("No next-up episodes", "muted", "small"))
+        }
 
         val collectionRows = collections.map { c ->
-            val entryRows = c.entries.map { entry ->
+            val resolvedEntries = PersonalFeatures.collectionEntries(c)
+            val entryRows = resolvedEntries.map { entry ->
                 hbox(8.0, label(entry.title, "small"), label(entry.provider, "faint", "small"), spacer(),
                     button("Open", Icons.OPEN, "btn-ghost", "btn-small") { Nav.open(entry.provider, entry.url, entry.title, entry.poster) },
                     button(null, Icons.DELETE, "btn-ghost", "btn-small") {
@@ -149,17 +175,28 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     })
             }
             vbox(8.0,
-                hbox(10.0, vbox(3.0, label(c.name, "bold"), label("${c.entries.size} saved titles", "muted", "small")),
-                    spacer(), button(null, Icons.DELETE, "btn-ghost", "btn-small") {
-                        PersonalFeatures.deleteCollection(c.id); render()
-                    }),
-                if (entryRows.isEmpty()) label("Empty collection", "muted", "small") else VBox(5.0, *entryRows.toTypedArray()),
+                hbox(10.0, vbox(3.0, label(c.name, "bold"), label("\${c.kind} · \${resolvedEntries.size} titles", "muted", "small")),
+                    spacer(),
+                    button("Edit", Icons.EDIT, "btn-ghost", "btn-small") {
+                        collectionName.text = c.name; collectionKind.selectionModel.select(c.kind)
+                        collectionDescription.text = c.description; collectionArtwork.text = c.artwork; collectionFilter.text = c.smartFilter
+                        selectedCollection.selectionModel.select(c.name)
+                    },
+                    button(null, Icons.DELETE, "btn-ghost", "btn-small") { PersonalFeatures.deleteCollection(c.id); render() }),
+                if (c.description.isNotBlank()) row("Description", c.description) else label(c.artwork.takeIf { it.isNotBlank() } ?: "", "faint", "small"),
+                if (c.smartFilter.isNotBlank()) row("Smart filter", c.smartFilter) else label("", "faint", "small"),
+                if (entryRows.isEmpty()) label("No matching titles yet", "muted", "small") else VBox(5.0, *entryRows.toTypedArray()),
             )
         }
-        val collectionControls = hbox(8.0, collectionName,
-            button("Create", Icons.BOOKMARK_OUTLINE, "btn-primary", "btn-small") {
-                if (PersonalFeatures.createCollection(collectionName.text)) {
-                    collectionName.clear(); render(); Toasts.show("Collection created")
+        val collectionControls = VBox(8.0,
+            hbox(8.0, collectionName, collectionKind),
+            hbox(8.0, collectionDescription, collectionArtwork),
+            hbox(8.0, collectionFilter),
+            button("Create collection", Icons.BOOKMARK_OUTLINE, "btn-primary", "btn-small") {
+                if (PersonalFeatures.createCollection(collectionName.text, collectionKind.value ?: "Custom",
+                        collectionDescription.text, collectionArtwork.text, collectionFilter.text)) {
+                    collectionName.clear(); collectionDescription.clear(); collectionArtwork.clear(); collectionFilter.clear()
+                    collectionKind.selectionModel.selectFirst(); render(); Toasts.show("Collection created")
                 } else Toasts.show("Enter a unique collection name")
             })
         val addControls = hbox(8.0, selectedCollection, selectedBookmark,
@@ -171,6 +208,21 @@ class PersonalDashboardPage : StackPane(), Refreshable, Disposable {
                     Toasts.show("Added to collection"); render()
                 } else Toasts.show("Choose a collection and saved title")
             })
+        cacheLimit.text = PersonalFeatures.cacheLimitMb.toString()
+        cacheExpiry.text = PersonalFeatures.cacheExpiryDays.toString()
+        val cacheCategories = PersonalFeatures.cacheCategories()
+        val cacheRows = if (cacheCategories.isEmpty()) listOf(row("No cache files", "Temporary cache folders will appear as the app uses them.")) else cacheCategories.map { category ->
+            hbox(8.0, vbox(3.0, label(category.name, "bold"),
+                label("\${humanBytes(category.bytes)} · \${category.files} files", "muted", "small")), spacer(),
+                button("Open", Icons.FOLDER, "btn-ghost", "btn-small") { com.lagradost.cloudstream3.linux.Os.open(category.path) },
+                button("Clear", Icons.DELETE, "btn-danger", "btn-small") {
+                    Nav.window.showOverlay(ConfirmSheet("Clear \${category.name} cache?",
+                        "Only this temporary cache category will be removed. Downloaded media is stored separately and will not be touched.",
+                        "Clear category") {
+                        PersonalFeatures.clearCacheCategory(category.name); render()
+                    })
+                })
+        }
         body.children.setAll(
             section("Watch statistics",
                 hbox(20.0,
