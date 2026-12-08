@@ -74,11 +74,6 @@ class TopBar(private val window: AppWindow) : VBox() {
                     onClick { window.show(item) }
                 }
             }.toMutableList<Node>()
-        if (!kids && tab == Tab.HOME && homeRootVisible) {
-            navItems.add(1, label("Health", "nav-tab").apply {
-                onClick { window.push(LibraryHealthPage()) }
-            })
-        }
         tabs.children.setAll(navItems)
         fun roundButton(item: Tab, iconName: String, action: () -> Unit) =
             StackPane(icon(iconName, 18.0)).apply {
