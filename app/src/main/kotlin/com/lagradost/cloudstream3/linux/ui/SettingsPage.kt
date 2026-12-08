@@ -52,7 +52,6 @@ class SettingsPage : StackPane(), Refreshable {
         Category("livetv", "Live TV sources", Icons.TV, ::liveTv),
         Category("metadata", "Metadata & integrations", Icons.SPARK, ::metadata),
         Category("network", "Network & DNS", Icons.NETWORK, ::network),
-        Category("extensions", "Extensions", Icons.EXTENSION, ::extensions),
         Category("developer", "Developer & logs", Icons.CODE, ::developer),
         Category("storage", "Storage", Icons.STORAGE, ::storage),
         Category("shortcuts", "Keyboard shortcuts", Icons.KEYBOARD, ::shortcuts),
