@@ -2,20 +2,15 @@ package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.Os
 import com.lagradost.cloudstream3.linux.AppDirs
-import com.lagradost.cloudstream3.linux.CompatChecker
 import com.lagradost.cloudstream3.linux.DnsProvider
-import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.LiveTv
 import com.lagradost.cloudstream3.linux.Metadata
 import com.lagradost.cloudstream3.linux.StremioApi
 import com.lagradost.cloudstream3.linux.Logs
 import com.lagradost.cloudstream3.linux.Network
-import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.Profiles
-import com.lagradost.cloudstream3.linux.ProviderTest
 import com.lagradost.cloudstream3.linux.RepositoryManager
 import com.lagradost.cloudstream3.linux.Settings
-import com.lagradost.cloudstream3.linux.SiteOverrides
 import com.lagradost.cloudstream3.linux.Updates
 import com.lagradost.cloudstream3.linux.StorageInfo
 import javafx.geometry.Pos
@@ -37,7 +32,6 @@ import javafx.scene.layout.VBox
 import javafx.stage.FileChooser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -483,105 +477,7 @@ class SettingsPage : StackPane(), Refreshable {
         )
     }
 
-    /**
-     * Deletes the extension (or Stremio add-on) that provides [api]. An extension can provide several
-     * providers; they all go, so the confirmation names them. [done] runs after it's removed.
-     */
-    private fun deleteProvider(api: com.lagradost.cloudstream3.MainAPI, done: (List<com.lagradost.cloudstream3.MainAPI>) -> Unit) {
-        if (api is com.lagradost.cloudstream3.linux.StremioApi) {
-            val addon = com.lagradost.cloudstream3.linux.StremioAddons.all().firstOrNull { it.base == api.mainUrl } ?: return
-            Nav.window.showOverlay(ConfirmSheet("Remove ${addon.manifest.name}?", "This Stremio add-on is removed from Home, Search and Live TV.", "Remove") {
-                com.lagradost.cloudstream3.linux.StremioAddons.remove(addon.url)
-                Toasts.show("${addon.manifest.name} removed")
-                done(listOf(api))
-            })
-            return
-        }
-        val plugin = PluginManager.loaded.values.firstOrNull { p -> p.providers.any { it === api } }
-            ?: return Toasts.show("Couldn't find the extension file for ${api.name}")
-        val providers = plugin.providers
-        val name = plugin.data.name ?: plugin.data.internalName
-        val also = providers.filter { it !== api }.map { it.name }.distinct()
-        val message = if (also.isEmpty()) "The extension is uninstalled. You can install it again from Extensions."
-            else "This extension also provides ${also.joinToString()}; those are removed too. You can install it again from Extensions."
-        Nav.window.showOverlay(ConfirmSheet("Delete $name?", message, "Delete") {
-            PluginManager.uninstall(plugin.data.internalName)
-            Toasts.show("$name deleted")
-            done(providers)
-        })
-    }
-
     private fun developer(): List<Node> {
-        val tests = VBox(8.0)
-        val rowsByApi = mutableMapOf<com.lagradost.cloudstream3.MainAPI, Node>()
-        fun testRow(api: com.lagradost.cloudstream3.MainAPI): Node {
-            val steps = VBox(4.0)
-            val state = label("Not tested", "faint", "small")
-            lateinit var run: () -> Unit
-            val runButton = button("Test", Icons.BUG, "btn-ghost", "btn-small") { run() }
-            run = {
-                runButton.isDisable = true
-                state.text = "Testing…"
-                steps.children.clear()
-                ui.launch {
-                    var ok = true
-                    ProviderTest.run(api).collect { s ->
-                        ok = ok && s.ok
-                        steps.children += hbox(8.0,
-                            label(if (s.ok) "✓" else "✗", if (s.ok) "good-text" else "error-text", "bold"),
-                            label(s.name, "bold", "small"),
-                            label("${s.detail} · ${s.ms} ms", "muted", "small").apply { isWrapText = true; maxWidth = 560.0 },
-                        )
-                    }
-                    state.text = if (ok) "Working" else "Problem found"
-                    state.styleClass.setAll("label", if (ok) "good-text" else "error-text", "small")
-                    runButton.isDisable = false
-                }
-            }
-            val deleteButton = button(null, Icons.DELETE, "btn-danger", "btn-small") {
-                deleteProvider(api) { gone -> gone.forEach { g -> rowsByApi.remove(g)?.let { tests.children.remove(it) } } }
-            }.tooltip("Delete this extension")
-            return vbox(6.0, hbox(12.0, label(api.name, "bold"), label(api.mainUrl, "faint", "small"), spacer(), state, runButton, deleteButton), steps)
-                .apply { styleClass += "card-row" }
-                .also { rowsByApi[api] = it }
-        }
-        Engine.allProviders().forEach { tests.children += testRow(it) }
-        if (tests.children.isEmpty()) tests.children += label("No extensions loaded.", "muted").pad(12.0)
-
-        val compat = VBox(6.0)
-        val compatButton = button("Check installed extensions", Icons.BUG, "btn-ghost", "btn-small") {
-            compat.children.setAll(hbox(8.0, ProgressIndicator().apply { setPrefSize(16.0, 16.0) }, label("Checking…", "muted")))
-            ui.launch {
-                val results = withContext(Dispatchers.IO) {
-                    PluginManager.installed().map { p ->
-                        p.name.orEmpty().ifEmpty { p.internalName } to runCatching { CompatChecker.check(File(p.filePath)) }
-                    }
-                }
-                compat.children.setAll(results.sortedByDescending { (_, r) -> r.getOrNull()?.count { it.matters } ?: Int.MAX_VALUE }.map { (name, r) ->
-                    val issues = r.getOrNull()
-                    // Only what could stop browsing or playing counts: an Android screen of the extension (its settings,
-                    // dialogs, Compose UI) isn't used here, and a step the extension guards itself just falls back.
-                    val relevant = issues?.filter { it.matters }.orEmpty()
-                    val screens = issues?.count { it.screenOnly } ?: 0
-                    val guarded = issues?.count { it.handled && !it.screenOnly } ?: 0
-                    val os = com.lagradost.cloudstream3.linux.Os.name
-                    val note = listOfNotNull(
-                        "its Android settings screens aren't available on $os".takeIf { screens > 0 },
-                        "$guarded Android-only check(s) fall back by themselves".takeIf { guarded > 0 },
-                    ).joinToString("; ")
-                    vbox(3.0,
-                        hbox(8.0, label(name, "bold"), spacer(), label(when {
-                            issues == null -> "Couldn't check"
-                            relevant.isEmpty() -> "Works on $os"
-                            else -> "${relevant.size} issue(s) may stop it"
-                        }, if (issues != null && relevant.isEmpty()) "good-text" else "error-text", "small")),
-                        *listOfNotNull(note.takeIf { it.isNotEmpty() }?.let { label(it.replaceFirstChar { c -> c.uppercase() } + ".", "faint", "small").apply { isWrapText = true } }).toTypedArray(),
-                        *relevant.take(6).map { label(it.toString(), "muted", "small").apply { isWrapText = true } }.toTypedArray(),
-                    ).apply { styleClass += "card-row" }
-                })
-            }
-        }
-
         val log = TextArea(Logs.tail().joinToString("\n")).apply {
             styleClass += "log-view"
             isEditable = false
@@ -591,17 +487,6 @@ class SettingsPage : StackPane(), Refreshable {
             javafx.application.Platform.runLater { positionCaret(text.length) }
         }
         return listOf(
-            section("Provider testing",
-                row("Test extensions", "Runs home → search → details → sources against each provider and shows exactly where it fails.",
-                    button("Test all", Icons.BUG, "btn-accent", "btn-small") {
-                        tests.children.forEach { r -> ((r as VBox).children[0] as HBox).children.last().let { (it as javafx.scene.control.Button).fire() } }
-                    }),
-                tests,
-            ),
-            section("Compatibility",
-                row("${com.lagradost.cloudstream3.linux.Os.name} compatibility check", "Looks for Android APIs an extension uses that don't exist on ${com.lagradost.cloudstream3.linux.Os.name}, without running it.", compatButton),
-                compat,
-            ),
             section("Logs",
                 row("Application log", Logs.file.absolutePath, hbox(8.0,
                     button("Refresh", Icons.REFRESH, "btn-ghost", "btn-small") { log.text = Logs.tail().joinToString("\n"); log.positionCaret(log.text.length) },
