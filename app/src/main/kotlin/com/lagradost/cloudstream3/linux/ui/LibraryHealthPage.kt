@@ -26,7 +26,6 @@ class LibraryHealthPage : StackPane(), Refreshable, Disposable {
     private fun render() {
         val history = Library.history()
         val bookmarks = Library.bookmarks()
-        val catalogs = Library.episodeCatalogsSnapshot()
         val unfinished = history.count { !it.finished }
         val finished = history.count { it.finished }
         val catalogEpisodes = catalogs.sumOf { it.episodes.size }
@@ -39,16 +38,12 @@ class LibraryHealthPage : StackPane(), Refreshable, Disposable {
                 metric("Finished", finished.toString())
             ),
             hbox(12.0,
-                metric("Bookmarks", bookmarks.size.toString()),
-                metric("Saved catalogs", catalogs.size.toString()),
-                metric("Catalog episodes", catalogEpisodes.toString())
+                metric("Bookmarks", bookmarks.size.toString())
             ),
             label("CHECKS", "section-label"),
             vbox(8.0,
                 checkRow("Watch history", if (history.isEmpty()) "No watch history recorded yet" else "${history.size} saved titles"),
                 checkRow("Bookmarks", if (bookmarks.isEmpty()) "No bookmarks saved" else "${bookmarks.size} saved titles"),
-                checkRow("Episode catalogs", if (catalogs.isEmpty()) "No episode catalogs cached yet" else "${catalogs.size} provider catalogs available"),
-                checkRow("Empty catalogs", if (staleCatalogs == 0) "No empty catalogs" else "$staleCatalogs empty catalogs")
             ).apply { styleClass += "card"; pad(14.0, 18.0) },
             label("This check is intentionally lightweight. It reads the local library index only; it does not scan download folders, rebuild caches, or make provider requests.", "muted", "small").apply { isWrapText = true }
         )
