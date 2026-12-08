@@ -74,12 +74,8 @@ class TopBar(private val window: AppWindow) : VBox() {
                     onClick { window.show(item) }
                 }
             }.toMutableList<Node>()
-        // Calendar is a Home-only destination, not a permanent application tab.
         if (!kids && tab == Tab.HOME && homeRootVisible) {
-            navItems.add(1, label("Calendar", "nav-tab").apply {
-                onClick { window.push(EpisodeCalendarPage()) }
-            })
-            navItems.add(2, label("Health", "nav-tab").apply {
+            navItems.add(1, label("Health", "nav-tab").apply {
                 onClick { window.push(LibraryHealthPage()) }
             })
         }
