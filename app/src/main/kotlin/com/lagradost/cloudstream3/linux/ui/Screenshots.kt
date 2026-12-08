@@ -567,14 +567,7 @@ object Screenshots {
         com.lagradost.cloudstream3.linux.Profiles.switchTo(me.id)
         delay(2500)
 
-        // A Stremio add-on (the mock one): Extensions tab, then its catalogs on Home and a details page.
-        runCatching { com.lagradost.cloudstream3.linux.StremioAddons.install("http://localhost:8766/addon") }
-            .onFailure { System.err.println("tour: add-on install failed: $it") }
-        window.show(Tab.EXTENSIONS)
-        delay(1200)
-        (window.lookup("#ext-kind") as? javafx.scene.Parent)?.childrenUnmodifiable?.getOrNull(1)?.let { javafx.event.Event.fireEvent(it, click()) }
-        delay(1500)
-        capture(window, "$prefix-addons.png")
+        // Extensions navigation was removed; continue the screenshot tour on Home.
         window.show(Tab.HOME)
         delay(1500)
         (window.lookup("#home-source") as? javafx.scene.control.Button)?.fire()
