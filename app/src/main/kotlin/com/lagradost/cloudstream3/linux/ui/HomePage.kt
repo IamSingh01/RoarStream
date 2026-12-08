@@ -767,9 +767,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             noProviders && Profiles.isKids -> nodes += emptyState(Icons.FACE, "Nothing here yet",
                 "Ask a grown-up to allow some extensions for this profile (Manage profiles → edit → Allowed extensions).")
             noProviders -> nodes += emptyState(
-                Icons.EXTENSION, "No extensions yet",
-                "Add a CloudStream repository or a Stremio add-on to fill your home screen. CloudStream repositories for Android work here unchanged.",
-                button("Open Extensions", Icons.EXTENSION, "btn-accent") { Nav.window.show(Tab.EXTENSIONS) },
+                Icons.INFO, "No Home sources available",
+                "No providers are currently available for this profile. Check your installed sources and network connection."
             )
         }
         val h = hero
