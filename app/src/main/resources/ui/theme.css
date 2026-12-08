@@ -171,7 +171,6 @@
 .history-play-icon { -fx-background-color: #f04467; }
 .poster-card .poster-title { -fx-font-size: 12.5px; -fx-text-fill: -cs-muted; }
 .poster-card:hover .poster-title { -fx-text-fill: -cs-text; }
-.poster-card:hover .poster-frame { -fx-effect: dropshadow(gaussian, -cs-accent-glow, 18, 0.25, 0, 0); }
 .poster-ring { -fx-border-color: transparent; -fx-border-width: 2; -fx-border-radius: 10; }
 .poster-card:hover .poster-ring { -fx-border-color: -cs-accent; }
 .progress-track { -fx-background-color: rgba(255, 255, 255, 0.22); }
@@ -597,7 +596,6 @@
     -fx-background-color:
         linear-gradient(to bottom, rgba(255,255,255,0.13), rgba(255,255,255,0.05) 45%, rgba(255,255,255,0.03)),
         -cs-surface;
-    -fx-effect: dropshadow(gaussian, rgba(4,2,20,0.45), 28, 0.12, 0, 10);
 }
 .glass .sheet { -fx-background-color: linear-gradient(to bottom, rgba(40,32,80,0.86), rgba(20,14,44,0.90)); }
 .glass .dock { -fx-background-radius: 26; -fx-border-radius: 26; }
@@ -609,7 +607,6 @@
     -fx-background-color: linear-gradient(to bottom, derive(-cs-accent, 25%), -cs-accent);
     -fx-effect: dropshadow(gaussian, -cs-accent-glow, 16, 0.2, 0, 3);
 }
-.glass .poster-frame { -fx-effect: dropshadow(gaussian, rgba(4,2,20,0.55), 18, 0.15, 0, 8); }
 .glass .combo-box-popup .list-view { -fx-background-color: #1c1838; }
 .player-clock { -fx-text-fill: rgba(255,255,255,0.85); -fx-font-size: 13px; -fx-padding: 0 6 0 0; }
 .subtitle-preview {
