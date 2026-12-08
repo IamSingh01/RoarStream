@@ -58,6 +58,7 @@ class SettingsPage : StackPane(), Refreshable {
 
     /** Every setting's title and description, for search. */
     private val index = mutableListOf<Triple<String, String, String>>()
+    private var indexBuilt = false
     private val nav = VBox()
     private val body = VBox(26.0)
     private val search = TextField().apply { promptText = "Search settings" }
@@ -70,7 +71,6 @@ class SettingsPage : StackPane(), Refreshable {
         val right = pageScroll(body.pad(6.0, 6.0, 40.0, 6.0))
         HBox.setHgrow(right, Priority.ALWAYS)
         children += HBox(26.0, left, right).pad(22.0, 32.0, 0.0, 22.0)
-        buildIndex()
         renderNav()
         open(current)
     }
@@ -115,12 +115,14 @@ class SettingsPage : StackPane(), Refreshable {
         indexing = true
         (categories + subPages).forEach { c -> indexCategory = c.id; runCatching { c.build() }.onFailure { System.err.println("E/settings: index ${c.id}: $it") } }
         indexing = false
+        indexBuilt = true
     }
 
     private var indexing = false
     private var indexCategory = ""
 
     private fun showSearch(q: String) {
+        if (!indexBuilt) buildIndex()
         val query = q.lowercase()
         val hits = index.filter { (_, t, d) -> t.lowercase().contains(query) || d.lowercase().contains(query) }
         body.children.setAll(listOf<Node>(label("Results for “$q”", "h2")) + if (hits.isEmpty()) listOf(label("No settings match.", "muted")) else listOf(
