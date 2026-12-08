@@ -151,14 +151,10 @@ object Engine {
             }
         }
 
-        // Give the first configured catalog a short head start, not an unlimited lock
-        // on the feed. If it is slow, remaining catalogs start after 1.2 seconds while
-        // the priority request continues in parallel.
-        val priority = launch(dispatcher) { refresh(tasks.first()) }
-        if (tasks.size > 1) {
-            kotlinx.coroutines.withTimeoutOrNull(1_200L) { priority.join() }
-            tasks.drop(1).forEach { task -> launch(dispatcher) { refresh(task) } }
-        }
+        // Start every enabled catalog immediately. Each provider call has its own timeout,
+        // and results are emitted as soon as they arrive, so one slow site cannot hold up
+        // every other shelf or the first useful Home content.
+        tasks.forEach { task -> launch(dispatcher) { refresh(task) } }
     }
 
     suspend fun homePage(api: MainAPI, section: MainPageData, page: Int): HomePageResponse? = withContext(dispatcher) {
