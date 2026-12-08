@@ -28,8 +28,6 @@ class LibraryHealthPage : StackPane(), Refreshable, Disposable {
         val bookmarks = Library.bookmarks()
         val unfinished = history.count { !it.finished }
         val finished = history.count { it.finished }
-        val catalogEpisodes = catalogs.sumOf { it.episodes.size }
-        val staleCatalogs = catalogs.count { it.episodes.isEmpty() }
         body.children.setAll(
             label("QUICK OVERVIEW", "section-label"),
             hbox(12.0,
