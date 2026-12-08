@@ -217,7 +217,7 @@ class LoadingScreen(
     private fun startElapsedTimer() {
         elapsedTimer?.stop()
         elapsedTimer = javafx.animation.Timeline(
-            javafx.animation.KeyFrame(Duration.seconds(1.0)) { onUpdate() }
+            javafx.animation.KeyFrame(Duration.seconds(1.0), { onUpdate() })
         ).apply {
             cycleCount = javafx.animation.Animation.INDEFINITE
             play()
