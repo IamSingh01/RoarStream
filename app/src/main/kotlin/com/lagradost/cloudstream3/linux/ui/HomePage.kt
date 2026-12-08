@@ -36,8 +36,6 @@ import kotlin.coroutines.resume
 import java.util.TreeMap
 import javafx.util.Duration
 
-private const val HOME_FIRST_CONTENT_TIMEOUT_MS = 10_000L
-
 /**
  * Blurred, darkened backdrop. The image is decoded tiny and stretched, which looks like
  * a heavy blur at almost no cost; a light GaussianBlur smooths the upscaling.
@@ -117,7 +115,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var heroIndex = Int.MAX_VALUE
     private var historyShelf: Node? = null
     private var loading = false
-    private var loadingTimedOut = false
     private var offline = false
     private val diagnosticsStartedAt = System.nanoTime()
 
@@ -588,11 +585,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             heroIndex = Int.MAX_VALUE
         }
         loading = true
-        loadingTimedOut = false
         offline = false
         render()
         job = ui.launch {
-            var slowLoadTimer: Job? = null
             try {
                 // Let JavaFX paint any restored snapshot before provider/network work starts.
                 suspendCancellableCoroutine<Unit> { continuation ->
@@ -609,17 +604,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 homeTrace("first JavaFX paint reached for ${source.key}")
 
-                // Do not leave skeleton cards spinning indefinitely. This timer only changes
-                // the UI; the provider request continues and a late response can still populate Home.
-                slowLoadTimer = launch {
-                    delay(HOME_FIRST_CONTENT_TIMEOUT_MS)
-                    if (sections.isEmpty() && loading) {
-                        homeTrace("first-content timeout source=${source.key} catalogs=${source.apis.sumOf { Catalogs.enabled(it).size }}")
-                        loading = false
-                        loadingTimedOut = true
-                        render()
-                    }
-                }
+                // Keep the loading state visible until provider requests finish or time out.
+                // Engine.homePage applies each provider's configured timeout; only then do we
+                // show a real error with Retry instead of a misleading 10-second failure.
                 val mixed = source.apis.size > 1
                 var receivedRows = 0
                 Engine.home(source.apis).collect { row ->
@@ -630,10 +617,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                     receivedRows++
                     if (receivedRows == 1) homeTrace("first catalog row provider=${row.api.name} section=${row.list.name} items=${items.size}")
-                    slowLoadTimer.cancel()
                     loading = false
-                    loadingTimedOut = false
-                    if (!preserveHero && row.order <= heroIndex) {
+                                if (!preserveHero && row.order <= heroIndex) {
                         hero?.stop()
                         hero = Hero(row.api, items.take(if (Settings.heroSlider) 6 else 1), row.list.name)
                         heroIndex = row.order
@@ -643,8 +628,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 homeTrace("catalog flow completed source=${source.key} rows=$receivedRows shelves=${sections.size}")
                 loading = false
-                loadingTimedOut = false
-                offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
+                        offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 homeTrace("catalog load cancelled source=${source.key}")
@@ -652,11 +636,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             } catch (failure: Throwable) {
                 homeTrace("catalog load failed source=${source.key}: ${failure.javaClass.simpleName}: ${failure.message}")
                 loading = false
-                loadingTimedOut = false
-                offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
+                        offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
-            } finally {
-                slowLoadTimer?.cancel()
             }
         }
     }
@@ -795,10 +776,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         if (loading) {
             if (sections.isEmpty()) repeat(3) { nodes += skeletonShelf() }
             else nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading more sections…", "muted"))
-        } else if (loadingTimedOut && current != null && sections.isEmpty()) {
-            nodes += emptyState(Icons.INFO, "This source is taking longer than expected",
-                "The provider hasn't returned its Home catalog yet. You can keep waiting or retry; a late response will still appear.",
-                button("Retry", Icons.REFRESH, "btn-accent") { current?.let { select(it, force = true, preserveSnapshot = true) } })
         } else if (current != null && sections.isEmpty()) {
             val all = current?.apis.orEmpty()
             nodes += if (all.isNotEmpty() && all.all { Catalogs.enabled(it).isEmpty() }) emptyState(Icons.TUNE, "All catalogs are hidden",
@@ -808,7 +785,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 val failures = all.mapNotNull { api -> Engine.homeFailure(api.name)?.let { api.name + ": " + it } }
                 val detail = failures.take(3).joinToString("\n")
                 val message = if (detail.isNotBlank()) (current?.label ?: "Provider") + " failed to load its Home catalog.\n\n" + detail else (current?.label ?: "Provider") + " returned no home sections. The provider returned an empty response; check its site/API or try Search."
-                emptyState(Icons.INFO, if (failures.isNotEmpty()) "Provider error" else "Nothing here", message)
+                emptyState(Icons.INFO, if (failures.isNotEmpty()) "Provider error" else "Nothing here", message,
+                    button("Retry", Icons.REFRESH, "btn-accent") {
+                        current?.let { select(it, force = true, preserveSnapshot = true) }
+                    })
             }
         }
         updateBodyChildren(nodes)
