@@ -617,8 +617,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                     receivedRows++
                     if (receivedRows == 1) homeTrace("first catalog row provider=${row.api.name} section=${row.list.name} items=${items.size}")
-                    loading = false
-                                if (!preserveHero && row.order <= heroIndex) {
+                    if (!preserveHero && row.order <= heroIndex) {
                         hero?.stop()
                         hero = Hero(row.api, items.take(if (Settings.heroSlider) 6 else 1), row.list.name)
                         heroIndex = row.order
@@ -628,7 +627,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 homeTrace("catalog flow completed source=${source.key} rows=$receivedRows shelves=${sections.size}")
                 loading = false
-                        offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
+                offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 homeTrace("catalog load cancelled source=${source.key}")
