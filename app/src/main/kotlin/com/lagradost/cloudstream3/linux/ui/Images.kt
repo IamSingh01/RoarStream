@@ -48,7 +48,7 @@ object Images {
     // have left. This keeps single-flight behaviour without retaining every URL forever.
     private val downloadLocks = KeyedMutex()
     private val memory = object : LinkedHashMap<String, Image>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Image>) = size > 500
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Image>) = size > 240
     }
     private val diskDir by lazy { File(Platform.context.getCacheDir(), "images").apply { mkdirs() } }
 
