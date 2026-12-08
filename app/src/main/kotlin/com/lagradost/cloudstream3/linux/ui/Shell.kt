@@ -90,7 +90,6 @@ class TopBar(private val window: AppWindow) : VBox() {
         }
         round.children.setAll(listOfNotNull(
             roundButton(Tab.SEARCH, Icons.SEARCH) { window.searchFrom(tab) },
-            if (!kids) roundButton(Tab.EXTENSIONS, Icons.EXTENSION) { window.show(Tab.EXTENSIONS) } else null,
             if (!kids) roundButton(Tab.SETTINGS, Icons.SETTINGS) { window.show(Tab.SETTINGS) } else null,
             StackPane(icon(Icons.FULLSCREEN, 18.0)).apply {
                 styleClass += "nav-round"
