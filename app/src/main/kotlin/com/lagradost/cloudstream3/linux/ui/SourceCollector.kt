@@ -37,7 +37,8 @@ class SourceCollector(private val api: MainAPI, private val playable: Playable, 
         links.clear(); subtitles.clear(); finished = false; error = null
         fromCache = Engine.cached(api, playable.data)
         job = ui.launch {
-            Engine.links(api, playable.data).collect { event ->
+            try {
+                Engine.links(api, playable.data).collect { event ->
                 when (event) {
                     is LinkEvent.Link -> if (links.none { it.url == event.link.url }) {
                         links += event.link
@@ -49,6 +50,17 @@ class SourceCollector(private val api: MainAPI, private val playable: Playable, 
                         error = event.error
                     }
                 }
+                    listeners.toList().forEach { it() }
+                }
+                if (!finished) {
+                    finished = true
+                    error = IllegalStateException("Source search ended without a completion event")
+                    listeners.toList().forEach { it() }
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                finished = true
+                error = t
                 listeners.toList().forEach { it() }
             }
         }
