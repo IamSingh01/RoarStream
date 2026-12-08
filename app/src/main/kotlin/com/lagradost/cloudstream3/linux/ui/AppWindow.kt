@@ -101,7 +101,6 @@ enum class Tab(val label: String, val icon: String, val forKids: Boolean = true)
     WHATS_NEW("What's New", Icons.SPARK),
     SEARCH("Search", Icons.SEARCH),
     LIBRARY("My list", Icons.LIBRARY),
-    EXTENSIONS("Extensions & add-ons", Icons.EXTENSION, forKids = false),
     SETTINGS("Settings", Icons.SETTINGS, forKids = false),
 }
 
@@ -234,7 +233,6 @@ class AppWindow(val stage: Stage) : StackPane() {
             Tab.WHATS_NEW -> WhatsNewPage()
             Tab.SEARCH -> SearchPage()
             Tab.LIBRARY -> LibraryPage()
-            Tab.EXTENSIONS -> ExtensionsPage()
             Tab.SETTINGS -> SettingsPage()
         }
     }
