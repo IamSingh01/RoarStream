@@ -26,6 +26,9 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -147,20 +150,38 @@ object Engine {
     suspend fun homePage(api: MainAPI, section: MainPageData, page: Int): HomePageResponse? = withContext(dispatcher) {
         val started = System.nanoTime()
         homeFailures.remove(api.name)
-        try {
-            val response = withTimeoutOrNull(api.getMainPageTimeoutMs ?: DEFAULT_TIMEOUT) {
-                api.getMainPage(page, MainPageRequest(section.name, section.data, section.horizontalImages))
+        var cancellationRetries = 0
+        while (true) {
+            try {
+                val response = withTimeoutOrNull(api.getMainPageTimeoutMs ?: DEFAULT_TIMEOUT) {
+                    api.getMainPage(page, MainPageRequest(section.name, section.data, section.horizontalImages))
+                }
+                System.err.println("I/providers: ${api.name} / ${section.name} page ${page} ${(System.nanoTime() - started) / 1_000_000} ms ${if (response == null) "timeout/empty" else "ok"}")
+                if (response == null) homeFailures[api.name] = "Provider returned no response or timed out"
+                return@withContext response
+            } catch (cancelled: CancellationException) {
+                // Never turn cancellation of the Home screen itself into a provider error.
+                // Some extensions also cancel their own startup request; retry that once while
+                // this Home request is still active instead of showing a false Provider error.
+                currentCoroutineContext().ensureActive()
+                if (cancellationRetries++ == 0) {
+                    System.err.println("W/providers: ${api.name} / ${section.name} request cancelled independently; retrying once")
+                    delay(350)
+                    continue
+                }
+                System.err.println("W/providers: ${api.name} / ${section.name} cancelled twice; leaving it unavailable for this load")
+                homeFailures[api.name] = "Home request was cancelled twice during startup; retry Home"
+                return@withContext null
+            } catch (t: Throwable) {
+                System.err.println("I/providers: ${api.name} / ${section.name} page ${page} failed after ${(System.nanoTime() - started) / 1_000_000} ms")
+                log(api, "home '${section.name}'", t)
+                homeFailures[api.name] = t.javaClass.name + ": " + (t.message ?: "(no message)")
+                System.err.println("E/provider-home: " + api.name + " / " + section.name + ": " + homeFailures[api.name])
+                return@withContext null
             }
-            System.err.println("I/providers: ${api.name} / ${section.name} page ${page} ${(System.nanoTime() - started) / 1_000_000} ms ${if (response == null) "timeout/empty" else "ok"}")
-            if (response == null) homeFailures[api.name] = "Provider returned no response or timed out"
-            response
-        } catch (t: Throwable) {
-            System.err.println("I/providers: ${api.name} / ${section.name} page ${page} failed after ${(System.nanoTime() - started) / 1_000_000} ms")
-            log(api, "home '${section.name}'", t)
-            homeFailures[api.name] = t.javaClass.name + ": " + (t.message ?: "(no message)")
-            System.err.println("E/provider-home: " + api.name + " / " + section.name + ": " + homeFailures[api.name])
-            null
         }
+        @Suppress("UNREACHABLE_CODE")
+        null
     }
 
     /** One batch per provider, in completion order. */
