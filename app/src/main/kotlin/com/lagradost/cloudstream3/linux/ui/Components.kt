@@ -137,7 +137,6 @@ class PosterCard(
             maxHeight = 34.0
         }
         children.addAll(frame, name)
-        frame.hoverGrow()
         onClick(onOpen)
     }
 
