@@ -425,7 +425,7 @@ class AppWindow(val stage: Stage) : StackPane() {
                 System.err.println("I/startup: all initial providers ready; providers=${Engine.providers().size}")
                 PluginManager.bumpVersion()
                 if (failures.isNotEmpty()) {
-                    Toasts.show("${failures.size} extension(s) failed to load", 6.0)
+                    Toasts.show("${failures.size} extension(s) failed to load", null, 6.0)
                 }
             }
 
