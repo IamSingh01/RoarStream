@@ -43,7 +43,7 @@ class LibraryHealthPage : StackPane(), Refreshable, Disposable {
             label("CHECKS", "section-label"),
             vbox(8.0,
                 checkRow("Watch history", if (history.isEmpty()) "No watch history recorded yet" else "${history.size} saved titles"),
-                checkRow("Bookmarks", if (bookmarks.isEmpty()) "No bookmarks saved" else "${bookmarks.size} saved titles"),
+                checkRow("Bookmarks", if (bookmarks.isEmpty()) "No bookmarks saved" else "${bookmarks.size} saved titles")
             ).apply { styleClass += "card"; pad(14.0, 18.0) },
             label("This check is intentionally lightweight. It reads the local library index only; it does not scan download folders, rebuild caches, or make provider requests.", "muted", "small").apply { isWrapText = true }
         )
