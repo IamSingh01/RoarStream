@@ -40,7 +40,9 @@ import javax.imageio.ImageIO
  */
 object Images {
     private val scale: Double by lazy { runCatching { Screen.getPrimary().outputScaleX }.getOrDefault(1.0) }
-    private val permits = Semaphore(8)
+    private val permits = Semaphore(5)
+    // Keep simultaneous image decodes bounded so poster bursts cannot saturate CPU during scroll.
+    private val decodePermits = Semaphore(2)
     // Concurrent cards often request the same poster before its first download finishes.
     // Entries are reference-counted so a lock is removed only after its owner and all waiters
     // have left. This keeps single-flight behaviour without retaining every URL forever.
@@ -64,8 +66,6 @@ object Images {
         if (!view.fitWidthProperty().isBound) view.fitWidth = w
         if (!view.fitHeightProperty().isBound) view.fitHeight = h
         view.isSmooth = true
-        view.isCache = true
-        view.cacheHint = javafx.scene.CacheHint.SPEED
         if (url.isNullOrBlank()) {
             (view.properties.remove(JOB) as? Job)?.cancel()
             view.properties.remove(RETRY)
@@ -148,7 +148,7 @@ object Images {
         } ?: return null
         downloadLocks.withLock(decodedKey) {
             // Share the decoded JavaFX image too, not just the downloaded bytes.
-            synchronized(memory) { memory[decodedKey] } ?: decode(bytes, w, h)?.also {
+            synchronized(memory) { memory[decodedKey] } ?: decodePermits.withPermit { decode(bytes, w, h) }?.also {
                 synchronized(memory) { memory[decodedKey] = it }
             }
         }
