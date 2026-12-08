@@ -3,7 +3,6 @@ package com.lagradost.cloudstream3.linux.ui
 import com.lagradost.cloudstream3.USER_AGENT
 import com.lagradost.cloudstream3.linux.Network
 import com.lagradost.cloudstream3.linux.Platform
-import javafx.animation.FadeTransition
 import javafx.geometry.Rectangle2D
 import javafx.scene.image.Image
 import javafx.scene.image.ImageView
@@ -65,6 +64,8 @@ object Images {
         if (!view.fitWidthProperty().isBound) view.fitWidth = w
         if (!view.fitHeightProperty().isBound) view.fitHeight = h
         view.isSmooth = true
+        view.isCache = true
+        view.cacheHint = javafx.scene.CacheHint.SPEED
         if (url.isNullOrBlank()) {
             (view.properties.remove(JOB) as? Job)?.cancel()
             view.properties.remove(RETRY)
@@ -82,7 +83,6 @@ object Images {
             synchronized(memory) { memory[key] = image }
             if (view.userData == key) {
                 show(view, image, w, h)
-                FadeTransition(Duration.millis(120.0), view).apply { fromValue = 0.0; toValue = 1.0 }.play()
             }
         }
         view.properties[JOB] = job
