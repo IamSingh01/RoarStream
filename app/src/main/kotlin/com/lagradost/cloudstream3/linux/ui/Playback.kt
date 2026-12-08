@@ -101,6 +101,9 @@ class LoadingScreen(
     private var handedOver = false
     private val status = label("Looking for sources…", "loading-status")
     private val count = label("0 SOURCES", "loading-count")
+    private val startedAt = System.nanoTime()
+    private var elapsedTimer: javafx.animation.Timeline? = null
+    private var retryAvailable = false
     private val playNow = button("Play now", Icons.PLAY, "btn-primary") { sources.ranked().firstOrNull()?.let { play(it) } }
     private val bar = Region().apply { styleClass += "loading-bar-fill" }
     private val sweep = TranslateTransition(Duration.millis(1400.0), bar).apply {
@@ -149,6 +152,7 @@ class LoadingScreen(
         children.addAll(art, shade, center)
         sources.onUpdate { onUpdate() }
         sources.start()
+        startElapsedTimer()
         if (chooseManually) javafx.application.Platform.runLater { showList() }
     }
 
@@ -159,24 +163,42 @@ class LoadingScreen(
         sources.ranked().firstOrNull()?.let { best ->
             playNow.text = "Play now · " + Qualities.getStringByInt(best.quality).ifEmpty { "Auto" }
         }
+        val elapsed = ((System.nanoTime() - startedAt) / 1_000_000_000L).coerceAtLeast(0)
         status.text = when {
-            !sources.finished && n == 0 -> com.lagradost.cloudstream3.linux.LastSource.name(api.name, response.url)
-                ?.let { "Looking for $it (your last source)…" } ?: "Looking for sources…"
-            !sources.finished -> "Found ${sources.lastSource ?: "a source"} · still searching"
+            !sources.finished && n == 0 -> {
+                val last = com.lagradost.cloudstream3.linux.LastSource.name(api.name, response.url)
+                "${last?.let { "Trying $it · " } ?: "Searching sources"} · ${elapsed}s"
+            }
+            !sources.finished -> "Found ${sources.lastSource ?: "a source"} · checking more · ${elapsed}s"
             n == 0 -> errorText()
-            else -> "Ready"
+            else -> "Ready · ${elapsed}s"
         }
         if (sources.finished) {
+            elapsedTimer?.stop()
             sweep.stop()
             bar.translateX = 0.0
             bar.setMinSize(520.0, 4.0)
         }
         if (sources.finished && n == 0) {
             armed = false
-            actions.children.setAll(
-                button("Retry", Icons.REFRESH, "btn-primary") { sweep.play(); bar.setMinSize(220.0, 4.0); sources.start() },
-                button("Close", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() },
-            )
+            if (!retryAvailable) {
+                retryAvailable = true
+                actions.children.setAll(
+                    button("Retry", Icons.REFRESH, "btn-primary") {
+                        retryAvailable = false
+                        status.text = "Retrying source search…"
+                        actions.children.setAll(
+                            button("Choose source", Icons.MOVIE, "btn-ghost") { showList() },
+                            button("Cancel", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() },
+                        )
+                        sweep.play()
+                        bar.setMinSize(220.0, 4.0)
+                        sources.start()
+                        startElapsedTimer()
+                    },
+                    button("Close", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() },
+                )
+            }
             return
         }
         if (!armed) return
@@ -192,8 +214,18 @@ class LoadingScreen(
         if (sources.finished) autoPlayNow()
     }
 
+    private fun startElapsedTimer() {
+        elapsedTimer?.stop()
+        elapsedTimer = javafx.animation.Timeline(
+            javafx.animation.KeyFrame(Duration.seconds(1.0)) { onUpdate() }
+        ).apply {
+            cycleCount = javafx.animation.Animation.INDEFINITE
+            play()
+        }
+    }
+
     private fun errorText(): String {
-        val t = sources.error ?: return "No sources found. The site may be down or blocked — try Settings → Network."
+        val t = sources.error ?: return "No sources received. The provider may be slow, unavailable, or blocked."
         return if (t is NotImplementedError || t.toString().contains("WebView")) {
             "This extension needs an Android WebView (e.g. Cloudflare), which ${com.lagradost.cloudstream3.linux.Os.name} doesn't support yet."
         } else "No sources: ${t.message ?: t}"
@@ -221,6 +253,7 @@ class LoadingScreen(
 
     override fun dispose() {
         grace.stop()
+        elapsedTimer?.stop()
         sweep.stop()
         if (!handedOver) sources.cancel()
     }
