@@ -486,8 +486,6 @@ class SettingsPage : StackPane(), Refreshable {
 
     private fun extensions(): List<Node> = listOf(
         section("Extensions",
-            row("Manage extensions", "Repositories, installing, updating and removing extensions.",
-                button("Open", Icons.EXTENSION, "btn-accent", "btn-small") { Nav.window.show(Tab.EXTENSIONS) }),
             row("Update on startup", "Checks your repositories for newer versions each time the app starts.",
                 Switch(Settings.autoUpdateExtensions) { Settings.autoUpdateExtensions = it }),
             row("Install new extensions automatically", "At startup, installs every extension of your repositories that isn't installed yet (in your languages, not broken or adult ones).",
