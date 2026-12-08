@@ -407,8 +407,7 @@ class SearchPage : StackPane(), Refreshable {
             Engine.allProviders().filter { it.name == selected }
         } ?: sourceSelection.targets()
         if (targets.isEmpty()) {
-            results.children.setAll(emptyState(Icons.EXTENSION, "No extensions installed", "Install extensions from a repository first.",
-                button("Open Extensions", Icons.EXTENSION, "btn-accent") { Nav.window.show(Tab.EXTENSIONS) }))
+            results.children.setAll(emptyState(Icons.INFO, "No sources available", "No providers are available for this search. Check your installed sources and network connection."))
             return
         }
         lastQuery = query
