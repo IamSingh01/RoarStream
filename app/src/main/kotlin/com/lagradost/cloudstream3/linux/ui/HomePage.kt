@@ -635,7 +635,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             } catch (failure: Throwable) {
                 homeTrace("catalog load failed source=${source.key}: ${failure.javaClass.simpleName}: ${failure.message}")
                 loading = false
-                        offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
+                offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
             }
         }
