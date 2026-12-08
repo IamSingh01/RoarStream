@@ -116,6 +116,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var historyShelf: Node? = null
     private var loading = false
     private var offline = false
+    private var loadingStartedAt = 0L
+    private var loadingNoticeVisible = false
+    private var loadingNoticeJob: Job? = null
     private val diagnosticsStartedAt = System.nanoTime()
 
     /** Startup diagnostics are mirrored to stderr and the persistent app log. */
@@ -585,8 +588,19 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             heroIndex = Int.MAX_VALUE
         }
         loading = true
+        loadingStartedAt = System.nanoTime()
+        loadingNoticeVisible = false
+        loadingNoticeJob?.cancel()
         offline = false
         render()
+        loadingNoticeJob = ui.launch {
+            delay(8_000)
+            if (loading && current?.key == source.key && sections.isEmpty()) {
+                loadingNoticeVisible = true
+                homeTrace("Home catalog still pending after 8s source=${source.key}")
+                render()
+            }
+        }
         job = ui.launch {
             try {
                 // Let JavaFX paint any restored snapshot before provider/network work starts.
@@ -627,6 +641,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 homeTrace("catalog flow completed source=${source.key} rows=$receivedRows shelves=${sections.size}")
                 loading = false
+                loadingNoticeJob?.cancel()
+                loadingNoticeVisible = false
                 offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -635,6 +651,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             } catch (failure: Throwable) {
                 homeTrace("catalog load failed source=${source.key}: ${failure.javaClass.simpleName}: ${failure.message}")
                 loading = false
+                loadingNoticeJob?.cancel()
+                loadingNoticeVisible = false
                 offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
             }
@@ -775,6 +793,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         if (loading) {
             if (sections.isEmpty()) repeat(3) { nodes += skeletonShelf() }
             else nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading more sections…", "muted"))
+            if (loadingNoticeVisible && sections.isEmpty()) {
+                nodes += emptyState(Icons.INFO, "Still loading ${current?.label ?: "Home"}",
+                    "The provider has not returned its catalog yet. Keep waiting; a late response will still appear. You can retry now if the source is unresponsive.",
+                    button("Retry", Icons.REFRESH, "btn-accent") {
+                        current?.let { select(it, force = true, preserveSnapshot = true) }
+                    })
+            }
         } else if (current != null && sections.isEmpty()) {
             val all = current?.apis.orEmpty()
             nodes += if (all.isNotEmpty() && all.all { Catalogs.enabled(it).isEmpty() }) emptyState(Icons.TUNE, "All catalogs are hidden",
