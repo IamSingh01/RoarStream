@@ -126,12 +126,12 @@ class WhatsNewPage : StackPane(), Refreshable {
                     val episodeLabel = if (target.season != null && target.episode != null) {
                         "S%02dE%02d".format(target.season, target.episode)
                     } else target.name
-                    Library.markWatched(
+                    Library.markCatalogEpisodeWatched(
                         target.apiName,
                         entry.url,
                         entry.name,
                         entry.posterUrl,
-                        listOf(target.data to episodeLabel),
+                        target,
                     )
                 } else {
                     Library.markWatched(entry)
