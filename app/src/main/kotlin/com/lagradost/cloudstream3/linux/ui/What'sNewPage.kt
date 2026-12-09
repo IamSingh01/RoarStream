@@ -11,6 +11,9 @@ import javafx.scene.image.ImageView
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -41,27 +44,30 @@ class WhatsNewPage : StackPane(), Refreshable {
         }
     }
 
-    private suspend fun refreshCatalogues() {
+    private suspend fun refreshCatalogues() = coroutineScope {
         val entries = Library.history().distinctBy { it.apiName.lowercase() + "|" + it.url }
-        entries.forEach { entry ->
-            try {
-                val api = Engine.provider(entry.apiName) ?: return@forEach
-                val response = Engine.load(api, entry.url) ?: return@forEach
-                val episodes = when (response) {
-                    is TvSeriesLoadResponse -> Engine.playables(response)
-                    is AnimeLoadResponse -> Engine.playables(response)
-                    else -> emptyList()
+        entries.map { entry ->
+            async(Engine.dispatcher) {
+                try {
+                    val api = Engine.provider(entry.apiName) ?: return@async
+                    val response = Engine.load(api, entry.url) ?: return@async
+                    val episodes = when (response) {
+                        is TvSeriesLoadResponse -> Engine.playables(response)
+                        is AnimeLoadResponse -> Engine.playables(response)
+                        else -> emptyList()
+                    }
+                    if (episodes.isNotEmpty()) {
+                        Library.recordEpisodeCatalog(response.name, api.name, episodes.map { episode ->
+                            com.lagradost.cloudstream3.linux.CatalogEpisode(api.name, episode.data, episode.season, episode.episode, episode.name)
+                        })
+                        javafx.application.Platform.runLater { if (scene != null) render() }
+                    }
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                    System.err.println("W/WhatsNew: refresh failed for " + entry.name + " (" + entry.apiName + "): " + t)
                 }
-                if (episodes.isNotEmpty()) {
-                    Library.recordEpisodeCatalog(response.name, api.name, episodes.map { episode ->
-                        com.lagradost.cloudstream3.linux.CatalogEpisode(api.name, episode.data, episode.season, episode.episode, episode.name)
-                    })
-                }
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                System.err.println("W/WhatsNew: refresh failed for " + entry.name + " (" + entry.apiName + "): " + t)
             }
-        }
+        }.awaitAll()
     }
     private fun render() {
         val queue = Library.nextEpisodeUpdates()
@@ -112,6 +118,10 @@ class WhatsNewPage : StackPane(), Refreshable {
                 Library.markWatched(entry)
                 render()
                 Toasts.show("Marked " + entry.name + " as watched")
+                // Refresh the show's catalogue immediately so a newly released next episode
+                // appears without waiting for the periodic background refresh.
+                refreshJob?.cancel()
+                refreshJob = ui.launch { refreshCatalogues() }
             },
             button("Remove from list", Icons.DELETE, "btn-ghost") {
                 Library.removeShowFromHistory(entry.name)
