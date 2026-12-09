@@ -115,11 +115,26 @@ class WhatsNewPage : StackPane(), Refreshable {
                 Nav.open(entry.apiName, entry.url, entry.name, entry.posterUrl)
             },
             button("Mark as watched", Icons.CHECK, "btn-ghost") {
-                Library.markWatched(entry)
+                // On a CONTINUE card, mark the episode currently being watched.
+                // On an UP NEXT card, mark the episode displayed on the card (not the
+                // previous episode stored in watchEntry), otherwise the same next episode
+                // will remain in the queue.
+                val target = if (update.continuing) null else update.episode
+                if (target == null) {
+                    Library.markWatched(entry)
+                } else {
+                    Library.markWatched(
+                        target.apiName,
+                        entry.url,
+                        entry.name,
+                        entry.posterUrl,
+                        listOf(target.data to target.name),
+                    )
+                }
                 render()
-                Toasts.show("Marked " + entry.name + " as watched")
-                // Refresh the show's catalogue immediately so a newly released next episode
-                // appears without waiting for the periodic background refresh.
+                Toasts.show("Marked " + (target?.name ?: entry.name) + " as watched")
+                // Reload the show's episode list, then rebuild the queue from the
+                // newly saved watched state and refreshed catalogue.
                 ui.launch { refreshCatalogues() }
             },
             button("Remove from list", Icons.DELETE, "btn-ghost") {
