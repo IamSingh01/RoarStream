@@ -115,21 +115,23 @@ class WhatsNewPage : StackPane(), Refreshable {
                 Nav.open(entry.apiName, entry.url, entry.name, entry.posterUrl)
             },
             button("Mark as watched", Icons.CHECK, "btn-ghost") {
-                // On a CONTINUE card, mark the episode currently being watched.
-                // On an UP NEXT card, mark the episode displayed on the card (not the
-                // previous episode stored in watchEntry), otherwise the same next episode
-                // will remain in the queue.
-                val target = if (update.continuing) null else update.episode
-                if (target == null) {
-                    Library.markWatched(entry)
-                } else {
+                // Always mark the exact catalogue episode represented by this card.
+                // The history entry can lag behind the card (especially for UP NEXT),
+                // so using it directly can mark the wrong episode and leave this one visible.
+                val target = update.episode
+                if (target != null) {
+                    val episodeLabel = if (target.season != null && target.episode != null) {
+                        "S%02dE%02d".format(target.season, target.episode)
+                    } else target.name
                     Library.markWatched(
                         target.apiName,
                         entry.url,
                         entry.name,
                         entry.posterUrl,
-                        listOf(target.data to target.name),
+                        listOf(target.data to episodeLabel),
                     )
+                } else {
+                    Library.markWatched(entry)
                 }
                 render()
                 Toasts.show("Marked " + (target?.name ?: entry.name) + " as watched")
