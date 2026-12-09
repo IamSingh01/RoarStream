@@ -149,6 +149,29 @@ object Library {
         listeners.forEach { it() }
     }
 
+    /**
+     * Marks every provider entry for the same numbered episode as watched. Some anime
+     * extensions expose separate catalogue rows for dub/sub versions of one episode;
+     * marking only one data URL would otherwise make the same S/E appear as "next".
+     */
+    @Synchronized
+    fun markCatalogEpisodeWatched(
+        apiName: String, url: String, name: String, posterUrl: String?, episode: CatalogEpisode
+    ) {
+        val matching = read<Map<String, EpisodeCatalog>>("episode_catalogs", emptyMap()).values
+            .filter { normalizedTitle(it.title) == normalizedTitle(name) }
+            .flatMap { it.episodes }
+            .filter {
+                it.apiName.equals(apiName, ignoreCase = true) &&
+                    episode.season != null && episode.episode != null &&
+                    it.season == episode.season && it.episode == episode.episode
+            }
+            .distinctBy { it.data }
+        val targets = (matching.ifEmpty { listOf(episode) })
+            .map { it.data to (if (it.season != null && it.episode != null) "S%02dE%02d".format(it.season, it.episode) else it.name) }
+        markWatched(apiName, url, name, posterUrl, targets)
+    }
+
     /** The opposite of [markWatched]: forgets the progress of those episodes and the history entry. */
     @Synchronized
     fun markUnwatched(apiName: String, url: String, episodes: List<String>) {
@@ -219,12 +242,25 @@ object Library {
                 val episodes = catalog?.episodes.orEmpty().sortedWith(
                     compareBy<CatalogEpisode>({ it.season ?: Int.MAX_VALUE }, { it.episode ?: Int.MAX_VALUE })
                 )
-                val currentIndex = episodes.indexOfFirst { it.data == entry.episodeData }
-                val next = if (currentIndex >= 0) episodes.drop(currentIndex + 1).firstOrNull { !isWatched(it.apiName, it.data) }
-                    else episodes.firstOrNull { !isWatched(it.apiName, it.data) && it.season != null && it.episode != null &&
-                        (it.season!! > (entry.episodeLabel?.let { label -> Regex("S(\\d+)", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.toIntOrNull() } ?: 0) ||
-                         (it.season == (entry.episodeLabel?.let { label -> Regex("S(\\d+)", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.toIntOrNull() }) &&
-                          it.episode!! > (entry.episodeLabel?.let { label -> Regex("E(\\d+)", RegexOption.IGNORE_CASE).find(label)?.groupValues?.get(1)?.toIntOrNull() } ?: 0))) }
+                // Compare episode coordinates, not list position/data URL: providers can
+                // list dub/sub variants of the same S/E with different data URLs.
+                val labelSeason = entry.episodeLabel?.let { Regex("S(\\d+)", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1)?.toIntOrNull() }
+                val labelEpisode = entry.episodeLabel?.let { Regex("E(\\d+)", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1)?.toIntOrNull() }
+                val lastEpisode = episodes.firstOrNull { it.data == entry.episodeData }
+                val lastSeason = lastEpisode?.season ?: labelSeason
+                val lastNumber = lastEpisode?.episode ?: labelEpisode
+                val next = if (lastSeason != null && lastNumber != null) {
+                    episodes.firstOrNull { candidate ->
+                        candidate.season != null && candidate.episode != null &&
+                            (candidate.season > lastSeason || (candidate.season == lastSeason && candidate.episode > lastNumber)) &&
+                            !isWatched(candidate.apiName, candidate.data)
+                    }
+                } else {
+                    val currentIndex = episodes.indexOfFirst { it.data == entry.episodeData }
+                    episodes.drop((currentIndex + 1).coerceAtLeast(0)).firstOrNull {
+                        !isWatched(it.apiName, it.data) && it.name != lastEpisode?.name
+                    }
+                }
                 // A completed title belongs in the queue only when a genuinely unwatched
                 // episode remains. Keeping a null-episode row here made fully watched
                 // seasons appear as "Open the show to load its episode list".
