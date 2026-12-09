@@ -49,7 +49,10 @@ class WhatsNewPage : StackPane(), Refreshable {
         entries.map { entry ->
             async(Engine.dispatcher) {
                 try {
-                    val api = Engine.provider(entry.apiName) ?: return@async
+                    // Existing history can reference a loaded provider hidden by
+                    // the current extension display filters. Still refresh its catalogue.
+                    val api = Engine.allProviders().firstOrNull { it.name.equals(entry.apiName, ignoreCase = true) }
+                        ?: return@async
                     val response = Engine.load(api, entry.url) ?: return@async
                     val episodes = when (response) {
                         is TvSeriesLoadResponse -> Engine.playables(response)
