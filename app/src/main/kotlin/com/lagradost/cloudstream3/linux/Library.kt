@@ -83,6 +83,11 @@ object Library {
         return { listeners -= listener }
     }
 
+    /** Notify screens after library data is replaced by a cloud backup. */
+    fun notifyChanged() {
+        listeners.forEach { it() }
+    }
+
     private inline fun <reified T> read(key: String, default: T): T =
         prefs.getString(key, null)?.let { runCatching { mapper.readValue<T>(it) }.getOrNull() } ?: default
 
