@@ -120,8 +120,7 @@ class WhatsNewPage : StackPane(), Refreshable {
                 Toasts.show("Marked " + entry.name + " as watched")
                 // Refresh the show's catalogue immediately so a newly released next episode
                 // appears without waiting for the periodic background refresh.
-                refreshJob?.cancel()
-                refreshJob = ui.launch { refreshCatalogues() }
+                ui.launch { refreshCatalogues() }
             },
             button("Remove from list", Icons.DELETE, "btn-ghost") {
                 Library.removeShowFromHistory(entry.name)
