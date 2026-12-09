@@ -519,9 +519,12 @@ object Nav {
         window.push(DetailsPage(api, item.url, item.name, item.posterUrl, item.posterHeaders))
 
     fun open(apiName: String, url: String, name: String, poster: String?) {
-        val api = Engine.provider(apiName)
+        // Library/history entries can belong to providers hidden by the current
+        // Home/search filters (language or preferred media type). Resolve against
+        // every actually loaded provider; DetailsPage still applies title/profile rules.
+        val api = Engine.allProviders().firstOrNull { it.name.equals(apiName, ignoreCase = true) }
         if (api == null) {
-            Toasts.show("The \"$apiName\" extension isn't loaded")
+            Toasts.show("The \"$apiName\" extension is not currently loaded. Check Extensions and reload it if needed.")
             return
         }
         window.push(DetailsPage(api, url, name, poster, null))
