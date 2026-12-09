@@ -9,6 +9,7 @@ import com.lagradost.cloudstream3.linux.StremioApi
 import com.lagradost.cloudstream3.linux.Logs
 import com.lagradost.cloudstream3.linux.Network
 import com.lagradost.cloudstream3.linux.Profiles
+import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.RepositoryManager
 import com.lagradost.cloudstream3.linux.Settings
 import com.lagradost.cloudstream3.linux.Updates
