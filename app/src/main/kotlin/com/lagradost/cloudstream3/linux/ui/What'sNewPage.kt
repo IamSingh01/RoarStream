@@ -18,16 +18,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Continue and next-up episodes for shows in watch history, plus newly detected episodes. */
-class WhatsNewPage : StackPane(), Refreshable {
+class WhatsNewPage : StackPane(), Refreshable, Disposable {
     private val body = VBox(22.0)
     private var refreshJob: Job? = null
+    private val unsubscribe: () -> Unit
 
     init {
         children += pageScroll(vbox(22.0,
             vbox(5.0, label("What's New", "h2"), label("Continue watching and find the next episodes in your shows", "muted")),
             body,
         ).pad(24.0, 36.0, 44.0, 36.0))
-        Library.onChange { javafx.application.Platform.runLater { if (scene != null) render() } }
+        // Keep this page's queue in sync even while another page (for example a title
+        // details page) is visible. The old scene check could drop the notification
+        // while this page was detached, leaving stale cards until it was reopened.
+        unsubscribe = Library.onChange { javafx.application.Platform.runLater { render() } }
         sceneProperty().addListener { _, _, scene -> if (scene == null) refreshJob?.cancel() }
         render()
     }
@@ -72,6 +76,11 @@ class WhatsNewPage : StackPane(), Refreshable {
             }
         }.awaitAll()
     }
+    override fun dispose() {
+        refreshJob?.cancel()
+        unsubscribe()
+    }
+
     private fun render() {
         val queue = Library.nextEpisodeUpdates()
         if (queue.isEmpty()) {
