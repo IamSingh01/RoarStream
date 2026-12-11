@@ -221,10 +221,26 @@ class ExtensionsPage : StackPane(), Refreshable {
         // competes with the user's scroll position. Card/status changes are committed by
         // the install/uninstall completion paths; here only refresh the lightweight count.
         ui.launch {
+            var lastInstalledState: List<Triple<String, Int, String>>? = null
             PluginManager.version.collect {
-                val installedCount = PluginManager.installed().size
+                val installedNow = PluginManager.installed()
+                val installedState = installedNow
+                    .map { Triple(it.internalName, it.version, it.filePath) }
+                    .sortedBy { it.first }
+                val installedCount = installedNow.size
                 val loadedCount = Engine.allProviders().size
                 val failures = PluginManager.failures.size
+
+                // PluginManager.version also emits for provider registration. Only rebuild
+                // the extension cards when the persisted installed set actually changes.
+                // This keeps the All / Installed / Updates badges live without flickering
+                // the grid during normal provider startup.
+                if (lastInstalledState != null && lastInstalledState != installedState) {
+                    cardCache.clear()
+                    applyFilter(resetPage = false, preserveScroll = true)
+                }
+                lastInstalledState = installedState
+
                 if (!loadingRepos) {
                     stats.text = "${available.size} available · ${installedCount} installed · ${loadedCount} providers loaded" +
                         (failures.takeIf { it > 0 }?.let { " · ${it} failed" } ?: "")
