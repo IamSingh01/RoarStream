@@ -315,6 +315,27 @@ class BuiltinPlayer(
         StackPane.setAlignment(menu, Pos.BOTTOM_RIGHT)
         menu.isVisible = false
 
+        // Keep the auto-hide timer out of the way while the pointer is interacting
+        // with the control bars. On macOS the parent StackPane's hover state can
+        // briefly be stale as the controls fade in, causing the first click to land
+        // on an invisible/replaced control surface.
+        listOf(top, bottom).forEach { controlBar ->
+            controlBar.addEventHandler(MouseEvent.MOUSE_ENTERED) {
+                hideTimer.stop()
+                if (!controlsVisible) {
+                    controlsVisible = true
+                    top.isVisible = true
+                    bottom.isVisible = true
+                    scene?.cursor = Cursor.DEFAULT
+                }
+            }
+            controlBar.addEventHandler(MouseEvent.MOUSE_EXITED) { scheduleHide() }
+            controlBar.addEventHandler(MouseEvent.MOUSE_PRESSED) {
+                hideTimer.stop()
+                showControls()
+            }
+        }
+
         // Mouse: move shows controls; click pauses; double-click toggles full screen; wheel = volume.
         addEventFilter(MouseEvent.MOUSE_MOVED) { if (pipStage != null) showPipChrome() else showControls() }
         addEventFilter(MouseEvent.MOUSE_DRAGGED) { if (pipStage != null) showPipChrome() else showControls() }
