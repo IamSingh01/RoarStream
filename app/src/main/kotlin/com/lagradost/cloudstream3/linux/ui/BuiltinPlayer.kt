@@ -150,7 +150,7 @@ class BuiltinPlayer(
     private val volume = Slider(0.0, 200.0, Settings.playerVolume.toDouble()).apply {
         styleClass += "player-volume"
         prefWidth = 110.0; maxWidth = 110.0
-        valueProperty().addListener { _, _, v -> setVolume(v.toInt(), show = false) }
+        valueProperty().addListener { _, _, v -> setVolume(v.toInt(), show = true) }
     }
     private val sourceChip = label("", "player-chip")
     /** Wall clock and when the video will end, e.g. "21:34 · ends 22:51". */
