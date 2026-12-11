@@ -347,7 +347,10 @@ object PluginManager {
                 else RepositoryManager.download(p.url, target, p.fileHash)
             val data = PluginData(p.internalName, p.url, true, file.absolutePath, p.version, wrapper.repositoryData.url, p.name)
             val loadedPlugin = loadPlugin(file, data).getOrThrow()
-            record(data)
+            // loadPlugin resolves the extension's manifest version. Persist that actual
+            // installed version so the repository's Update badge clears after a successful
+            // update even when its catalogue version differs from manifest.json.
+            record(loadedPlugin.data)
             changed() // The installed record is committed after load; notify screens now.
             if (previousFile != null && previousFile.absolutePath != target.absolutePath) {
                 check(previousFile.delete() || !previousFile.exists()) { "The previous extension file could not be removed" }
