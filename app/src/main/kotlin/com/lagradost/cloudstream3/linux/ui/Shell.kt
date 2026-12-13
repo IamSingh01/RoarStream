@@ -71,7 +71,7 @@ class TopBar(private val window: AppWindow) : VBox() {
                 .map { item ->
                     label(item.label, "nav-tab").apply {
                         if (item == tab) styleClass += "active"
-                        onClick { window.show(item) }
+                        onClick { if (item == Tab.HOME) window.showHomeRoot() else window.show(item) }
                     }
                 }
         )
