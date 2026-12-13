@@ -1592,7 +1592,7 @@ class PlayerMenu : VBox(4.0) {
             styleClass += "search-field"
             textProperty().addListener { _, _, value ->
                 val term = value.trim().lowercase()
-                rows.children.drop(1).forEach { node ->
+                rows.children.drop(2).forEach { node ->
                     val matches = term.isBlank() || node.accessibleText.orEmpty().lowercase().contains(term)
                     node.isVisible = matches
                     node.isManaged = matches
