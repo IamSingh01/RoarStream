@@ -182,6 +182,13 @@ val packageMac by tasks.registering(Exec::class) {
     val lib = layout.buildDirectory.dir("install/RoarStream/lib")
     val input = layout.buildDirectory.dir("jpackage-mac-input")
     val out = layout.buildDirectory.dir("jpackage-mac")
+    val runtime = layout.buildDirectory.dir("jpackage-mac-runtime")
+    val javaHome = File(System.getProperty("java.home"))
+    val runtimeModules = listOf(
+        "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
+        "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
+        "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
+    )
     val version = file("src/main/kotlin/com/lagradost/cloudstream3/linux/ui/AppWindow.kt").readText()
         .let { Regex("VERSION = \"([0-9.]+)").find(it)!!.groupValues[1] }
     val type = (findProperty("jpackageType") as String?) ?: "app-image"
@@ -189,6 +196,20 @@ val packageMac by tasks.registering(Exec::class) {
     doFirst {
         val inDir = input.get().asFile.apply { deleteRecursively(); mkdirs() }
         lib.get().asFile.copyRecursively(inDir)
+        // Build the runtime explicitly: MacPorts jpackage can omit libjawt.dylib when it invokes jlink internally.
+        val runtimeDir = runtime.get().asFile.apply { deleteRecursively() }
+        val jlink = javaHome.resolve("bin/jlink")
+        check(jlink.isFile) { "jlink not found in the active JDK: $jlink" }
+        val jlinkResult = ProcessBuilder(buildList {
+            add(jlink.path)
+            addAll(listOf("--module-path", javaHome.resolve("jmods").path))
+            addAll(listOf("--add-modules", runtimeModules.joinToString(",")))
+            addAll(listOf("--output", runtimeDir.path))
+            addAll(listOf("--strip-debug", "--no-man-pages", "--no-header-files", "--strip-native-commands"))
+        }).inheritIO().start().waitFor()
+        check(jlinkResult == 0 && runtimeDir.resolve("lib/libjawt.dylib").isFile) {
+            "Could not create a complete macOS runtime (libjawt.dylib is missing)"
+        }
         // Build the macOS icon from the supplied RoarStream lion asset.
         val iconset = layout.buildDirectory.dir("generated/branding/RoarStream.iconset").get().asFile
         iconset.deleteRecursively()
@@ -229,12 +250,7 @@ val packageMac by tasks.registering(Exec::class) {
                 addAll(listOf("--icon", iconFile.get().asFile.path))
                 addAll(listOf("--mac-package-identifier", "com.aman.roarstream", "--mac-package-name", "RoarStream"))
                 addAll(listOf("--mac-app-category", "public.app-category.entertainment"))
-                addAll(listOf("--jlink-options", "--strip-debug --no-man-pages --no-header-files --strip-native-commands"))
-                addAll(listOf("--add-modules", listOf(
-                    "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
-                    "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
-                    "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
-                ).joinToString(",")))
+                addAll(listOf("--runtime-image", runtimeDir.path))
                 application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
             }
             val result = ProcessBuilder(imageArgs).inheritIO().start().waitFor()
@@ -252,12 +268,7 @@ val packageMac by tasks.registering(Exec::class) {
             addAll(listOf("--icon", iconFile.get().asFile.path))
             addAll(listOf("--mac-package-identifier", "com.aman.roarstream", "--mac-package-name", "RoarStream"))
             addAll(listOf("--mac-app-category", "public.app-category.entertainment"))
-            addAll(listOf("--jlink-options", "--strip-debug --no-man-pages --no-header-files --strip-native-commands"))
-            addAll(listOf("--add-modules", listOf(
-                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
-                "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
-                "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
-            ).joinToString(",")))
+            addAll(listOf("--runtime-image", runtime.get().asFile.path))
             application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
         } else {
             // The .dmg wraps the app image built (and signed) first, with a link to Applications to drag it to.
