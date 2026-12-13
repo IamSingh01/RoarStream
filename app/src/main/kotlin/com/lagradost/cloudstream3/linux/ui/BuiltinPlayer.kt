@@ -28,6 +28,7 @@ import javafx.scene.Cursor
 import javafx.scene.Node
 import javafx.scene.control.ProgressIndicator
 import javafx.scene.control.Slider
+import javafx.scene.control.TextField
 import javafx.scene.input.KeyCode
 import javafx.scene.input.KeyEvent
 import javafx.scene.input.MouseButton
@@ -265,7 +266,7 @@ class BuiltinPlayer(
         video.zoom = runCatching { Zoom.valueOf(Settings.playerZoom) }.getOrDefault(Zoom.FIT)
 
         top = hbox(10.0,
-            iconButton(Icons.BACK, "Back") { back() },
+            iconButton(Icons.BACK, "Back") { back() }.apply { styleClass += "player-back-button" },
             spacer(),
             iconButton(Icons.PICTURE_IN_PICTURE, "Picture in picture") { enterPip() },
             iconButton(Icons.FULLSCREEN, "Full screen (F)") { toggleFullscreen() },
@@ -1238,7 +1239,7 @@ class BuiltinPlayer(
                 }
             }
         }
-        menu.open("online", "Online subtitles", items)
+        menu.open("online", "Online subtitles", items, searchable = true)
     }
 
     private fun addOnline(result: OnlineSubtitles.Result, label: String) {
@@ -1583,10 +1584,22 @@ class PlayerMenu : VBox(4.0) {
         setOnMouseClicked { it.consume() }
     }
 
-    fun open(kind: String, title: String, items: List<Item>) {
+    fun open(kind: String, title: String, items: List<Item>, searchable: Boolean = false) {
         this.kind = kind
         heading.text = title
-        rows.children.setAll(items.map { row(it) })
+        val search = if (searchable) TextField().apply {
+            promptText = "Search subtitles by language…"
+            styleClass += "search-field"
+            textProperty().addListener { _, _, value ->
+                val term = value.trim().lowercase()
+                rows.children.drop(1).forEach { node ->
+                    val matches = term.isBlank() || node.accessibleText.orEmpty().lowercase().contains(term)
+                    node.isVisible = matches
+                    node.isManaged = matches
+                }
+            }
+        } else null
+        rows.children.setAll(listOfNotNull(search) + items.map { row(it) })
         isVisible = true
         // Size to the rows (up to a limit, then scroll) every time the list changes;
         // styles must be applied first or the rows measure too small.
@@ -1612,6 +1625,7 @@ class PlayerMenu : VBox(4.0) {
         HBox.setHgrow(text, Priority.ALWAYS)
         return hbox(10.0, check, text).apply {
             styleClass += "player-menu-row"
+            accessibleText = listOfNotNull(item.title, item.hint).joinToString(" ")
             if (item.active) styleClass += "active"
             if (item.muted) styleClass += "muted"
             if (!item.enabled) styleClass += "disabled" else onClick { item.action() }
