@@ -159,7 +159,7 @@ object Settings {
      * Which player plays a source: "IINA" (external macOS app), "AUTO" (mpv, VLC when mpv isn't there), or "VLC".
      */
     var playerEngine: String
-        get() = string("player_engine", if (Os.isMac) "IINA" else "AUTO")
+        get() = string("player_engine", "VLC")
         set(v) = put("player_engine", v)
 
     /** Automatically hide the built-in player controls after inactivity. */
