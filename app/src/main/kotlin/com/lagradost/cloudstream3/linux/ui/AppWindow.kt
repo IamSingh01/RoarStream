@@ -293,6 +293,13 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     /** Navbar Search keeps the Search page's current dropdown scope (All sources by default). */
     fun searchFrom(tab: Tab) {
+        // Clicking Search again while already inside Search returns to its main search page,
+        // clearing any provider-specific View All/results sub-page on that tab.
+        if (currentTab == Tab.SEARCH) {
+            val searchStack = backStacks.getOrPut(Tab.SEARCH) { ArrayDeque() }
+            searchStack.forEach { (it as? Disposable)?.dispose() }
+            searchStack.clear()
+        }
         show(Tab.SEARCH)
         (pages[Tab.SEARCH] as? SearchPage)?.prepareNavbarSearch()
     }
