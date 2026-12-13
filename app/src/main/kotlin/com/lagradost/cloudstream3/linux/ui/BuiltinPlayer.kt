@@ -1498,7 +1498,7 @@ class SeekBar(private val onSeek: (Long) -> Unit) : StackPane() {
     private val track = Region().apply { styleClass += "seek-track" }
     private val fill = Region().apply { styleClass += "seek-fill" }
     private val knob = Region().apply { styleClass += "seek-knob" }
-    private val preview = label("", "seek-preview").apply { isVisible = false; isManaged = false }
+    private val preview = label("", "seek-preview").apply { isVisible = false; isManaged = false; isMouseTransparent = true }
     private var time = 0L
     private var length = 0L
     var dragging = false
