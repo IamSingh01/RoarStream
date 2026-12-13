@@ -533,7 +533,8 @@
     -fx-min-width: 30; -fx-min-height: 30;
 }
 .player-button .icon, .player-button > .region { -fx-background-color: white; }
-.player-button:hover { -fx-background-color: rgba(255,255,255,0.14); }
+.player-button:hover { -fx-background-color: -cs-accent; }
+.player-button:hover .icon, .player-button:hover > .region { -fx-background-color: white; }
 .player-back-button:hover { -fx-background-color: -cs-accent; }
 .player-back-button:hover .icon { -fx-background-color: white; }
 .player-button:pressed { -fx-background-color: -cs-accent-soft; }
