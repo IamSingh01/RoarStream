@@ -32,6 +32,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -78,6 +80,9 @@ object Engine {
     private const val DEFAULT_TIMEOUT = 45_000L
 
     private val homeFailures = java.util.concurrent.ConcurrentHashMap<String, String>()
+    // Large extension collections can expose hundreds of catalogs. Cache reads remain
+    // immediate, while live requests are capped to avoid saturating the extension pool.
+    private val homeRequestSemaphore = Semaphore(6)
     fun homeFailure(provider: String): String? = homeFailures[provider]
 
     /** Sorted by name: extensions load in parallel, so registration order isn't stable. */
@@ -129,7 +134,9 @@ object Engine {
 
                         // Refresh this catalog independently. A timeout or exception here is isolated
                         // to this one provider/catalog and cannot cancel the remaining Home shelves.
-                        val response = homePage(api, entry.section, 1)
+                        val response = homeRequestSemaphore.withPermit {
+                            homePage(api, entry.section, 1)
+                        }
                         if (response != null) {
                             runCatching { HomeCache.put(api.name, entry.section.name, baseOrder, response) }
                                 .onFailure { log(api, "write Home cache '${entry.section.name}'", it) }
