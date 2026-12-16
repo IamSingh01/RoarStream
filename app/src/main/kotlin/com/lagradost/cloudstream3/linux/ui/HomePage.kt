@@ -393,12 +393,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     alignment = Pos.CENTER
                 },
                 if (src.key == FEED) icon(Icons.APPS, 18.0)
-                else if (src.key == NSFW_HOME) StackPane(Logo(19.0), label("18+", "small-badge").apply {
-                    style = "-fx-background-color: #e879a8; -fx-text-fill: white; -fx-font-size: 7px; -fx-font-weight: bold; -fx-background-radius: 4; -fx-padding: 1 3 1 3;"
-                }).apply {
+                else if (src.key == NSFW_HOME) label("🔞", "small-badge").apply {
+                    style = "-fx-font-size: 19px; -fx-padding: 0 2 0 2;"
                     minWidth = 28.0; prefWidth = 28.0; maxWidth = 28.0
                     minHeight = 24.0; prefHeight = 24.0; maxHeight = 24.0
-                    StackPane.setAlignment(children[1], Pos.BOTTOM_RIGHT)
+                    alignment = Pos.CENTER
                 }
                 else if (!src.hasHomePage) label("LIVE", "provider-badge", "small-badge").apply {
                     style = "-fx-background-color: rgba(31, 166, 126, 0.24); -fx-text-fill: #75e0bd; -fx-background-radius: 6; -fx-padding: 4 7 4 7;"
