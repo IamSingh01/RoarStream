@@ -13,6 +13,7 @@ import android.content.res.Resources
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -60,6 +61,11 @@ object PluginManager {
     private val _loadReport = MutableStateFlow<List<ExtensionLoadStatus>>(emptyList())
     val loadReport: StateFlow<List<ExtensionLoadStatus>> = _loadReport
     private val reportLock = Any()
+    // loadAll is a process-start operation. Guard it so a second caller cannot reset
+    // progress and walk the entire installed list again in the same JVM.
+    private val loadAllMutex = Mutex()
+    @Volatile private var fullLoadCompleted = false
+
     private fun report(status: ExtensionLoadStatus) = synchronized(reportLock) {
         _loadReport.value = _loadReport.value.filterNot { it.internalName == status.internalName } + status
     }
@@ -96,7 +102,12 @@ object PluginManager {
      * Loads every installed plugin, like upstream's loadAllOnlinePlugins + loadAllLocalPlugins,
      * but in parallel: first-run .cs3 translation is CPU bound and dominates startup.
      */
-    suspend fun loadAll(): Map<String, Throwable> = coroutineScope {
+    suspend fun loadAll(): Map<String, Throwable> {
+        loadAllMutex.lock()
+        try {
+            if (fullLoadCompleted) return failures
+            return coroutineScope {
+        val startupStarted = System.nanoTime()
         Platform.init()
         _initialLoadComplete.value = false
         val savedProvider = Settings.lastHomeProvider.orEmpty()
@@ -115,6 +126,7 @@ object PluginManager {
         }
         suspend fun loadOne(data: PluginData) = async(Engine.dispatcher) {
             report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loading", "Preparing extension file"))
+            val pluginStarted = System.nanoTime()
             val file = File(data.filePath)
             val result: Result<LoadedPlugin> = if (file.exists()) loadPlugin(file, data) else {
                 runCatching { redownload(data) }.fold(
@@ -146,6 +158,10 @@ object PluginManager {
                         "${root.javaClass.simpleName}: ${root.message ?: "No error message"}"))
                 },
             )
+            val elapsedMs = (System.nanoTime() - pluginStarted) / 1_000_000
+            if (elapsedMs >= 300) {
+                System.err.println("I/plugins: ${data.internalName} startup load ${elapsedMs} ms")
+            }
             _progress.value = _progress.value.let { it.copy(done = it.done + 1) }
         }
 
@@ -166,24 +182,26 @@ object PluginManager {
             loadOne(it).await()
             restoredBeforeParallel += it.internalName
         }
-        if (savedProvider.isNotBlank() && savedProvider != "__feed__" &&
-            Engine.providers().none { it.name.equals(savedProvider, true) }) {
-            for (data in all) {
-                if (data.internalName in restoredBeforeParallel) continue
-                loadOne(data).await()
-                restoredBeforeParallel += data.internalName
-                if (Engine.providers().any { it.name.equals(savedProvider, true) }) {
-                    Settings.lastHomePlugin = data.internalName
-                    break
-                }
-            }
-        }
+        // Older installs may only remember a provider name, not its owning extension.
+        // Never probe that legacy mapping one extension at a time: if the provider was
+        // renamed or removed, the old code serially initialised the entire inventory.
+        // Load the remaining extensions in parallel, then repair the owner mapping.
         all.filterNot { it.internalName in restoredBeforeParallel }.map { loadOne(it) }.awaitAll()
-        System.err.println("I/plugins: loaded ${loaded.size}/${all.size} extensions")
+        if (savedProvider.isNotBlank() && savedProvider != "__feed__") {
+            loaded.values.firstOrNull { plugin ->
+                plugin.providers.any { it.name.equals(savedProvider, true) }
+            }?.let { Settings.lastHomePlugin = it.data.internalName }
+        }
+        System.err.println("I/plugins: loaded ${loaded.size}/${all.size} extensions in ${(System.nanoTime() - startupStarted) / 1_000_000} ms")
         // The desktop marks initial loading complete only after built-in Stremio add-ons
         // have also been restored. A 0/0 progress value is never treated as readiness.
         changed()
+        fullLoadCompleted = true
         failures
+            }
+        } finally {
+            loadAllMutex.unlock()
+        }
     }
 
     /** Called by desktop startup after extension registration and Stremio add-on restore. */
@@ -347,10 +365,11 @@ object PluginManager {
                 else RepositoryManager.download(p.url, target, p.fileHash)
             val data = PluginData(p.internalName, p.url, true, file.absolutePath, p.version, wrapper.repositoryData.url, p.name)
             val loadedPlugin = loadPlugin(file, data).getOrThrow()
-            // loadPlugin resolves the extension's manifest version. Persist that actual
-            // installed version so the repository's Update badge clears after a successful
-            // update even when its catalogue version differs from manifest.json.
-            record(loadedPlugin.data)
+            // Update comparisons must use the repository catalogue version, not the
+            // extension's embedded manifest version. Those values can legitimately differ;
+            // storing the manifest version here makes updateAll redownload/reload the same
+            // extension on every application launch.
+            record(loadedPlugin.data.copy(version = p.version))
             changed() // The installed record is committed after load; notify screens now.
             if (previousFile != null && previousFile.absolutePath != target.absolutePath) {
                 check(previousFile.delete() || !previousFile.exists()) { "The previous extension file could not be removed" }
