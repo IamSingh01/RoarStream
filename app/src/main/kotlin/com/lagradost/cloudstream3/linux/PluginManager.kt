@@ -231,7 +231,7 @@ object PluginManager {
 
             val instance = loader.loadClass(className).getDeclaredConstructor().newInstance() as BasePlugin
             val classSetupMs = (System.nanoTime() - translationStarted) / 1_000_000
-            if (classSetupMs >= 300) System.err.println("I/plugins: \${file.name} translation + class setup \${classSetupMs} ms")
+            if (classSetupMs >= 300) System.err.println("I/plugins: ${file.name} translation + class setup ${classSetupMs} ms")
             instance.filename = file.absolutePath
             // Files packed under assets/ in the extension (read through resources.assets, as on Android).
             android.content.res.AssetManager.register(file)
