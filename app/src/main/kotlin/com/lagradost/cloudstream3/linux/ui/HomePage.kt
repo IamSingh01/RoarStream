@@ -295,6 +295,23 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             Settings.homeSourceOrder = orderedSources.map { it.key } + orderedNsfwSources.map { it.key }
         }
 
+        val nsfwHeader = label("🔞  NSFW", "section-label").apply { style = "-fx-padding: 12 12 7 12;" }
+        val nsfwSection = VBox(3.0, nsfwHeader)
+
+        fun renderRows() {
+            val visibleRows = rows.filter { it.isVisible && it.isManaged }
+            val children = mutableListOf<Node>()
+            visibleRows.forEachIndexed { index, row ->
+                children += row
+                if (index < visibleRows.lastIndex) children += Popover.separator()
+            }
+            if (nsfwRows.any { it.isVisible && it.isManaged }) {
+                if (children.isNotEmpty()) children += Popover.separator()
+                children += nsfwSection
+            }
+            list.children.setAll(children)
+        }
+
         fun moveNsfwSource(key: String, destination: Int) {
             val from = orderedNsfwSources.indexOfFirst { it.key == key }
             if (from < 0 || orderedNsfwSources.isEmpty()) return
@@ -381,23 +398,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
             nsfwRows += row
         }
-        val nsfwHeader = label("🔞  NSFW", "section-label").apply { style = "-fx-padding: 12 12 7 12;" }
-        val nsfwSection = VBox(3.0, nsfwHeader, *nsfwRows.toTypedArray())
-
-        fun renderRows() {
-            val visibleRows = rows.filter { it.isVisible && it.isManaged }
-            val children = mutableListOf<Node>()
-            visibleRows.forEachIndexed { index, row ->
-                children += row
-                if (index < visibleRows.lastIndex) children += Popover.separator()
-            }
-            if (nsfwRows.any { it.isVisible && it.isManaged }) {
-                if (children.isNotEmpty()) children += Popover.separator()
-                children += nsfwSection
-            }
-            list.children.setAll(children)
-        }
-
+        nsfwSection.children.addAll(nsfwRows)
         fun moveSource(key: String, destination: Int) {
             val from = orderedSources.indexOfFirst { it.key == key }
             if (from < 0 || orderedSources.isEmpty()) return
