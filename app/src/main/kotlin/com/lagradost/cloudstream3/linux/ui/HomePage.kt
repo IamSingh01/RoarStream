@@ -498,7 +498,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
         }
         if (sections.isNotEmpty()) {
-            sourceButton.text = wanted?.takeIf { it != FEED } ?: "My feed"
+            sourceButton.text = when (wanted) {
+                NSFW_HOME -> "NSFW"
+                FEED, null, "" -> "My feed"
+                else -> wanted
+            }
             sourceButton.isVisible = true
             render()
         }
