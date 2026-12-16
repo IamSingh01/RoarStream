@@ -267,11 +267,16 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // Open immediately from the current source snapshot. Provider discovery can be
         // expensive while extensions initialise, so it only runs from explicit refresh.
 
-        // Respect the order the user previously arranged and persisted in Settings.
-        // Missing/new sources are appended without disturbing the saved sequence.
-        val orderedRegular = (Settings.homeSourceOrder.mapNotNull { key -> sources.firstOrNull { it.key == key && it.key != NSFW_HOME } } +
-            sources.filter { source -> source.key != NSFW_HOME && Settings.homeSourceOrder.none { it == source.key } })
-        // Keep the NSFW feed pinned at the very bottom, regardless of saved manual ordering.
+        // NSFW-capable extensions live inside one NSFW group, not as duplicate top-level rows.
+        val nsfwSources = sources.filter { it.key != NSFW_HOME && it.apis.any { api ->
+            com.lagradost.cloudstream3.TvType.NSFW in api.supportedTypes
+        } }
+        val orderedRegular = (Settings.homeSourceOrder.mapNotNull { key ->
+            sources.firstOrNull { it.key == key && it.key != NSFW_HOME && it !in nsfwSources }
+        } + sources.filter { source ->
+            source.key != NSFW_HOME && source !in nsfwSources && Settings.homeSourceOrder.none { it == source.key }
+        })
+        // Keep the combined NSFW feed pinned at the bottom; its individual extensions render nested below it.
         val orderedSources = (orderedRegular + sources.filter { it.key == NSFW_HOME }).toMutableList()
 
         val filter = TextField().apply {
@@ -432,14 +437,51 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
             }
             if (src.key != NSFW_HOME) row.children += reorderControls(src.key)
-            rows += row
+            if (src.key == NSFW_HOME) {
+                val children = nsfwSources.sortedBy { it.label.lowercase() }.map { child ->
+                    javafx.scene.layout.HBox(
+                        12.0,
+                        Region().apply { minWidth = 24.0; prefWidth = 24.0 },
+                        label(child.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
+                        label(child.label, "popover-text")
+                    ).apply {
+                        alignment = Pos.CENTER_LEFT
+                        styleClass += "popover-row"
+                        style = "-fx-padding: 8 12 8 58; -fx-background-color: rgba(255,255,255,0.025); -fx-background-radius: 7;"
+                        minHeight = 42.0
+                        onClick {
+                            Nav.window.closeOverlay()
+                            select(child)
+                        }
+                    }
+                }
+                rows += VBox(3.0, row, *children.toTypedArray())
+            } else {
+                rows += row
+            }
         }
 
         fun applyFilter() {
             val query = filter.text.trim()
             rows.forEachIndexed { index, row ->
-                row.isVisible = orderedSources[index].label.contains(query, ignoreCase = true)
-                row.isManaged = row.isVisible
+                val source = orderedSources[index]
+                val matches = source.label.contains(query, ignoreCase = true) ||
+                    (source.key == NSFW_HOME && nsfwSources.any { it.label.contains(query, ignoreCase = true) })
+                row.isVisible = matches
+                row.isManaged = matches
+                if (source.key == NSFW_HOME && query.isNotBlank()) {
+                    (row as? VBox)?.children?.drop(1)?.forEach { child ->
+                        val name = (child as? HBox)?.children?.lastOrNull() as? Label
+                        val childMatches = name?.text?.contains(query, ignoreCase = true) == true
+                        child.isVisible = childMatches
+                        child.isManaged = childMatches
+                    }
+                } else if (source.key == NSFW_HOME) {
+                    (row as? VBox)?.children?.drop(1)?.forEach { child ->
+                        child.isVisible = true
+                        child.isManaged = true
+                    }
+                }
             }
             renderRows()
         }
