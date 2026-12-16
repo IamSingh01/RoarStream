@@ -57,7 +57,7 @@ private val TYPE_FILTERS: List<Pair<String, Set<String>?>> = listOf(
     "TV" to setOf("TvSeries", "AsianDrama", "Cartoon", "Documentary"),
     "Anime" to setOf("Anime", "AnimeMovie", "OVA"),
     "Live" to setOf("Live"),
-    "Other" to setOf("Torrent", "Music", "AudioBook", "Audio", "Podcast", "CustomMedia", "Others"),
+    "Other" to setOf("Torrent", "Music", "AudioBook", "Audio", "Podcast", "CustomMedia", "Others", "NSFW"),
     "NSFW" to setOf("NSFW"),
 )
 
@@ -445,7 +445,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         val nsfw = com.lagradost.cloudstream3.linux.ContentFilter.nsfwAllowed
         val hiddenAdult = rows.count { it.installed == null && "NSFW" in it.wrapper?.plugin?.tvTypes.orEmpty() && !nsfw }
         this.rows = rows.filter { row ->
-            (nsfw || row.installed != null || "NSFW" !in row.wrapper?.plugin?.tvTypes.orEmpty()) &&
+            (nsfw || "NSFW" !in (row.wrapper?.plugin?.tvTypes ?: row.installed?.tvTypes.orEmpty())) &&
             (query.isEmpty() || row.name.lowercase().contains(query) || row.wrapper?.plugin?.description.orEmpty().lowercase().contains(query)) &&
                 (lang == null || row.wrapper?.plugin?.language == lang) &&
                 (repoUrl == null || (row.wrapper?.repositoryData?.url ?: row.installed?.repositoryUrl) == repoUrl) &&
