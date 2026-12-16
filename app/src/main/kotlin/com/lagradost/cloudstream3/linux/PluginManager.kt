@@ -406,6 +406,7 @@ object PluginManager {
         // Unload first: Windows can't overwrite a file a class loader still has open.
         unloadPlugin(target.absolutePath)
         source.copyTo(target, overwrite = true)
+        if (target.extension.equals("cs3", true)) DexTranslator.invalidate(target)
         val data = PluginData(source.nameWithoutExtension, null, false, target.absolutePath, 0, null, source.nameWithoutExtension)
         record(data)
         loadPlugin(target, data).getOrThrow()
