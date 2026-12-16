@@ -264,14 +264,15 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // Open immediately from the current source snapshot. Provider discovery can be
         // expensive while extensions initialise, so it only runs from explicit refresh.
 
-        // NSFW-capable extensions live inside one NSFW group, not as duplicate top-level rows.
-        val nsfwSources = sources.filter { it.key != NSFW_HOME && it.apis.any { api ->
-            com.lagradost.cloudstream3.TvType.NSFW in api.supportedTypes
-        } }
+        // NSFW-capable extensions live in their own section, separate from normal sources.
+        val allNsfwSources = sources.filter { source ->
+            source.apis.any { api -> com.lagradost.cloudstream3.TvType.NSFW in api.supportedTypes }
+        }.sortedBy { it.label.lowercase() }
+        val nsfwSources = if (ContentFilter.nsfwAllowed) allNsfwSources else emptyList()
         val orderedRegular = (Settings.homeSourceOrder.mapNotNull { key ->
-            sources.firstOrNull { it.key == key && it.key != NSFW_HOME && it !in nsfwSources }
+            sources.firstOrNull { it.key == key && it !in allNsfwSources }
         } + sources.filter { source ->
-            source.key != NSFW_HOME && source !in nsfwSources && Settings.homeSourceOrder.none { it == source.key }
+            source !in allNsfwSources && Settings.homeSourceOrder.none { it == source.key }
         })
         // The NSFW heading is a divider only; its individual extensions are selected directly.
         val orderedSources = orderedRegular.toMutableList()
