@@ -57,7 +57,8 @@ private val TYPE_FILTERS: List<Pair<String, Set<String>?>> = listOf(
     "TV" to setOf("TvSeries", "AsianDrama", "Cartoon", "Documentary"),
     "Anime" to setOf("Anime", "AnimeMovie", "OVA"),
     "Live" to setOf("Live"),
-    "Other" to setOf("Torrent", "Music", "AudioBook", "Audio", "Podcast", "CustomMedia", "Others", "NSFW"),
+    "Other" to setOf("Torrent", "Music", "AudioBook", "Audio", "Podcast", "CustomMedia", "Others"),
+    "NSFW" to setOf("NSFW"),
 )
 
 private fun typeName(type: String) = when (type) {
