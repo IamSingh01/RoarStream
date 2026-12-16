@@ -195,10 +195,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     private fun updateHomeSearchPlaceholder() {
         val extension = current?.apis?.singleOrNull()?.name
-        homeSearchField.promptText = when {
-            current?.key == NSFW_HOME -> "Search NSFW sources…"
-            extension.isNullOrBlank() -> "Select an extension to search…"
-            else -> "Search $extension…"
+        homeSearchField.promptText = if (extension.isNullOrBlank()) {
+            "Select an extension to search…"
+        } else {
+            "Search $extension…"
         }
     }
 
@@ -207,7 +207,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         if (query.isEmpty()) return
         val provider = searchProvider
         if (provider == null) {
-            Toasts.show("Select one extension or the NSFW feed to search within it")
+            Toasts.show("Select an extension to search within it")
             return
         }
         Nav.window.search(query, provider)
@@ -324,8 +324,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         fun moveSource(key: String, destination: Int) {
             val from = orderedSources.indexOfFirst { it.key == key }
             if (from < 0 || orderedSources.isEmpty()) return
-            val lastRegularIndex = orderedSources.indexOfLast { it.key != NSFW_HOME }.coerceAtLeast(0)
-            val to = destination.coerceIn(0, lastRegularIndex)
+            val to = destination.coerceIn(0, orderedSources.lastIndex)
             if (from == to) return
             val source = orderedSources.removeAt(from)
             orderedSources.add(to, source)
@@ -402,7 +401,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val sourceOrigin = label(
                 when {
                     src.key == FEED -> "${src.apis.size} extensions"
-                    src.key == NSFW_HOME -> "${src.apis.size} NSFW extensions · adult catalogs only"
                     !src.hasHomePage -> "LIVE ONLY · available in Live TV"
                     else -> repositoryLabel ?: "Extension"
                 },
@@ -420,12 +418,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     alignment = Pos.CENTER
                 },
                 if (src.key == FEED) icon(Icons.APPS, 18.0)
-                else if (src.key == NSFW_HOME) label("🔞", "small-badge").apply {
-                    style = "-fx-font-size: 19px; -fx-padding: 0 2 0 2;"
-                    minWidth = 28.0; prefWidth = 28.0; maxWidth = 28.0
-                    minHeight = 24.0; prefHeight = 24.0; maxHeight = 24.0
-                    alignment = Pos.CENTER
-                }
                 else if (!src.hasHomePage) label("LIVE", "provider-badge", "small-badge").apply {
                     style = "-fx-background-color: rgba(31, 166, 126, 0.24); -fx-text-fill: #75e0bd; -fx-background-radius: 6; -fx-padding: 4 7 4 7;"
                 }
@@ -446,7 +438,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                 }
             }
-            if (!Profiles.isKids && src.hasHomePage && src.key != NSFW_HOME) {
+            if (!Profiles.isKids && src.hasHomePage) {
                 row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
                     styleClass += "popover-tune"
                     tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
@@ -507,11 +499,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // Open the picker at the currently selected extension, not at the top of
         // the user's manually arranged list. Recalculate after JavaFX has laid it out.
         val selectedIndex = orderedSources.indexOfFirst { it.key == current?.key }
-        if (selectedIndex >= 0) {
+        val selectedNsfwIndex = nsfwSources.indexOfFirst { it.key == current?.key }
+        if (selectedIndex >= 0 || selectedNsfwIndex >= 0) {
             javafx.application.Platform.runLater {
                 listScroll.applyCss()
                 listScroll.layout()
-                val selectedRow = rows.getOrNull(selectedIndex)
+                val selectedRow = if (selectedIndex >= 0) rows.getOrNull(selectedIndex) else nsfwRows.getOrNull(selectedNsfwIndex)
                 val scrollableHeight = list.height - listScroll.viewportBounds.height
                 if (selectedRow != null && scrollableHeight > 0.0) {
                     listScroll.vvalue = (selectedRow.layoutY / scrollableHeight).coerceIn(0.0, 1.0)
