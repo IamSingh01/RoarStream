@@ -46,7 +46,7 @@ object DexTranslator {
             val identity = listOf(attrs.size(), attrs.lastModifiedTime().toMillis(), attrs.fileKey()?.toString().orEmpty()).joinToString("|")
             val record = File(cacheDir, "fingerprints/$pathHash.properties")
             val saved = Properties()
-            if (record.isFile) runCatching { record.inputStream().use(saved::load) }
+            if (record.isFile) runCatching { record.inputStream().use { input -> saved.load(input) } }
             val checkedAt = saved.getProperty("checkedAt")?.toLongOrNull() ?: 0L
             val savedHash = saved.getProperty("hash")
             if (saved.getProperty("identity") == identity && !savedHash.isNullOrBlank() &&
@@ -73,7 +73,7 @@ object DexTranslator {
     }
 
     fun cacheSummary(): String =
-        "fingerprints \${fingerprintHits.get()} hit/\${fingerprintMisses.get()} verified; translated JARs \${translatedJarHits.get()} hit/\${translatedJarMisses.get()} miss"
+        "fingerprints ${fingerprintHits.get()} hit/${fingerprintMisses.get()} verified; translated JARs ${translatedJarHits.get()} hit/${translatedJarMisses.get()} miss"
 
     fun translate(cs3: File): File {
         val hashStarted = System.nanoTime()
@@ -84,7 +84,7 @@ object DexTranslator {
         return synchronized(lock) {
             if (out.isFile && out.length() > 0L) {
                 translatedJarHits.incrementAndGet()
-                if (hashMs >= 100) System.err.println("I/plugins: \${cs3.name} hash lookup \${hashMs} ms; fingerprintHit=$fingerprintHit; translated cache hit")
+                if (hashMs >= 100) System.err.println("I/plugins: ${cs3.name} hash lookup ${hashMs} ms; fingerprintHit=$fingerprintHit; translated cache hit")
                 return@synchronized out
             }
             translatedJarMisses.incrementAndGet()
@@ -118,7 +118,7 @@ object DexTranslator {
             } finally {
                 classesDir.deleteRecursively()
             }
-            System.err.println("I/plugins: \${cs3.name} hash lookup \${hashMs} ms; fingerprintHit=$fingerprintHit; translated cache miss, translation \${(System.nanoTime() - translationStarted) / 1_000_000} ms")
+            System.err.println("I/plugins: ${cs3.name} hash lookup ${hashMs} ms; fingerprintHit=$fingerprintHit; translated cache miss, translation ${(System.nanoTime() - translationStarted) / 1_000_000} ms")
             out
         }
     }
