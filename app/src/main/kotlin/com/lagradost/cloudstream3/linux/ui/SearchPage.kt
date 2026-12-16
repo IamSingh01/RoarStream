@@ -249,7 +249,8 @@ class SearchPage : StackPane(), Refreshable {
     }
 
     private fun promptText() {
-        val selectedName = if (pendingProviderScope) userSelectedProvider else sourceSelection.selectedName
+        val selectedName = if (userSelectedProvider == NSFW_SCOPE) NSFW_SCOPE
+            else if (pendingProviderScope) userSelectedProvider else sourceSelection.selectedName
         field.promptText = when {
             selectedName == NSFW_SCOPE -> "Search NSFW sources…"
             !selectedName.isNullOrBlank() -> "Search in ${selectedName}…"
@@ -399,7 +400,8 @@ class SearchPage : StackPane(), Refreshable {
         }
         changingSource = true
         sourceSelector.items.setAll(names)
-        val selectedName = if (pendingProviderScope) homeProvider ?: GlobalSearchSourceSelection.ALL_SOURCES
+        val selectedName = if (userSelectedProvider == NSFW_SCOPE) NSFW_SCOPE
+            else if (pendingProviderScope) homeProvider ?: GlobalSearchSourceSelection.ALL_SOURCES
             else sourceSelection.selectedName ?: GlobalSearchSourceSelection.ALL_SOURCES
         sourceSelector.selectionModel.select(selectedName)
         changingSource = false
