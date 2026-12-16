@@ -55,7 +55,7 @@ object DexTranslator {
         val lock = pathLocks.computeIfAbsent(path) { Any() }
         return synchronized(lock) {
             val attrs = Files.readAttributes(cs3.toPath(), BasicFileAttributes::class.java)
-            val identity = listOf(attrs.size(), attrs.lastModifiedTime().toMillis(), attrs.fileKey()?.toString().orEmpty()).joinToString("|")
+            val identity = listOf(attrs.size(), attrs.lastModifiedTime().toString(), attrs.fileKey()?.toString().orEmpty()).joinToString("|")
             val record = File(cacheDir, "fingerprints/$pathHash.properties")
             val saved = Properties()
             if (record.isFile) runCatching { record.inputStream().use { input -> saved.load(input) } }
@@ -104,29 +104,29 @@ object DexTranslator {
 
             val translationStarted = System.nanoTime()
             val classesDir = Files.createTempDirectory("d2j").toFile()
-        try {
-            ZipFile(cs3).use { zip ->
-                val dexEntries = zip.entries().asSequence()
-                    .filter { it.name.matches(Regex("classes\\d*\\.dex")) }
-                    .toList()
-                require(dexEntries.isNotEmpty()) { "${cs3.name} contains no classes.dex" }
-                for (entry in dexEntries) {
-                    val bytes = zip.getInputStream(entry).use { it.readBytes() }
-                    Dex2jar.from(bytes)
-                        .reUseReg(false)
-                        .topoLogicalSort()
-                        .skipDebug(false)
-                        .optimizeSynchronized()
-                        // Kotlin uses JVM-legal names like `constructor-impl` (inline classes);
-                        // dex2jar's default renaming would break linking against the stdlib.
-                        .dontSanitizeNames(true)
-                        .withExceptionHandler(LoggingHandler(cs3.name))
-                        .to(classesDir.toPath())
+            try {
+                ZipFile(cs3).use { zip ->
+                    val dexEntries = zip.entries().asSequence()
+                        .filter { it.name.matches(Regex("classes\\\\d*\\\\.dex")) }
+                        .toList()
+                    require(dexEntries.isNotEmpty()) { "${cs3.name} contains no classes.dex" }
+                    for (entry in dexEntries) {
+                        val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                        Dex2jar.from(bytes)
+                            .reUseReg(false)
+                            .topoLogicalSort()
+                            .skipDebug(false)
+                            .optimizeSynchronized()
+                            // Kotlin uses JVM-legal names like constructor-impl (inline classes);
+                            // dex2jar's default renaming would break linking against the stdlib.
+                            .dontSanitizeNames(true)
+                            .withExceptionHandler(LoggingHandler(cs3.name))
+                            .to(classesDir.toPath())
+                    }
                 }
-            }
-            val tmp = File(cacheDir, "$hash.jar.tmp")
-            zipDirectory(classesDir, tmp)
-            java.nio.file.Files.move(tmp.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                val tmp = File(cacheDir, "$hash.jar.tmp")
+                zipDirectory(classesDir, tmp)
+                Files.move(tmp.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             } finally {
                 classesDir.deleteRecursively()
             }
