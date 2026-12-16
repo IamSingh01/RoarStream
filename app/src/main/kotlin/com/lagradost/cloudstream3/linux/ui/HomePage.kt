@@ -108,11 +108,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var sources: List<Source> = emptyList()
     private var current: Source? = null
 
-    /** Search scope for the Home search box; the NSFW feed maps to Search's all-NSFW scope. */
-    val searchProvider: String? get() = when (current?.key) {
-        NSFW_HOME -> SearchPage.NSFW_SCOPE
-        else -> current?.apis?.singleOrNull()?.name
-    }
+    /** Home search follows the individually selected extension. */
+    val searchProvider: String? get() = current?.apis?.singleOrNull()?.name
     private var job: Job? = null
     private var hero: Hero? = null
     private var heroIndex = Int.MAX_VALUE
@@ -276,8 +273,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         } + sources.filter { source ->
             source.key != NSFW_HOME && source !in nsfwSources && Settings.homeSourceOrder.none { it == source.key }
         })
-        // Keep the combined NSFW feed pinned at the bottom; its individual extensions render nested below it.
-        val orderedSources = (orderedRegular + sources.filter { it.key == NSFW_HOME }).toMutableList()
+        // The NSFW heading is a divider only; its individual extensions are selected directly.
+        val orderedSources = orderedRegular.toMutableList()
 
         val filter = TextField().apply {
             promptText = "Search sources…"
@@ -288,6 +285,26 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val list = VBox(0.0)
         val rows = mutableListOf<Node>()
+        val nsfwRows = nsfwSources.sortedBy { it.label.lowercase() }.map { child ->
+            javafx.scene.layout.HBox(
+                12.0,
+                Region().apply { minWidth = 24.0; prefWidth = 24.0 },
+                label(child.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
+                label(child.label, "popover-text")
+            ).apply {
+                alignment = Pos.CENTER_LEFT
+                styleClass += "popover-row"
+                style = "-fx-padding: 8 12 8 58; -fx-background-color: rgba(255,255,255,0.025); -fx-background-radius: 7;"
+                minHeight = 42.0
+                if (child == current) styleClass += "selected"
+                onClick {
+                    Nav.window.closeOverlay()
+                    select(child)
+                }
+            }
+        }
+        val nsfwHeader = label("🔞  NSFW", "section-label").apply { style = "-fx-padding: 12 12 7 58;" }
+        val nsfwSection = VBox(3.0, nsfwHeader, *nsfwRows.toTypedArray())
 
         fun renderRows() {
             val visibleRows = rows.filter { it.isVisible && it.isManaged }
@@ -295,6 +312,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             visibleRows.forEachIndexed { index, row ->
                 children += row
                 if (index < visibleRows.lastIndex) children += Popover.separator()
+            }
+            if (nsfwRows.any { it.isVisible && it.isManaged }) {
+                if (children.isNotEmpty()) children += Popover.separator()
+                children += nsfwSection
             }
             list.children.setAll(children)
         }
@@ -436,53 +457,24 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                 }
             }
-            if (src.key != NSFW_HOME) row.children += reorderControls(src.key)
-            if (src.key == NSFW_HOME) {
-                val children = nsfwSources.sortedBy { it.label.lowercase() }.map { child ->
-                    javafx.scene.layout.HBox(
-                        12.0,
-                        Region().apply { minWidth = 24.0; prefWidth = 24.0 },
-                        label(child.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
-                        label(child.label, "popover-text")
-                    ).apply {
-                        alignment = Pos.CENTER_LEFT
-                        styleClass += "popover-row"
-                        style = "-fx-padding: 8 12 8 58; -fx-background-color: rgba(255,255,255,0.025); -fx-background-radius: 7;"
-                        minHeight = 42.0
-                        onClick {
-                            Nav.window.closeOverlay()
-                            select(child)
-                        }
-                    }
-                }
-                rows += VBox(3.0, row, *children.toTypedArray())
-            } else {
-                rows += row
-            }
+            row.children += reorderControls(src.key)
+            rows += row
         }
 
         fun applyFilter() {
             val query = filter.text.trim()
             rows.forEachIndexed { index, row ->
-                val source = orderedSources[index]
-                val matches = source.label.contains(query, ignoreCase = true) ||
-                    (source.key == NSFW_HOME && nsfwSources.any { it.label.contains(query, ignoreCase = true) })
+                val matches = orderedSources[index].label.contains(query, ignoreCase = true)
                 row.isVisible = matches
                 row.isManaged = matches
-                if (source.key == NSFW_HOME && query.isNotBlank()) {
-                    (row as? VBox)?.children?.drop(1)?.forEach { child ->
-                        val name = (child as? HBox)?.children?.lastOrNull() as? Label
-                        val childMatches = name?.text?.contains(query, ignoreCase = true) == true
-                        child.isVisible = childMatches
-                        child.isManaged = childMatches
-                    }
-                } else if (source.key == NSFW_HOME) {
-                    (row as? VBox)?.children?.drop(1)?.forEach { child ->
-                        child.isVisible = true
-                        child.isManaged = true
-                    }
-                }
             }
+            nsfwRows.forEachIndexed { index, row ->
+                val matches = nsfwSources.sortedBy { it.label.lowercase() }[index].label.contains(query, ignoreCase = true)
+                row.isVisible = matches
+                row.isManaged = matches
+            }
+            nsfwSection.isVisible = nsfwRows.any { it.isVisible && it.isManaged }
+            nsfwSection.isManaged = nsfwSection.isVisible
             renderRows()
         }
         filter.textProperty().addListener { _, _, _ -> applyFilter() }
@@ -530,8 +522,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     private fun restoreSnapshot() {
         val wanted = Settings.lastHomeProvider
+        val snapshotProvider = if (wanted == NSFW_HOME) "__legacy_nsfw_group__" else wanted
         val entries = com.lagradost.cloudstream3.linux.HomeCache.snapshot()
-            .filter { wanted.isNullOrBlank() || wanted == FEED || it.provider == wanted }
+            .filter { snapshotProvider.isNullOrBlank() || snapshotProvider == FEED || it.provider == snapshotProvider }
         entries.forEach { entry ->
             entry.response.items.forEachIndexed { index, row ->
                 val filtered = row.copy(list = ContentFilter.filter(row.list))
@@ -571,13 +564,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val fresh = all.filter { it.hasMainPage }
         homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); names=${all.joinToString { it.name + if (it.hasMainPage) "" else " [LIVE ONLY]" }} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
         val feed = Catalogs.feedProviders(fresh).takeIf { Catalogs.multiFeed && it.isNotEmpty() }
-        val adultProviders = Engine.providers().filter {
-            it.hasMainPage && com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes
-        }
         val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) +
-            all.map { Source(it.name, it.name, listOf(it), it.hasMainPage) } +
-            (adultProviders.takeIf { ContentFilter.nsfwAllowed && it.isNotEmpty() }
-                ?.let { listOf(Source(NSFW_HOME, "NSFW", it)) } ?: emptyList())
+            all.map { Source(it.name, it.name, listOf(it), it.hasMainPage) }
         if (!force && fresher == sources && current != null) return
         val activeKey = current?.key
         providers = fresh
@@ -605,9 +593,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         val wanted = Settings.lastHomeProvider
         val preferred = sources.indexOfFirst { it.key == wanted && it.hasHomePage }
+        val legacyNsfwPreferred = if (wanted == NSFW_HOME) sources.indexOfFirst { source ->
+            source.hasHomePage && source.apis.any { api -> com.lagradost.cloudstream3.TvType.NSFW in api.supportedTypes }
+        } else -1
 
         when {
             preferred >= 0 -> select(sources[preferred], force = true, preserveSnapshot = true)
+            legacyNsfwPreferred >= 0 -> select(sources[legacyNsfwPreferred], force = true, preserveSnapshot = true)
             wanted.isNullOrBlank() -> sources.firstOrNull()?.let { select(it, force = true) }
                 ?: run {
                     current = null; job?.cancel(); sections.clear(); hero?.stop(); hero = null; loading = false
