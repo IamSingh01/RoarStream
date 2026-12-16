@@ -34,6 +34,18 @@ object DexTranslator {
     private val translatedJarMisses = AtomicInteger()
     private const val FINGERPRINT_RECHECK_MS = 24L * 60 * 60 * 1000
 
+    /** Force a fresh content hash after an app-managed replacement of an extension file. */
+    fun invalidate(cs3: File) {
+        val path = cs3.absoluteFile.normalize().path
+        val pathHash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(path.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val lock = pathLocks.computeIfAbsent(path) { Any() }
+        synchronized(lock) {
+            File(cacheDir, "fingerprints/$pathHash.properties").delete()
+        }
+    }
+
     /** Reuse a verified content hash while the installed file's identity is unchanged. */
     private fun contentHash(cs3: File): Pair<String, Boolean> {
         val path = cs3.absoluteFile.normalize().path
