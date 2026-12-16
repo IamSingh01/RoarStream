@@ -48,9 +48,9 @@ class SearchPage : StackPane(), Refreshable {
                         style = ""
                         isDisable = false
                     } else {
-                        text = if (item == NSFW_FOLDER) item else if (isNsfwProvider(item)) "    $item" else item
-                        isDisable = item == NSFW_FOLDER
-                        style = if (item == NSFW_FOLDER) "-fx-font-weight: bold; -fx-opacity: 0.85;" else ""
+                        text = if (item == NSFW_SCOPE) "🔞 NSFW" else if (isNsfwProvider(item)) "    $item" else item
+                        isDisable = false
+                        style = if (item == NSFW_SCOPE) "-fx-font-weight: bold; -fx-text-fill: #f472b6;" else ""
                     }
                 }
             }
@@ -58,14 +58,12 @@ class SearchPage : StackPane(), Refreshable {
         setOnAction {
             if (!changingSource) {
                 val selected = selectionModel.selectedItem
-                if (selected == NSFW_FOLDER) {
-                    changingSource = true
-                    selectionModel.select(GlobalSearchSourceSelection.ALL_SOURCES)
-                    changingSource = false
-                    return@setOnAction
+                if (selected == NSFW_SCOPE) {
+                    userSelectedProvider = NSFW_SCOPE
+                } else {
+                    sourceSelection.selectProvider(selected?.takeUnless { it == GlobalSearchSourceSelection.ALL_SOURCES })
+                    userSelectedProvider = sourceSelection.selectedName
                 }
-                sourceSelection.selectProvider(selected?.takeUnless { it == GlobalSearchSourceSelection.ALL_SOURCES })
-                userSelectedProvider = sourceSelection.selectedName
                 pendingProviderScope = false
                 promptText()
                 run()
@@ -96,8 +94,9 @@ class SearchPage : StackPane(), Refreshable {
     private var pendingHomeQuery: String? = null
     private var pendingProviderScope = false
 
-    private companion object {
-        const val NSFW_FOLDER = "NSFW"
+    companion object {
+        /** Special scope shared with Home's separate NSFW source. */
+        const val NSFW_SCOPE = "__nsfw_all__"
     }
 
     init {
@@ -214,7 +213,7 @@ class SearchPage : StackPane(), Refreshable {
     fun scopeTo(provider: String?, rerun: Boolean = true) {
         userSelectedProvider = provider
         pendingProviderScope = true
-        sourceSelection.selectProvider(provider)
+        sourceSelection.selectProvider(provider?.takeUnless { it == NSFW_SCOPE })
 
         // Set the actual ComboBox item, not only the selection model's filtered index.
         // Home's selected source can be an installed provider omitted from the global
@@ -251,7 +250,11 @@ class SearchPage : StackPane(), Refreshable {
 
     private fun promptText() {
         val selectedName = if (pendingProviderScope) userSelectedProvider else sourceSelection.selectedName
-        field.promptText = if (!selectedName.isNullOrBlank()) "Search in ${selectedName}…" else "Search movies, series, anime…"
+        field.promptText = when {
+            selectedName == NSFW_SCOPE -> "Search NSFW sources…"
+            !selectedName.isNullOrBlank() -> "Search in ${selectedName}…"
+            else -> "Search movies, series, anime…"
+        }
     }
 
     override fun onShow() {
@@ -368,7 +371,7 @@ class SearchPage : StackPane(), Refreshable {
     private fun isNsfwProvider(name: String): Boolean =
         apis.any { it.name == name && com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
 
-    /** Keep adult providers in their own disabled-header group in the global source picker. */
+    /** NSFW is a selectable scope; individual adult providers remain available below it. */
     private fun dropdownOptions(): List<String> {
         val adult = apis.filter { com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
         val regular = apis.filterNot { com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
@@ -376,7 +379,7 @@ class SearchPage : StackPane(), Refreshable {
             add(GlobalSearchSourceSelection.ALL_SOURCES)
             addAll(regular.map { it.name })
             if (adult.isNotEmpty()) {
-                add(NSFW_FOLDER)
+                add(NSFW_SCOPE)
                 addAll(adult.map { it.name })
             }
         }
@@ -385,7 +388,7 @@ class SearchPage : StackPane(), Refreshable {
     private fun refreshProviders() {
         apis = Engine.providers()
         sourceSelection.refresh(apis)
-        if (pendingProviderScope) sourceSelection.selectProvider(userSelectedProvider)
+        if (pendingProviderScope) sourceSelection.selectProvider(userSelectedProvider?.takeUnless { it == NSFW_SCOPE })
         val names = dropdownOptions().toMutableList()
         // Home can be showing an installed extension that is not in the profile-filtered
         // global-search inventory. Keep that Home-only scope visible while its search runs.
@@ -402,7 +405,7 @@ class SearchPage : StackPane(), Refreshable {
         changingSource = false
         promptText()
         val waitingQuery = pendingHomeQuery
-        if (waitingQuery != null && (userSelectedProvider == null || apis.any { it.name == userSelectedProvider })) {
+        if (waitingQuery != null && (userSelectedProvider == null || userSelectedProvider == NSFW_SCOPE || apis.any { it.name == userSelectedProvider })) {
             pendingHomeQuery = null
             run(waitingQuery)
         }
@@ -420,7 +423,7 @@ class SearchPage : StackPane(), Refreshable {
     fun run(query: String = field.text.trim()) {
         if (query.length < 2) return
         if (field.text.trim() != query) field.text = query
-        if (userSelectedProvider != null && Engine.allProviders().none { it.name == userSelectedProvider }) {
+        if (userSelectedProvider != null && userSelectedProvider != NSFW_SCOPE && Engine.allProviders().none { it.name == userSelectedProvider }) {
             pendingHomeQuery = query
             status.children.setAll(label("Waiting for extension to finish loading…", "muted"))
             return
@@ -429,7 +432,7 @@ class SearchPage : StackPane(), Refreshable {
         // Re-apply Home's temporary scope immediately before resolving targets. Provider
         // discovery can refresh the selector between navigation and the first search.
         if (pendingProviderScope) {
-            sourceSelection.selectProvider(userSelectedProvider)
+            sourceSelection.selectProvider(userSelectedProvider?.takeUnless { it == NSFW_SCOPE })
             val selectedOption = userSelectedProvider ?: GlobalSearchSourceSelection.ALL_SOURCES
             val visibleNames = sourceSelector.items.toMutableList()
             if (selectedOption !in visibleNames && userSelectedProvider != null &&
@@ -445,12 +448,16 @@ class SearchPage : StackPane(), Refreshable {
         // Home search must be constrained to the exact selected Home extension.
         // Do not rely only on the dropdown selection model here: provider refreshes can
         // briefly reset that model to All Sources while the cached Search page is attached.
-        val targets = userSelectedProvider?.let { selected ->
-            // Home's source picker uses the installed-provider inventory. SearchPage's
-            // global list is profile-filtered, so resolve this explicit Home selection
-            // from the same inventory rather than silently falling back to All Sources.
-            Engine.allProviders().filter { it.name == selected }
-        } ?: sourceSelection.targets()
+        val targets = when (val selected = userSelectedProvider) {
+            NSFW_SCOPE -> apis.filter { com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
+            null -> sourceSelection.targets()
+            else -> {
+                // Home's source picker uses the installed-provider inventory. SearchPage's
+                // global list is profile-filtered, so resolve this explicit Home selection
+                // from the same inventory rather than silently falling back to All Sources.
+                Engine.allProviders().filter { it.name == selected }
+            }
+        }
         if (targets.isEmpty()) {
             results.children.setAll(emptyState(Icons.EXTENSION, "No extensions installed", "Install extensions from a repository first.",
                 button("Open Extensions", Icons.EXTENSION, "btn-accent") { Nav.window.show(Tab.EXTENSIONS) }))
