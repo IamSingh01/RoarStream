@@ -209,6 +209,7 @@ object RepositoryManager {
                 check(actual == expectedHash) { "Hash mismatch for ${target.name}: expected $expectedHash, got $actual" }
             }
             Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            if (target.extension.equals("cs3", true)) DexTranslator.invalidate(target)
         } finally {
             tmp.delete()
         }
