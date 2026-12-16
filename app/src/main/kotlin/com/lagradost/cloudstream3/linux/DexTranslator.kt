@@ -33,7 +33,7 @@ object DexTranslator {
         val lock = contentLocks.computeIfAbsent(hash) { Any() }
         return synchronized(lock) {
             if (out.isFile && out.length() > 0L) {
-                if (hashMs >= 100) System.err.println("I/plugins: \${cs3.name} SHA-256 \${hashMs} ms; translated cache hit")
+                if (hashMs >= 100) System.err.println("I/plugins: ${cs3.name} SHA-256 ${hashMs} ms; translated cache hit")
                 return@synchronized out
             }
             cacheDir.mkdirs()
@@ -66,7 +66,7 @@ object DexTranslator {
             } finally {
                 classesDir.deleteRecursively()
             }
-            System.err.println("I/plugins: \${cs3.name} SHA-256 \${hashMs} ms; translated cache miss, translation \${(System.nanoTime() - translationStarted) / 1_000_000} ms")
+            System.err.println("I/plugins: ${cs3.name} SHA-256 ${hashMs} ms; translated cache miss, translation ${(System.nanoTime() - translationStarted) / 1_000_000} ms")
             out
         }
     }
