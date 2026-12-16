@@ -292,7 +292,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val nsfwRows = mutableListOf<Node>()
 
         fun saveSourceOrder() {
-            Settings.homeSourceOrder = orderedSources.map { it.key } + orderedNsfwSources.map { it.key }
+            val currentlyOrdered = orderedSources.map { it.key } + orderedNsfwSources.map { it.key }
+            val hiddenNsfwKeys = Settings.homeSourceOrder.filter { key ->
+                allNsfwSources.any { it.key == key } && key !in currentlyOrdered
+            }
+            Settings.homeSourceOrder = currentlyOrdered + hiddenNsfwKeys
         }
 
         val nsfwHeader = label("🔞  NSFW", "section-label").apply { style = "-fx-padding: 12 12 7 12;" }
