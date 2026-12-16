@@ -165,8 +165,7 @@ object PluginManager {
             _progress.value = _progress.value.let { it.copy(done = it.done + 1) }
         }
 
-        // Do not even schedule the other extensions until the saved Home extension has
-        // registered its providers. This makes the selected source usable as early as possible.
+        // Prioritise the saved Home extension so its provider can register first.
         val restoredBeforeParallel = mutableSetOf<String>()
         val saved = all.firstOrNull { data ->
             savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true)
@@ -175,9 +174,8 @@ object PluginManager {
                 (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true))
         }
 
-        // Newer installs have an exact plugin ID. For older installs, that ID did not
-        // exist yet, so load extensions one at a time until the saved provider registers;
-        // remember the owning extension so every later startup can restore it directly.
+        // Restore the saved extension first when its ID is known. The legacy provider-name
+        // fallback is resolved after the parallel load below.
         saved?.let {
             loadOne(it).await()
             restoredBeforeParallel += it.internalName
@@ -192,7 +190,7 @@ object PluginManager {
                 plugin.providers.any { it.name.equals(savedProvider, true) }
             }?.let { Settings.lastHomePlugin = it.data.internalName }
         }
-        System.err.println("I/plugins: loaded ${loaded.size}/${all.size} extensions in ${(System.nanoTime() - startupStarted) / 1_000_000} ms")
+        System.err.println("I/plugins: loaded ${loaded.size}/${all.size} extensions in ${(System.nanoTime() - startupStarted) / 1_000_000} ms; ${DexTranslator.cacheSummary()}")
         // The desktop marks initial loading complete only after built-in Stremio add-ons
         // have also been restored. A 0/0 progress value is never treated as readiness.
         changed()
@@ -232,6 +230,8 @@ object PluginManager {
             val className = manifest.pluginClassName ?: error("No plugin class found in ${file.name}")
 
             val instance = loader.loadClass(className).getDeclaredConstructor().newInstance() as BasePlugin
+            val classSetupMs = (System.nanoTime() - translationStarted) / 1_000_000
+            if (classSetupMs >= 300) System.err.println("I/plugins: \${file.name} translation + class setup \${classSetupMs} ms")
             instance.filename = file.absolutePath
             // Files packed under assets/ in the extension (read through resources.assets, as on Android).
             android.content.res.AssetManager.register(file)
