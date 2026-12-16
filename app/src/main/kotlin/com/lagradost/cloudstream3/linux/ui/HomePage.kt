@@ -293,7 +293,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         fun moveSource(key: String, destination: Int) {
             val from = orderedSources.indexOfFirst { it.key == key }
             if (from < 0 || orderedSources.isEmpty()) return
-            val to = destination.coerceIn(0, orderedSources.lastIndex)
+            val lastRegularIndex = orderedSources.indexOfLast { it.key != NSFW_HOME }.coerceAtLeast(0)
+            val to = destination.coerceIn(0, lastRegularIndex)
             if (from == to) return
             val source = orderedSources.removeAt(from)
             orderedSources.add(to, source)
