@@ -16,6 +16,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -162,7 +163,7 @@ object PluginManager {
             if (elapsedMs >= 300) {
                 System.err.println("I/plugins: ${data.internalName} startup load ${elapsedMs} ms")
             }
-            _progress.value = _progress.value.let { it.copy(done = it.done + 1) }
+            _progress.update { it.copy(done = it.done + 1) }
         }
 
         // Prioritise the saved Home extension so its provider can register first.
