@@ -10,6 +10,7 @@ import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A .cs3 is a zip of manifest.json + classes.dex (+ optional Android resources).
@@ -18,15 +19,27 @@ import java.util.zip.ZipOutputStream
  * keyed by the .cs3's sha256 so updates retranslate automatically.
  */
 object DexTranslator {
+    // Translation artifacts live in the app's persistent data/cache directory, not a
+    // process-local temp folder. Keep per-content locks so identical files cannot race
+    // while writing the same translated JAR.
     private val cacheDir get() = File(Platform.context.getCacheDir(), "translated")
+    private val contentLocks = ConcurrentHashMap<String, Any>()
 
     fun translate(cs3: File): File {
+        val hashStarted = System.nanoTime()
         val hash = RepositoryManager.sha256(cs3).removePrefix("sha256-")
+        val hashMs = (System.nanoTime() - hashStarted) / 1_000_000
         val out = File(cacheDir, "$hash.jar")
-        if (out.exists()) return out
-        cacheDir.mkdirs()
+        val lock = contentLocks.computeIfAbsent(hash) { Any() }
+        return synchronized(lock) {
+            if (out.isFile && out.length() > 0L) {
+                if (hashMs >= 100) System.err.println("I/plugins: \${cs3.name} SHA-256 \${hashMs} ms; translated cache hit")
+                return@synchronized out
+            }
+            cacheDir.mkdirs()
 
-        val classesDir = Files.createTempDirectory("d2j").toFile()
+            val translationStarted = System.nanoTime()
+            val classesDir = Files.createTempDirectory("d2j").toFile()
         try {
             ZipFile(cs3).use { zip ->
                 val dexEntries = zip.entries().asSequence()
@@ -50,10 +63,12 @@ object DexTranslator {
             val tmp = File(cacheDir, "$hash.jar.tmp")
             zipDirectory(classesDir, tmp)
             java.nio.file.Files.move(tmp.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            classesDir.deleteRecursively()
+            } finally {
+                classesDir.deleteRecursively()
+            }
+            System.err.println("I/plugins: \${cs3.name} SHA-256 \${hashMs} ms; translated cache miss, translation \${(System.nanoTime() - translationStarted) / 1_000_000} ms")
+            out
         }
-        return out
     }
 
     private fun zipDirectory(dir: File, target: File) {
