@@ -38,9 +38,33 @@ class SearchPage : StackPane(), Refreshable {
         promptText = "All sources"
         prefWidth = 220.0
         minWidth = 190.0
+        cellFactory = javafx.util.Callback {
+            object : javafx.scene.control.ListCell<String>() {
+                override fun updateItem(item: String?, empty: Boolean) {
+                    super.updateItem(item, empty)
+                    if (empty || item == null) {
+                        text = null
+                        graphic = null
+                        style = ""
+                        isDisable = false
+                    } else {
+                        text = if (item == NSFW_FOLDER) item else if (isNsfwProvider(item)) "    $item" else item
+                        isDisable = item == NSFW_FOLDER
+                        style = if (item == NSFW_FOLDER) "-fx-font-weight: bold; -fx-opacity: 0.85;" else ""
+                    }
+                }
+            }
+        }
         setOnAction {
             if (!changingSource) {
-                sourceSelection.selectIndex(selectionModel.selectedIndex)
+                val selected = selectionModel.selectedItem
+                if (selected == NSFW_FOLDER) {
+                    changingSource = true
+                    selectionModel.select(GlobalSearchSourceSelection.ALL_SOURCES)
+                    changingSource = false
+                    return@setOnAction
+                }
+                sourceSelection.selectProvider(selected?.takeUnless { it == GlobalSearchSourceSelection.ALL_SOURCES })
                 userSelectedProvider = sourceSelection.selectedName
                 pendingProviderScope = false
                 promptText()
@@ -71,6 +95,10 @@ class SearchPage : StackPane(), Refreshable {
     private var userSelectedProvider: String? = null
     private var pendingHomeQuery: String? = null
     private var pendingProviderScope = false
+
+    private companion object {
+        const val NSFW_FOLDER = "NSFW"
+    }
 
     init {
         val searchIcon = icon(Icons.SEARCH, 20.0).apply { styleClass += "faint-icon" }
@@ -192,7 +220,7 @@ class SearchPage : StackPane(), Refreshable {
         // Home's selected source can be an installed provider omitted from the global
         // (profile-filtered) source list. In that case the old index was -1, leaving
         // the visible dropdown on "All sources" even though the request was scoped.
-        val names = sourceSelection.options.toMutableList()
+        val names = dropdownOptions().toMutableList()
         if (provider != null && provider !in names &&
             Engine.allProviders().any { it.name == provider }) {
             names.add(provider)
@@ -337,11 +365,28 @@ class SearchPage : StackPane(), Refreshable {
         run(text)
     }
 
+    private fun isNsfwProvider(name: String): Boolean =
+        apis.any { it.name == name && com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
+
+    /** Keep adult providers in their own disabled-header group in the global source picker. */
+    private fun dropdownOptions(): List<String> {
+        val adult = apis.filter { com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
+        val regular = apis.filterNot { com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
+        return buildList {
+            add(GlobalSearchSourceSelection.ALL_SOURCES)
+            addAll(regular.map { it.name })
+            if (adult.isNotEmpty()) {
+                add(NSFW_FOLDER)
+                addAll(adult.map { it.name })
+            }
+        }
+    }
+
     private fun refreshProviders() {
         apis = Engine.providers()
         sourceSelection.refresh(apis)
         if (pendingProviderScope) sourceSelection.selectProvider(userSelectedProvider)
-        val names = sourceSelection.options.toMutableList()
+        val names = dropdownOptions().toMutableList()
         // Home can be showing an installed extension that is not in the profile-filtered
         // global-search inventory. Keep that Home-only scope visible while its search runs.
         val homeProvider = userSelectedProvider
