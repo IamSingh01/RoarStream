@@ -60,7 +60,7 @@ fun backdrop(url: String?, headers: Map<String, String>? = null, darkness: Doubl
  * catalogs. The source picker in the top bar chooses one extension or the combined feed.
  */
 class HomePage : StackPane(), Refreshable, TopBarActions {
-    /** One extension, or the combined feed. */
+    /** One extension, the combined feed, or the dedicated all-NSFW feed. */
     private data class Source(val key: String, val label: String, val apis: List<MainAPI>, val hasHomePage: Boolean = true)
 
     private val heroHolder = StackPane().apply { minWidth = 0.0 }
@@ -108,8 +108,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var sources: List<Source> = emptyList()
     private var current: Source? = null
 
-    /** The one extension Home shows, for its Search button (null for a combined view). */
-    val searchProvider: String? get() = current?.apis?.singleOrNull()?.name
+    /** Search scope for the Home search box; the NSFW feed maps to Search's all-NSFW scope. */
+    val searchProvider: String? get() = when (current?.key) {
+        NSFW_HOME -> SearchPage.NSFW_SCOPE
+        else -> current?.apis?.singleOrNull()?.name
+    }
     private var job: Job? = null
     private var hero: Hero? = null
     private var heroIndex = Int.MAX_VALUE
@@ -203,7 +206,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         if (query.isEmpty()) return
         val provider = searchProvider
         if (provider == null) {
-            Toasts.show("Select one extension from the Home source menu to search within it")
+            Toasts.show("Select one extension or the NSFW feed to search within it")
             return
         }
         Nav.window.search(query, provider)
@@ -262,8 +265,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         // Respect the order the user previously arranged and persisted in Settings.
         // Missing/new sources are appended without disturbing the saved sequence.
-        val orderedSources = (Settings.homeSourceOrder.mapNotNull { key -> sources.firstOrNull { it.key == key } } +
-            sources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
+        val orderedRegular = (Settings.homeSourceOrder.mapNotNull { key -> sources.firstOrNull { it.key == key && it.key != NSFW_HOME } } +
+            sources.filter { source -> source.key != NSFW_HOME && Settings.homeSourceOrder.none { it == source.key } })
+        // Keep the NSFW feed pinned at the very bottom, regardless of saved manual ordering.
+        val orderedSources = (orderedRegular + sources.filter { it.key == NSFW_HOME }).toMutableList()
 
         val filter = TextField().apply {
             promptText = "Search sources…"
@@ -365,6 +370,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val sourceOrigin = label(
                 when {
                     src.key == FEED -> "${src.apis.size} extensions"
+                    src.key == NSFW_HOME -> "${src.apis.size} NSFW extensions · adult catalogs only"
                     !src.hasHomePage -> "LIVE ONLY · available in Live TV"
                     else -> repositoryLabel ?: "Extension"
                 },
@@ -382,6 +388,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     alignment = Pos.CENTER
                 },
                 if (src.key == FEED) icon(Icons.APPS, 18.0)
+                else if (src.key == NSFW_HOME) StackPane(Logo(19.0), label("18+", "small-badge").apply {
+                    style = "-fx-background-color: #e879a8; -fx-text-fill: white; -fx-font-size: 7px; -fx-font-weight: bold; -fx-background-radius: 4; -fx-padding: 1 3 1 3;"
+                }).apply {
+                    minWidth = 28.0; prefWidth = 28.0; maxWidth = 28.0
+                    minHeight = 24.0; prefHeight = 24.0; maxHeight = 24.0
+                    StackPane.setAlignment(children[1], Pos.BOTTOM_RIGHT)
+                }
                 else if (!src.hasHomePage) label("LIVE", "provider-badge", "small-badge").apply {
                     style = "-fx-background-color: rgba(31, 166, 126, 0.24); -fx-text-fill: #75e0bd; -fx-background-radius: 6; -fx-padding: 4 7 4 7;"
                 }
@@ -402,7 +415,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                 }
             }
-            if (!Profiles.isKids && src.hasHomePage) {
+            if (!Profiles.isKids && src.hasHomePage && src.key != NSFW_HOME) {
                 row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
                     styleClass += "popover-tune"
                     tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
@@ -414,7 +427,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                 }
             }
-            row.children += reorderControls(src.key)
+            if (src.key != NSFW_HOME) row.children += reorderControls(src.key)
             rows += row
         }
 
@@ -508,7 +521,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val fresh = all.filter { it.hasMainPage }
         homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); names=${all.joinToString { it.name + if (it.hasMainPage) "" else " [LIVE ONLY]" }} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
         val feed = Catalogs.feedProviders(fresh).takeIf { Catalogs.multiFeed && it.isNotEmpty() }
-        val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) + all.map { Source(it.name, it.name, listOf(it), it.hasMainPage) }
+        val adultProviders = Engine.providers().filter {
+            it.hasMainPage && com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes
+        }
+        val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) +
+            all.map { Source(it.name, it.name, listOf(it), it.hasMainPage) } +
+            (adultProviders.takeIf { ContentFilter.nsfwAllowed && it.isNotEmpty() }
+                ?.let { listOf(Source(NSFW_HOME, "NSFW", it)) } ?: emptyList())
         if (!force && fresher == sources && current != null) return
         val activeKey = current?.key
         providers = fresh
@@ -822,6 +841,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     companion object {
         const val FEED = "__feed__"
+        const val NSFW_HOME = "__nsfw_home__"
 
         /** Full details for featured titles (backdrop, logo, plot…), kept for the session. */
         private val details = object : LinkedHashMap<String, com.lagradost.cloudstream3.LoadResponse>(32, 0.75f, true) {
