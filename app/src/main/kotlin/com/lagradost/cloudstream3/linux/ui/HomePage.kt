@@ -286,16 +286,92 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val list = VBox(0.0)
         val rows = mutableListOf<Node>()
-        val nsfwRows = nsfwSources.sortedBy { it.label.lowercase() }.map { child ->
-            javafx.scene.layout.HBox(
-                12.0,
-                Region().apply { minWidth = 24.0; prefWidth = 24.0 },
+        val orderedNsfwSources = (Settings.homeSourceOrder.mapNotNull { key ->
+            nsfwSources.firstOrNull { it.key == key }
+        } + nsfwSources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
+        val nsfwRows = mutableListOf<Node>()
+
+        fun saveSourceOrder() {
+            Settings.homeSourceOrder = orderedSources.map { it.key } + orderedNsfwSources.map { it.key }
+        }
+
+        fun moveNsfwSource(key: String, destination: Int) {
+            val from = orderedNsfwSources.indexOfFirst { it.key == key }
+            if (from < 0 || orderedNsfwSources.isEmpty()) return
+            val to = destination.coerceIn(0, orderedNsfwSources.lastIndex)
+            if (from == to) return
+            val source = orderedNsfwSources.removeAt(from)
+            orderedNsfwSources.add(to, source)
+            val row = nsfwRows.removeAt(from)
+            nsfwRows.add(to, row)
+            nsfwRows.forEachIndexed { index, item ->
+                (item as? HBox)?.children?.firstOrNull()?.let { number ->
+                    (number as? javafx.scene.control.Label)?.text = (index + 1).toString()
+                }
+            }
+            saveSourceOrder()
+            renderRows()
+        }
+
+        fun nsfwReorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
+            alignment = Pos.CENTER_RIGHT
+            fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                children += label(symbol, "muted").apply {
+                    style = "-fx-font-size: 15px; -fx-padding: 5 6 5 6; -fx-cursor: hand;"
+                    tooltip(description)
+                    setOnMousePressed { it.consume() }
+                    setOnMouseClicked {
+                        it.consume()
+                        val index = orderedNsfwSources.indexOfFirst { source -> source.key == key }
+                        if (index >= 0) moveNsfwSource(key, destination(index))
+                    }
+                }
+            }
+            control("⇈", "Move to top") { 0 }
+            control("↑", "Move up") { it - 1 }
+            control("↓", "Move down") { it + 1 }
+            control("⇊", "Move to bottom") { orderedNsfwSources.lastIndex }
+
+            val position = TextField().apply {
+                promptText = "No."
+                prefWidth = 48.0
+                minWidth = 48.0
+                maxWidth = 48.0
+                alignment = Pos.CENTER
+                tooltip("Enter a position (1–" + orderedNsfwSources.size + ") and press Enter")
+                setOnMousePressed { it.consume() }
+                setOnMouseClicked { it.consume() }
+                setOnAction {
+                    val requested = text.trim().toIntOrNull()
+                    if (requested == null || requested !in 1..orderedNsfwSources.size) {
+                        Toasts.show("Enter a position from 1 to " + orderedNsfwSources.size)
+                    } else {
+                        moveNsfwSource(key, requested - 1)
+                        clear()
+                    }
+                }
+            }
+            children += position
+        }
+
+        orderedNsfwSources.forEachIndexed { index, child ->
+            val name = label(child.label, "popover-text").apply {
+                minWidth = 0.0
+                HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+            }
+            val row = javafx.scene.layout.HBox(
+                10.0,
+                label("${index + 1}", "muted", "small").apply {
+                    minWidth = 24.0
+                    alignment = Pos.CENTER
+                },
                 label(child.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
-                label(child.label, "popover-text")
+                name,
+                nsfwReorderControls(child.key)
             ).apply {
                 alignment = Pos.CENTER_LEFT
                 styleClass += "popover-row"
-                style = "-fx-padding: 8 12 8 58; -fx-background-color: rgba(255,255,255,0.025); -fx-background-radius: 7;"
+                style = "-fx-padding: 8 12 8 12; -fx-background-color: rgba(255,255,255,0.025); -fx-background-radius: 7;"
                 minHeight = 42.0
                 if (child == current) styleClass += "selected"
                 onClick {
@@ -303,8 +379,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     select(child)
                 }
             }
+            nsfwRows += row
         }
-        val nsfwHeader = label("🔞  NSFW", "section-label").apply { style = "-fx-padding: 12 12 7 58;" }
+        val nsfwHeader = label("🔞  NSFW", "section-label").apply { style = "-fx-padding: 12 12 7 12;" }
         val nsfwSection = VBox(3.0, nsfwHeader, *nsfwRows.toTypedArray())
 
         fun renderRows() {
@@ -335,7 +412,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     (number as? javafx.scene.control.Label)?.text = (index + 1).toString()
                 }
             }
-            Settings.homeSourceOrder = orderedSources.map { it.key }
+            saveSourceOrder()
             renderRows()
         }
 
@@ -462,7 +539,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 row.isManaged = matches
             }
             nsfwRows.forEachIndexed { index, row ->
-                val matches = nsfwSources.sortedBy { it.label.lowercase() }[index].label.contains(query, ignoreCase = true)
+                val matches = orderedNsfwSources[index].label.contains(query, ignoreCase = true)
                 row.isVisible = matches
                 row.isManaged = matches
             }
