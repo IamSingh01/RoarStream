@@ -198,7 +198,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     private fun updateHomeSearchPlaceholder() {
         val extension = current?.apis?.singleOrNull()?.name
-        homeSearchField.promptText = if (extension.isNullOrBlank()) "Select an extension to search…" else "Search $extension…"
+        homeSearchField.promptText = when {
+            current?.key == NSFW_HOME -> "Search NSFW sources…"
+            extension.isNullOrBlank() -> "Select an extension to search…"
+            else -> "Search $extension…"
+        }
     }
 
     private fun submitHomeSearch() {
