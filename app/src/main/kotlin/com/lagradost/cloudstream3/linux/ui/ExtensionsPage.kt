@@ -441,11 +441,19 @@ class ExtensionsPage : StackPane(), Refreshable {
         // "All repositories" is a deliberate aggregate view, never the previously selected URL.
         val repoUrl = selectedRepoUrl
         val typeSet = TYPE_FILTERS.getOrNull(types.selected)?.second
-        // Adult (NSFW) extensions stay out of the list unless turned on in Settings → Profiles; installed ones stay manageable.
+        // Repository entries expose their manifest types directly. For installed-only
+        // extensions, use the types of their currently loaded providers; PluginData itself
+        // stores no tvTypes field.
+        fun ExtRow.extensionTypes(): Set<String> =
+            wrapper?.plugin?.tvTypes?.toSet()
+                ?: PluginManager.loaded[internalName]?.providers
+                    ?.flatMap { provider -> provider.supportedTypes.map { it.name } }
+                    ?.toSet()
+                .orEmpty()
         val nsfw = com.lagradost.cloudstream3.linux.ContentFilter.nsfwAllowed
-        val hiddenAdult = rows.count { it.installed == null && "NSFW" in it.wrapper?.plugin?.tvTypes.orEmpty() && !nsfw }
+        val hiddenAdult = rows.count { !nsfw && "NSFW" in it.extensionTypes() }
         this.rows = rows.filter { row ->
-            (nsfw || "NSFW" !in (row.wrapper?.plugin?.tvTypes ?: row.installed?.tvTypes.orEmpty())) &&
+            (nsfw || "NSFW" !in row.extensionTypes()) &&
             (query.isEmpty() || row.name.lowercase().contains(query) || row.wrapper?.plugin?.description.orEmpty().lowercase().contains(query)) &&
                 (lang == null || row.wrapper?.plugin?.language == lang) &&
                 (repoUrl == null || (row.wrapper?.repositoryData?.url ?: row.installed?.repositoryUrl) == repoUrl) &&
