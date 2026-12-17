@@ -731,7 +731,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             wanted.isNullOrBlank() -> sources.firstOrNull()?.let { select(it, force = true) }
                 ?: run {
                     current = null; job?.cancel(); sections.clear(); hero?.stop(); hero = null; loading = false
-                    sourceButton.isVisible = false
+                    sourceButton.text = if (PluginManager.installed().isNotEmpty()) "Select extension" else ""
+                    sourceButton.isVisible = PluginManager.installed().isNotEmpty()
                     render()
                 }
             else -> {
