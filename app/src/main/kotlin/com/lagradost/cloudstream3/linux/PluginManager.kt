@@ -16,7 +16,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -123,29 +122,34 @@ object PluginManager {
      * Initialise one installed extension on demand. The mutex is per extension, so rapid
      * repeated selection shares one load and switching back reuses its live instance.
      */
-    suspend fun ensureLoaded(internalName: String): LoadedPlugin = loadLocks
-        .computeIfAbsent(internalName) { Mutex() }.withLock {
-        loaded.values.firstOrNull { it.data.internalName.equals(internalName, true) }?.let { return@withLock it }
-        val data = installed().firstOrNull { it.internalName.equals(internalName, true) }
-            ?: error("Extension is not installed: $internalName")
-        _progress.value = LoadProgress(0, 1)
-        report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loading"))
+    suspend fun ensureLoaded(internalName: String): LoadedPlugin {
+        val mutex = loadLocks.computeIfAbsent(internalName) { Mutex() }
+        mutex.lock()
         try {
-            val file = File(data.filePath)
-            val (resolvedFile, resolvedData) = if (file.isFile) file to data else redownload(data)
-            val plugin = loadPlugin(resolvedFile, resolvedData).getOrThrow()
-            failures.remove(internalName)
-            report(ExtensionLoadStatus(internalName, data.name ?: internalName, "Loaded",
-                "${plugin.providers.size} provider(s)"))
-            changed()
-            plugin
-        } catch (failure: Throwable) {
-            failures[internalName] = failure
-            report(ExtensionLoadStatus(internalName, data.name ?: internalName, "Failed",
-                "${failure.javaClass.simpleName}: ${failure.message ?: "No error message"}"))
-            throw failure
+            loaded.values.firstOrNull { it.data.internalName.equals(internalName, true) }?.let { return it }
+            val data = installed().firstOrNull { it.internalName.equals(internalName, true) }
+                ?: error("Extension is not installed: $internalName")
+            _progress.value = LoadProgress(0, 1)
+            report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loading"))
+            try {
+                val file = File(data.filePath)
+                val (resolvedFile, resolvedData) = if (file.isFile) file to data else redownload(data)
+                val plugin = loadPlugin(resolvedFile, resolvedData).getOrThrow()
+                failures.remove(internalName)
+                report(ExtensionLoadStatus(internalName, data.name ?: internalName, "Loaded",
+                    "${plugin.providers.size} provider(s)"))
+                changed()
+                return plugin
+            } catch (failure: Throwable) {
+                failures[internalName] = failure
+                report(ExtensionLoadStatus(internalName, data.name ?: internalName, "Failed",
+                    "${failure.javaClass.simpleName}: ${failure.message ?: "No error message"}"))
+                throw failure
+            } finally {
+                _progress.value = LoadProgress(1, 1)
+            }
         } finally {
-            _progress.value = LoadProgress(1, 1)
+            mutex.unlock()
         }
     }
 
