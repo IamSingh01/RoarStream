@@ -15,6 +15,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -80,6 +82,7 @@ object PluginManager {
 
     /** register* calls in Plugin.load mutate global lists; translation and class loading stay parallel. */
     private val registerLock = Any()
+    private val loadLocks = ConcurrentHashMap<String, Mutex>()
 
     fun installed(): List<PluginData> =
         prefs.getString(PLUGINS_KEY, null)?.let { mapper.readValue<List<PluginData>>(it) } ?: emptyList()
@@ -93,97 +96,57 @@ object PluginManager {
     }
 
     /**
-     * Loads every installed plugin, like upstream's loadAllOnlinePlugins + loadAllLocalPlugins,
-     * but in parallel: first-run .cs3 translation is CPU bound and dominates startup.
+     * Startup restores only the extension needed by the saved Home source.
+     * The installed inventory is metadata and remains visible without loading plugin code.
      */
-    suspend fun loadAll(): Map<String, Throwable> = coroutineScope {
+    suspend fun loadAll(): Map<String, Throwable> {
         Platform.init()
         _initialLoadComplete.value = false
-        val savedProvider = Settings.lastHomeProvider.orEmpty()
         val savedPlugin = Settings.lastHomePlugin
-        // Restore the extension backing the saved Home source first; remaining extensions follow.
-        val all = installed().sortedBy { data ->
-            when {
-                savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true) -> 0
-                savedProvider.isNotBlank() && (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true)) -> 1
-                else -> 2
-            }
-        }
-        _progress.value = LoadProgress(0, all.size)
-        synchronized(reportLock) {
-            _loadReport.value = all.map { ExtensionLoadStatus(it.internalName, it.name ?: it.internalName, "Queued") }
-        }
-        suspend fun loadOne(data: PluginData) = async(Engine.dispatcher) {
-            report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loading", "Preparing extension file"))
-            val file = File(data.filePath)
-            val result: Result<LoadedPlugin> = if (file.exists()) loadPlugin(file, data) else {
-                runCatching { redownload(data) }.fold(
-                    onSuccess = { (downloaded, fresh) ->
-                        failures.remove(data.internalName)
-                        loadPlugin(downloaded, fresh)
-                    },
-                    onFailure = {
-                        failures[data.internalName] = IllegalStateException("Its file is missing and couldn't be downloaded again (${it.message ?: it}). Use Reinstall.")
-                        Result.failure<LoadedPlugin>(it)
-                    },
-                )
-            }
-            result.fold(
-                onSuccess = { plugin ->
-                    failures.remove(data.internalName)
-                    val providers = plugin.providers
-                    val providerSummary = if (providers.isEmpty()) "No MainAPI providers registered (may be extractor-only)"
-                        else "${providers.size} provider(s): ${providers.joinToString { it.name }}"
-                    val stubSummary = plugin.compatibilityStubs.takeIf { it.isNotEmpty() }?.let { stubs ->
-                        "Compatibility warning: ${stubs.size} placeholder API(s): ${stubs.joinToString()}"
-                    }
-                    report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loaded",
-                        listOfNotNull(providerSummary, stubSummary).joinToString(" · ")))
-                },
-                onFailure = { failure ->
-                    val root = generateSequence(failure) { it.cause }.last()
-                    report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Failed",
-                        "${root.javaClass.simpleName}: ${root.message ?: "No error message"}"))
-                },
-            )
-            _progress.value = _progress.value.let { it.copy(done = it.done + 1) }
-        }
-
-        // Do not even schedule the other extensions until the saved Home extension has
-        // registered its providers. This makes the selected source usable as early as possible.
-        val restoredBeforeParallel = mutableSetOf<String>()
-        val saved = all.firstOrNull { data ->
+        val savedProvider = Settings.lastHomeProvider.orEmpty()
+        val target = installed().firstOrNull { data ->
             savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true)
-        } ?: all.firstOrNull { data ->
-            savedProvider.isNotBlank() &&
+        } ?: installed().firstOrNull { data ->
+            savedProvider.isNotBlank() && savedProvider != "__feed__" &&
                 (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true))
         }
-
-        // Newer installs have an exact plugin ID. For older installs, that ID did not
-        // exist yet, so load extensions one at a time until the saved provider registers;
-        // remember the owning extension so every later startup can restore it directly.
-        saved?.let {
-            loadOne(it).await()
-            restoredBeforeParallel += it.internalName
+        _progress.value = LoadProgress(0, if (target == null) 0 else 1)
+        if (target != null) {
+            runCatching { ensureLoaded(target.internalName) }
+                .onFailure { failures[target.internalName] = it }
         }
-        if (savedProvider.isNotBlank() && savedProvider != "__feed__" &&
-            Engine.providers().none { it.name.equals(savedProvider, true) }) {
-            for (data in all) {
-                if (data.internalName in restoredBeforeParallel) continue
-                loadOne(data).await()
-                restoredBeforeParallel += data.internalName
-                if (Engine.providers().any { it.name.equals(savedProvider, true) }) {
-                    Settings.lastHomePlugin = data.internalName
-                    break
-                }
-            }
-        }
-        all.filterNot { it.internalName in restoredBeforeParallel }.map { loadOne(it) }.awaitAll()
-        System.err.println("I/plugins: loaded ${loaded.size}/${all.size} extensions")
-        // The desktop marks initial loading complete only after built-in Stremio add-ons
-        // have also been restored. A 0/0 progress value is never treated as readiness.
         changed()
-        failures
+        return failures
+    }
+
+    /**
+     * Initialise one installed extension on demand. The mutex is per extension, so rapid
+     * repeated selection shares one load and switching back reuses its live instance.
+     */
+    suspend fun ensureLoaded(internalName: String): LoadedPlugin = loadLocks
+        .computeIfAbsent(internalName) { Mutex() }.withLock {
+        loaded.values.firstOrNull { it.data.internalName.equals(internalName, true) }?.let { return@withLock it }
+        val data = installed().firstOrNull { it.internalName.equals(internalName, true) }
+            ?: error("Extension is not installed: $internalName")
+        _progress.value = LoadProgress(0, 1)
+        report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loading"))
+        try {
+            val file = File(data.filePath)
+            val (resolvedFile, resolvedData) = if (file.isFile) file to data else redownload(data)
+            val plugin = loadPlugin(resolvedFile, resolvedData).getOrThrow()
+            failures.remove(internalName)
+            report(ExtensionLoadStatus(internalName, data.name ?: internalName, "Loaded",
+                "${plugin.providers.size} provider(s)"))
+            changed()
+            plugin
+        } catch (failure: Throwable) {
+            failures[internalName] = failure
+            report(ExtensionLoadStatus(internalName, data.name ?: internalName, "Failed",
+                "${failure.javaClass.simpleName}: ${failure.message ?: "No error message"}"))
+            throw failure
+        } finally {
+            _progress.value = LoadProgress(1, 1)
+        }
     }
 
     /** Called by desktop startup after extension registration and Stremio add-on restore. */
