@@ -290,6 +290,52 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             nsfwSources.firstOrNull { it.key == key }
         } + nsfwSources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
         val nsfwRows = mutableListOf<Node>()
+        // Installed extensions are listed from lightweight persisted metadata. Their
+        // code is not initialised until the user selects one from this picker.
+        val loadedIds = PluginManager.loaded.values.map { it.data.internalName.lowercase() }.toSet()
+        val pendingRows = PluginManager.installed()
+            .filterNot { it.internalName.lowercase() in loadedIds }
+            .sortedBy { (it.name ?: it.internalName).lowercase() }
+            .map { data ->
+                val row = javafx.scene.layout.HBox(
+                    10.0,
+                    label("＋", "muted", "small").apply { minWidth = 24.0; alignment = Pos.CENTER },
+                    label((data.name ?: data.internalName).filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
+                    VBox(3.0,
+                        label(data.name ?: data.internalName, "popover-text"),
+                        label("Installed · load when selected", "faint", "small")
+                    ).apply { minWidth = 0.0; HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+                ).apply {
+                    alignment = Pos.CENTER_LEFT
+                    styleClass += "popover-row"
+                    minHeight = 56.0
+                    onClick {
+                        Nav.window.closeOverlay()
+                        sourceButton.text = "Loading ${data.name ?: data.internalName}…"
+                        ui.launch {
+                            runCatching { PluginManager.ensureLoaded(data.internalName) }
+                                .onSuccess { plugin ->
+                                    refreshProviders(force = true)
+                                    val api = plugin.providers.firstOrNull { it.hasMainPage }
+                                    if (api != null) {
+                                        val source = sources.firstOrNull { it.key == api.name }
+                                            ?: Source(api.name, api.name, listOf(api), true)
+                                        select(source, force = true)
+                                    } else {
+                                        Toasts.show("${data.name ?: data.internalName} has no Home provider")
+                                        showSourceMenu()
+                                    }
+                                }
+                                .onFailure {
+                                    Toasts.show("Couldn't load ${data.name ?: data.internalName}: ${it.message ?: it}")
+                                    showSourceMenu()
+                                }
+                        }
+                    }
+                }
+                data to row
+            }.toMutableList()
+
 
         fun saveSourceOrder() {
             val currentlyOrdered = orderedSources.map { it.key } + orderedNsfwSources.map { it.key }
@@ -304,10 +350,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun renderRows() {
             val visibleRows = rows.filter { it.isVisible && it.isManaged }
+            val pendingVisibleRows = pendingRows.filter { it.second.isVisible && it.second.isManaged }.map { it.second }
             val children = mutableListOf<Node>()
-            visibleRows.forEachIndexed { index, row ->
+            (visibleRows + pendingVisibleRows).forEachIndexed { index, row ->
                 children += row
-                if (index < visibleRows.lastIndex) children += Popover.separator()
+                if (index < visibleRows.size + pendingVisibleRows.size - 1) children += Popover.separator()
             }
             if (nsfwRows.any { it.isVisible && it.isManaged }) {
                 if (children.isNotEmpty()) children += Popover.separator()
@@ -543,6 +590,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 row.isVisible = matches
                 row.isManaged = matches
             }
+            pendingRows.forEach { (data, row) ->
+                val matches = (data.name ?: data.internalName).contains(query, ignoreCase = true)
+                row.isVisible = matches
+                row.isManaged = matches
+            }
             nsfwRows.forEachIndexed { index, row ->
                 val matches = orderedNsfwSources[index].label.contains(query, ignoreCase = true)
                 row.isVisible = matches
@@ -679,7 +731,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             wanted.isNullOrBlank() -> sources.firstOrNull()?.let { select(it, force = true) }
                 ?: run {
                     current = null; job?.cancel(); sections.clear(); hero?.stop(); hero = null; loading = false
-                    sourceButton.isVisible = false
+                    sourceButton.text = if (PluginManager.installed().isNotEmpty()) "Select extension" else ""
+                    sourceButton.isVisible = PluginManager.installed().isNotEmpty()
                     render()
                 }
             else -> {
