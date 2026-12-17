@@ -290,6 +290,52 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             nsfwSources.firstOrNull { it.key == key }
         } + nsfwSources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
         val nsfwRows = mutableListOf<Node>()
+        // Installed extensions are listed from lightweight persisted metadata. Their
+        // code is not initialised until the user selects one from this picker.
+        val loadedIds = PluginManager.loaded.values.map { it.data.internalName.lowercase() }.toSet()
+        val pendingRows = PluginManager.installed()
+            .filterNot { it.internalName.lowercase() in loadedIds }
+            .sortedBy { (it.name ?: it.internalName).lowercase() }
+            .map { data ->
+                val row = javafx.scene.layout.HBox(
+                    10.0,
+                    label("＋", "muted", "small").apply { minWidth = 24.0; alignment = Pos.CENTER },
+                    label((data.name ?: data.internalName).filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
+                    VBox(3.0,
+                        label(data.name ?: data.internalName, "popover-text"),
+                        label("Installed · load when selected", "faint", "small")
+                    ).apply { minWidth = 0.0; HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+                ).apply {
+                    alignment = Pos.CENTER_LEFT
+                    styleClass += "popover-row"
+                    minHeight = 56.0
+                    onClick {
+                        Nav.window.closeOverlay()
+                        sourceButton.text = "Loading ${data.name ?: data.internalName}…"
+                        ui.launch {
+                            runCatching { PluginManager.ensureLoaded(data.internalName) }
+                                .onSuccess { plugin ->
+                                    refreshProviders(force = true)
+                                    val api = plugin.providers.firstOrNull { it.hasMainPage }
+                                    if (api != null) {
+                                        val source = sources.firstOrNull { it.key == api.name }
+                                            ?: Source(api.name, api.name, listOf(api), true)
+                                        select(source, force = true)
+                                    } else {
+                                        Toasts.show("${data.name ?: data.internalName} has no Home provider")
+                                        showSourceMenu()
+                                    }
+                                }
+                                .onFailure {
+                                    Toasts.show("Couldn't load ${data.name ?: data.internalName}: ${it.message ?: it}")
+                                    showSourceMenu()
+                                }
+                        }
+                    }
+                }
+                data to row
+            }.toMutableList()
+
 
         fun saveSourceOrder() {
             val currentlyOrdered = orderedSources.map { it.key } + orderedNsfwSources.map { it.key }
@@ -536,52 +582,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             row.children += reorderControls(src.key)
             rows += row
         }
-
-        // Installed extensions are listed from lightweight persisted metadata. Their
-        // code is not initialised until the user selects one from this picker.
-        val loadedIds = PluginManager.loaded.values.map { it.data.internalName.lowercase() }.toSet()
-        val pendingRows = PluginManager.installed()
-            .filterNot { it.internalName.lowercase() in loadedIds }
-            .sortedBy { (it.name ?: it.internalName).lowercase() }
-            .map { data ->
-                val row = javafx.scene.layout.HBox(
-                    10.0,
-                    label("＋", "muted", "small").apply { minWidth = 24.0; alignment = Pos.CENTER },
-                    label((data.name ?: data.internalName).filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
-                    VBox(3.0,
-                        label(data.name ?: data.internalName, "popover-text"),
-                        label("Installed · load when selected", "faint", "small")
-                    ).apply { minWidth = 0.0; HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-                ).apply {
-                    alignment = Pos.CENTER_LEFT
-                    styleClass += "popover-row"
-                    minHeight = 56.0
-                    onClick {
-                        Nav.window.closeOverlay()
-                        sourceButton.text = "Loading ${data.name ?: data.internalName}…"
-                        ui.launch {
-                            runCatching { PluginManager.ensureLoaded(data.internalName) }
-                                .onSuccess { plugin ->
-                                    refreshProviders(force = true)
-                                    val api = plugin.providers.firstOrNull { it.hasMainPage }
-                                    if (api != null) {
-                                        val source = sources.firstOrNull { it.key == api.name }
-                                            ?: Source(api.name, api.name, listOf(api), true)
-                                        select(source, force = true)
-                                    } else {
-                                        Toasts.show("${data.name ?: data.internalName} has no Home provider")
-                                        showSourceMenu()
-                                    }
-                                }
-                                .onFailure {
-                                    Toasts.show("Couldn't load ${data.name ?: data.internalName}: ${it.message ?: it}")
-                                    showSourceMenu()
-                                }
-                        }
-                    }
-                }
-                data to row
-            }.toMutableList()
 
         fun applyFilter() {
             val query = filter.text.trim()
