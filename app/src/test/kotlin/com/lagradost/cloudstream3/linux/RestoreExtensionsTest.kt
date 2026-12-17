@@ -44,7 +44,11 @@ class RestoreExtensionsTest {
         val url = "http://127.0.0.1:${server.address.port}/InternetArchive.cs3"
         record(PluginData("InternetArchive", url, true,
             "/data/user/0/io.github.sherazi5110.cloudstream/files/Extensions/somerepo/InternetArchive.123.cs3", 1, null, "Internet Archive"))
+        // Startup only restores the saved Home extension; this restored entry is loaded
+        // when the user actually selects it from the Home source picker.
         PluginManager.loadAll()
+        assertTrue(PluginManager.loaded.values.none { it.data.internalName == "InternetArchive" })
+        PluginManager.ensureLoaded("InternetArchive")
         assertNull(PluginManager.failures["InternetArchive"], "no failure after downloading it again")
         assertTrue(APIHolder.allProviders.any { it.name == "Internet Archive" })
         val data = PluginManager.installed().single { it.internalName == "InternetArchive" }
