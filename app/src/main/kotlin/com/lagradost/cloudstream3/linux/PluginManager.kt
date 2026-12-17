@@ -394,7 +394,18 @@ object PluginManager {
                 val wanted = local == null && includeNew && p.status != 0 &&
                     (p.tvTypes.orEmpty().none { it.equals("NSFW", true) } || ContentFilter.nsfwAllowed) &&
                     (langs.isEmpty() || p.language == null || p.language!!.lowercase() in langs)
-                if ((missingFile || wanted) && install(w).isSuccess) done += p.name
+                if (missingFile) {
+                    runCatching { redownload(local!!) }.onSuccess { done += p.name }
+                } else if (wanted) {
+                    val useJar = p.jarUrl != null
+                    val target = RepositoryManager.pluginPath(p.internalName, w.repositoryData.url, if (useJar) "jar" else "cs3")
+                    runCatching {
+                        if (useJar) RepositoryManager.download(p.jarUrl!!, target, p.jarHash)
+                        else RepositoryManager.download(p.url, target, p.fileHash)
+                        record(PluginData(p.internalName, p.url, true, target.absolutePath, p.version, w.repositoryData.url, p.name))
+                        changed()
+                    }.onSuccess { done += p.name }
+                }
             }
         }
         return done
@@ -409,7 +420,23 @@ object PluginManager {
             val available = RepositoryManager.getRepoPlugins(repoData) ?: continue
             for (local in plugins) {
                 val remote = available.find { it.plugin.internalName == local.internalName } ?: continue
-                if (remote.plugin.version > local.version && install(remote).isSuccess) updated += local.internalName
+                if (remote.plugin.version <= local.version) continue
+                val isLoaded = loaded.values.any { it.data.internalName.equals(local.internalName, true) }
+                if (isLoaded) {
+                    if (install(remote).isSuccess) updated += local.internalName
+                } else {
+                    runCatching {
+                        val p = remote.plugin
+                        val useJar = p.jarUrl != null
+                        val target = RepositoryManager.pluginPath(p.internalName, remote.repositoryData.url, if (useJar) "jar" else "cs3")
+                        if (useJar) RepositoryManager.download(p.jarUrl!!, target, p.jarHash)
+                        else RepositoryManager.download(p.url, target, p.fileHash)
+                        record(PluginData(p.internalName, p.url, true, target.absolutePath, p.version, remote.repositoryData.url, p.name))
+                        if (local.filePath != target.absolutePath) File(local.filePath).delete()
+                        changed()
+                        updated += local.internalName
+                    }.onFailure { System.err.println("W/plugins: background update failed for ${local.internalName}: $it") }
+                }
             }
         }
         return updated
