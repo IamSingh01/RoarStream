@@ -499,7 +499,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         orderedNsfwPlugins.forEachIndexed { index, pair ->
             val (data, row) = pair
-            row.children[0] = label("${orderedNsfwSources.size + index + 1}", "muted", "small").apply {
+            val pendingRow = row as HBox
+            pendingRow.children[0] = label("${orderedNsfwSources.size + index + 1}", "muted", "small").apply {
                 minWidth = 24.0
                 alignment = Pos.CENTER
             }
@@ -538,8 +539,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 children += position
             }
-            row.children += controls
-            nsfwSection.children += row
+            pendingRow.children += controls
+            nsfwSection.children += pendingRow
         }
         fun moveSource(key: String, destination: Int) {
             val from = orderedSources.indexOfFirst { it.key == key }
