@@ -307,8 +307,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             nsfwSources.firstOrNull { it.key == key }
         } + nsfwSources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
         val nsfwRows = mutableListOf<Node>()
-        // Installed extensions are listed from lightweight persisted metadata. Their
-        // code is not initialised until the user selects one from this picker.
+        // All installed extensions are restored during startup. Keep a visible retry row
+        // for any extension whose initial load failed, so its source can recover on selection.
         val loadedIds = PluginManager.loaded.values.map { it.data.internalName.lowercase() }.toSet()
         val installedPending = PluginManager.installed()
             .filterNot { it.internalName.lowercase() in loadedIds }
@@ -323,7 +323,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 label((data.name ?: data.internalName).filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
                 VBox(3.0,
                     label(data.name ?: data.internalName, "popover-text"),
-                    label("Installed · load when selected", "faint", "small")
+                    label(
+                        if (PluginManager.failures.containsKey(data.internalName)) "Load failed · select to retry"
+                        else "Provider not registered",
+                        "faint", "small"
+                    )
                 ).apply { minWidth = 0.0; HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
             ).apply {
                 alignment = Pos.CENTER_LEFT
