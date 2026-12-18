@@ -318,7 +318,7 @@ class DownloadMethodChooser(private val onChoose: (external: Boolean) -> Unit) :
                 Nav.window.closeOverlay()
                 onChoose(false)
             }.apply { maxWidth = Double.MAX_VALUE },
-            button("Download externally with XDM", Icons.DOWNLOAD, "btn-ghost") {
+            button("Download externally with a download manager", Icons.DOWNLOAD, "btn-ghost") {
                 Nav.window.closeOverlay()
                 onChoose(true)
             }.apply { maxWidth = Double.MAX_VALUE },
