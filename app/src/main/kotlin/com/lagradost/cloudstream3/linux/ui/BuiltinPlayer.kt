@@ -267,9 +267,6 @@ class BuiltinPlayer(
 
         top = hbox(10.0,
             iconButton(Icons.BACK, "Back") { back() }.apply { styleClass += "player-back-button" },
-            spacer(),
-            iconButton(Icons.PICTURE_IN_PICTURE, "Picture in picture") { enterPip() },
-            iconButton(Icons.FULLSCREEN, "Full screen (F)") { toggleFullscreen() },
         ).apply { styleClass += "player-top"; maxWidth = Double.MAX_VALUE }
 
         val transport = hbox(5.0,
@@ -286,6 +283,9 @@ class BuiltinPlayer(
             iconButton(Icons.LANGUAGE, "Audio language (A)") { showAudio() },
             qualityButton,
             iconButton(Icons.ASPECT, "Picture: zoom, anime enhance, HDR (Z)") { showZoom() },
+            iconButton(Icons.DOWNLOAD, "Download this media") { DownloadsUi.start(api, response, playable) },
+            iconButton(Icons.PICTURE_IN_PICTURE, "Picture in picture") { enterPip() },
+            iconButton(Icons.FULLSCREEN, "Full screen (F)") { toggleFullscreen() },
         ).apply {
             styleClass += "player-control-row"
             alignment = Pos.CENTER
@@ -298,7 +298,7 @@ class BuiltinPlayer(
         }
         bottom = VBox(7.0, transport, timeline).apply {
             styleClass += "player-bottom"
-            maxWidth = 620.0
+            maxWidth = 900.0
         }
 
         chrome = VBox(top, spacer(), bottom).apply {
