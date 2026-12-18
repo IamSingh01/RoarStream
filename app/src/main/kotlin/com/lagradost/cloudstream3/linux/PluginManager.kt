@@ -142,11 +142,14 @@ object PluginManager {
         _progress.value = LoadProgress(0, all.size)
 
         var completed = 0
+        val progressLock = Any()
         suspend fun loadOne(data: PluginData) {
             runCatching { ensureLoaded(data.internalName, updateProgress = false) }
                 .onFailure { failures[data.internalName] = it }
-            completed++
-            _progress.value = LoadProgress(completed, all.size)
+            synchronized(progressLock) {
+                completed++
+                _progress.value = LoadProgress(completed, all.size)
+            }
         }
 
         val restored = mutableSetOf<String>()
