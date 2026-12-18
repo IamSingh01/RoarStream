@@ -40,7 +40,7 @@ import javax.imageio.ImageIO
  */
 object Images {
     private val scale: Double by lazy { runCatching { Screen.getPrimary().outputScaleX }.getOrDefault(1.0) }
-    private val permits = Semaphore(5)
+    private val permits = Semaphore(8)
     // Keep simultaneous image decodes bounded so poster bursts cannot saturate CPU during scroll.
     private val decodePermits = Semaphore(2)
     // Concurrent cards often request the same poster before its first download finishes.
