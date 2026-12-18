@@ -210,6 +210,21 @@ val packageMac by tasks.registering(Exec::class) {
         check(jlinkResult == 0 && runtimeDir.resolve("lib/libjawt.dylib").isFile) {
             "Could not create a complete macOS runtime (libjawt.dylib is missing)"
         }
+        // jlink can omit the JDK's CA bundle (or fail to preserve a vendor-managed link).
+        // Ship the build JDK's trust store inside the app runtime so HTTPS works without
+        // depending on a separate Java installation on the user's Mac.
+        val sourceCacerts = javaHome.resolve("lib/security/cacerts")
+        check(sourceCacerts.isFile) { "The active JDK has no CA certificate store: $sourceCacerts" }
+        val runtimeCacerts = runtimeDir.resolve("lib/security/cacerts")
+        runtimeCacerts.parentFile.mkdirs()
+        java.nio.file.Files.copy(
+            sourceCacerts.toPath(),
+            runtimeCacerts.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        )
+        check(runtimeCacerts.isFile && runtimeCacerts.length() > 0L) {
+            "Could not bundle the CA certificate store into the macOS runtime"
+        }
         // Build the macOS icon from the supplied RoarStream lion asset.
         val iconset = layout.buildDirectory.dir("generated/branding/RoarStream.iconset").get().asFile
         iconset.deleteRecursively()
