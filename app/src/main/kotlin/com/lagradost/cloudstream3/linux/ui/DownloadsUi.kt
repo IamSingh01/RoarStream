@@ -40,11 +40,18 @@ object DownloadsUi {
         return node
     }
 
+    private fun transferSize(i: Downloads.Item): String = when {
+        i.bytes <= 0 -> ""
+        i.total > 0 -> " · ${human(i.bytes)} / ${human(i.total)}"
+        else -> " · ${human(i.bytes)} downloaded"
+    }
+
     fun status(i: Downloads.Item): String = when (i.state) {
         State.QUEUED -> "Waiting"
-        State.RUNNING -> (if (i.progress >= 0) "${(i.progress * 100).toInt()}%" + (if (i.bytes > 0) " · ${human(i.bytes)}" else "") else "Starting…") +
+        State.RUNNING -> (if (i.progress >= 0) "${(i.progress * 100).toInt()}%" else if (i.bytes > 0) "Downloading" else "Starting…") +
+            transferSize(i) +
             (if (i.speed > 0) " · ${human(i.speed)}/s" else "") + (i.secondsLeft.takeIf { it >= 0 }?.let { " · ${eta(it)} left" } ?: "")
-        State.PAUSED -> "Paused" + (if (i.progress > 0) " at ${(i.progress * 100).toInt()}%" else "")
+        State.PAUSED -> "Paused" + (if (i.progress > 0) " at ${(i.progress * 100).toInt()}%" else "") + transferSize(i)
         State.DONE -> "Downloaded" + (if (i.total > 0) " · ${human(i.total)}" else "")
         State.FAILED -> "Failed: ${i.error ?: "unknown error"}"
     }
