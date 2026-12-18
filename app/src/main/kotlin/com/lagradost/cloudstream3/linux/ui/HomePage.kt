@@ -9,6 +9,7 @@ import com.lagradost.cloudstream3.linux.Profiles
 import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.Library
 import com.lagradost.cloudstream3.linux.PluginManager
+import com.lagradost.cloudstream3.linux.PluginData
 import com.lagradost.cloudstream3.linux.Settings
 import javafx.animation.AnimationTimer
 import javafx.animation.TranslateTransition
@@ -306,9 +307,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             nsfwSources.firstOrNull { it.key == key }
         } + nsfwSources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
         val nsfwRows = mutableListOf<Node>()
-        val orderedNsfwPlugins = (Settings.homeSourceOrder.mapNotNull { key ->
-            pendingNsfwRows.firstOrNull { "@plugin:${it.first.internalName}" == key }
-        } + pendingNsfwRows.filter { pair -> Settings.homeSourceOrder.none { it == "@plugin:${pair.first.internalName}" } }).toMutableList()
         // Installed extensions are listed from lightweight persisted metadata. Their
         // code is not initialised until the user selects one from this picker.
         val loadedIds = PluginManager.loaded.values.map { it.data.internalName.lowercase() }.toSet()
@@ -360,6 +358,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val pendingRows = pendingRegularRows
 
+        val orderedNsfwPlugins = (Settings.homeSourceOrder.mapNotNull { key ->
+            pendingNsfwRows.firstOrNull { "@plugin:${it.first.internalName}" == key }
+        } + pendingNsfwRows.filter { pair -> Settings.homeSourceOrder.none { it == "@plugin:${pair.first.internalName}" } }).toMutableList()
         fun saveSourceOrder() {
             val currentlyOrdered = orderedSources.map { it.key } + orderedNsfwSources.map { it.key } +
                 orderedNsfwPlugins.map { "@plugin:${it.first.internalName}" }
