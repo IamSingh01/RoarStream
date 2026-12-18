@@ -22,7 +22,8 @@ class LibraryPage : StackPane(), Refreshable {
         Library.onChange { ui.launch { if (scene != null) render() } }
         // Rows update their progress in place. Rebuild the tab only when an item is added,
         // removed, or crosses the completed boundary so it can move to the Downloaded section.
-        var downloadLayout = ""
+        var downloadLayout = com.lagradost.cloudstream3.linux.Downloads.all()
+            .joinToString("|") { "${it.id}:${it.state == com.lagradost.cloudstream3.linux.Downloads.State.DONE}" }
         com.lagradost.cloudstream3.linux.Downloads.onChange {
             javafx.application.Platform.runLater {
                 val next = com.lagradost.cloudstream3.linux.Downloads.all()
