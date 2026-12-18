@@ -118,6 +118,9 @@ data class ExternalDownloadManager(
                 val selectedHeight = maxHeight?.takeIf { it > 0 }
                 return selectedHeight?.let { wanted ->
                     videos.firstOrNull { video -> videoHeight(video.optString("info")) == wanted }
+                        ?: videos.filter { videoHeight(it.optString("info")) in 1..wanted }
+                            .maxByOrNull { videoHeight(it.optString("info")) }
+                        ?: videos.minByOrNull { videoHeight(it.optString("info")) }
                 } ?: videos.maxByOrNull { videoHeight(it.optString("info")) } ?: videos.first()
             }
             Thread.sleep(350)
