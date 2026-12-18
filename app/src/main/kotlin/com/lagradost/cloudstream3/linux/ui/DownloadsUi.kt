@@ -230,13 +230,13 @@ object DownloadsUi {
         val bar = StackPane()
         val actions = hbox(6.0)
         val sourceButton = button("Source", Icons.SEARCH, "btn-ghost", "btn-small") {
-            Downloads.get(item.apiName, item.data)?.let { Nav.open(it.apiName, it.url, it.title, it.poster) }
+            Downloads.get(item.id)?.let { Nav.open(it.apiName, it.url, it.title, it.poster) }
         }.tooltip("Open the original source to download again")
         val playButton = button("Play", Icons.PLAY, "btn-accent", "btn-small") {
-            Downloads.get(item.apiName, item.data)?.let { play(it) }
+            Downloads.get(item.id)?.let { play(it) }
         }
         val toggleButton = button(null, Icons.PAUSE, "btn-ghost", "btn-small") {
-            Downloads.get(item.apiName, item.data)?.let {
+            Downloads.get(item.id)?.let {
                 when (it.state) {
                     State.RUNNING, State.QUEUED -> Downloads.pause(it.id)
                     State.PAUSED, State.FAILED -> Downloads.resume(it.id)
@@ -245,14 +245,19 @@ object DownloadsUi {
             }
         }
         val deleteButton = button(null, Icons.DELETE, "btn-ghost", "btn-small") {
-            Downloads.get(item.apiName, item.data)?.let { Downloads.delete(it.id) }
+            Downloads.get(item.id)?.let { Downloads.delete(it.id) }
         }
         actions.children.setAll(playButton, toggleButton, sourceButton, deleteButton)
         val row = hbox(14.0, VBox(3.0, title, stat).apply { minWidth = 260.0; maxWidth = 420.0 }, bar, spacer(), actions).apply {
             styleClass.addAll("card-row", "hover-row"); pad(10.0, 12.0)
         }
         return live(row) {
-            val i = Downloads.get(item.apiName, item.data) ?: return@live
+            val i = Downloads.get(item.id)
+            if (i == null) {
+                row.isVisible = false
+                row.isManaged = false
+                return@live
+            }
             stat.text = status(i)
             stat.styleClass.remove("bad"); if (i.state == State.FAILED) stat.styleClass += "bad"
             bar.children.setAll(if (i.state != State.DONE && i.progress >= 0) progressBar(i.progress, 200.0) else javafx.scene.layout.Region())
