@@ -134,6 +134,7 @@ object Downloads {
     fun active(): List<Item> { ensureLoaded(); return items.values.filter { it.state == State.RUNNING || it.state == State.QUEUED } }
 
     fun get(apiName: String, data: String): Item? { ensureLoaded(); return items[id(apiName, data)]?.takeIf { it.profile == Profiles.current.id } }
+    fun get(id: String): Item? { ensureLoaded(); return items[id]?.takeIf { it.profile == Profiles.current.id } }
 
     /** The finished file for an episode, if it is downloaded and still on disk. */
     fun localFile(apiName: String, data: String): File? {
