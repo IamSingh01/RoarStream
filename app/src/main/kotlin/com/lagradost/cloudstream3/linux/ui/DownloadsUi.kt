@@ -14,7 +14,9 @@ import javafx.scene.control.Button
 import javafx.scene.image.ImageView
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Download buttons for title pages and the Downloads tab of the Library. */
@@ -124,9 +126,11 @@ object DownloadsUi {
                     Nav.window.showOverlay(DownloadManagerChooser(managers) { manager ->
                         Nav.window.showOverlay(DownloadChooser(api, r, p) { choice, link ->
                             if (link == null) Toasts.show("No downloadable source was found")
-                            else runCatching { manager.launch(link, choice) }
-                                .onSuccess { Toasts.show("Sent to ${manager.name}: ${link.name}") }
-                                .onFailure { Toasts.show("Couldn't start ${manager.name}: ${it.message ?: it}") }
+                            else ui.launch {
+                                runCatching { withContext(Dispatchers.IO) { manager.launch(link, choice) } }
+                                    .onSuccess { Toasts.show("Download request sent to ${manager.name}: ${link.name}") }
+                                    .onFailure { Toasts.show("Couldn't send to ${manager.name}: ${it.message ?: it}") }
+                            }
                         })
                     })
                 }
@@ -314,11 +318,11 @@ class DownloadMethodChooser(private val onChoose: (external: Boolean) -> Unit) :
             hbox(14.0, label("Choose download method", "h2"), spacer(),
                 button(null, Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() }),
             label("Where would you like to download this media?", "muted"),
-            button("Download internally with RoarStream", Icons.DOWNLOAD, "btn-primary") {
+            button("Download", Icons.DOWNLOAD, "btn-primary") {
                 Nav.window.closeOverlay()
                 onChoose(false)
             }.apply { maxWidth = Double.MAX_VALUE },
-            button("Download externally with a download manager", Icons.DOWNLOAD, "btn-ghost") {
+            button("Download externally", Icons.DOWNLOAD, "btn-ghost") {
                 Nav.window.closeOverlay()
                 onChoose(true)
             }.apply { maxWidth = Double.MAX_VALUE },
