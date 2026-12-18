@@ -125,7 +125,7 @@ object DownloadsUi {
                         Nav.window.showOverlay(DownloadChooser(api, r, p) { choice, link ->
                             if (link == null) Toasts.show("No downloadable source was found")
                             else runCatching { manager.launch(link, choice) }
-                                .onSuccess { Toasts.show("Sent to ${manager.name}: ${link.name}", "External download") }
+                                .onSuccess { Toasts.show("Sent to ${manager.name}: ${link.name}") }
                                 .onFailure { Toasts.show("Couldn't start ${manager.name}: ${it.message ?: it}") }
                         })
                     })
