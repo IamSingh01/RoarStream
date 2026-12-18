@@ -129,16 +129,12 @@ object PluginManager {
         Platform.init()
         _initialLoadComplete.value = false
 
-        val savedProvider = Settings.lastHomeProvider.orEmpty()
-        val savedPlugin = Settings.lastHomePlugin
-        val all = installed().sortedBy { data ->
-            when {
-                savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true) -> 0
-                savedProvider.isNotBlank() &&
-                    (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true)) -> 1
-                else -> 2
-            }
-        }
+        val all = installed()
+
+        // Do not serially initialise the previously selected Home extension first.
+        // Home restores its saved catalog snapshot independently, while every installed
+        // extension starts loading in the same batch. The saved provider is selected as
+        // soon as it registers; it must not hold every other extension (or the UI) hostage.
         _progress.value = LoadProgress(0, all.size)
 
         var completed = 0
@@ -152,37 +148,7 @@ object PluginManager {
             }
         }
 
-        val restored = mutableSetOf<String>()
-        val saved = all.firstOrNull { data ->
-            savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true)
-        } ?: all.firstOrNull { data ->
-            savedProvider.isNotBlank() &&
-                (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true))
-        }
-
-        // Make the last-used Home source available before starting the rest.
-        saved?.let {
-            loadOne(it)
-            restored += it.internalName
-        }
-
-        // Older settings may have the provider name but not its owning extension ID.
-        if (savedProvider.isNotBlank() && savedProvider != "__feed__" &&
-            Engine.providers().none { it.name.equals(savedProvider, true) }) {
-            for (data in all) {
-                if (data.internalName in restored) continue
-                loadOne(data)
-                restored += data.internalName
-                if (Engine.providers().any { it.name.equals(savedProvider, true) }) {
-                    Settings.lastHomePlugin = data.internalName
-                    break
-                }
-            }
-        }
-
-        all.filterNot { it.internalName in restored }
-            .map { data -> async(Engine.dispatcher) { loadOne(data) } }
-            .awaitAll()
+        all.map { data -> async(Engine.dispatcher) { loadOne(data) } }.awaitAll()
 
         _progress.value = LoadProgress(all.size, all.size)
         changed()
