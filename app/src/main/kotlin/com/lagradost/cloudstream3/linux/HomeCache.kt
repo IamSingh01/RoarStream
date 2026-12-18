@@ -51,10 +51,14 @@ object HomeCache {
     }
 
     /** Read the previous Home snapshot before extensions have registered. */
-    fun snapshot(): List<SnapshotEntry> = order().mapNotNull { cacheKey ->
+    fun snapshot(providerFilter: String? = null): List<SnapshotEntry> = order().mapNotNull { cacheKey ->
         runCatching {
             val meta = prefs.getString("$cacheKey:meta", null)?.let(::JSONObject) ?: return@runCatching null
             val provider = meta.getString("provider")
+            // Don't deserialize every extension's cached feed when one source is selected.
+            if (!providerFilter.isNullOrBlank() && providerFilter != "__feed__" && provider != providerFilter) {
+                return@runCatching null
+            }
             val section = meta.getString("section")
             val response = get(provider, section) ?: return@runCatching null
             SnapshotEntry(provider, section, meta.optInt("order"), response)
