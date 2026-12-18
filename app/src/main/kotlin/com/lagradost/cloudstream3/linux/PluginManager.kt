@@ -29,6 +29,7 @@ data class PluginData(
     val version: Int,
     val repositoryUrl: String? = null,
     val name: String? = null,
+    val tvTypes: List<String>? = null,
 )
 
 class LoadedPlugin(
@@ -85,6 +86,28 @@ object PluginManager {
 
     fun installed(): List<PluginData> =
         prefs.getString(PLUGINS_KEY, null)?.let { mapper.readValue<List<PluginData>>(it) } ?: emptyList()
+
+    /** Refresh lightweight repository metadata for installed extensions without loading their code. */
+    suspend fun refreshInstalledTypes(): Boolean {
+        val current = installed()
+        if (current.none { it.isOnline && it.tvTypes == null }) return false
+        var changedMetadata = false
+        val byRepo = current.filter { it.isOnline && it.tvTypes == null && it.repositoryUrl != null }
+            .groupBy { it.repositoryUrl!! }
+        for ((repoUrl, plugins) in byRepo) {
+            val repo = RepositoryManager.getRepositories().firstOrNull { it.url == repoUrl } ?: continue
+            val available = RepositoryManager.getRepoPlugins(repo) ?: continue
+            val lookup = available.associateBy { it.plugin.internalName.lowercase() }
+            for (data in plugins) {
+                val remote = lookup[data.internalName.lowercase()]
+                val updated = data.copy(tvTypes = remote?.plugin?.tvTypes.orEmpty())
+                record(updated)
+                changedMetadata = true
+            }
+        }
+        if (changedMetadata) changed()
+        return changedMetadata
+    }
 
     private fun saveInstalled(list: List<PluginData>) = synchronized(this) {
         prefs.edit().putString(PLUGINS_KEY, mapper.writeValueAsString(list)).apply()
@@ -262,7 +285,7 @@ object PluginManager {
             val useJar = p.jarUrl != null
             val file = RepositoryManager.pluginPath(p.internalName, w.repositoryData.url, if (useJar) "jar" else "cs3")
             if (useJar) RepositoryManager.download(p.jarUrl!!, file, p.jarHash) else RepositoryManager.download(p.url, file, p.fileHash)
-            val fresh = PluginData(p.internalName, p.url, true, file.absolutePath, p.version, w.repositoryData.url, p.name)
+            val fresh = PluginData(p.internalName, p.url, true, file.absolutePath, p.version, w.repositoryData.url, p.name, p.tvTypes)
             record(fresh)
             return file to fresh
         }
@@ -312,7 +335,7 @@ object PluginManager {
 
             val file = if (useJar) RepositoryManager.download(p.jarUrl!!, target, p.jarHash)
                 else RepositoryManager.download(p.url, target, p.fileHash)
-            val data = PluginData(p.internalName, p.url, true, file.absolutePath, p.version, wrapper.repositoryData.url, p.name)
+            val data = PluginData(p.internalName, p.url, true, file.absolutePath, p.version, wrapper.repositoryData.url, p.name, p.tvTypes)
             val loadedPlugin = loadPlugin(file, data).getOrThrow()
             // loadPlugin resolves the extension's manifest version. Persist that actual
             // installed version so the repository's Update badge clears after a successful
@@ -402,7 +425,7 @@ object PluginManager {
                     runCatching {
                         if (useJar) RepositoryManager.download(p.jarUrl!!, target, p.jarHash)
                         else RepositoryManager.download(p.url, target, p.fileHash)
-                        record(PluginData(p.internalName, p.url, true, target.absolutePath, p.version, w.repositoryData.url, p.name))
+                        record(PluginData(p.internalName, p.url, true, target.absolutePath, p.version, w.repositoryData.url, p.name, p.tvTypes))
                         changed()
                     }.onSuccess { done += p.name }
                 }
