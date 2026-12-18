@@ -341,10 +341,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                                     val source = sources.firstOrNull { it.key == api.name }
                                         ?: Source(api.name, api.name, listOf(api), true)
                                     val pendingOrderKey = "@plugin:${data.internalName}"
-                                    if (pendingOrderKey in Settings.homeSourceOrder) {
-                                        Settings.homeSourceOrder = Settings.homeSourceOrder
-                                            .map { if (it == pendingOrderKey) source.key else it }
-                                            .distinct()
+                                    Settings.homeSourceOrder = when {
+                                        pendingOrderKey in Settings.homeSourceOrder ->
+                                            Settings.homeSourceOrder.map { if (it == pendingOrderKey) source.key else it }.distinct()
+                                        source.key in Settings.homeSourceOrder -> Settings.homeSourceOrder
+                                        else -> Settings.homeSourceOrder + source.key
                                     }
                                     select(source, force = true)
                                 } else {
