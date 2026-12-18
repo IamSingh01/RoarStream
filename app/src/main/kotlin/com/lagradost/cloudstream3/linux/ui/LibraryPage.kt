@@ -20,12 +20,17 @@ class LibraryPage : StackPane(), Refreshable {
         tabs.setItems(listOf("Continue Watching", "My list", "History", "Downloads"))
         children += pageScroll(vbox(22.0, label("Library", "h2"), tabs, body).pad(22.0, 36.0, 40.0, 36.0))
         Library.onChange { ui.launch { if (scene != null) render() } }
-        // The Downloads tab rows update themselves; re-render only when one is added or removed.
-        var count = -1
+        // Rows update their progress in place. Rebuild the tab only when an item is added,
+        // removed, or crosses the completed boundary so it can move to the Downloaded section.
+        var downloadLayout = ""
         com.lagradost.cloudstream3.linux.Downloads.onChange {
             javafx.application.Platform.runLater {
-                val n = com.lagradost.cloudstream3.linux.Downloads.all().size
-                if (n != count) { count = n; if (scene != null && tabs.selected == 3) render() }
+                val next = com.lagradost.cloudstream3.linux.Downloads.all()
+                    .joinToString("|") { "${it.id}:${it.state == com.lagradost.cloudstream3.linux.Downloads.State.DONE}" }
+                if (next != downloadLayout) {
+                    downloadLayout = next
+                    if (scene != null && tabs.selected == 3) render()
+                }
             }
         }
     }
