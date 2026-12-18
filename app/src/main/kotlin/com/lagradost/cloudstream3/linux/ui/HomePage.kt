@@ -261,6 +261,22 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     private fun showSourceMenu() {
+        // Fetch lightweight repository type metadata only when the picker is opened.
+        // This classifies older installed extensions without initialising their code.
+        val needsTypeMetadata = PluginManager.installed().any {
+            it.isOnline && it.tvTypes == null && it.repositoryUrl != null
+        }
+        if (needsTypeMetadata && !PluginManager.installedTypesRefreshAttempted) {
+            sourceButton.text = "Checking extension types…"
+            ui.launch {
+                runCatching { PluginManager.refreshInstalledTypes() }
+                javafx.application.Platform.runLater {
+                    sourceButton.text = current?.label ?: "Sources"
+                    showSourceMenu()
+                }
+            }
+            return
+        }
         // Open immediately from the current source snapshot. Provider discovery can be
         // expensive while extensions initialise, so it only runs from explicit refresh.
 
