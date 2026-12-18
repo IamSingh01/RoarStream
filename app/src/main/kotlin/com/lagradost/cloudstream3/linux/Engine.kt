@@ -296,7 +296,19 @@ object Engine {
     }
 
     fun links(api: MainAPI, data: String): Flow<LinkEvent> = channelFlow {
-        // A downloaded copy plays first (and works offline).
+        // OfflineApi is a strict local-only source: never start the original extension's
+        // network source search when the user explicitly chose a downloaded copy.
+        if (api is OfflineApi) {
+            val file = Downloads.localFile(api.name, data)
+            if (file == null) {
+                send(LinkEvent.Done(java.io.IOException("The downloaded file is missing")))
+            } else {
+                send(LinkEvent.Link(OfflineApi.local(file)))
+                send(LinkEvent.Done())
+            }
+            return@channelFlow
+        }
+        // A downloaded copy plays first (and works offline) for ordinary title-page playback.
         Downloads.localFile(api.name, data)?.let { send(LinkEvent.Link(OfflineApi.local(it))) }
         val s = session(api, data)
         var i = 0
