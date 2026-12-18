@@ -127,18 +127,14 @@ object PluginManager {
     suspend fun loadAll(): Map<String, Throwable> {
         Platform.init()
         _initialLoadComplete.value = false
-        val savedPlugin = Settings.lastHomePlugin
-        val savedProvider = Settings.lastHomeProvider.orEmpty()
-        val target = installed().firstOrNull { data ->
-            savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true)
-        } ?: installed().firstOrNull { data ->
-            savedProvider.isNotBlank() && savedProvider != "__feed__" &&
-                (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true))
-        }
-        _progress.value = LoadProgress(0, if (target == null) 0 else 1)
-        if (target != null) {
-            runCatching { ensureLoaded(target.internalName) }
-                .onFailure { failures[target.internalName] = it }
+        // Restore every installed extension during startup. The Home source picker must
+        // represent the complete installed inventory, not only the last selected provider.
+        val installedPlugins = installed()
+        _progress.value = LoadProgress(0, installedPlugins.size)
+        installedPlugins.forEachIndexed { index, data ->
+            runCatching { ensureLoaded(data.internalName) }
+                .onFailure { failures[data.internalName] = it }
+            _progress.value = LoadProgress(index + 1, installedPlugins.size)
         }
         changed()
         return failures
