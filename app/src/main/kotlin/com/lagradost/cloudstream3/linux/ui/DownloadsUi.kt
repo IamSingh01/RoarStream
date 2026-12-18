@@ -293,6 +293,37 @@ object DownloadsUi {
     }
 }
 
+/** Shown for every new download so the user chooses the destination explicitly. */
+class DownloadMethodChooser(private val onChoose: (external: Boolean) -> Unit) : StackPane() {
+    init {
+        val scrim = javafx.scene.layout.Region().apply {
+            styleClass += "scrim"
+            onClick { Nav.window.closeOverlay() }
+        }
+        val sheet = VBox(16.0,
+            hbox(14.0, label("Choose download method", "h2"), spacer(),
+                button(null, Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() }),
+            label("Where would you like to download this media?", "muted"),
+            button("Download internally with RoarStream", Icons.DOWNLOAD, "btn-primary") {
+                Nav.window.closeOverlay()
+                onChoose(false)
+            }.apply { maxWidth = Double.MAX_VALUE },
+            button("Download externally with XDM", Icons.DOWNLOAD, "btn-ghost") {
+                Nav.window.closeOverlay()
+                onChoose(true)
+            }.apply { maxWidth = Double.MAX_VALUE },
+        ).apply {
+            styleClass += "sheet"
+            pad(24.0, 26.0, 24.0, 26.0)
+            maxWidth = 520.0
+            maxHeight = javafx.scene.layout.Region.USE_PREF_SIZE
+            setOnMouseClicked { it.consume() }
+        }
+        children.addAll(scrim, sheet)
+        StackPane.setAlignment(sheet, Pos.CENTER)
+    }
+}
+
 /**
  * "Download": which source, then which quality inside it (stream sources hold several). "Best (automatic)" is
  * first. Shown over the page; Settings → Storage → "Ask which source and quality" turns it off.
