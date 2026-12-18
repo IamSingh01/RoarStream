@@ -301,7 +301,7 @@ object Engine {
         if (api is OfflineApi) {
             val file = Downloads.localFile(api.name, data)
             if (file == null) {
-                send(LinkEvent.Done(java.io.IOException("The downloaded file is missing")))
+                send(LinkEvent.Done(java.io.IOException("The downloaded file is missing"), timedOut = false))
             } else {
                 send(LinkEvent.Link(OfflineApi.local(file)))
                 send(LinkEvent.Done(null, timedOut = false))
