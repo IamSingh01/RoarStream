@@ -117,46 +117,23 @@ object DownloadsUi {
     fun start(api: MainAPI, r: LoadResponse, p: Playable) {
         Nav.window.showOverlay(DownloadMethodChooser { external ->
             if (external) {
-                Nav.window.showOverlay(DownloadChooser(api, r, p) { choice, link ->
-                    if (link == null) Toasts.show("No downloadable source was found")
-                    else launchXdm(link, choice)
-                })
+                val managers = ExternalDownloadManager.detect()
+                if (managers.isEmpty()) {
+                    Toasts.show("No supported external download manager was detected. Install XDM or Hydra, or add aria2c to PATH.")
+                } else {
+                    Nav.window.showOverlay(DownloadManagerChooser(managers) { manager ->
+                        Nav.window.showOverlay(DownloadChooser(api, r, p) { choice, link ->
+                            if (link == null) Toasts.show("No downloadable source was found")
+                            else runCatching { manager.launch(link, choice) }
+                                .onSuccess { Toasts.show("Sent to ${manager.name}: ${link.name}", "External download") }
+                                .onFailure { Toasts.show("Couldn't start ${manager.name}: ${it.message ?: it}") }
+                        })
+                    })
+                }
             } else if (com.lagradost.cloudstream3.linux.Settings.downloadAsk) {
                 Nav.window.showOverlay(DownloadChooser(api, r, p) { choice, _ -> begin(api, r, p, choice) })
             } else begin(api, r, p, null)
         })
-    }
-
-    /** XDM 9's documented macOS headless CLI; no internal download is created. */
-    private fun launchXdm(link: com.lagradost.cloudstream3.utils.ExtractorLink, choice: Downloads.Choice?) {
-        val executable = File("/Applications/xdm-app.app/Contents/MacOS/xdm-app")
-        if (!com.lagradost.cloudstream3.linux.Os.isMac) {
-            Toasts.show("External downloads are currently supported on macOS only")
-            return
-        }
-        if (!executable.isFile || !executable.canExecute()) {
-            Toasts.show("XDM 9 was not found. Install XDM in Applications, then try again.")
-            return
-        }
-        val args = mutableListOf(executable.path, "--headless", "-o", Downloads.folder().absolutePath)
-        val quality = choice?.maxHeight?.takeIf { it > 0 }
-        if (quality != null) { args += "-q"; args += "${quality}p" }
-        val headers = link.getAllHeaders()
-        headers.entries.firstOrNull { it.key.equals("Referer", true) }?.let { args += "-r"; args += it.value }
-        headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.let { args += "-A"; args += it.value }
-        headers.entries.firstOrNull { it.key.equals("Cookie", true) }?.let { args += "-c"; args += it.value }
-        headers.filterNot { it.key.equals("Referer", true) || it.key.equals("User-Agent", true) || it.key.equals("Cookie", true) }
-            .forEach { (key, value) -> args += "-H"; args += "$key: $value" }
-        args += link.url
-        runCatching {
-            Downloads.folder().mkdirs()
-            ProcessBuilder(args).redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
-        }.onSuccess {
-            Toasts.show("Sent to XDM: ${link.name}", "External download")
-        }.onFailure {
-            Toasts.show("Couldn't start XDM: ${it.message ?: it}")
-        }
     }
 
     private fun begin(api: MainAPI, r: LoadResponse, p: Playable, choice: Downloads.Choice?) {
@@ -290,6 +267,39 @@ object DownloadsUi {
             })
             deleteButton.tooltip(if (i.state == State.DONE) "Delete download" else "Cancel and delete")
         }
+    }
+}
+
+/** Lists only external download tools detected with a supported macOS command-line handoff. */
+class DownloadManagerChooser(
+    managers: List<ExternalDownloadManager>,
+    private val onChoose: (ExternalDownloadManager) -> Unit,
+) : StackPane() {
+    init {
+        val scrim = javafx.scene.layout.Region().apply {
+            styleClass += "scrim"
+            onClick { Nav.window.closeOverlay() }
+        }
+        val rows = managers.map { manager ->
+            button("Download externally with ${manager.name}", Icons.DOWNLOAD, "btn-ghost") {
+                Nav.window.closeOverlay()
+                onChoose(manager)
+            }.apply { maxWidth = Double.MAX_VALUE }
+        }
+        val sheet = VBox(16.0,
+            hbox(14.0, label("Choose download manager", "h2"), spacer(),
+                button(null, Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() }),
+            label("Detected on this Mac", "muted"),
+            *rows.toTypedArray(),
+        ).apply {
+            styleClass += "sheet"
+            pad(24.0, 26.0, 24.0, 26.0)
+            maxWidth = 520.0
+            maxHeight = javafx.scene.layout.Region.USE_PREF_SIZE
+            setOnMouseClicked { it.consume() }
+        }
+        children.addAll(scrim, sheet)
+        StackPane.setAlignment(sheet, Pos.CENTER)
     }
 }
 
