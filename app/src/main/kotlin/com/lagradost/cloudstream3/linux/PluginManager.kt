@@ -246,7 +246,7 @@ object PluginManager {
             unloadPlugin(target.absolutePath)
             RepositoryManager.download(url, target, hash)
             val previous = installed().find { it.internalName == internalName }
-            val data = PluginData(internalName, url, true, target.absolutePath, previous?.version ?: 0, repositoryUrl ?: previous?.repositoryUrl, previous?.name ?: internalName)
+            val data = PluginData(internalName, url, true, target.absolutePath, previous?.version ?: 0, repositoryUrl ?: previous?.repositoryUrl, previous?.name ?: internalName, previous?.tvTypes)
             record(data)
             if (load) loadPlugin(target, data).getOrThrow()
             changed()
@@ -457,7 +457,7 @@ object PluginManager {
                         val target = RepositoryManager.pluginPath(p.internalName, remote.repositoryData.url, if (useJar) "jar" else "cs3")
                         if (useJar) RepositoryManager.download(p.jarUrl!!, target, p.jarHash)
                         else RepositoryManager.download(p.url, target, p.fileHash)
-                        record(PluginData(p.internalName, p.url, true, target.absolutePath, p.version, remote.repositoryData.url, p.name))
+                        record(PluginData(p.internalName, p.url, true, target.absolutePath, p.version, remote.repositoryData.url, p.name, p.tvTypes))
                         if (local.filePath != target.absolutePath) File(local.filePath).delete()
                         changed()
                         updated += local.internalName
