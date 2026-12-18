@@ -121,42 +121,83 @@ object PluginManager {
     }
 
     /**
-     * Restore only the extension backing the previously selected Home source.
-     * The full installed inventory is metadata and remains visible in the source
-     * picker without initialising every installed extension at startup.
+     * Restore the previously selected Home extension first, then initialise the
+     * remaining installed extensions in parallel. This keeps the full provider
+     * inventory available to Home and Global Search, including the all-NSFW scope.
      */
-    suspend fun loadAll(): Map<String, Throwable> {
+    suspend fun loadAll(): Map<String, Throwable> = coroutineScope {
         Platform.init()
         _initialLoadComplete.value = false
 
+        val savedProvider = Settings.lastHomeProvider.orEmpty()
         val savedPlugin = Settings.lastHomePlugin
-        val target = installed().firstOrNull {
-            savedPlugin.isNotBlank() && it.internalName.equals(savedPlugin, ignoreCase = true)
+        val all = installed().sortedBy { data ->
+            when {
+                savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true) -> 0
+                savedProvider.isNotBlank() &&
+                    (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true)) -> 1
+                else -> 2
+            }
+        }
+        _progress.value = LoadProgress(0, all.size)
+
+        var completed = 0
+        suspend fun loadOne(data: PluginData) {
+            runCatching { ensureLoaded(data.internalName, updateProgress = false) }
+                .onFailure { failures[data.internalName] = it }
+            completed++
+            _progress.value = LoadProgress(completed, all.size)
         }
 
-        _progress.value = LoadProgress(0, if (target == null) 0 else 1)
-        if (target != null) {
-            runCatching { ensureLoaded(target.internalName) }
-                .onFailure { failures[target.internalName] = it }
-            _progress.value = LoadProgress(1, 1)
+        val restored = mutableSetOf<String>()
+        val saved = all.firstOrNull { data ->
+            savedPlugin.isNotBlank() && data.internalName.equals(savedPlugin, true)
+        } ?: all.firstOrNull { data ->
+            savedProvider.isNotBlank() &&
+                (data.name.equals(savedProvider, true) || data.internalName.equals(savedProvider, true))
         }
 
+        // Make the last-used Home source available before starting the rest.
+        saved?.let {
+            loadOne(it)
+            restored += it.internalName
+        }
+
+        // Older settings may have the provider name but not its owning extension ID.
+        if (savedProvider.isNotBlank() && savedProvider != "__feed__" &&
+            Engine.providers().none { it.name.equals(savedProvider, true) }) {
+            for (data in all) {
+                if (data.internalName in restored) continue
+                loadOne(data)
+                restored += data.internalName
+                if (Engine.providers().any { it.name.equals(savedProvider, true) }) {
+                    Settings.lastHomePlugin = data.internalName
+                    break
+                }
+            }
+        }
+
+        all.filterNot { it.internalName in restored }
+            .map { data -> async(Engine.dispatcher) { loadOne(data) } }
+            .awaitAll()
+
+        _progress.value = LoadProgress(all.size, all.size)
         changed()
-        return failures
+        failures
     }
 
     /**
      * Initialise one installed extension on demand. The mutex is per extension, so rapid
      * repeated selection shares one load and switching back reuses its live instance.
      */
-    suspend fun ensureLoaded(internalName: String): LoadedPlugin {
+    suspend fun ensureLoaded(internalName: String, updateProgress: Boolean = true): LoadedPlugin {
         val mutex = loadLocks.computeIfAbsent(internalName) { Mutex() }
         mutex.lock()
         try {
             loaded.values.firstOrNull { it.data.internalName.equals(internalName, true) }?.let { return it }
             val data = installed().firstOrNull { it.internalName.equals(internalName, true) }
                 ?: error("Extension is not installed: $internalName")
-            _progress.value = LoadProgress(0, 1)
+            if (updateProgress) _progress.value = LoadProgress(0, 1)
             report(ExtensionLoadStatus(data.internalName, data.name ?: data.internalName, "Loading"))
             try {
                 val file = File(data.filePath)
@@ -173,7 +214,7 @@ object PluginManager {
                     "${failure.javaClass.simpleName}: ${failure.message ?: "No error message"}"))
                 throw failure
             } finally {
-                _progress.value = LoadProgress(1, 1)
+                if (updateProgress) _progress.value = LoadProgress(1, 1)
             }
         } finally {
             mutex.unlock()
