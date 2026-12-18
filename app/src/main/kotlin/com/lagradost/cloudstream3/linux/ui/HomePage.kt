@@ -341,8 +341,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                                     val source = sources.firstOrNull { it.key == api.name }
                                         ?: Source(api.name, api.name, listOf(api), true)
                                     val pendingOrderKey = "@plugin:${data.internalName}"
-                                    if (data.tvTypes.orEmpty().any { it.equals("NSFW", true) } &&
-                                        pendingOrderKey in Settings.homeSourceOrder) {
+                                    if (pendingOrderKey in Settings.homeSourceOrder) {
                                         Settings.homeSourceOrder = Settings.homeSourceOrder
                                             .map { if (it == pendingOrderKey) source.key else it }
                                             .distinct()
@@ -363,7 +362,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             if (isNsfw && ContentFilter.nsfwAllowed) pendingNsfwRows += data to row
             else if (!isNsfw) pendingRegularRows += data to row
         }
-        val pendingRows = pendingRegularRows
+        val orderedPendingRegular = (Settings.homeSourceOrder.mapNotNull { key ->
+            pendingRegularRows.firstOrNull { "@plugin:${it.first.internalName}" == key }
+        } + pendingRegularRows.filter { pair ->
+            Settings.homeSourceOrder.none { it == "@plugin:${pair.first.internalName}" }
+        }).toMutableList()
+        val pendingRows = orderedPendingRegular
 
         val orderedNsfwPlugins = (Settings.homeSourceOrder.mapNotNull { key ->
             pendingNsfwRows.firstOrNull { "@plugin:${it.first.internalName}" == key }
@@ -372,7 +376,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             // Keep the user's original mixed ordering in storage. The UI displays NSFW
             // in its own section, but saving a reorder in either section must not move
             // the other section's entries or hidden NSFW entries.
-            val regularKeys = orderedSources.map { it.key }
+            val regularKeys = orderedSources.map { it.key } +
+                orderedPendingRegular.map { "@plugin:${it.first.internalName}" }
             val nsfwKeys = orderedNsfwSources.map { it.key } +
                 orderedNsfwPlugins.map { "@plugin:${it.first.internalName}" }
             val regularSet = regularKeys.toSet()
@@ -392,6 +397,55 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             Settings.homeSourceOrder = merged.distinct()
         }
 
+        orderedPendingRegular.forEachIndexed { index, pair ->
+            val (data, row) = pair
+            val pendingRow = row as HBox
+            pendingRow.children[0] = label("${orderedSources.size + index + 1}", "muted", "small").apply {
+                minWidth = 24.0
+                alignment = Pos.CENTER
+            }
+            val controls = javafx.scene.layout.HBox(2.0).apply {
+                alignment = Pos.CENTER_RIGHT
+                fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                    children += label(symbol, "muted").apply {
+                        style = "-fx-font-size: 15px; -fx-padding: 5 6 5 6; -fx-cursor: hand;"
+                        tooltip(description)
+                        setOnMousePressed { it.consume() }
+                        setOnMouseClicked {
+                            it.consume()
+                            val position = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
+                            if (position >= 0) movePendingRegular(data, destination(position))
+                        }
+                    }
+                }
+                control("⇈", "Move to top") { 0 }
+                control("↑", "Move up") { it - 1 }
+                control("↓", "Move down") { it + 1 }
+                control("⇊", "Move to bottom") { orderedPendingRegular.lastIndex }
+                val position = TextField().apply {
+                    promptText = "No."
+                    prefWidth = 48.0
+                    minWidth = 48.0
+                    maxWidth = 48.0
+                    alignment = Pos.CENTER
+                    tooltip("Enter a position (1–" + orderedPendingRegular.size + ") and press Enter")
+                    setOnMousePressed { it.consume() }
+                    setOnMouseClicked { it.consume() }
+                    setOnAction {
+                        val requested = text.trim().toIntOrNull()
+                        if (requested == null || requested !in 1..orderedPendingRegular.size) {
+                            Toasts.show("Enter a position from 1 to " + orderedPendingRegular.size)
+                        } else {
+                            movePendingRegular(data, requested - 1)
+                            clear()
+                        }
+                    }
+                }
+                children += position
+            }
+            pendingRow.children += controls
+        }
+
         val nsfwHeader = label("🔞  NSFW", "section-label").apply { style = "-fx-padding: 12 12 7 12;" }
         val nsfwSection = VBox(3.0, nsfwHeader)
 
@@ -408,6 +462,22 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 children += nsfwSection
             }
             list.children.setAll(children)
+        }
+
+        fun movePendingRegular(data: PluginData, destination: Int) {
+            val from = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
+            if (from < 0 || orderedPendingRegular.isEmpty()) return
+            val to = destination.coerceIn(0, orderedPendingRegular.lastIndex)
+            if (from == to) return
+            val item = orderedPendingRegular.removeAt(from)
+            orderedPendingRegular.add(to, item)
+            orderedPendingRegular.forEachIndexed { index, pair ->
+                (pair.second as? HBox)?.children?.firstOrNull()?.let { number ->
+                    (number as? javafx.scene.control.Label)?.text = (orderedSources.size + index + 1).toString()
+                }
+            }
+            saveSourceOrder()
+            renderRows()
         }
 
         fun moveNsfwSource(key: String, destination: Int) {
