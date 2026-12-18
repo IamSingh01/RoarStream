@@ -116,8 +116,19 @@ object Downloads {
     fun onChange(listener: () -> Unit): () -> Unit { listeners += listener; return { listeners -= listener } }
     private fun changed() = listeners.forEach { runCatching { it() } }
 
-    /** This profile's downloads, newest first. */
-    fun all(): List<Item> { ensureLoaded(); return items.values.filter { it.profile == Profiles.current.id }.sortedByDescending { it.created } }
+    /** This profile's downloads, newest first. Missing completed files are removed from the list. */
+    fun all(): List<Item> {
+        ensureLoaded()
+        val stale = items.values.filter {
+            it.profile == Profiles.current.id && it.state == State.DONE &&
+                (it.file.isNullOrBlank() || !File(it.file).isFile)
+        }
+        if (stale.isNotEmpty()) {
+            stale.forEach { items.remove(it.id) }
+            save(); changed()
+        }
+        return items.values.filter { it.profile == Profiles.current.id }.sortedByDescending { it.created }
+    }
 
     /** Running or waiting downloads of every profile (they all keep going after a profile switch). */
     fun active(): List<Item> { ensureLoaded(); return items.values.filter { it.state == State.RUNNING || it.state == State.QUEUED } }
@@ -125,7 +136,13 @@ object Downloads {
     fun get(apiName: String, data: String): Item? { ensureLoaded(); return items[id(apiName, data)]?.takeIf { it.profile == Profiles.current.id } }
 
     /** The finished file for an episode, if it is downloaded and still on disk. */
-    fun localFile(apiName: String, data: String): File? = get(apiName, data)?.takeIf { it.state == State.DONE }?.file?.let(::File)?.takeIf { it.isFile }
+    fun localFile(apiName: String, data: String): File? {
+        val item = get(apiName, data)?.takeIf { it.state == State.DONE } ?: return null
+        val file = item.file?.let(::File)
+        if (file?.isFile == true) return file
+        delete(item.id)
+        return null
+    }
 
     fun id(apiName: String, data: String): String =
         MessageDigest.getInstance("SHA-1").digest("$apiName\n$data".toByteArray()).take(10).joinToString("") { "%02x".format(it) }
