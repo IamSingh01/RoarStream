@@ -69,7 +69,7 @@ data class ExternalDownloadManager(
                 ?: throw IOException("XDM did not accept the stream")
 
             val video = awaitDetectedVideo(base, tabId, choice?.maxHeight)
-            val pickPayload = JSONObject().put("vid", video.getLong("id"))
+            val pickPayload = JSONObject().put("vid", video.optString("id").toLong())
             request("$base/vid", "POST", pickPayload.toString())
                 ?: throw IOException("XDM did not accept the selected stream")
         } else {
@@ -126,8 +126,8 @@ data class ExternalDownloadManager(
     }
 
     private fun videoHeight(info: String): Int {
-        val resolution = Regex("""\\d+x(\\d+)""").find(info)?.groupValues?.getOrNull(1)?.toIntOrNull()
-        return resolution ?: Regex("""(\\d{3,4})p""", RegexOption.IGNORE_CASE)
+        val resolution = Regex("""\d+x(\d+)""").find(info)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        return resolution ?: Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
             .find(info)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
     }
 
