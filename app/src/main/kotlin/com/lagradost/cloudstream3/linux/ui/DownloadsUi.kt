@@ -113,10 +113,50 @@ object DownloadsUi {
         javafx.scene.control.Tooltip.install(node, tip)
     }
 
-    /** Download: asks which source and quality first (Settings → Storage), then starts. */
+    /** Ask on every download whether to use RoarStream's internal downloader or XDM. */
     fun start(api: MainAPI, r: LoadResponse, p: Playable) {
-        if (com.lagradost.cloudstream3.linux.Settings.downloadAsk) Nav.window.showOverlay(DownloadChooser(api, r, p) { choice -> begin(api, r, p, choice) })
-        else begin(api, r, p, null)
+        Nav.window.showOverlay(DownloadMethodChooser { external ->
+            if (external) {
+                Nav.window.showOverlay(DownloadChooser(api, r, p) { choice, link ->
+                    if (link == null) Toasts.show("No downloadable source was found")
+                    else launchXdm(link, choice)
+                })
+            } else if (com.lagradost.cloudstream3.linux.Settings.downloadAsk) {
+                Nav.window.showOverlay(DownloadChooser(api, r, p) { choice, _ -> begin(api, r, p, choice) })
+            } else begin(api, r, p, null)
+        })
+    }
+
+    /** XDM 9's documented macOS headless CLI; no internal download is created. */
+    private fun launchXdm(link: com.lagradost.cloudstream3.utils.ExtractorLink, choice: Downloads.Choice?) {
+        val executable = File("/Applications/xdm-app.app/Contents/MacOS/xdm-app")
+        if (!com.lagradost.cloudstream3.linux.Os.isMac) {
+            Toasts.show("External downloads are currently supported on macOS only")
+            return
+        }
+        if (!executable.isFile || !executable.canExecute()) {
+            Toasts.show("XDM 9 was not found. Install XDM in Applications, then try again.")
+            return
+        }
+        val args = mutableListOf(executable.path, "--headless", "-o", Downloads.folder().absolutePath)
+        val quality = choice?.maxHeight?.takeIf { it > 0 }
+        if (quality != null) { args += "-q"; args += "${quality}p" }
+        val headers = link.getAllHeaders()
+        headers.entries.firstOrNull { it.key.equals("Referer", true) }?.let { args += "-r"; args += it.value }
+        headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.let { args += "-A"; args += it.value }
+        headers.entries.firstOrNull { it.key.equals("Cookie", true) }?.let { args += "-c"; args += it.value }
+        headers.filterNot { it.key.equals("Referer", true) || it.key.equals("User-Agent", true) || it.key.equals("Cookie", true) }
+            .forEach { (key, value) -> args += "-H"; args += "$key: $value" }
+        args += link.url
+        runCatching {
+            Downloads.folder().mkdirs()
+            ProcessBuilder(args).redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        }.onSuccess {
+            Toasts.show("Sent to XDM: ${link.name}", "External download")
+        }.onFailure {
+            Toasts.show("Couldn't start XDM: ${it.message ?: it}")
+        }
     }
 
     private fun begin(api: MainAPI, r: LoadResponse, p: Playable, choice: Downloads.Choice?) {
@@ -261,7 +301,7 @@ class DownloadChooser(
     private val api: MainAPI,
     private val response: LoadResponse,
     private val playable: Playable,
-    private val onPick: (Downloads.Choice?) -> Unit,
+    private val onPick: (Downloads.Choice?, com.lagradost.cloudstream3.utils.ExtractorLink?) -> Unit,
 ) : StackPane(), Disposable {
     private val sources = SourceCollector(api, playable)
     private val list = VBox(8.0)
@@ -312,13 +352,13 @@ class DownloadChooser(
             }, "muted"),
         ))
         val rows = mutableListOf<Node>()
-        rows += row("Best (automatic)", "The best source at your preferred quality, like Play does", "AUTO", best = true) { pick(null) }
+        rows += row("Best (automatic)", "The best source at your preferred quality", "AUTO", best = true) { pick(null, links.firstOrNull()) }
         links.forEach { link ->
             val q = com.lagradost.cloudstream3.utils.Qualities.getStringByInt(link.quality).ifEmpty { "AUTO" }
             val host = runCatching { java.net.URI(link.url).host }.getOrNull()?.removePrefix("www.") ?: ""
             val stream = link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 || link.url.substringBefore('?').endsWith(".m3u8")
             rows += row(link.name, listOf(if (stream) "Stream (choose its quality next)" else "File", host).filter { it.isNotBlank() }.joinToString("  ·  "), q, best = false) {
-                if (stream) qualities(link) else pick(Downloads.Choice(link.name, link.source))
+                if (stream) qualities(link) else pick(Downloads.Choice(link.name, link.source), link)
             }
         }
         list.children.setAll(rows)
@@ -332,11 +372,11 @@ class DownloadChooser(
         list.children.clear()
         ui.launch {
             val heights = Downloads.qualities(link)
-            if (heights.size <= 1) { pick(Downloads.Choice(link.name, link.source, heights.firstOrNull() ?: 0)); return@launch }
+            if (heights.size <= 1) { pick(Downloads.Choice(link.name, link.source, heights.firstOrNull() ?: 0), link); return@launch }
             status.children.setAll(label("${link.name} · ${heights.size} qualities", "muted"))
             list.children.setAll(heights.map { h ->
                 row("${h}p", if (h == heights.first()) "Best in this source" else "Smaller file", "${h}p", best = h == heights.first()) {
-                    pick(Downloads.Choice(link.name, link.source, h))
+                    pick(Downloads.Choice(link.name, link.source, h), link)
                 }
             } + row("Back to sources", null, "↩", best = false) { picking = null; renderSources() })
         }
@@ -351,9 +391,9 @@ class DownloadChooser(
         }
     }
 
-    private fun pick(choice: Downloads.Choice?) {
+    private fun pick(choice: Downloads.Choice?, link: com.lagradost.cloudstream3.utils.ExtractorLink?) {
         close()
-        onPick(choice)
+        onPick(choice, link)
     }
 
     private fun close() {
