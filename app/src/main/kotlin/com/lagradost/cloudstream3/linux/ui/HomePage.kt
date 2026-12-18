@@ -307,8 +307,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             nsfwSources.firstOrNull { it.key == key }
         } + nsfwSources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
         val nsfwRows = mutableListOf<Node>()
-        // All installed extensions are restored during startup. Keep a visible retry row
-        // for any extension whose initial load failed, so its source can recover on selection.
+        // Keep every installed extension visible without loading its code at startup.
+        // A failed previously selected extension can be retried directly from its row.
         val loadedIds = PluginManager.loaded.values.map { it.data.internalName.lowercase() }.toSet()
         val installedPending = PluginManager.installed()
             .filterNot { it.internalName.lowercase() in loadedIds }
