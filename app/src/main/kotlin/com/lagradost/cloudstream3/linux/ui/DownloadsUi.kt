@@ -153,28 +153,45 @@ object DownloadsUi {
         com.lagradost.cloudstream3.linux.Os.open(dir.absolutePath)
     }
 
-    /** The Library's Downloads tab: one row per movie or episode, grouped by title. */
+    /** The Library's Downloads tab: active transfers and completed files stay separate. */
     fun page(): Node {
         val list = Downloads.all()
         val head = hbox(12.0, label(Downloads.folder().path, "muted", "small"), spacer(),
             button("Open folder", Icons.FOLDER, "btn-ghost", "btn-small") { openFolder() })
         if (list.isEmpty()) return VBox(18.0, head, emptyState(Icons.DOWNLOAD, "No downloads",
             "Use Download on a movie, or the download icon on an episode, to watch it later without a connection."))
-        val groups = list.groupBy { it.apiName + "\n" + it.url }.values
-        val box = VBox(26.0, head)
-        for (g in groups) {
-            val first = g.first()
-            val poster = ImageView().apply { fitWidth = 72.0; fitHeight = 108.0; isPreserveRatio = false }
-            Images.load(poster, first.poster, 72.0, 108.0, null)
-            val posterBox = StackPane(poster).apply { styleClass += "poster-frame"; setMinSize(72.0, 108.0); setMaxSize(72.0, 108.0); roundedClip(this, 8.0) }
-            val rows = VBox(8.0)
-            g.sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 })).forEach { rows.children += row(it) }
-            val done = g.filter { it.state == State.DONE }
-            val header = hbox(12.0, label(first.title, "h3"), label(first.apiName, "tag"), spacer(),
-                label("${done.size} of ${g.size} downloaded · ${human(done.sumOf { it.total })}", "muted", "small"))
-            box.children += hbox(18.0, posterBox, VBox(10.0, header, rows).apply { javafx.scene.layout.HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }).apply { alignment = Pos.TOP_LEFT }
+
+        fun section(title: String, entries: List<Downloads.Item>, empty: String): Node {
+            val content = VBox(16.0, label(title, "h2"))
+            if (entries.isEmpty()) {
+                content.children += label(empty, "muted", "small")
+                return content
+            }
+            val groups = entries.groupBy { it.apiName + "\n" + it.url }.values
+            for (g in groups) {
+                val first = g.first()
+                val poster = ImageView().apply { fitWidth = 72.0; fitHeight = 108.0; isPreserveRatio = false }
+                Images.load(poster, first.poster, 72.0, 108.0, null)
+                val posterBox = StackPane(poster).apply {
+                    styleClass += "poster-frame"
+                    setMinSize(72.0, 108.0); setMaxSize(72.0, 108.0); roundedClip(this, 8.0)
+                }
+                val rows = VBox(8.0)
+                g.sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 })).forEach { rows.children += row(it) }
+                val done = g.filter { it.state == State.DONE }
+                val header = hbox(12.0, label(first.title, "h3"), label(first.apiName, "tag"), spacer(),
+                    label(if (title == "Downloaded") "${human(done.sumOf { it.total })}" else "${g.size} item(s)", "muted", "small"))
+                content.children += hbox(18.0, posterBox,
+                    VBox(10.0, header, rows).apply { javafx.scene.layout.HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+                ).apply { alignment = Pos.TOP_LEFT }
+            }
+            return content
         }
-        return box
+
+        return VBox(28.0, head,
+            section("Downloading", list.filter { it.state != State.DONE }, "No active or pending downloads."),
+            section("Downloaded", list.filter { it.state == State.DONE }, "Completed downloads will appear here.")
+        )
     }
 
     private fun row(item: Downloads.Item): Node {
@@ -187,6 +204,27 @@ object DownloadsUi {
         val stat = label("", "muted", "small")
         val bar = StackPane()
         val actions = hbox(6.0)
+        lateinit var playButton: Button
+        lateinit var toggleButton: Button
+        val sourceButton = button("Source", Icons.SEARCH, "btn-ghost", "btn-small") {
+            Downloads.all().firstOrNull { it.id == item.id }?.let { Nav.open(it.apiName, it.url, it.title, it.poster) }
+        }.tooltip("Open the original source to download again")
+        playButton = button("Play", Icons.PLAY, "btn-accent", "btn-small") {
+            Downloads.all().firstOrNull { it.id == item.id }?.let { play(it) }
+        }
+        toggleButton = button(null, Icons.PAUSE, "btn-ghost", "btn-small") {
+            Downloads.all().firstOrNull { it.id == item.id }?.let {
+                when (it.state) {
+                    State.RUNNING, State.QUEUED -> Downloads.pause(it.id)
+                    State.PAUSED, State.FAILED -> Downloads.resume(it.id)
+                    State.DONE -> Unit
+                }
+            }
+        }
+        val deleteButton = button(null, Icons.DELETE, "btn-ghost", "btn-small") {
+            Downloads.all().firstOrNull { it.id == item.id }?.let { Downloads.delete(it.id) }
+        }
+        actions.children.setAll(playButton, toggleButton, sourceButton, deleteButton)
         val row = hbox(14.0, VBox(3.0, title, stat).apply { minWidth = 260.0; maxWidth = 420.0 }, bar, spacer(), actions).apply {
             styleClass.addAll("card-row", "hover-row"); pad(10.0, 12.0)
         }
@@ -195,15 +233,21 @@ object DownloadsUi {
             stat.text = status(i)
             stat.styleClass.remove("bad"); if (i.state == State.FAILED) stat.styleClass += "bad"
             bar.children.setAll(if (i.state != State.DONE && i.progress >= 0) progressBar(i.progress, 200.0) else javafx.scene.layout.Region())
-            actions.children.setAll(listOfNotNull(
-                if (i.state == State.DONE) button("Play", Icons.PLAY, "btn-accent", "btn-small") { play(i) } else null,
-                when (i.state) {
-                    State.RUNNING, State.QUEUED -> button(null, Icons.PAUSE, "btn-ghost", "btn-small") { Downloads.pause(i.id) }.tooltip("Pause")
-                    State.PAUSED, State.FAILED -> button(null, Icons.REFRESH, "btn-ghost", "btn-small") { Downloads.resume(i.id) }.tooltip(if (i.state == State.FAILED) "Try again" else "Resume")
-                    State.DONE -> null
-                },
-                button(null, Icons.DELETE, "btn-ghost", "btn-small") { Downloads.delete(i.id) }.tooltip(if (i.state == State.DONE) "Delete" else "Cancel and delete"),
-            ))
+            playButton.isVisible = i.state == State.DONE
+            playButton.isManaged = playButton.isVisible
+            toggleButton.isVisible = i.state != State.DONE
+            toggleButton.isManaged = toggleButton.isVisible
+            toggleButton.graphic = icon(
+                when (i.state) { State.RUNNING, State.QUEUED -> Icons.PAUSE; State.PAUSED, State.FAILED -> Icons.REFRESH; State.DONE -> Icons.PLAY },
+                18.0
+            )
+            toggleButton.tooltip(when (i.state) {
+                State.RUNNING, State.QUEUED -> "Pause"
+                State.PAUSED -> "Resume"
+                State.FAILED -> "Try again"
+                State.DONE -> "Play"
+            })
+            deleteButton.tooltip(if (i.state == State.DONE) "Delete download" else "Cancel and delete")
         }
     }
 }
