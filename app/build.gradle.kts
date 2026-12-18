@@ -1,3 +1,6 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
 plugins {
     kotlin("jvm")
     application
@@ -217,10 +220,10 @@ val packageMac by tasks.registering(Exec::class) {
         check(sourceCacerts.isFile) { "The active JDK has no CA certificate store: $sourceCacerts" }
         val runtimeCacerts = runtimeDir.resolve("lib/security/cacerts")
         runtimeCacerts.parentFile.mkdirs()
-        java.nio.file.Files.copy(
+        Files.copy(
             sourceCacerts.toPath(),
             runtimeCacerts.toPath(),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.REPLACE_EXISTING,
         )
         check(runtimeCacerts.isFile && runtimeCacerts.length() > 0L) {
             "Could not bundle the CA certificate store into the macOS runtime"
