@@ -32,6 +32,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import java.util.TreeMap
@@ -153,8 +155,18 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 restoreScrollPosition()
             }
         }
-        // Restore the previous session's cards from profile storage before extensions register.
-        restoreSnapshot()
+        // Decode the saved Home snapshot away from the JavaFX thread. Large feeds can
+        // contain many shelves; parsing them synchronously delayed first paint.
+        ui.launch {
+            val wanted = Settings.lastHomeProvider
+            val snapshotProvider = if (wanted == NSFW_HOME) "__legacy_nsfw_group__" else wanted
+            val entries = withContext(Dispatchers.IO) {
+                com.lagradost.cloudstream3.linux.HomeCache.snapshot(snapshotProvider)
+            }
+            // If a live provider has already produced rows, its cache stream is authoritative.
+            if (current == null && sections.isEmpty() && entries.isNotEmpty()) restoreSnapshot(entries)
+            homeTrace("snapshot restored entries=${entries.size} shelves=${sections.size}")
+        }
         homeTrace("constructed sceneAttached=${scene != null} cachedShelves=${sections.size} savedSource=${Settings.lastHomeProvider ?: "<default>"}")
         // The top bar turns solid once the banner has scrolled away beneath it.
         scroll.vvalueProperty().addListener { _, _, _ -> updateTopBar() }
@@ -839,11 +851,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         filter.requestFocus()
     }
 
-    private fun restoreSnapshot() {
+    private fun restoreSnapshot(entries: List<com.lagradost.cloudstream3.linux.HomeCache.SnapshotEntry>) {
         val wanted = Settings.lastHomeProvider
-        val snapshotProvider = if (wanted == NSFW_HOME) "__legacy_nsfw_group__" else wanted
-        val entries = com.lagradost.cloudstream3.linux.HomeCache.snapshot()
-            .filter { snapshotProvider.isNullOrBlank() || snapshotProvider == FEED || it.provider == snapshotProvider }
         entries.forEach { entry ->
             entry.response.items.forEachIndexed { index, row ->
                 val filtered = row.copy(list = ContentFilter.filter(row.list))
