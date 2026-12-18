@@ -128,6 +128,9 @@ object DownloadsUi {
         val rows = mutableListOf<Node>()
         rows += Popover.row(null, status(item).take(60)) {}
         rows += Popover.separator()
+        rows += Popover.row(icon(Icons.SEARCH, 18.0), "Open original source") {
+            Nav.open(item.apiName, item.url, item.title, item.poster)
+        }
         when (item.state) {
             State.DONE -> rows += Popover.row(icon(Icons.PLAY, 18.0), "Play downloaded copy") { play(item) }
             State.RUNNING, State.QUEUED -> rows += Popover.row(icon(Icons.PAUSE, 18.0), "Pause") { Downloads.pause(item.id) }
@@ -204,15 +207,13 @@ object DownloadsUi {
         val stat = label("", "muted", "small")
         val bar = StackPane()
         val actions = hbox(6.0)
-        lateinit var playButton: Button
-        lateinit var toggleButton: Button
         val sourceButton = button("Source", Icons.SEARCH, "btn-ghost", "btn-small") {
             Downloads.all().firstOrNull { it.id == item.id }?.let { Nav.open(it.apiName, it.url, it.title, it.poster) }
         }.tooltip("Open the original source to download again")
-        playButton = button("Play", Icons.PLAY, "btn-accent", "btn-small") {
+        val playButton = button("Play", Icons.PLAY, "btn-accent", "btn-small") {
             Downloads.all().firstOrNull { it.id == item.id }?.let { play(it) }
         }
-        toggleButton = button(null, Icons.PAUSE, "btn-ghost", "btn-small") {
+        val toggleButton = button(null, Icons.PAUSE, "btn-ghost", "btn-small") {
             Downloads.all().firstOrNull { it.id == item.id }?.let {
                 when (it.state) {
                     State.RUNNING, State.QUEUED -> Downloads.pause(it.id)
