@@ -373,6 +373,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             Settings.homeSourceOrder.none { it == "@plugin:${pair.first.internalName}" }
         }).toMutableList()
         val pendingRows = orderedPendingRegular
+        var movePendingRegular: (PluginData, Int) -> Unit = { _, _ -> }
 
         val orderedNsfwPlugins = (Settings.homeSourceOrder.mapNotNull { key ->
             pendingNsfwRows.firstOrNull { "@plugin:${it.first.internalName}" == key }
@@ -469,20 +470,22 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             list.children.setAll(children)
         }
 
-        fun movePendingRegular(data: PluginData, destination: Int) {
+        movePendingRegular = { data, destination ->
             val from = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
-            if (from < 0 || orderedPendingRegular.isEmpty()) return
-            val to = destination.coerceIn(0, orderedPendingRegular.lastIndex)
-            if (from == to) return
-            val item = orderedPendingRegular.removeAt(from)
-            orderedPendingRegular.add(to, item)
-            orderedPendingRegular.forEachIndexed { index, pair ->
-                (pair.second as? HBox)?.children?.firstOrNull()?.let { number ->
-                    (number as? javafx.scene.control.Label)?.text = (orderedSources.size + index + 1).toString()
+            if (from >= 0 && orderedPendingRegular.isNotEmpty()) {
+                val to = destination.coerceIn(0, orderedPendingRegular.lastIndex)
+                if (from != to) {
+                    val item = orderedPendingRegular.removeAt(from)
+                    orderedPendingRegular.add(to, item)
+                    orderedPendingRegular.forEachIndexed { index, pair ->
+                        (pair.second as? HBox)?.children?.firstOrNull()?.let { number ->
+                            (number as? javafx.scene.control.Label)?.text = (orderedSources.size + index + 1).toString()
+                        }
+                    }
+                    saveSourceOrder()
+                    renderRows()
                 }
             }
-            saveSourceOrder()
-            renderRows()
         }
 
         fun moveNsfwSource(key: String, destination: Int) {
