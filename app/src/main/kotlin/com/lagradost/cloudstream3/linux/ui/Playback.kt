@@ -180,6 +180,13 @@ class LoadingScreen(
             return
         }
         if (!armed) return
+        // An offline copy always wins over remembered online sources. Otherwise Resume could
+        // silently reopen the website and buffer even though the complete file is on disk.
+        sources.links.firstOrNull { it.source == com.lagradost.cloudstream3.linux.OfflineApi.SOURCE }?.let { local ->
+            status.text = "Playing downloaded copy"
+            play(local)
+            return
+        }
         // The source that last played this title (Continue Watching, Resume) starts as soon as it's found.
         com.lagradost.cloudstream3.linux.LastSource.find(api.name, response.url, sources.links.toList())?.let { last ->
             status.text = "Continuing with ${last.name}"
