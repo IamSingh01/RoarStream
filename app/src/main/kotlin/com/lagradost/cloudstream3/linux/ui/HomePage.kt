@@ -340,6 +340,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                                 if (api != null) {
                                     val source = sources.firstOrNull { it.key == api.name }
                                         ?: Source(api.name, api.name, listOf(api), true)
+                                    val pendingOrderKey = "@plugin:${data.internalName}"
+                                    if (data.tvTypes.orEmpty().any { it.equals("NSFW", true) } &&
+                                        pendingOrderKey in Settings.homeSourceOrder) {
+                                        Settings.homeSourceOrder = Settings.homeSourceOrder
+                                            .map { if (it == pendingOrderKey) source.key else it }
+                                            .distinct()
+                                    }
                                     select(source, force = true)
                                 } else {
                                     Toasts.show("${data.name ?: data.internalName} has no Home provider")
