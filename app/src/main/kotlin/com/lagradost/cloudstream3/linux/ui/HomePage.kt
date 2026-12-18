@@ -369,12 +369,27 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             pendingNsfwRows.firstOrNull { "@plugin:${it.first.internalName}" == key }
         } + pendingNsfwRows.filter { pair -> Settings.homeSourceOrder.none { it == "@plugin:${pair.first.internalName}" } }).toMutableList()
         fun saveSourceOrder() {
-            val currentlyOrdered = orderedSources.map { it.key } + orderedNsfwSources.map { it.key } +
+            // Keep the user's original mixed ordering in storage. The UI displays NSFW
+            // in its own section, but saving a reorder in either section must not move
+            // the other section's entries or hidden NSFW entries.
+            val regularKeys = orderedSources.map { it.key }
+            val nsfwKeys = orderedNsfwSources.map { it.key } +
                 orderedNsfwPlugins.map { "@plugin:${it.first.internalName}" }
-            val hiddenNsfwKeys = Settings.homeSourceOrder.filter { key ->
-                (allNsfwSources.any { it.key == key } || key.startsWith("@plugin:")) && key !in currentlyOrdered
-            }
-            Settings.homeSourceOrder = currentlyOrdered + hiddenNsfwKeys
+            val regularSet = regularKeys.toSet()
+            val nsfwSet = nsfwKeys.toSet()
+            val regularIterator = regularKeys.iterator()
+            val nsfwIterator = nsfwKeys.iterator()
+            val merged = Settings.homeSourceOrder.map { key ->
+                when {
+                    key in regularSet && regularIterator.hasNext() -> regularIterator.next()
+                    key in nsfwSet && nsfwIterator.hasNext() -> nsfwIterator.next()
+                    else -> key
+                }
+            }.toMutableList()
+            // Append newly discovered sources without disturbing any saved positions.
+            merged += regularIterator.asSequence().toList()
+            merged += nsfwIterator.asSequence().toList()
+            Settings.homeSourceOrder = merged.distinct()
         }
 
         val nsfwHeader = label("🔞  NSFW", "section-label").apply { style = "-fx-padding: 12 12 7 12;" }
