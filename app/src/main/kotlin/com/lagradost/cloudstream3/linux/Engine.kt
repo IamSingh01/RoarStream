@@ -304,7 +304,7 @@ object Engine {
                 send(LinkEvent.Done(java.io.IOException("The downloaded file is missing")))
             } else {
                 send(LinkEvent.Link(OfflineApi.local(file)))
-                send(LinkEvent.Done())
+                send(LinkEvent.Done(null, timedOut = false))
             }
             return@channelFlow
         }
