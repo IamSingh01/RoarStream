@@ -127,8 +127,9 @@ object DownloadsUi {
                         Nav.window.showOverlay(DownloadChooser(api, r, p) { choice, link ->
                             if (link == null) Toasts.show("No downloadable source was found")
                             else ui.launch {
-                                runCatching { withContext(Dispatchers.IO) { manager.launch(link, choice, Playback.title(r, p, Engine.playables(r).size)) } }
-                                    .onSuccess { Toasts.show("Download request sent to ${manager.name}: ${link.name}") }
+                                val title = Playback.title(r, p, Engine.playables(r).size)
+                                runCatching { withContext(Dispatchers.IO) { manager.launch(link, choice, title) } }
+                                    .onSuccess { Toasts.show("Download request sent to ${manager.name}: $title") }
                                     .onFailure { Toasts.show("Couldn't send to ${manager.name}: ${it.message ?: it}") }
                             }
                         })
