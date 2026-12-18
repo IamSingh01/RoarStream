@@ -56,6 +56,8 @@ object PluginManager {
 
     val loaded = ConcurrentHashMap<String, LoadedPlugin>()
     val failures = ConcurrentHashMap<String, Throwable>()
+    @Volatile var installedTypesRefreshAttempted: Boolean = false
+        private set
 
     private val _progress = MutableStateFlow(LoadProgress(0, 0))
     val progress: StateFlow<LoadProgress> = _progress
@@ -89,6 +91,7 @@ object PluginManager {
 
     /** Refresh lightweight repository metadata for installed extensions without loading their code. */
     suspend fun refreshInstalledTypes(): Boolean {
+        installedTypesRefreshAttempted = true
         val current = installed()
         if (current.none { it.isOnline && it.tvTypes == null }) return false
         var changedMetadata = false
