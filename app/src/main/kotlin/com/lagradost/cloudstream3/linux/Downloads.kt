@@ -681,7 +681,8 @@ class OfflineApi(original: String) : MainAPI() {
     override suspend fun loadLinks(data: String, isCasting: Boolean, subtitleCallback: (SubtitleFile) -> Unit, callback: (ExtractorLink) -> Unit): Boolean {
         val item = Downloads.get(name, data) ?: return false
         val file = item.file?.let(::File)?.takeIf { it.isFile } ?: return false
-        // The file itself comes from Engine.links (a downloaded copy always plays first); add its subtitles.
+        // This provider is local-only: always return the saved file, never an online stream.
+        callback(OfflineApi.local(file))
         item.subtitles.map(::File).filter { it.isFile }.forEach { f ->
             subtitleCallback(newSubtitleFile(f.name.removePrefix(file.nameWithoutExtension).trim('.').substringBeforeLast('.').ifBlank { "Subtitles" }, f.toURI().toString()))
         }
