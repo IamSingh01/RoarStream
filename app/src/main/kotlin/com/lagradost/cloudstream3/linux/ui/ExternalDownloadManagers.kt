@@ -47,43 +47,27 @@ data class ExternalDownloadManager(
         val userAgent = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
         val cookie = headers.entries.firstOrNull { it.key.equals("Cookie", true) }?.value
 
-        val isStream = link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 ||
-            link.url.substringBefore('?').substringBefore('#').endsWith(".m3u8", true)
+        // All choices here are media links (direct video or HLS). XDM's /media -> /vid
+        // flow detects the media, builds its own task, and adds it to the visible download queue.
+        val tabId = "roarstream-${UUID.randomUUID()}"
+        val tabUrl = referer ?: link.url
+        val mediaPayload = JSONObject()
+            .put("url", link.url)
+            .put("requestHeaders", requestHeaders)
+            .put("referer", referer ?: JSONObject.NULL)
+            .put("userAgent", userAgent ?: JSONObject.NULL)
+            .put("cookie", cookie ?: JSONObject.NULL)
+            .put("tabId", tabId)
+            .put("tabUrl", tabUrl)
+            .put("tabTitle", title)
+            .put("resourceType", "media")
+        request("$base/media", "POST", mediaPayload.toString())
+            ?: throw IOException("XDM did not accept the media link")
 
-        if (isStream) {
-            // XDM's /media -> /vid path is its actual video-download flow. It parses the HLS
-            // master, exposes each quality in /sync, then /vid adds the selected one to its queue.
-            val tabId = "roarstream-${UUID.randomUUID()}"
-            val tabUrl = referer ?: link.url
-            val mediaPayload = JSONObject()
-                .put("url", link.url)
-                .put("requestHeaders", requestHeaders)
-                .put("referer", referer ?: JSONObject.NULL)
-                .put("userAgent", userAgent ?: JSONObject.NULL)
-                .put("cookie", cookie ?: JSONObject.NULL)
-                .put("tabId", tabId)
-                .put("tabUrl", tabUrl)
-                .put("tabTitle", title)
-                .put("resourceType", "media")
-            request("$base/media", "POST", mediaPayload.toString())
-                ?: throw IOException("XDM did not accept the stream")
-
-            val video = awaitDetectedVideo(base, tabId, choice?.maxHeight)
-            val pickPayload = JSONObject().put("vid", video.optString("id").toLong())
-            request("$base/vid", "POST", pickPayload.toString())
-                ?: throw IOException("XDM did not accept the selected stream")
-        } else {
-            // Ordinary files use XDM's normal New Download / queue integration.
-            val downloadPayload = JSONObject()
-                .put("url", link.url)
-                .put("requestHeaders", requestHeaders)
-                .put("referer", referer ?: JSONObject.NULL)
-                .put("tabUrl", referer ?: JSONObject.NULL)
-                .put("userAgent", userAgent ?: JSONObject.NULL)
-                .put("cookie", cookie ?: JSONObject.NULL)
-            request("$base/download", "POST", downloadPayload.toString())
-                ?: throw IOException("XDM did not accept the download")
-        }
+        val video = awaitDetectedVideo(base, tabId, choice?.maxHeight)
+        val pickPayload = JSONObject().put("vid", video.optString("id").toLong())
+        request("$base/vid", "POST", pickPayload.toString())
+            ?: throw IOException("XDM did not accept the selected media")
     }
 
     private fun headersJson(headers: Map<String, String>): JSONObject = JSONObject().apply {
