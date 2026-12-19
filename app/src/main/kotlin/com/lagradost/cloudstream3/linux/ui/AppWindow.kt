@@ -16,8 +16,12 @@ import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
 import javafx.scene.Node
+import javafx.scene.Parent
 import javafx.scene.Scene
 import javafx.scene.control.ProgressIndicator
+import javafx.scene.control.ScrollPane
+import javafx.scene.input.MouseButton
+import javafx.scene.input.MouseEvent
 import javafx.scene.effect.GaussianBlur
 import javafx.scene.image.Image
 import javafx.scene.image.ImageView
@@ -130,6 +134,53 @@ class AppWindow(val stage: Stage) : StackPane() {
     /** Each navbar tab owns its own detail/view-all navigation stack. */
     private val backStacks = mutableMapOf<Tab, ArrayDeque<Node>>()
     private var splash: Node? = null
+
+    /**
+     * A page can rebuild its rows in response to an action or a live data update.
+     * Keep every visible scroll position across that rebuild so a click never
+     * throws the user back to the beginning of a long page.
+     */
+    private data class ScrollPosition(val pane: ScrollPane, val horizontal: Double, val vertical: Double)
+    private var pressedScrollPositions: List<ScrollPosition> = emptyList()
+    private var playerScrollPositions: List<ScrollPosition> = emptyList()
+
+    private fun captureScrollPositions(): List<ScrollPosition> {
+        val found = mutableListOf<ScrollPosition>()
+        fun visit(node: Node) {
+            if (node is ScrollPane) found += ScrollPosition(node, node.hvalue, node.vvalue)
+            if (node is Parent) node.childrenUnmodifiable.forEach(::visit)
+        }
+        visit(this)
+        return found
+    }
+
+    private fun restoreScrollPositions(saved: List<ScrollPosition>) {
+        if (saved.isEmpty()) return
+        val current = mutableListOf<ScrollPane>()
+        fun visit(node: Node) {
+            if (node is ScrollPane) current += node
+            if (node is Parent) node.childrenUnmodifiable.forEach(::visit)
+        }
+        visit(this)
+        saved.forEachIndexed { index, position ->
+            // Prefer the original control. If a page recreated its ScrollPane, restore
+            // the corresponding pane in the same visible page hierarchy instead.
+            val pane = position.pane.takeIf { it.scene === scene } ?: current.getOrNull(index)
+            if (pane != null && pane.scene === scene) {
+                pane.hvalue = position.horizontal
+                pane.vvalue = position.vertical
+            }
+        }
+    }
+
+    private fun restoreScrollPositionsAfterLayout(saved: List<ScrollPosition>) {
+        Platform.runLater {
+            Platform.runLater {
+                restoreScrollPositions(saved)
+            }
+        }
+    }
+
     var currentTab = Tab.HOME
         private set
     private val backStack: ArrayDeque<Node>
@@ -159,6 +210,19 @@ class AppWindow(val stage: Stage) : StackPane() {
 
         applyTheme()
         Theme.onChange { applyTheme() }
+
+        // Buttons often trigger a list/page refresh. Snapshot the scroll panes on
+        // press and restore after the action and JavaFX layout have both completed.
+        // Dragging a scrollbar is intentionally excluded.
+        addEventFilter(MouseEvent.MOUSE_PRESSED) { e ->
+            if (e.button == MouseButton.PRIMARY) pressedScrollPositions = captureScrollPositions()
+        }
+        addEventFilter(MouseEvent.MOUSE_RELEASED) { e ->
+            if (e.button == MouseButton.PRIMARY && e.isStillSincePress) {
+                val saved = pressedScrollPositions
+                restoreScrollPositionsAfterLayout(saved)
+            }
+        }
 
         addEventFilter(KeyEvent.KEY_PRESSED) { e ->
             // Report a glitch: F12, or ⌘⇧R on a Mac (also over the player).
@@ -357,6 +421,9 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     /** While the player fills the window, hide everything else so JavaFX does no extra work. */
     fun enterPlayer(surface: Node) {
+        // Playback hides the page but must not lose its scroll position when the
+        // player closes, even if watch-progress callbacks refresh the page meanwhile.
+        playerScrollPositions = captureScrollPositions()
         layout.isVisible = false
         overlay.isVisible = false
         wallpaper.isVisible = false
@@ -380,6 +447,9 @@ class AppWindow(val stage: Stage) : StackPane() {
         val visible = backStack.lastOrNull() ?: page(currentTab)
         setContent(visible)
         if (visible !== pages[currentTab]) (visible as? Refreshable)?.onShow()
+        val saved = playerScrollPositions
+        playerScrollPositions = emptyList()
+        restoreScrollPositionsAfterLayout(saved)
     }
 
     fun startup(repoLink: String?) {
