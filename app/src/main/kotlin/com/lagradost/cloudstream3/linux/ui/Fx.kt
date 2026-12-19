@@ -13,6 +13,8 @@ import javafx.scene.control.Label
 import javafx.scene.control.ScrollPane
 import javafx.scene.control.Tooltip
 import javafx.scene.input.ScrollEvent
+import javafx.scene.input.KeyCode
+import javafx.scene.input.KeyEvent
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
 import javafx.scene.layout.Region
@@ -129,7 +131,97 @@ fun spacer(): Region = Region().apply { HBox.setHgrow(this, Priority.ALWAYS); VB
 fun Region.pad(top: Double, right: Double = top, bottom: Double = top, left: Double = right) =
     apply { padding = Insets(top, right, bottom, left) }
 
-fun <T : Node> T.onClick(action: () -> Unit): T = apply { setOnMouseClicked { if (it.button == javafx.scene.input.MouseButton.PRIMARY) action() } }
+/** Clickable rows also work with Enter/Space and can be reached by keyboard focus. */
+fun <T : Node> T.onClick(focusable: Boolean = true, action: () -> Unit): T = apply {
+    setOnMouseClicked { if (it.button == javafx.scene.input.MouseButton.PRIMARY) action() }
+    if (!focusable) return@apply
+    isFocusTraversable = true
+    if ("clickable" !in styleClass) styleClass += "clickable"
+    properties["onClick.action"] = action
+    if (properties.containsKey("onClick.keys")) return@apply
+    var armed: KeyCode? = null
+    val keys = javafx.event.EventHandler<KeyEvent> { e ->
+        if (e.target !== this || (e.code != KeyCode.ENTER && e.code != KeyCode.SPACE)) return@EventHandler
+        when (e.eventType) {
+            KeyEvent.KEY_PRESSED -> if (!e.isShortcutDown && !e.isAltDown) {
+                if (armed == null) armed = e.code
+                e.consume()
+            }
+            KeyEvent.KEY_RELEASED -> if (armed == e.code) {
+                armed = null
+                e.consume()
+                @Suppress("UNCHECKED_CAST")
+                (properties["onClick.action"] as? () -> Unit)?.invoke()
+            }
+        }
+    }
+    properties["onClick.keys"] = keys
+    addEventHandler(KeyEvent.KEY_PRESSED, keys)
+    addEventHandler(KeyEvent.KEY_RELEASED, keys)
+    focusedProperty().addListener { _, _, focused -> if (!focused) armed = null }
+}
+
+/** Whether [node] is [ancestor] or inside it. */
+fun isInside(node: Node?, ancestor: Node): Boolean =
+    generateSequence(node) { it.parent }.any { it === ancestor }
+
+/** Visible, enabled controls in JavaFX's natural depth-first tab order. */
+fun focusables(root: Node): List<Node> = buildList {
+    fun walk(node: Node) {
+        if (!node.isVisible || node.isDisabled) return
+        if (node.isFocusTraversable) add(node)
+        if (node is javafx.scene.Parent) node.childrenUnmodifiable.forEach(::walk)
+    }
+    walk(root)
+}
+
+/** Scrolls a focused node into view after directional navigation. */
+fun ScrollPane.reveal(node: Node) {
+    val contentNode = content ?: return
+    if (!isInside(node, contentNode)) return
+    val bounds = contentNode.sceneToLocal(node.localToScene(node.layoutBounds)) ?: return
+    val extraY = contentNode.layoutBounds.height - viewportBounds.height
+    if (extraY > 0) {
+        val top = vvalue * extraY
+        when {
+            bounds.minY < top -> vvalue = (bounds.minY / extraY).coerceIn(0.0, 1.0)
+            bounds.maxY > top + viewportBounds.height -> vvalue = ((bounds.maxY - viewportBounds.height) / extraY).coerceIn(0.0, 1.0)
+        }
+    }
+    val extraX = contentNode.layoutBounds.width - viewportBounds.width
+    if (extraX > 0) {
+        val left = hvalue * extraX
+        when {
+            bounds.minX < left -> hvalue = (bounds.minX / extraX).coerceIn(0.0, 1.0)
+            bounds.maxX > left + viewportBounds.width -> hvalue = ((bounds.maxX - viewportBounds.width) / extraX).coerceIn(0.0, 1.0)
+        }
+    }
+}
+
+/** Moves focus to the nearest visible control in the requested direction. */
+fun moveFocus(from: Node, code: KeyCode, scope: Node): Boolean {
+    val origin = from.localToScene(from.layoutBounds) ?: return false
+    fun gap(a1: Double, a2: Double, b1: Double, b2: Double) =
+        when { b1 > a2 -> b1 - a2; a1 > b2 -> a1 - b2; else -> 0.0 }
+    val next = focusables(scope).asSequence().filter { it !== from }.mapNotNull { node ->
+        val bounds = node.localToScene(node.layoutBounds) ?: return@mapNotNull null
+        val along = when (code) {
+            KeyCode.RIGHT -> bounds.minX - origin.maxX
+            KeyCode.LEFT -> origin.minX - bounds.maxX
+            KeyCode.DOWN -> bounds.minY - origin.maxY
+            KeyCode.UP -> origin.minY - bounds.maxY
+            else -> return false
+        }
+        if (along < -4.0) return@mapNotNull null
+        val across = if (code == KeyCode.LEFT || code == KeyCode.RIGHT)
+            gap(origin.minY, origin.maxY, bounds.minY, bounds.maxY)
+        else gap(origin.minX, origin.maxX, bounds.minX, bounds.maxX)
+        node to (along.coerceAtLeast(0.0) + across * 2.0)
+    }.minByOrNull { it.second }?.first ?: return false
+    next.requestFocus()
+    generateSequence(next.parent) { it.parent }.filterIsInstance<ScrollPane>().forEach { it.reveal(next) }
+    return true
+}
 
 fun animate(property: DoubleProperty, to: Double, millis: Double = 220.0) {
     Timeline(KeyFrame(Duration.millis(millis), KeyValue(property, to, Interpolator.EASE_BOTH))).play()
