@@ -611,15 +611,18 @@ class BuiltinPlayer(
     private fun kindFor(link: ExtractorLink): EngineKind {
         forcedEngine?.let { return it }
         pinnedEngine?.let { return it }
-        return when (com.lagradost.cloudstream3.linux.Settings.playerEngine) {
+        // Offline files are most reliable in mpv; VLC remains the fallback when mpv isn't bundled.
+        // Keep an explicit player-menu choice (pinnedEngine/forcedEngine above) respected.
+        val preferred = if (link.source == com.lagradost.cloudstream3.linux.OfflineApi.SOURCE && Mpv.available) {
+            EngineKind.MPV
+        } else when (com.lagradost.cloudstream3.linux.Settings.playerEngine) {
             "VLC" -> EngineKind.VLC
             else -> EngineKind.MPV
-        }.let {
-            when {
-                it == EngineKind.MPV && !Mpv.available && Vlc.factory != null -> EngineKind.VLC
-                it == EngineKind.VLC && Vlc.factory == null && Mpv.available -> EngineKind.MPV
-                else -> it
-            }
+        }
+        return when {
+            preferred == EngineKind.MPV && !Mpv.available && Vlc.factory != null -> EngineKind.VLC
+            preferred == EngineKind.VLC && Vlc.factory == null && Mpv.available -> EngineKind.MPV
+            else -> preferred
         }
     }
 
