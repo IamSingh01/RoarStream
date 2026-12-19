@@ -450,7 +450,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         setContent(visible)
         if (visible !== pages[currentTab]) (visible as? Refreshable)?.onShow()
         val saved = playerScrollPositions
-        playerScrollPositions = emptyList()
+        playerScrollPositions = null
         restoreScrollPositionsAfterLayout(saved)
     }
 
