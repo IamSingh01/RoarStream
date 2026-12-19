@@ -225,6 +225,30 @@ object Downloads {
         schedule()
     }
 
+    /** A failed transfer may have an expired source URL; retry from a clean file with fresh links. */
+    fun retry(id: String) {
+        val item = items[id] ?: return
+        if (item.state != State.FAILED) {
+            resume(id)
+            return
+        }
+        item.file?.let { path ->
+            File(path).delete()
+            File("$path.part").delete()
+            File("$path.parts").deleteRecursively()
+        }
+        item.subtitles.forEach { File(it).delete() }
+        update(id) {
+            if (it.state != State.FAILED) it else it.copy(
+                state = State.QUEUED, file = null, source = null, headers = emptyMap(),
+                hls = false, subtitles = emptyList(), bytes = 0, total = 0,
+                segmentsDone = 0, segments = 0, chunks = 0, chunksDone = "",
+                speed = 0, error = null, retried = false,
+            )
+        }
+        schedule()
+    }
+
     /** Stops it and deletes the file and its subtitles. */
     fun delete(id: String) {
         jobs.remove(id)?.cancel()
