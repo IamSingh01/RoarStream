@@ -1261,8 +1261,15 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             maxWidth = Region.USE_PREF_SIZE
         }
         private val timer = javafx.animation.Timeline(javafx.animation.KeyFrame(javafx.util.Duration.seconds(9.0), {
-            if (onScreen() && inView()) show(index + 1)
+            // Don't rotate while the user is hovering or interacting with a banner control.
+            // This avoids moving Play / More Info underneath the pointer or keyboard focus.
+            if (onScreen() && inView() && !isHover && !hasFocusedControl()) show(index + 1)
         })).apply { cycleCount = javafx.animation.Animation.INDEFINITE }
+
+        private fun hasFocusedControl(): Boolean {
+            val owner = scene?.focusOwner ?: return false
+            return generateSequence(owner) { it.parent }.any { it === this }
+        }
 
         /** Whether some of the banner is visible in the page (not scrolled away). */
         private fun inView(): Boolean {
@@ -1284,7 +1291,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         init {
             styleClass += "hero-full"
             // Tall, but leave room for the first row to peek in.
-            val height = Nav.window.heightProperty().map { (it.toDouble() * 0.74).coerceIn(500.0, 760.0) }
+            // Leave usable space for the first content row on shorter windows and high display scaling.
+            val height = Nav.window.heightProperty().map { (it.toDouble() * 0.74).coerceIn(390.0, 760.0) }
             minHeightProperty().bind(height); prefHeightProperty().bind(height); maxHeightProperty().bind(height)
             minWidth = 0.0
             // A soft mask: the banner itself fades out at the bottom, so it melts into any
@@ -1419,7 +1427,27 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 maxWidth = 680.0
                 isPickOnBounds = false
             }
-            val textLayer = StackPane(text).apply { alignment = Pos.BOTTOM_LEFT; pad(TopBar.HEIGHT + 20, 40.0, 128.0, 40.0); isPickOnBounds = false }
+            val textLayer = StackPane(text).apply {
+                alignment = Pos.BOTTOM_LEFT
+                pad(TopBar.HEIGHT + 20, 40.0, 96.0, 40.0)
+                isPickOnBounds = false
+            }
+            // On a short window (or 150% display scaling), keep the title and actions visible
+            // by progressively hiding secondary metadata instead of letting the buttons clip.
+            fun updateCompactLayout(availableHeight: Double) {
+                val compact = availableHeight < 560.0
+                val veryCompact = availableHeight < 470.0
+                rank.isVisible = !compact
+                rank.isManaged = !compact
+                plot?.let {
+                    it.isVisible = !veryCompact
+                    it.isManaged = !veryCompact
+                }
+                meta.isVisible = !veryCompact
+                meta.isManaged = !veryCompact
+            }
+            heightProperty().addListener { _, _, value -> updateCompactLayout(value.toDouble()) }
+            updateCompactLayout(height)
             layers += textLayer
             if (wide == null) {
                 // Without a wide picture, the poster stands on the right, as before.
