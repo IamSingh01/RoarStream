@@ -221,6 +221,11 @@ class ExtensionsPage : StackPane(), Refreshable {
         // Recompute the visible rows on each event so install, uninstall, update, failed-load
         // recovery and provider registration are reflected immediately, even while this page
         // remains open. renderGrid reuses cached cards whose state did not change.
+        com.lagradost.cloudstream3.linux.RepositoryManager.onChange {
+            // Repository add/remove/replace actions can originate in Settings or an extension.
+            // Reload this page's catalogue immediately; onShow remains a fallback for missed events.
+            ui.launch { refresh(force = true) }
+        }
         ui.launch {
             var lastInstalledState: List<Triple<String, Int, String>>? = null
             var lastProviderState: Map<String, Pair<List<String>, Boolean>> = emptyMap()
