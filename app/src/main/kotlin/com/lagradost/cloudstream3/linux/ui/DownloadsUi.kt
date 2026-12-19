@@ -163,7 +163,8 @@ object DownloadsUi {
         when (item.state) {
             State.DONE -> rows += Popover.row(icon(Icons.PLAY, 18.0), "Play downloaded copy") { play(item) }
             State.RUNNING, State.QUEUED -> rows += Popover.row(icon(Icons.PAUSE, 18.0), "Pause") { Downloads.pause(item.id) }
-            State.PAUSED, State.FAILED -> rows += Popover.row(icon(Icons.REFRESH, 18.0), if (item.state == State.FAILED) "Try again" else "Resume") { Downloads.resume(item.id) }
+            State.PAUSED -> rows += Popover.row(icon(Icons.REFRESH, 18.0), "Resume") { Downloads.resume(item.id) }
+            State.FAILED -> rows += Popover.row(icon(Icons.REFRESH, 18.0), "Try again") { Downloads.retry(item.id) }
         }
         rows += Popover.row(icon(Icons.FOLDER, 18.0), "Show in folder") { openFolder() }
         rows += Popover.row(icon(Icons.DELETE, 18.0), if (item.state == State.DONE) "Delete download" else "Cancel and delete") { Downloads.delete(item.id) }
@@ -248,7 +249,8 @@ object DownloadsUi {
             Downloads.get(item.id)?.let {
                 when (it.state) {
                     State.RUNNING, State.QUEUED -> Downloads.pause(it.id)
-                    State.PAUSED, State.FAILED -> Downloads.resume(it.id)
+                    State.PAUSED -> Downloads.resume(it.id)
+                    State.FAILED -> Downloads.retry(it.id)
                     State.DONE -> Unit
                 }
             }
