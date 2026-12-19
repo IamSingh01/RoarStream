@@ -1447,7 +1447,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 meta.isManaged = !veryCompact
             }
             heightProperty().addListener { _, _, value -> updateCompactLayout(value.toDouble()) }
-            updateCompactLayout(height)
+            updateCompactLayout(height.value)
             layers += textLayer
             if (wide == null) {
                 // Without a wide picture, the poster stands on the right, as before.
