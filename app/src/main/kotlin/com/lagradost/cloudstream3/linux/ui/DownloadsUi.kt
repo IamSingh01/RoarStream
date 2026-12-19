@@ -221,7 +221,9 @@ object DownloadsUi {
         }
 
         return VBox(28.0, head,
-            section("Downloading", list.filter { it.state != State.DONE }, "No active or pending downloads."),
+            section("Downloading", list.filter { it.state == State.RUNNING || it.state == State.QUEUED }, "No active downloads."),
+            section("Paused", list.filter { it.state == State.PAUSED }, "No paused downloads."),
+            section("Failed", list.filter { it.state == State.FAILED }, "No failed downloads."),
             section("Downloaded", list.filter { it.state == State.DONE }, "Completed downloads will appear here.")
         )
     }
