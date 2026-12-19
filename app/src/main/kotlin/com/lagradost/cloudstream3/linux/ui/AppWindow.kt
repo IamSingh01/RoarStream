@@ -122,6 +122,14 @@ interface TopBarActions {
  * pill, overlays (sheets, loading screen), toasts, the player surface, and the startup splash.
  */
 class AppWindow(val stage: Stage) : StackPane() {
+    private companion object {
+        val KEYBOARD: javafx.css.PseudoClass = javafx.css.PseudoClass.getPseudoClass("keyboard")
+        val ARROWS = setOf(KeyCode.UP, KeyCode.DOWN, KeyCode.LEFT, KeyCode.RIGHT)
+    }
+
+    /** True while keyboard or remote input is active; mouse and wheel input clear it. */
+    val keyboardInUse: Boolean get() = pseudoClassStates.contains(KEYBOARD)
+
     private val wallpaper = StackPane().apply { isMouseTransparent = true }
     private val content = StackPane()
     private val topBar = TopBar(this)
@@ -226,12 +234,26 @@ class AppWindow(val stage: Stage) : StackPane() {
             }
         }
 
+        addEventFilter(MouseEvent.MOUSE_PRESSED) { pseudoClassStateChanged(KEYBOARD, false) }
+        addEventFilter(javafx.scene.input.ScrollEvent.SCROLL) { pseudoClassStateChanged(KEYBOARD, false) }
         addEventFilter(KeyEvent.KEY_PRESSED) { e ->
+            pseudoClassStateChanged(KEYBOARD, true)
             // Report a glitch: F12, or ⌘⇧R on a Mac (also over the player).
             if (e.code == KeyCode.F12 || (Os.isMac && e.isMetaDown && e.isShiftDown && e.code == KeyCode.R)) {
                 GlitchWindow.report(stage); e.consume(); return@addEventFilter
             }
             (playerLayer.children.firstOrNull() as? PlayerKeys)?.let { it.handle(e); return@addEventFilter }
+            val focus = scene?.focusOwner
+            val plainArrow = e.code in ARROWS && !e.isShiftDown && !e.isShortcutDown && !e.isAltDown && !e.isControlDown
+            if (plainArrow && focus != null &&
+                ("clickable" in focus.styleClass || focus is javafx.scene.control.ButtonBase) &&
+                generateSequence(focus.parent) { it.parent }.any { it is ScrollPane }) {
+                val scope = overlay.children.lastOrNull() ?: content
+                if (moveFocus(focus, e.code, scope)) {
+                    e.consume()
+                    return@addEventFilter
+                }
+            }
             when {
                 Os.isMac && e.isMetaDown && !e.isShiftDown && e.code == KeyCode.R && currentTab == Tab.HOME -> {
                     (pages[Tab.HOME] as? HomePage)?.refresh()
