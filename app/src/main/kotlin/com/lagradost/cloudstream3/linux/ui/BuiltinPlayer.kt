@@ -662,6 +662,21 @@ class BuiltinPlayer(
             return
         }
         forcedEngine = null
+        // Last-resort fallback for a downloaded local file on macOS: hand it to IINA
+        // after both embedded engines have failed. Online sources stay in the normal
+        // source-fallback flow because they may require extractor headers.
+        if (com.lagradost.cloudstream3.linux.Os.isMac &&
+            current.source == com.lagradost.cloudstream3.linux.OfflineApi.SOURCE) {
+            val handedToIina = runCatching {
+                val process = ProcessBuilder("/usr/bin/open", "-a", "IINA", streamUrl(current)).start()
+                process.waitFor() == 0
+            }.getOrDefault(false)
+            if (handedToIina) {
+                Toasts.show("Built-in players couldn't play this download — opened it in IINA")
+                finish()
+                return
+            }
+        }
         failed += current.url
         val alternative = sources.ranked().firstOrNull { it.url !in failed }
         when {
