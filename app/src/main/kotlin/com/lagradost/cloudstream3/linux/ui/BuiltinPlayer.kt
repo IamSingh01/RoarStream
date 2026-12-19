@@ -61,6 +61,9 @@ import kotlin.math.abs
 /** A running player the rest of the app can stop. */
 interface ActivePlayer {
     fun quit(then: (() -> Unit)? = null)
+
+    /** The app is closing: persist the last playback position before the process exits. */
+    fun quitForExit()
 }
 
 /** A full-window player that wants every key press, whatever node has focus. */
@@ -113,6 +116,8 @@ class BuiltinPlayer(
     private var muted = false
     private var leaving: (() -> Unit)? = null
     private var finished = false
+    /** The process is closing; do not defer the final resume-position write to a coroutine. */
+    private var exiting = false
     private val failed = mutableSetOf<String>()
     private var retryWhenAvailable = false
     /** Position to restore after a source switch, applied once the new source can seek. */
@@ -445,6 +450,11 @@ class BuiltinPlayer(
         return url to options
     }
 
+    override fun quitForExit() {
+        exiting = true
+        quit()
+    }
+
     override fun quit(then: (() -> Unit)?) {
         if (finished) return
         com.lagradost.cloudstream3.linux.Glitch.playing = null
@@ -492,7 +502,8 @@ class BuiltinPlayer(
         if (duration <= 0 || position < 60_000 || response.type == com.lagradost.cloudstream3.TvType.Live) return
         val entry = WatchEntry(api.name, response.url, response.name, response.posterUrl, playable.data,
             if (all.size > 1) playable.label else null, position / 1000.0, duration / 1000.0, System.currentTimeMillis())
-        ui.launch(Dispatchers.IO) { Library.record(entry) }
+        if (exiting) runCatching { Library.record(entry) }
+        else ui.launch(Dispatchers.IO) { Library.record(entry) }
     }
 
     // ---------- VLC events (arrive on VLC's threads) ----------
