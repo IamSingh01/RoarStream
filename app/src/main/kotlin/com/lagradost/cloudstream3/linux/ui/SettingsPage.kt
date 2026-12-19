@@ -42,8 +42,8 @@ class SettingsPage : StackPane(), Refreshable {
     private data class Category(val id: String, val title: String, val icon: String, val build: () -> List<Node>)
 
     private val categories = listOf(
-        Category("extensions", "Extensions", Icons.EXTENSION) { extensions().take(1) },
-        Category("providers", "Providers", Icons.NETWORK) { extensions().drop(1).take(1) },
+        Category("extensions", "Extensions", Icons.EXTENSION, ::extensionSettings),
+        Category("providers", "Providers", Icons.NETWORK, ::providers),
         Category("profiles", "Profiles", Icons.PEOPLE, ::profiles),
         Category("appearance", "Appearance", Icons.PALETTE, ::appearance),
         Category("playback", "Playback", Icons.PLAY_CIRCLE, ::playback),
@@ -146,51 +146,75 @@ class SettingsPage : StackPane(), Refreshable {
 
     // ---------- Extensions & providers ----------
 
-    // Mirrors Stream Goat upstream's Extensions and Providers settings sections.
-    private fun extensions(): List<Node> = listOf(
+    private fun extensionSettings(): List<Node> = listOf(
         section("Extension updates",
-            row("Manage extensions", "Repositories, installing, updating and removing extensions.",
-                button("Open", Icons.EXTENSION, "btn-accent", "btn-small") { Nav.window.show(Tab.EXTENSIONS) }),
-            row("Update extensions automatically", "When the app starts.",
-                Switch(Settings.autoUpdateExtensions) { Settings.autoUpdateExtensions = it }),
-            row("Install new extensions automatically", "Every extension of your repositories that isn't installed yet (in your languages), when the app starts.",
-                Switch(Settings.autoInstallExtensions) { Settings.autoInstallExtensions = it }),
-            row("Translated extensions", "Android extensions are converted for ${com.lagradost.cloudstream3.linux.Os.name} once and cached. Clearing forces a fresh conversion on next start.",
-                button("Clear", Icons.DELETE, "btn-ghost", "btn-small") {
-                    StorageInfo.clear(File(com.lagradost.cloudstream3.linux.Platform.context.getCacheDir(), "translated"))
-                    Toasts.show("Cleared — restart to re-translate")
+            row("Manage extensions", "Add repositories, browse available extensions, install, update or remove them.",
+                button("Open extensions", Icons.EXTENSION, "btn-accent", "btn-small") {
+                    Nav.window.show(Tab.EXTENSIONS)
                 }),
-        ),
-        section("Extension languages",
-            row("Extension languages", "Only extensions in these languages show on Home and in Search. None picked = all.", multiChips(
-                (Engine.allProviders().filter { it !is StremioApi }.mapNotNull { runCatching { (it.lang as String?)?.trim()?.lowercase() }.getOrNull()?.takeIf { l -> l.isNotEmpty() } } + listOf("en", "hi")).distinct().sortedBy { langName(it) },
-                ::langName, { Settings.extensionLanguages }) { Settings.extensionLanguages = it }),
-            row("Preferred media", "Only extensions that offer these types show. None picked = everything.", multiChips(
-                listOf("Movie", "TvSeries", "Anime", "AsianDrama", "Cartoon", "Documentary", "Live"),
-                { mediaLabels[it] ?: it },
-                { Settings.mediaTypes }) { Settings.mediaTypes = it }),
+            row("Update extensions automatically", "Check installed extensions for updates when the app starts.",
+                Switch(Settings.autoUpdateExtensions) { Settings.autoUpdateExtensions = it }),
+            row("Install new extensions automatically", "Install new extensions from your repositories at startup, based on your selected provider languages.",
+                Switch(Settings.autoInstallExtensions) { Settings.autoInstallExtensions = it }),
         ),
     )
 
-    /** Toggle chips over [options] for a set setting; picking none means "all". */
-    private fun multiChips(options: List<String>, label: (String) -> String, get: () -> Set<String>, set: (Set<String>) -> Unit): Node {
-        val box = FlowPane(6.0, 6.0).apply { maxWidth = 460.0 }
+    private fun providers(): List<Node> = listOf(
+        section("Provider languages",
+            row("Languages", "Only providers in these languages appear on Home and in Search. Leave all unselected to show every language.",
+                multiChips(
+                    (Engine.allProviders().filter { it !is StremioApi }
+                        .mapNotNull { runCatching { (it.lang as String?)?.trim()?.lowercase() }.getOrNull()?.takeIf(String::isNotEmpty) } +
+                        listOf("en", "hi")).distinct().sortedBy(::langName),
+                    ::langName,
+                    { Settings.extensionLanguages },
+                    { Settings.extensionLanguages = it },
+                )),
+        ),
+        section("Preferred media",
+            row("Media types", "Limit providers to the kinds of content you watch. Leave all unselected to show every type.",
+                multiChips(
+                    listOf("Movie", "TvSeries", "Anime", "AsianDrama", "Cartoon", "Documentary", "Live"),
+                    { type -> when (type) {
+                        "TvSeries" -> "TV series"
+                        "AsianDrama" -> "Asian drama"
+                        else -> type
+                    } },
+                    { Settings.mediaTypes },
+                    { Settings.mediaTypes = it },
+                )),
+        ),
+    )
+
+    /** Toggle chips; leaving every option unselected means no filtering. */
+    private fun multiChips(
+        options: List<String>,
+        displayName: (String) -> String,
+        selected: () -> Set<String>,
+        update: (Set<String>) -> Unit,
+    ): Node {
+        val chips = FlowPane(6.0, 6.0).apply { maxWidth = 520.0 }
         fun render() {
-            val now = get()
-            box.children.setAll(options.map { o ->
-                label(label(o), "chip").apply {
+            val active = selected()
+            chips.children.setAll(options.map { option ->
+                label(displayName(option), "chip").apply {
                     minWidth = Region.USE_PREF_SIZE
-                    if (o in now) styleClass += "selected"
-                    onClick { set(if (o in get()) get() - o else get() + o); render() }
+                    if (option in active) styleClass += "selected"
+                    onClick {
+                        val current = selected()
+                        update(if (option in current) current - option else current + option)
+                        render()
+                    }
                 }
             })
         }
         render()
-        return box
+        return chips
     }
 
-    private fun langName(code: String) = runCatching { java.util.Locale(code).getDisplayLanguage(java.util.Locale.ENGLISH) }.getOrNull()
-        ?.takeIf { it.isNotBlank() && it != code } ?: code.uppercase()
+    private fun langName(code: String): String =
+        runCatching { java.util.Locale(code).getDisplayLanguage(java.util.Locale.ENGLISH) }
+            .getOrNull()?.takeIf { it.isNotBlank() && it != code } ?: code.uppercase()
 
     // ---------- building blocks ----------
 
