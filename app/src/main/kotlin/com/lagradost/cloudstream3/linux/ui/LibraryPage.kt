@@ -15,15 +15,16 @@ import java.time.format.DateTimeFormatter
 class LibraryPage : StackPane(), Refreshable {
     private val tabs = ChipGroup { render() }
     private val body = VBox(20.0)
+    private val scroll = pageScroll(vbox(22.0, label("Library", "h2"), tabs, body).pad(22.0, 36.0, 40.0, 36.0))
 
     init {
         tabs.setItems(listOf("Continue Watching", "My list", "History", "Downloads"))
-        children += pageScroll(vbox(22.0, label("Library", "h2"), tabs, body).pad(22.0, 36.0, 40.0, 36.0))
+        children += scroll
         Library.onChange { ui.launch { if (scene != null) render() } }
         // Rows update their progress in place. Rebuild the tab only when an item is added,
         // removed, or crosses the completed boundary so it can move to the Downloaded section.
         var downloadLayout = com.lagradost.cloudstream3.linux.Downloads.all()
-            .joinToString("|") { "${it.id}:${it.state == com.lagradost.cloudstream3.linux.Downloads.State.DONE}" }
+            .joinToString("|") { "${it.id}:${it.state}" }
         com.lagradost.cloudstream3.linux.Downloads.onChange {
             javafx.application.Platform.runLater {
                 val next = com.lagradost.cloudstream3.linux.Downloads.all()
@@ -42,12 +43,20 @@ class LibraryPage : StackPane(), Refreshable {
     }
 
     private fun render() {
+        val offset = scroll.vvalue
         body.children.setAll(when (tabs.selected) {
             0 -> continueWatching()
             1 -> bookmarks()
             2 -> history()
             else -> DownloadsUi.page()
         })
+        javafx.application.Platform.runLater {
+            if (scroll.scene != null) {
+                scroll.applyCss()
+                scroll.layout()
+                scroll.vvalue = offset
+            }
+        }
     }
 
     private fun continueWatching(): Node {
