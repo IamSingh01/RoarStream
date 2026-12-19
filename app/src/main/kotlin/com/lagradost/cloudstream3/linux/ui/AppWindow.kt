@@ -142,6 +142,19 @@ class AppWindow(val stage: Stage) : StackPane() {
     /** Each navbar tab owns its own detail/view-all navigation stack. */
     private val backStacks = mutableMapOf<Tab, ArrayDeque<Node>>()
     private var splash: Node? = null
+    private val pageFocus = java.util.WeakHashMap<Node, Node>()
+
+    private fun savePageFocus(page: Node?) {
+        val owner = scene?.focusOwner ?: return
+        if (page != null && isInside(owner, page)) pageFocus[page] = owner
+    }
+
+    private fun restorePageFocus(page: Node?) {
+        val target = page?.let { pageFocus[it] } ?: return
+        Platform.runLater {
+            if (target.scene === scene && target.isVisible && !target.isDisabled) target.requestFocus()
+        }
+    }
 
     /**
      * A page can rebuild its rows in response to an action or a live data update.
@@ -341,8 +354,10 @@ class AppWindow(val stage: Stage) : StackPane() {
         val node = targetStack.lastOrNull() ?: page(tab)
         if (tab == currentTab && content.children.firstOrNull() === node) return
 
+        savePageFocus(content.children.firstOrNull())
         currentTab = tab
         setContent(node)
+        restorePageFocus(node)
 
         // Root pages still need their visibility hook (notably Home's initial/revisit render).
         // Retained sub-pages are already alive; calling onShow on DetailsPage would rebuild
@@ -415,6 +430,7 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     /** Opens a sub-page (details, view-all) on top of the current tab. */
     fun push(node: Node) {
+        savePageFocus(backStack.lastOrNull() ?: pages[currentTab])
         backStack.addLast(node)
         setContent(node)
         node.opacity = 0.0
@@ -427,6 +443,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         val node = backStack.lastOrNull() ?: page(currentTab)
         setContent(node)
         if (node !== pages[currentTab]) (node as? Refreshable)?.onShow()
+        restorePageFocus(node)
         return true
     }
 
@@ -491,6 +508,7 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     /** While the player fills the window, hide everything else so JavaFX does no extra work. */
     fun enterPlayer(surface: Node) {
+        savePageFocus(backStack.lastOrNull() ?: pages[currentTab])
         // Playback hides the page but must not lose its scroll position when the
         // player closes, even if watch-progress callbacks refresh the page meanwhile.
         playerScrollPositions = captureScrollPositions()
@@ -517,6 +535,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         val visible = backStack.lastOrNull() ?: page(currentTab)
         setContent(visible)
         if (visible !== pages[currentTab]) (visible as? Refreshable)?.onShow()
+        restorePageFocus(visible)
         val saved = playerScrollPositions
         playerScrollPositions = null
         restoreScrollPositionsAfterLayout(saved)
