@@ -611,10 +611,11 @@ class BuiltinPlayer(
     private fun kindFor(link: ExtractorLink): EngineKind {
         forcedEngine?.let { return it }
         pinnedEngine?.let { return it }
-        // Offline files are most reliable in mpv; VLC remains the fallback when mpv isn't bundled.
-        // Keep an explicit player-menu choice (pinnedEngine/forcedEngine above) respected.
-        val preferred = if (link.source == com.lagradost.cloudstream3.linux.OfflineApi.SOURCE && Mpv.available) {
-            EngineKind.MPV
+        // Prefer the embedded VLC engine for downloaded local files: it has mature local-file
+        // demuxing and codec support. MPV is the in-app fallback if VLC cannot open the file.
+        // Keep explicit player-menu choices (pinnedEngine/forcedEngine above) respected.
+        val preferred = if (link.source == com.lagradost.cloudstream3.linux.OfflineApi.SOURCE && Vlc.factory != null) {
+            EngineKind.VLC
         } else when (com.lagradost.cloudstream3.linux.Settings.playerEngine) {
             "VLC" -> EngineKind.VLC
             else -> EngineKind.MPV
@@ -662,21 +663,8 @@ class BuiltinPlayer(
             return
         }
         forcedEngine = null
-        // Last-resort fallback for a downloaded local file on macOS: hand it to IINA
-        // after both embedded engines have failed. Online sources stay in the normal
-        // source-fallback flow because they may require extractor headers.
-        if (com.lagradost.cloudstream3.linux.Os.isMac &&
-            current.source == com.lagradost.cloudstream3.linux.OfflineApi.SOURCE) {
-            val handedToIina = runCatching {
-                val process = ProcessBuilder("/usr/bin/open", "-a", "IINA", streamUrl(current)).start()
-                process.waitFor() == 0
-            }.getOrDefault(false)
-            if (handedToIina) {
-                Toasts.show("Built-in players couldn't play this download — opened it in IINA")
-                finish()
-                return
-            }
-        }
+        // Keep downloaded playback inside RoarStream. IINA remains available as an explicit
+        // user action in the player menu, but must never replace the embedded-player fallback.
         failed += current.url
         val alternative = sources.ranked().firstOrNull { it.url !in failed }
         when {
