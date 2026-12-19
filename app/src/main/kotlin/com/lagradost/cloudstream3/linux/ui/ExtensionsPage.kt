@@ -222,32 +222,38 @@ class ExtensionsPage : StackPane(), Refreshable {
         // recovery and provider registration are reflected immediately, even while this page
         // remains open. renderGrid reuses cached cards whose state did not change.
         ui.launch {
-            var lastVisibleState: List<Any>? = null
+            var lastInstalledState: List<Triple<String, Int, String>>? = null
+            var lastProviderState: Map<String, Pair<List<String>, Boolean>> = emptyMap()
             PluginManager.version.collect {
                 val installedNow = PluginManager.installed()
                 val installedState = installedNow
                     .map { Triple(it.internalName, it.version, it.filePath) }
                     .sortedBy { it.first }
-                val providerState = installedNow.map { data ->
+                val providerState = installedNow.associate { data ->
                     val plugin = PluginManager.loaded.values.firstOrNull {
                         it.data.internalName.equals(data.internalName, ignoreCase = true)
                     }
-                    listOf(
-                        data.internalName,
-                        plugin?.providers?.map { it.name }?.sorted().orEmpty(),
-                        PluginManager.failures.containsKey(data.internalName),
+                    data.internalName to (
+                        plugin?.providers?.map { it.name }?.sorted().orEmpty() to
+                            PluginManager.failures.containsKey(data.internalName)
                     )
-                }.sortedBy { it.first().toString() }
-                val visibleState = listOf(installedState, providerState)
+                }
+                val installedChanged = lastInstalledState != null && lastInstalledState != installedState
+                val changedProviders = (lastProviderState.keys + providerState.keys).filter { key ->
+                    lastProviderState[key] != providerState[key]
+                }
+                // Invalidate only extensions whose provider/load state changed. Unchanged cards
+                // (and their in-flight icon downloads) remain alive while the list is reconciled.
+                changedProviders.forEach(::invalidateCards)
+                if (installedChanged || changedProviders.isNotEmpty()) {
+                    applyFilter(resetPage = false, preserveScroll = true)
+                }
+                lastInstalledState = installedState
+                lastProviderState = providerState
+
                 val installedCount = installedNow.size
                 val loadedCount = Engine.allProviders().size
                 val failures = PluginManager.failures.size
-
-                if (lastVisibleState != visibleState) {
-                    applyFilter(resetPage = false, preserveScroll = true)
-                    lastVisibleState = visibleState
-                }
-
                 if (!loadingRepos) {
                     stats.text = "${available.size} available · ${installedCount} installed · ${loadedCount} providers loaded" +
                         (failures.takeIf { it > 0 }?.let { " · ${it} failed" } ?: "")
