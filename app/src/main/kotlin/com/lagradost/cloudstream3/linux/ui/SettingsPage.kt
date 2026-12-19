@@ -3,6 +3,7 @@ package com.lagradost.cloudstream3.linux.ui
 import com.lagradost.cloudstream3.linux.Os
 import com.lagradost.cloudstream3.linux.AppDirs
 import com.lagradost.cloudstream3.linux.DnsProvider
+import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.LiveTv
 import com.lagradost.cloudstream3.linux.Metadata
 import com.lagradost.cloudstream3.linux.StremioApi
@@ -41,6 +42,8 @@ class SettingsPage : StackPane(), Refreshable {
     private data class Category(val id: String, val title: String, val icon: String, val build: () -> List<Node>)
 
     private val categories = listOf(
+        Category("extensions", "Extensions", Icons.EXTENSION, ::extensionSettings),
+        Category("providers", "Providers", Icons.NETWORK, ::providers),
         Category("profiles", "Profiles", Icons.PEOPLE, ::profiles),
         Category("appearance", "Appearance", Icons.PALETTE, ::appearance),
         Category("playback", "Playback", Icons.PLAY_CIRCLE, ::playback),
@@ -140,6 +143,78 @@ class SettingsPage : StackPane(), Refreshable {
             }.toTypedArray()).apply { styleClass += "card"; pad(6.0) },
         ))
     }
+
+    // ---------- Extensions & providers ----------
+
+    private fun extensionSettings(): List<Node> = listOf(
+        section("Extension updates",
+            row("Manage extensions", "Add repositories, browse available extensions, install, update or remove them.",
+                button("Open extensions", Icons.EXTENSION, "btn-accent", "btn-small") {
+                    Nav.window.show(Tab.EXTENSIONS)
+                }),
+            row("Update extensions automatically", "Check installed extensions for updates when the app starts.",
+                Switch(Settings.autoUpdateExtensions) { Settings.autoUpdateExtensions = it }),
+            row("Install new extensions automatically", "Install new extensions from your repositories at startup, based on your selected provider languages.",
+                Switch(Settings.autoInstallExtensions) { Settings.autoInstallExtensions = it }),
+        ),
+    )
+
+    private fun providers(): List<Node> = listOf(
+        section("Provider languages",
+            row("Languages", "Only providers in these languages appear on Home and in Search. Leave all unselected to show every language.",
+                multiChips(
+                    (Engine.allProviders().filter { it !is StremioApi }
+                        .mapNotNull { runCatching { (it.lang as String?)?.trim()?.lowercase() }.getOrNull()?.takeIf(String::isNotEmpty) } +
+                        listOf("en", "hi")).distinct().sortedBy(::langName),
+                    ::langName,
+                    { Settings.extensionLanguages },
+                    { Settings.extensionLanguages = it },
+                )),
+        ),
+        section("Preferred media",
+            row("Media types", "Limit providers to the kinds of content you watch. Leave all unselected to show every type.",
+                multiChips(
+                    listOf("Movie", "TvSeries", "Anime", "AsianDrama", "Cartoon", "Documentary", "Live"),
+                    { type -> when (type) {
+                        "TvSeries" -> "TV series"
+                        "AsianDrama" -> "Asian drama"
+                        else -> type
+                    } },
+                    { Settings.mediaTypes },
+                    { Settings.mediaTypes = it },
+                )),
+        ),
+    )
+
+    /** Toggle chips; leaving every option unselected means no filtering. */
+    private fun multiChips(
+        options: List<String>,
+        displayName: (String) -> String,
+        selected: () -> Set<String>,
+        update: (Set<String>) -> Unit,
+    ): Node {
+        val chips = FlowPane(6.0, 6.0).apply { maxWidth = 520.0 }
+        fun render() {
+            val active = selected()
+            chips.children.setAll(options.map { option ->
+                label(displayName(option), "chip").apply {
+                    minWidth = Region.USE_PREF_SIZE
+                    if (option in active) styleClass += "selected"
+                    onClick {
+                        val current = selected()
+                        update(if (option in current) current - option else current + option)
+                        render()
+                    }
+                }
+            })
+        }
+        render()
+        return chips
+    }
+
+    private fun langName(code: String): String =
+        runCatching { java.util.Locale(code).getDisplayLanguage(java.util.Locale.ENGLISH) }
+            .getOrNull()?.takeIf { it.isNotBlank() && it != code } ?: code.uppercase()
 
     // ---------- building blocks ----------
 
