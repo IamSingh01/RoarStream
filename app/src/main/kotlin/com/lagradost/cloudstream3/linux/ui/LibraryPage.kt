@@ -28,7 +28,7 @@ class LibraryPage : StackPane(), Refreshable {
         com.lagradost.cloudstream3.linux.Downloads.onChange {
             javafx.application.Platform.runLater {
                 val next = com.lagradost.cloudstream3.linux.Downloads.all()
-                    .joinToString("|") { "${it.id}:${it.state == com.lagradost.cloudstream3.linux.Downloads.State.DONE}" }
+                    .joinToString("|") { "${it.id}:${it.state}" }
                 if (next != downloadLayout) {
                     downloadLayout = next
                     if (scene != null && tabs.selected == 3) render()
