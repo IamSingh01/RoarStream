@@ -100,6 +100,14 @@ object Downloads {
     private val jobs = ConcurrentHashMap<String, Job>()
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val stateFile get() = File(AppDirs.data, "downloads.json")
+    /** Downloads can legitimately have long gaps on slow hosts; keep this separate from UI/API request timeouts. */
+    private val downloadClient by lazy {
+        app.baseClient.newBuilder()
+            .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .build()
+    }
     @Volatile private var loaded = false
     @Volatile private var lastSave = 0L
 
@@ -323,7 +331,7 @@ object Downloads {
         headers.forEach { (k, v) -> b.header(k, v) }
         if (headers.keys.none { it.equals("user-agent", true) }) b.header("User-Agent", USER_AGENT)
         range?.let { b.header("Range", it) }
-        return app.baseClient.newCall(b.build()).execute()
+        return downloadClient.newCall(b.build()).execute()
     }
 
     /** One connection (servers that don't send parts of a file, or small files). */
