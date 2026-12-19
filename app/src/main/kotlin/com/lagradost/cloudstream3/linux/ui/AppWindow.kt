@@ -260,6 +260,9 @@ class AppWindow(val stage: Stage) : StackPane() {
                     e.consume()
                 }
                 e.code == KeyCode.ESCAPE -> { if (closeOverlay() || back()) e.consume() }
+                e.code == KeyCode.TAB && overlay.children.isNotEmpty() && scene?.focusOwner !is javafx.scene.control.TextArea -> {
+                    if (tabInOverlay(e.isShiftDown)) e.consume()
+                }
                 e.code == KeyCode.F11 || (Os.isMac && e.code == KeyCode.F && e.isControlDown && e.isMetaDown) ->
                     { stage.isFullScreen = !stage.isFullScreen; e.consume() }
                 e.code == KeyCode.LEFT && e.isAltDown -> { back(); e.consume() }
@@ -427,9 +430,40 @@ class AppWindow(val stage: Stage) : StackPane() {
         return true
     }
 
+    private var focusBeforeOverlay: Node? = null
+    private var selectionBeforeOverlay: Pair<Int, Int>? = null
+
     fun showOverlay(node: Node) {
         overlay.children.lastOrNull()?.let { (it as? Disposable)?.dispose() }
+        if (overlay.children.isEmpty()) {
+            focusBeforeOverlay = scene?.focusOwner?.takeIf { !isInside(it, overlay) }
+            selectionBeforeOverlay = (focusBeforeOverlay as? javafx.scene.control.TextInputControl)?.let {
+                it.anchor to it.caretPosition
+            }
+        }
         overlay.children.setAll(node)
+        // Move keyboard focus into the newly opened sheet. Prefer an actionable control,
+        // but don't automatically focus a text box and select/replace its contents.
+        node.applyCss()
+        val controls = focusables(node)
+        (controls.firstOrNull { it !is javafx.scene.control.TextInputControl } ?: controls.firstOrNull())?.requestFocus()
+    }
+
+    private fun tabInOverlay(backwards: Boolean): Boolean {
+        val top = overlay.children.lastOrNull() ?: return false
+        val controls = focusables(top)
+        if (controls.isEmpty()) return false
+        val current = controls.indexOf(scene?.focusOwner)
+        val target = when {
+            current < 0 -> if (backwards) controls.last() else controls.first()
+            backwards && current == 0 -> controls.last()
+            !backwards && current == controls.lastIndex -> controls.first()
+            backwards -> controls[current - 1]
+            else -> controls[current + 1]
+        }
+        target.requestFocus()
+        generateSequence(target.parent) { it.parent }.filterIsInstance<ScrollPane>().forEach { it.reveal(target) }
+        return true
     }
 
     fun isTopOverlay(node: Node) = overlay.children.lastOrNull() === node
@@ -440,6 +474,18 @@ class AppWindow(val stage: Stage) : StackPane() {
         if (!force && (top as? Blocking)?.blocking == true) return true
         (top as? Disposable)?.dispose()
         overlay.children.clear()
+        focusBeforeOverlay?.takeIf { it.scene === scene && !it.isDisabled }?.let { previous ->
+            previous.requestFocus()
+            val selection = selectionBeforeOverlay
+            if (previous is javafx.scene.control.TextInputControl && selection != null) Platform.runLater {
+                if (previous.isFocused) previous.selectRange(
+                    selection.first.coerceAtMost(previous.length),
+                    selection.second.coerceAtMost(previous.length),
+                )
+            }
+        }
+        focusBeforeOverlay = null
+        selectionBeforeOverlay = null
         return true
     }
 
