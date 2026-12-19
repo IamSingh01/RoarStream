@@ -68,6 +68,18 @@ object RepositoryManager {
     private val GH_REGEX = Regex("^https://raw.githubusercontent.com/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)/(.*)$")
 
     private val prefs get() = Platform.context.getSharedPrefs()
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    /** Repository changes are observed by the Extensions screen without requiring it to be reopened. */
+    fun onChange(listener: () -> Unit): () -> Unit {
+        listeners += listener
+        return { listeners -= listener }
+    }
+
+    private fun changed() {
+        listeners.forEach { listener -> runCatching { listener() } }
+        PluginManager.bumpVersion()
+    }
 
     fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -164,6 +176,7 @@ object RepositoryManager {
         val current = getRepositories()
         if (current.any { it.url == data.url }) return false
         saveRepositories(current + data)
+        changed()
         true
     }
 
@@ -178,6 +191,7 @@ object RepositoryManager {
             if (index == -1) current += data else current[index] = data
             saveRepositories(current)
         }
+        changed()
         return data
     }
 
@@ -185,6 +199,7 @@ object RepositoryManager {
         synchronized(this) { saveRepositories(getRepositories().filter { it.url != url }) }
         PluginManager.installed().filter { it.repositoryUrl == url }.forEach { PluginManager.uninstall(it.internalName) }
         File(extensionsDir, sanitizedFileName(url)).deleteRecursively()
+        changed()
     }
 
     val extensionsDir get() = File(Platform.context.getFilesDir(), ONLINE_PLUGINS_FOLDER)
