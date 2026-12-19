@@ -526,15 +526,33 @@ object Nav {
         window.push(DetailsPage(api, item.url, item.name, item.posterUrl, item.posterHeaders))
 
     fun open(apiName: String, url: String, name: String, poster: String?) {
-        // Library/history entries can belong to providers hidden by the current
-        // Home/search filters (language or preferred media type). Resolve against
-        // every actually loaded provider; DetailsPage still applies title/profile rules.
-        val api = Engine.allProviders().firstOrNull { it.name.equals(apiName, ignoreCase = true) }
-        if (api == null) {
-            Toasts.show("The \"$apiName\" extension is not currently loaded. Check Extensions and reload it if needed.")
+        // Resolve against every loaded provider, not only the current Home/search filters.
+        Engine.allProviders().firstOrNull { it.name.equals(apiName, ignoreCase = true) }?.let { api ->
+            window.push(DetailsPage(api, url, name, poster, null))
             return
         }
-        window.push(DetailsPage(api, url, name, poster, null))
+
+        // A history entry can be restored before its extension has finished loading.
+        // Load that installed extension on demand instead of failing the click.
+        val installed = PluginManager.installed().firstOrNull {
+            it.internalName.equals(apiName, ignoreCase = true) ||
+                it.name?.equals(apiName, ignoreCase = true) == true
+        }
+        if (installed == null) {
+            Toasts.show("The \"$apiName\" extension is not installed.")
+            return
+        }
+        Toasts.show("Loading $apiName…")
+        ui.launch {
+            runCatching { PluginManager.ensureLoaded(installed.internalName) }
+                .onSuccess { plugin ->
+                    val api = plugin.providers.firstOrNull { it.name.equals(apiName, ignoreCase = true) }
+                        ?: Engine.allProviders().firstOrNull { it.name.equals(apiName, ignoreCase = true) }
+                    if (api != null) window.push(DetailsPage(api, url, name, poster, null))
+                    else Toasts.show("$apiName loaded, but its title provider was not registered.")
+                }
+                .onFailure { Toasts.show("Couldn't load $apiName: ${it.message ?: it}") }
+        }
     }
 }
 
