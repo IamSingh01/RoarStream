@@ -20,7 +20,13 @@ class LibraryPage : StackPane(), Refreshable {
     init {
         tabs.setItems(listOf("Continue Watching", "My list", "History", "Downloads"))
         children += scroll
-        Library.onChange { ui.launch { if (scene != null) render() } }
+        Library.onChange {
+            ui.launch {
+                // Watch progress changes frequently during playback. Rebuilding the page underneath
+                // the player needlessly resets its scroll position; Downloads has its own listener.
+                if (scene != null && Playback.active == null && tabs.selected != 3) render()
+            }
+        }
         // Rows update their progress in place. Rebuild the tab only when an item is added,
         // removed, or crosses the completed boundary so it can move to the Downloaded section.
         var downloadLayout = com.lagradost.cloudstream3.linux.Downloads.all()
