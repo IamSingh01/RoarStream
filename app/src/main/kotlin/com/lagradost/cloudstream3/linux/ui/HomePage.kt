@@ -464,8 +464,22 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             pendingRow.children += controls
         }
 
-        val nsfwHeader = label("🔞  NSFW", "section-label").apply { style = "-fx-padding: 12 12 7 12;" }
-        val nsfwSection = VBox(3.0, nsfwHeader)
+        val nsfwHeader = javafx.scene.layout.HBox(
+            9.0,
+            label("🔞", "provider-badge", "small-badge"),
+            VBox(2.0,
+                label("NSFW providers", "popover-text"),
+                label("Adult extensions", "faint", "small")
+            ).apply { alignment = Pos.CENTER_LEFT },
+            spacer(),
+            label("${nsfwRows.size + orderedNsfwPlugins.size}", "tag")
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            style = "-fx-padding: 10 12 9 12; -fx-background-color: rgba(244,114,182,0.10); -fx-background-radius: 8;"
+        }
+        val nsfwSection = VBox(5.0, nsfwHeader).apply {
+            style = "-fx-padding: 8 8 8 8; -fx-background-color: rgba(244,114,182,0.045); -fx-background-radius: 10; -fx-border-color: rgba(244,114,182,0.16); -fx-border-radius: 10;"
+        }
 
         fun renderRows() {
             val visibleRows = rows.filter { it.isVisible && it.isManaged }
@@ -475,7 +489,17 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 children += row
                 if (index < visibleRows.size + pendingVisibleRows.size - 1) children += Popover.separator()
             }
-            if (nsfwRows.any { it.isVisible && it.isManaged } || orderedNsfwPlugins.any { it.second.isVisible && it.second.isManaged }) {
+
+            // Rebuild the NSFW section from its live ordered lists. Updating only the
+            // outer menu left the old child order visible until the dropdown was reopened.
+            val orderedVisibleNsfwRows = nsfwRows.filter { it.isVisible && it.isManaged }
+            val orderedVisibleNsfwPlugins = orderedNsfwPlugins
+                .filter { it.second.isVisible && it.second.isManaged }
+                .map { it.second }
+            val adultRows = orderedVisibleNsfwRows + orderedVisibleNsfwPlugins
+            nsfwSection.children.setAll(listOf(nsfwHeader) + adultRows)
+
+            if (adultRows.isNotEmpty()) {
                 if (children.isNotEmpty()) children += Popover.separator()
                 children += nsfwSection
             }
@@ -576,7 +600,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             ).apply {
                 alignment = Pos.CENTER_LEFT
                 styleClass += "popover-row"
-                style = "-fx-padding: 8 12 8 12; -fx-background-color: rgba(255,255,255,0.025); -fx-background-radius: 7;"
+                style = "-fx-padding: 8 12 8 12; -fx-background-color: rgba(244,114,182,0.065); -fx-background-radius: 8; -fx-border-color: rgba(244,114,182,0.13); -fx-border-radius: 8;"
                 minHeight = 42.0
                 if (child == current) styleClass += "selected"
                 onClick {
