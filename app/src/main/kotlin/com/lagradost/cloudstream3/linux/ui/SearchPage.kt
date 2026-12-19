@@ -48,7 +48,16 @@ class SearchPage : StackPane(), Refreshable {
                         style = ""
                         isDisable = false
                     } else {
-                        text = if (item == NSFW_SCOPE) "🔞 NSFW" else if (isNsfwProvider(item)) "    $item" else item
+                        text = if (item == NSFW_SCOPE) "🔞 NSFW providers" else item
+                        graphic = if (item != NSFW_SCOPE && isNsfwProvider(item)) {
+                            // Use a real spacer instead of leading spaces, which JavaFX cells
+                            // render inconsistently across platforms and display scaling.
+                            javafx.scene.layout.Region().apply {
+                                minWidth = 18.0
+                                prefWidth = 18.0
+                                maxWidth = 18.0
+                            }
+                        } else null
                         isDisable = false
                         style = if (item == NSFW_SCOPE) "-fx-font-weight: bold; -fx-text-fill: #f472b6;" else ""
                     }
