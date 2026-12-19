@@ -217,30 +217,36 @@ class ExtensionsPage : StackPane(), Refreshable {
         val page = VBox(18.0, kind, body).pad(22.0, 36.0, 32.0, 36.0)
         scroll = pageScroll(page)
         children += scroll
-        // Provider registration emits PluginManager.version repeatedly during installation.
-        // Refreshing the entire catalogue for every emission makes the grid flicker and
-        // competes with the user's scroll position. Card/status changes are committed by
-        // the install/uninstall completion paths; here only refresh the lightweight count.
+        // Every extension/provider mutation is published through PluginManager.version.
+        // Recompute the visible rows on each event so install, uninstall, update, failed-load
+        // recovery and provider registration are reflected immediately, even while this page
+        // remains open. renderGrid reuses cached cards whose state did not change.
         ui.launch {
-            var lastInstalledState: List<Triple<String, Int, String>>? = null
+            var lastVisibleState: List<Any>? = null
             PluginManager.version.collect {
                 val installedNow = PluginManager.installed()
                 val installedState = installedNow
                     .map { Triple(it.internalName, it.version, it.filePath) }
                     .sortedBy { it.first }
+                val providerState = installedNow.map { data ->
+                    val plugin = PluginManager.loaded.values.firstOrNull {
+                        it.data.internalName.equals(data.internalName, ignoreCase = true)
+                    }
+                    listOf(
+                        data.internalName,
+                        plugin?.providers?.map { it.name }?.sorted().orEmpty(),
+                        PluginManager.failures.containsKey(data.internalName),
+                    )
+                }.sortedBy { it.first().toString() }
+                val visibleState = listOf(installedState, providerState)
                 val installedCount = installedNow.size
                 val loadedCount = Engine.allProviders().size
                 val failures = PluginManager.failures.size
 
-                // PluginManager.version also emits for provider registration. Only rebuild
-                // the extension cards when the persisted installed set actually changes.
-                // This keeps the All / Installed / Updates badges live without flickering
-                // the grid during normal provider startup.
-                if (lastInstalledState != null && lastInstalledState != installedState) {
-                    cardCache.clear()
+                if (lastVisibleState != visibleState) {
                     applyFilter(resetPage = false, preserveScroll = true)
+                    lastVisibleState = visibleState
                 }
-                lastInstalledState = installedState
 
                 if (!loadingRepos) {
                     stats.text = "${available.size} available · ${installedCount} installed · ${loadedCount} providers loaded" +
