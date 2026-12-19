@@ -70,7 +70,7 @@ class DesktopApp : Application() {
         stage.fullScreenExitHint = ""
         stage.setOnCloseRequest {
             com.lagradost.cloudstream3.linux.CloudBackup.soon(always = true)
-            Playback.active?.quit()
+            Playback.active?.quitForExit()
             Platform.exit()
             exitProcess(0)
         }
