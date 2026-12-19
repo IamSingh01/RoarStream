@@ -410,9 +410,13 @@ class BuiltinPlayer(
         // The player for this source (Settings, the player menu, or the other one after a failure).
         val kind = kindFor(link)
         if (engine.kind != kind) {
-            val old = engine
-            engine = makeEngine(kind)
-            releaseEngine(old)
+            // A selected engine may fail to initialise (for example, missing mpv libraries).
+            // Keep the current working engine instead of breaking playback during a switch.
+            runCatching { makeEngine(kind) }.onSuccess { made ->
+                val old = engine
+                engine = made
+                releaseEngine(old)
+            }.onFailure { android.util.Log.w("player", "Couldn't switch player to $kind: ${it.message}") }
         }
         enginesTried.getOrPut(link.url) { mutableSetOf() } += engine.kind
         val target = if (engine.kind == EngineKind.MPV) streamUrl(link) else url
