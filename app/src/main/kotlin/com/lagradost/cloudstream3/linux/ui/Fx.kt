@@ -210,7 +210,7 @@ fun moveFocus(from: Node, code: KeyCode, scope: Node): Boolean {
             KeyCode.LEFT -> origin.minX - bounds.maxX
             KeyCode.DOWN -> bounds.minY - origin.maxY
             KeyCode.UP -> origin.minY - bounds.maxY
-            else -> return false
+            else -> return@mapNotNull null
         }
         if (along < -4.0) return@mapNotNull null
         val across = if (code == KeyCode.LEFT || code == KeyCode.RIGHT)
