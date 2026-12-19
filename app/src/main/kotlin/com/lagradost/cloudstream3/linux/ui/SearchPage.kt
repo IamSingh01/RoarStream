@@ -374,8 +374,15 @@ class SearchPage : StackPane(), Refreshable {
 
     /** NSFW is a selectable scope; individual adult providers remain available below it. */
     private fun dropdownOptions(): List<String> {
-        val adult = apis.filter { com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
-        val regular = apis.filterNot { com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
+        // Keep the standard providers and the NSFW group independently alphabetical.
+        // Provider registration order is asynchronous, so using Engine's raw list made
+        // the NSFW entries appear in a different, unstable order after startup/updates.
+        val adult = apis
+            .filter { com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
+            .sortedBy { it.name.lowercase() }
+        val regular = apis
+            .filterNot { com.lagradost.cloudstream3.TvType.NSFW in it.supportedTypes }
+            .sortedBy { it.name.lowercase() }
         return buildList {
             add(GlobalSearchSourceSelection.ALL_SOURCES)
             addAll(regular.map { it.name })
