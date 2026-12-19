@@ -141,30 +141,32 @@ class AppWindow(val stage: Stage) : StackPane() {
      * throws the user back to the beginning of a long page.
      */
     private data class ScrollPosition(val pane: ScrollPane, val horizontal: Double, val vertical: Double)
-    private var pressedScrollPositions: List<ScrollPosition> = emptyList()
-    private var playerScrollPositions: List<ScrollPosition> = emptyList()
+    private data class ScrollSnapshot(val page: Node?, val positions: List<ScrollPosition>)
+    private var pressedScrollPositions: ScrollSnapshot? = null
+    private var playerScrollPositions: ScrollSnapshot? = null
 
-    private fun captureScrollPositions(): List<ScrollPosition> {
+    private fun captureScrollPositions(): ScrollSnapshot {
+        val page = content.children.firstOrNull() ?: return ScrollSnapshot(null, emptyList())
         val found = mutableListOf<ScrollPosition>()
         fun visit(node: Node) {
             if (node is ScrollPane) found += ScrollPosition(node, node.hvalue, node.vvalue)
             if (node is Parent) node.childrenUnmodifiable.forEach(::visit)
         }
-        visit(this)
-        return found
+        visit(page)
+        return ScrollSnapshot(page, found)
     }
 
-    private fun restoreScrollPositions(saved: List<ScrollPosition>) {
-        if (saved.isEmpty()) return
+    private fun restoreScrollPositions(saved: ScrollSnapshot?) {
+        if (saved == null || saved.page == null || content.children.firstOrNull() !== saved.page) return
         val current = mutableListOf<ScrollPane>()
         fun visit(node: Node) {
             if (node is ScrollPane) current += node
             if (node is Parent) node.childrenUnmodifiable.forEach(::visit)
         }
-        visit(this)
-        saved.forEachIndexed { index, position ->
-            // Prefer the original control. If a page recreated its ScrollPane, restore
-            // the corresponding pane in the same visible page hierarchy instead.
+        visit(saved.page)
+        saved.positions.forEachIndexed { index, position ->
+            // Prefer the original control. If this page recreated its ScrollPane,
+            // restore the corresponding pane in this same page, never another tab.
             val pane = position.pane.takeIf { it.scene === scene } ?: current.getOrNull(index)
             if (pane != null && pane.scene === scene) {
                 pane.hvalue = position.horizontal
@@ -173,7 +175,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         }
     }
 
-    private fun restoreScrollPositionsAfterLayout(saved: List<ScrollPosition>) {
+    private fun restoreScrollPositionsAfterLayout(saved: ScrollSnapshot?) {
         Platform.runLater {
             Platform.runLater {
                 restoreScrollPositions(saved)
