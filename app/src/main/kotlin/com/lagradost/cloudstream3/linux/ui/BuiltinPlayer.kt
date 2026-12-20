@@ -274,13 +274,17 @@ class BuiltinPlayer(
             iconButton(Icons.BACK, "Back") { back() }.apply { styleClass += "player-back-button" },
         ).apply { styleClass += "player-top"; maxWidth = Double.MAX_VALUE }
 
-        val transport = hbox(5.0,
-            muteButton, volume,
-            spacer(),
+        val leftControls = hbox(5.0, muteButton, volume).apply {
+            alignment = Pos.CENTER_LEFT
+        }
+        // Keep transport controls geometrically centered. A single HBox with spacers
+        // shifts the play cluster because the right-hand action group is much wider.
+        val centerControls = hbox(5.0,
             iconButton(Icons.REPLAY_10, "Back 10 s (←)") { skip(-10_000) },
             playButton,
             iconButton(Icons.FORWARD_10, "Forward 10 s (→)") { skip(10_000) },
-            spacer(),
+        ).apply { alignment = Pos.CENTER }
+        val rightControls = hbox(3.0,
             *listOfNotNull(next?.let { iconButton(Icons.SKIP_NEXT, "Next episode (N)") { playNext() } }).toTypedArray(),
             iconButton(Icons.SPEED, "Playback speed") { showSpeed() },
             iconButton(Icons.SOURCES, "Sources (S)") { showSources() },
@@ -291,9 +295,14 @@ class BuiltinPlayer(
             iconButton(Icons.DOWNLOAD, "Download this media") { DownloadsUi.start(api, response, playable) },
             iconButton(Icons.PICTURE_IN_PICTURE, "Picture in picture") { enterPip() },
             iconButton(Icons.FULLSCREEN, "Full screen (F)") { toggleFullscreen() },
-        ).apply {
+        ).apply { alignment = Pos.CENTER_RIGHT }
+        val transport = StackPane(leftControls, centerControls, rightControls).apply {
             styleClass += "player-control-row"
             alignment = Pos.CENTER
+            StackPane.setAlignment(leftControls, Pos.CENTER_LEFT)
+            StackPane.setAlignment(centerControls, Pos.CENTER)
+            StackPane.setAlignment(rightControls, Pos.CENTER_RIGHT)
+            minHeight = 42.0
         }
         val timeline = hbox(8.0, timeLabel, seek, durationLabel).apply {
             styleClass += "player-timeline"
@@ -1533,10 +1542,17 @@ class SeekBar(private val onSeek: (Long) -> Unit) : StackPane() {
         alignment = Pos.CENTER_LEFT
         fill.isManaged = false; knob.isManaged = false
         children.addAll(track, fill, knob, preview)
-        setOnMouseMoved { e -> showPreview(e.x) }
+        setOnMouseMoved { e ->
+            // The control has a generous 22px hit target for clicking, but hover
+            // previews belong only to the visible seek line, not the surrounding row.
+            if (isOverSeekLine(e.x, e.y)) showPreview(e.x) else preview.isVisible = false
+        }
         setOnMouseExited { preview.isVisible = false }
         setOnMousePressed { e -> dragging = true; at(e.x) }
-        setOnMouseDragged { e -> at(e.x); showPreview(e.x) }
+        setOnMouseDragged { e ->
+            at(e.x)
+            if (isOverSeekLine(e.x, e.y)) showPreview(e.x) else preview.isVisible = false
+        }
         setOnMouseReleased { e ->
             dragging = false
             if (length > 0) onSeek(timeAt(e.x))
@@ -1548,6 +1564,9 @@ class SeekBar(private val onSeek: (Long) -> Unit) : StackPane() {
         this.length = length
         requestLayout()
     }
+
+    private fun isOverSeekLine(x: Double, y: Double): Boolean =
+        x in 0.0..width && kotlin.math.abs(y - height / 2.0) <= 6.0
 
     private fun timeAt(x: Double) = if (width <= 0 || length <= 0) 0L else (x / width).coerceIn(0.0, 1.0).times(length).toLong()
 
