@@ -118,8 +118,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var heroIndex = Int.MAX_VALUE
     private var historyShelf: Node? = null
     private var loading = false
-    private var backgroundLoading = false
-    private var loadGeneration = 0L
     private var offline = false
     private val diagnosticsStartedAt = System.nanoTime()
 
@@ -976,7 +974,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 hero?.stop()
                 hero = null
                 loading = false
-                backgroundLoading = false
                 sourceButton.text = "Restoring saved source"
                 sourceButton.isVisible = true
                 render()
@@ -1003,9 +1000,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             hero = null
             heroIndex = Int.MAX_VALUE
         }
-        val generation = ++loadGeneration
         loading = true
-        backgroundLoading = false
         offline = false
         render()
         job = ui.launch {
@@ -1054,7 +1049,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 homeTrace("catalog flow completed source=${source.key} rows=$receivedRows shelves=${sections.size}")
                 PluginManager.completeHomeFirstLoad()
                 loading = false
-                backgroundLoading = false
                 offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1065,7 +1059,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 homeTrace("catalog load failed source=${source.key}: ${failure.javaClass.simpleName}: ${failure.message}")
                 PluginManager.completeHomeFirstLoad()
                 loading = false
-                backgroundLoading = false
                 offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
             } finally {
