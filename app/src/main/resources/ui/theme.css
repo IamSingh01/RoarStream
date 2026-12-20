@@ -101,7 +101,12 @@
 .splash-credit .bold { -fx-text-fill: -cs-text; }
 
 /* Keyboard/remote focus is visible without adding rings after mouse interaction. */
-.root:keyboard .clickable:focused {
+.root:keyboard .clickable:focused,
+.root:keyboard .btn:focused,
+.root:keyboard .button:focused,
+.root:keyboard .text-field:focused,
+.root:keyboard .combo-box:focused,
+.root:keyboard .slider:focused {
     -fx-border-color: -cs-accent;
     -fx-border-width: 1.5;
     -fx-border-radius: 8;
