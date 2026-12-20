@@ -1087,34 +1087,33 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 val mixed = source.apis.size > 1
                 var receivedRows = 0
                 Engine.home(source.apis, forceRefresh = preserveHero).collect { row ->
-                    // A matching persisted snapshot is already on screen. Don't replace
-                    // those same cards with a second copy of the cache emission (which
-                    // causes a visible blink before the fresh network response arrives).
-                    if (row.cached && sections.containsKey(row.order)) {
-                        // The persisted shelf was restored before the extension registered.
-                        // Still build the featured banner from this cached emission; skipping
-                        // the row entirely left heroHolder empty until a fresh network response.
-                        if (hero == null && !preserveHero && row.order <= heroIndex && row.list.list.isNotEmpty()) {
-                            hero = Hero(row.api, row.list.list.take(if (Settings.heroSlider) 6 else 1), row.list.name)
-                            heroIndex = row.order
-                            render()
-                        }
-                        return@collect
-                    }
                     val items = row.list.list
                     if (items.isEmpty()) {
                         homeTrace("empty catalog row provider=${row.api.name} section=${row.list.name}")
                         return@collect
                     }
+
+                    // Hero selection is independent of whether the shelf came from the
+                    // persisted snapshot, Engine's cache, or a live provider response.
+                    // In particular, never let the duplicate-shelf fast path bypass hero
+                    // creation: a fresh cache may suppress network work for 15 minutes.
+                    if (!preserveHero && (hero == null || row.order < heroIndex)) {
+                        hero?.stop()
+                        hero = Hero(row.api, items.take(if (Settings.heroSlider) 6 else 1), row.list.name)
+                        heroIndex = row.order
+                        homeTrace("hero selected provider=${row.api.name} section=${row.list.name} cached=${row.cached} order=${row.order}")
+                        render()
+                    }
+
+                    // A matching persisted snapshot is already on screen. Don't replace
+                    // those same cards with a second copy of the cache emission (which
+                    // causes a visible blink before the fresh network response arrives).
+                    if (row.cached && sections.containsKey(row.order)) return@collect
+
                     receivedRows++
                     if (receivedRows == 1) homeTrace("first catalog row provider=${row.api.name} section=${row.list.name} items=${items.size}")
                     // Keep the Home loader active until every selected catalog has
                     // completed. Shelves still appear progressively as rows arrive.
-                    if (!preserveHero && row.order <= heroIndex) {
-                        hero?.stop()
-                        hero = Hero(row.api, items.take(if (Settings.heroSlider) 6 else 1), row.list.name)
-                        heroIndex = row.order
-                    }
                     sections[row.order] = shelf(row.copy(list = row.list.copy(list = items)), mixed)
                     render()
                 }
