@@ -421,9 +421,10 @@ class BuiltinPlayer(
         enginesTried.getOrPut(link.url) { mutableSetOf() } += engine.kind
         val target = if (engine.kind == EngineKind.MPV) streamUrl(link) else url
         com.lagradost.cloudstream3.linux.Glitch.step("Playing ${link.name} with ${engine.kind.label}")
-        if (!engine.open(target, opts, startAt, link.getAllHeaders())) {
-            onError()
-        }
+        val opened = runCatching { engine.open(target, opts, startAt, link.getAllHeaders()) }
+            .onFailure { android.util.Log.w("player", "${engine.kind.label} failed to open ${link.name}: ${it.message}") }
+            .getOrDefault(false)
+        if (!opened) onError()
     }
 
     /** libVLC sends only User-Agent and Referer; anything else goes through the local proxy. */
@@ -495,7 +496,7 @@ class BuiltinPlayer(
         val then = leaving
         when {
             then != null -> then()
-            duration >= 180_000 && position.toDouble() / duration > 0.92 && next != null ->
+            !exiting && duration >= 180_000 && position.toDouble() / duration > 0.92 && next != null ->
                 if (Settings.autoPlayNext) Playback.open(api, response, next)
                 else Toasts.show("Up next: ${next.label}", "Play" to { Playback.open(api, response, next) }, 12.0)
         }
@@ -503,7 +504,7 @@ class BuiltinPlayer(
 
     private fun record() {
         // Live channels have no resume point and don't belong in Continue Watching.
-        if (duration <= 0 || position < 60_000 || response.type == com.lagradost.cloudstream3.TvType.Live) return
+        if (duration <= 0 || position < 5_000 || response.type == com.lagradost.cloudstream3.TvType.Live) return
         val entry = WatchEntry(api.name, response.url, response.name, response.posterUrl, playable.data,
             if (all.size > 1) playable.label else null, position / 1000.0, duration / 1000.0, System.currentTimeMillis())
         if (exiting) runCatching { Library.record(entry) }
