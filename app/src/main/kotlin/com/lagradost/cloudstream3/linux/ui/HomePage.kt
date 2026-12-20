@@ -1195,20 +1195,20 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             nodes += emptyState(Icons.EXTENSION, "Your saved Home source isn't available",
                 "RoarStream kept your previous selection. Install or enable that extension, or choose another source from the Home source menu.")
         }
-        if (loading) {
-            if (sections.isEmpty()) repeat(3) { nodes += skeletonShelf() }
-            else nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading more sections…", "muted"))
-        } else if (current != null && sections.isEmpty()) {
+        if (current != null && sections.isEmpty()) {
             val all = current?.apis.orEmpty()
-            nodes += if (all.isNotEmpty() && all.all { Catalogs.enabled(it).isEmpty() }) emptyState(Icons.TUNE, "All catalogs are hidden",
-                "You turned off every catalog for ${current?.label}.",                button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
-            else if (offline) offlineState { current?.let { select(it, force = true) } }
-            else {
-                val failures = all.mapNotNull { api -> Engine.homeFailure(api.name)?.let { api.name + ": " + it } }
-                val detail = failures.take(3).joinToString("\n")
-                val message = if (detail.isNotBlank()) (current?.label ?: "Provider") + " failed to load its Home catalog.\n\n" + detail else (current?.label ?: "Provider") + " returned no home sections. The provider returned an empty response; check its site/API or try Search."
-                emptyState(Icons.INFO, if (failures.isNotEmpty()) "Provider error" else "Nothing here", message)
+            when {
+                all.isNotEmpty() && all.all { Catalogs.enabled(it).isEmpty() } ->
+                    nodes += emptyState(Icons.TUNE, "All catalogs are hidden",
+                        "You turned off every catalog for ${current?.label}.",
+                        button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
+                offline -> nodes += offlineState { current?.let { select(it, force = true) } }
+                // Keep card-shaped placeholders in the actual shelf area when a provider
+                // returns no rows or fails. Never replace the Home layout with "Nothing here".
+                else -> repeat(3) { nodes += skeletonShelf() }
             }
+        } else if (loading) {
+            nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading more sections…", "muted"))
         }
         updateBodyChildren(nodes)
         javafx.application.Platform.runLater { updateTopBar() }
