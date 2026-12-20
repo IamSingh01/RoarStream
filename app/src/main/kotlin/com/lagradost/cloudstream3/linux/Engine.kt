@@ -84,8 +84,6 @@ object Engine {
     // Large combined feeds can contain hundreds of catalogs. Hydrate every cached shelf,
     // but refresh only a rotating batch on each pass so slow providers cannot hold Home open.
     private val homeRequestSemaphore = Semaphore(12)
-    private val homeFeedCursor = AtomicInteger(0)
-    private const val MAX_FEED_LIVE_CATALOGS = 24
     private const val FEED_HOME_TIMEOUT_MS = 15_000L
     fun homeFailure(provider: String): String? = homeFailures[provider]
 
@@ -114,7 +112,7 @@ object Engine {
      */
     private data class HomeRequest(val order: Int, val api: MainAPI, val section: MainPageData)
 
-    fun home(apis: List<MainAPI>): Flow<HomeSection> = channelFlow {
+    fun home(apis: List<MainAPI>, forceRefresh: Boolean = false): Flow<HomeSection> = channelFlow {
         val requests = mutableListOf<HomeRequest>()
         apis.forEachIndexed { providerIndex, api ->
             val entries = try {
@@ -148,15 +146,13 @@ object Engine {
         }
         cachedRows.forEach { send(it) }
 
-        // Large combined feeds can contain hundreds of catalogs. Refresh a rotating
-        // batch rather than queueing every catalog behind a semaphore. All cached
-        // shelves remain visible; manual refreshes rotate through the feed.
-        val liveRequests = if (apis.size > 1 && requests.size > MAX_FEED_LIVE_CATALOGS) {
-            val startIndex = Math.floorMod(homeFeedCursor.getAndAdd(MAX_FEED_LIVE_CATALOGS), requests.size)
-            List(MAX_FEED_LIVE_CATALOGS) { requests[(startIndex + it) % requests.size] }
-        } else requests
+        // Reuse recently refreshed cache entries. Only stale/missing catalogs trigger
+        // network work; explicit Home refresh bypasses this freshness window.
+        val liveRequests = withContext(Dispatchers.IO) {
+            if (forceRefresh) requests else requests.filter { HomeCache.needsRefresh(it.api.name, it.section.name) }
+        }
         if (liveRequests.size < requests.size) {
-            System.err.println("I/home-feed: refreshing ${liveRequests.size}/${requests.size} catalogs this pass; checked cache for all")
+            System.err.println("I/home-feed: refreshing ${liveRequests.size}/${requests.size} stale catalogs; reused recent cache entries")
         }
 
         liveRequests.forEach { request ->
