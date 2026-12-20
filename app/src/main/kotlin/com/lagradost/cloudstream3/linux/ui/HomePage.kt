@@ -171,7 +171,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             // supplied by the live cache flow, but the hero must not depend on that flow
             // emitting a row that happens to match an already-restored shelf.
             startupSnapshot = entries
-            if (current == null && sections.isEmpty() && entries.isNotEmpty()) restoreSnapshot(entries)
+            // Snapshot IO can finish after provider discovery. Restore into whichever
+            // source is active now; restoreSnapshot filters entries to that source.
+            if (sections.isEmpty() && entries.isNotEmpty()) restoreSnapshot(entries)
             restoreSnapshotHero(entries)
             homeTrace("snapshot restored entries=${entries.size} shelves=${sections.size} hero=${hero != null}")
         }
@@ -903,22 +905,28 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     private fun restoreSnapshot(entries: List<com.lagradost.cloudstream3.linux.HomeCache.SnapshotEntry>) {
-        val wanted = Settings.lastHomeProvider
-        entries.forEach { entry ->
-            entry.response.items.forEachIndexed { index, row ->
-                val filtered = row.copy(list = ContentFilter.filter(row.list))
-                if (filtered.list.isNotEmpty()) sections[entry.order + index] = cachedShelf(entry.provider, filtered)
+        // The snapshot may contain several providers (especially for the combined
+        // feed). Never mix unrelated providers into the currently selected source.
+        val activeProviders = current?.apis?.mapTo(mutableSetOf()) { it.name } ?: return
+        entries.asSequence()
+            .filter { it.provider in activeProviders }
+            .forEach { entry ->
+                entry.response.items.forEachIndexed { index, row ->
+                    val filtered = row.copy(list = ContentFilter.filter(row.list))
+                    if (filtered.list.isNotEmpty()) sections[entry.order + index] = cachedShelf(entry.provider, filtered)
+                }
             }
-        }
         if (sections.isNotEmpty()) {
-            sourceButton.text = when (wanted) {
-                NSFW_HOME -> "NSFW"
-                FEED, null, "" -> "My feed"
-                else -> wanted
-            }
-            sourceButton.isVisible = true
+            sourceButton.text = current?.label ?: entrySourceLabel(Settings.lastHomeProvider)
+            sourceButton.isVisible = sources.size > 1 || current?.key == FEED
             render()
         }
+    }
+
+    private fun entrySourceLabel(provider: String?): String = when (provider) {
+        NSFW_HOME -> "NSFW"
+        FEED, null, "" -> "My feed"
+        else -> provider
     }
 
     /**
@@ -1054,6 +1062,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         job?.cancel()
         if (!preserveSnapshot) sections.clear()
+        // If disk IO finished before provider discovery, apply the saved shelves now
+        // that the active source is known. This closes both startup race orderings.
+        if (sections.isEmpty() && startupSnapshot.isNotEmpty()) restoreSnapshot(startupSnapshot)
         if (!preserveHero) {
             hero?.stop()
             hero = null
