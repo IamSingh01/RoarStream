@@ -118,6 +118,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var heroIndex = Int.MAX_VALUE
     private var historyShelf: Node? = null
     private var loading = false
+    private var backgroundLoading = false
     private var offline = false
     private val diagnosticsStartedAt = System.nanoTime()
 
@@ -996,8 +997,20 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             heroIndex = Int.MAX_VALUE
         }
         loading = true
+        backgroundLoading = false
         offline = false
         render()
+        // Don't leave Home showing an endless skeleton when every selected provider is
+        // slow or empty. Catalog requests continue in the background and can still add rows.
+        ui.launch {
+            delay(10_000)
+            if (current == source && loading && sections.isEmpty()) {
+                loading = false
+                backgroundLoading = true
+                homeTrace("initial Home response deadline reached; continuing catalog requests in background")
+                render()
+            }
+        }
         job = ui.launch {
             try {
                 // Let JavaFX paint any restored snapshot before provider/network work starts.
@@ -1027,6 +1040,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     receivedRows++
                     if (receivedRows == 1) homeTrace("first catalog row provider=${row.api.name} section=${row.list.name} items=${items.size}")
                     loading = false
+                    backgroundLoading = false
                     if (!preserveHero && row.order <= heroIndex) {
                         hero?.stop()
                         hero = Hero(row.api, items.take(if (Settings.heroSlider) 6 else 1), row.list.name)
@@ -1037,6 +1051,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 homeTrace("catalog flow completed source=${source.key} rows=$receivedRows shelves=${sections.size}")
                 loading = false
+                backgroundLoading = false
                 offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1045,6 +1060,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             } catch (failure: Throwable) {
                 homeTrace("catalog load failed source=${source.key}: ${failure.javaClass.simpleName}: ${failure.message}")
                 loading = false
+                backgroundLoading = false
                 offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
             } finally {
@@ -1183,7 +1199,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             nodes += emptyState(Icons.EXTENSION, "Your saved Home source isn't available",
                 "RoarStream kept your previous selection. Install or enable that extension, or choose another source from the Home source menu.")
         }
-        if (loading) {
+        if (backgroundLoading) {
+            nodes += emptyState(Icons.INFO, "Still checking catalogs",
+                "Home is continuing to check providers in the background. Available sections will appear as they respond.")
+        } else if (loading) {
             if (sections.isEmpty()) repeat(3) { nodes += skeletonShelf() }
             else nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading more sections…", "muted"))
         } else if (current != null && sections.isEmpty()) {
