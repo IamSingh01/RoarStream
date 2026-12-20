@@ -277,10 +277,26 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
     }
 
+    private var sourceMenuOpening = false
+
     private fun showSourceMenu() {
+        if (sourceMenuOpening) return
+        sourceMenuOpening = true
+        // Reading and decoding the installed-extension registry can be expensive on
+        // machines with large repositories. Never do that work on the JavaFX thread.
+        ui.launch {
+            val installedSnapshot = withContext(Dispatchers.IO) {
+                runCatching { PluginManager.installed() }.getOrDefault(emptyList())
+            }
+            sourceMenuOpening = false
+            showSourceMenu(installedSnapshot)
+        }
+    }
+
+    private fun showSourceMenu(installedSnapshot: List<PluginData>) {
         // Fetch lightweight repository type metadata only when the picker is opened.
         // This classifies older installed extensions without initialising their code.
-        val needsTypeMetadata = PluginManager.installed().any {
+        val needsTypeMetadata = installedSnapshot.any {
             it.isOnline && it.tvTypes == null && it.repositoryUrl != null
         }
         if (needsTypeMetadata && !PluginManager.installedTypesRefreshAttempted) {
@@ -326,7 +342,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // Keep every installed extension visible without loading its code at startup.
         // A failed previously selected extension can be retried directly from its row.
         val loadedIds = PluginManager.loaded.values.map { it.data.internalName.lowercase() }.toSet()
-        val installedPending = PluginManager.installed()
+        val installedPending = installedSnapshot
             .filterNot { it.internalName.lowercase() in loadedIds }
             .sortedBy { (it.name ?: it.internalName).lowercase() }
         val pendingRegularRows = mutableListOf<Pair<PluginData, Node>>()
@@ -1031,7 +1047,17 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     // A matching persisted snapshot is already on screen. Don't replace
                     // those same cards with a second copy of the cache emission (which
                     // causes a visible blink before the fresh network response arrives).
-                    if (row.cached && sections.containsKey(row.order)) return@collect
+                    if (row.cached && sections.containsKey(row.order)) {
+                        // The persisted shelf was restored before the extension registered.
+                        // Still build the featured banner from this cached emission; skipping
+                        // the row entirely left heroHolder empty until a fresh network response.
+                        if (hero == null && !preserveHero && row.order <= heroIndex && row.list.list.isNotEmpty()) {
+                            hero = Hero(row.api, row.list.list.take(if (Settings.heroSlider) 6 else 1), row.list.name)
+                            heroIndex = row.order
+                            render()
+                        }
+                        return@collect
+                    }
                     val items = row.list.list
                     if (items.isEmpty()) {
                         homeTrace("empty catalog row provider=${row.api.name} section=${row.list.name}")
