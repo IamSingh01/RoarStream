@@ -1545,13 +1545,29 @@ class SeekBar(private val onSeek: (Long) -> Unit) : StackPane() {
         setOnMouseMoved { e ->
             // The control has a generous 22px hit target for clicking, but hover
             // previews belong only to the visible seek line, not the surrounding row.
-            if (isOverSeekLine(e.x, e.y)) showPreview(e.x) else preview.isVisible = false
+            val overLine = isOverSeekLine(e.x, e.y)
+            if (overLine) {
+                if ("seek-line-hover" !in styleClass) styleClass += "seek-line-hover"
+                showPreview(e.x)
+            } else {
+                styleClass.remove("seek-line-hover")
+                preview.isVisible = false
+            }
         }
-        setOnMouseExited { preview.isVisible = false }
+        setOnMouseExited {
+            styleClass.remove("seek-line-hover")
+            preview.isVisible = false
+        }
         setOnMousePressed { e -> dragging = true; at(e.x) }
         setOnMouseDragged { e ->
             at(e.x)
-            if (isOverSeekLine(e.x, e.y)) showPreview(e.x) else preview.isVisible = false
+            if (isOverSeekLine(e.x, e.y)) {
+                if ("seek-line-hover" !in styleClass) styleClass += "seek-line-hover"
+                showPreview(e.x)
+            } else {
+                styleClass.remove("seek-line-hover")
+                preview.isVisible = false
+            }
         }
         setOnMouseReleased { e ->
             dragging = false
