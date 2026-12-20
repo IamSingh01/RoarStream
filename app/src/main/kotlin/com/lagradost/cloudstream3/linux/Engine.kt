@@ -103,7 +103,7 @@ object Engine {
 
     /** Home sections in mainPage order; each one is emitted with its index as soon as it loads. */
     /** One loaded home row. [order] sorts rows: provider position, then the user's catalog order. */
-    data class HomeSection(val order: Int, val api: MainAPI, val section: MainPageData, val list: HomePageList)
+    data class HomeSection(val order: Int, val api: MainAPI, val section: MainPageData, val list: HomePageList, val cached: Boolean = false)
 
     /**
      * Home rows for [apis] (one, or several for the combined feed), using each extension's
@@ -138,7 +138,7 @@ object Engine {
                     ?.map { it.copy(list = ContentFilter.filter(it.list)) }
                     ?.filter { it.list.isNotEmpty() }
                     ?.mapIndexed { index, list ->
-                        HomeSection(request.order + index, request.api, request.section, list)
+                        HomeSection(request.order + index, request.api, request.section, list, cached = true)
                     }
                     .orEmpty()
             }
