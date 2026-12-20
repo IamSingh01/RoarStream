@@ -115,6 +115,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     val searchProvider: String? get() = current?.apis?.singleOrNull()?.name
     private var job: Job? = null
     private var hero: Hero? = null
+    // Retain the startup snapshot so the featured banner can be built as soon as
+    // the selected extension registers, even if provider loading beats snapshot IO.
+    private var startupSnapshot: List<com.lagradost.cloudstream3.linux.HomeCache.SnapshotEntry> = emptyList()
     private var heroIndex = Int.MAX_VALUE
     private var historyShelf: Node? = null
     private var loading = false
@@ -164,9 +167,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val entries = withContext(Dispatchers.IO) {
                 com.lagradost.cloudstream3.linux.HomeCache.snapshot(snapshotProvider)
             }
-            // If a live provider has already produced rows, its cache stream is authoritative.
+            // Keep the snapshot even if provider startup won the race. Shelves may be
+            // supplied by the live cache flow, but the hero must not depend on that flow
+            // emitting a row that happens to match an already-restored shelf.
+            startupSnapshot = entries
             if (current == null && sections.isEmpty() && entries.isNotEmpty()) restoreSnapshot(entries)
-            homeTrace("snapshot restored entries=${entries.size} shelves=${sections.size}")
+            restoreSnapshotHero(entries)
+            homeTrace("snapshot restored entries=${entries.size} shelves=${sections.size} hero=${hero != null}")
         }
         homeTrace("constructed sceneAttached=${scene != null} cachedShelves=${sections.size} savedSource=${Settings.lastHomeProvider ?: "<default>"}")
         // The top bar turns solid once the banner has scrolled away beneath it.
@@ -914,6 +921,33 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
     }
 
+    /**
+     * Build the featured banner directly from the persisted snapshot once its provider
+     * is available. This is independent of Engine.home's cache-flow emissions, which
+     * may be skipped when a shelf was already restored or arrive after startup races.
+     */
+    private fun restoreSnapshotHero(entries: List<com.lagradost.cloudstream3.linux.HomeCache.SnapshotEntry> = startupSnapshot) {
+        if (hero != null) return
+        val active = current ?: return
+        val activeProviders = active.apis.associateBy { it.name }
+        val candidate = entries.asSequence()
+            .filter { it.provider in activeProviders }
+            .flatMap { entry ->
+                entry.response.items.mapIndexedNotNull { index, row ->
+                    val filtered = ContentFilter.filter(row.list)
+                    if (filtered.isEmpty()) null
+                    else Triple(entry.order + index, entry.provider, row.copy(list = filtered))
+                }
+            }
+            .minByOrNull { it.first }
+            ?: return
+        val api = activeProviders[candidate.second] ?: return
+        hero = Hero(api, candidate.third.list.take(if (Settings.heroSlider) 6 else 1), candidate.third.name)
+        heroIndex = candidate.first
+        homeTrace("hero restored from startup snapshot provider=${api.name} order=${heroIndex} items=${candidate.third.list.size}")
+        render()
+    }
+
     /** Cached cards can render before their extension is registered; resolve clicks lazily. */
     private fun cachedShelf(provider: String, list: com.lagradost.cloudstream3.HomePageList): Node =
         Shelf(list.name, trailing = label(provider, "tag")).apply {
@@ -1025,6 +1059,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             hero = null
             heroIndex = Int.MAX_VALUE
         }
+        // If the startup snapshot arrived before this provider, use it immediately.
+        // Do not wait for Engine.home to re-emit a cached row to create the hero.
+        restoreSnapshotHero()
         loading = true
         offline = false
         render()
