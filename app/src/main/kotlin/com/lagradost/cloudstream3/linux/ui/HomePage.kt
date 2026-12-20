@@ -1004,9 +1004,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // slow or empty. Catalog requests continue in the background and can still add rows.
         ui.launch {
             delay(10_000)
-            if (current == source && loading && sections.isEmpty()) {
+            if (current == source && loading) {
                 loading = false
-                backgroundLoading = true
+                backgroundLoading = sections.isEmpty()
                 homeTrace("initial Home response deadline reached; continuing catalog requests in background")
                 render()
             }
