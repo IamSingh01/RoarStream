@@ -952,6 +952,8 @@ class SettingsPage : StackPane(), Refreshable {
                 "To include a picture of a page, press ${if (com.lagradost.cloudstream3.linux.Os.isMac) "⌘⇧R" else "F12"} there, or choose Report a glitch in the profile menu.",
                 button("Report", Icons.BUG, "btn-ghost", "btn-small") { GlitchWindow.reportWithoutPicture(Nav.window.stage) }),
         ),
+    )
+
     /** Every shortcut in one searchable list. */
     private fun shortcuts(): List<Node> {
         val all = listOf(
