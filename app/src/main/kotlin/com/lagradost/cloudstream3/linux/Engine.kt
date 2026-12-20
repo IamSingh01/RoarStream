@@ -21,6 +21,7 @@ import com.lagradost.cloudstream3.TorrentLoadResponse
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -80,9 +81,12 @@ object Engine {
     private const val DEFAULT_TIMEOUT = 45_000L
 
     private val homeFailures = java.util.concurrent.ConcurrentHashMap<String, String>()
-    // Large extension collections can expose hundreds of catalogs. Cache reads remain
-    // immediate, while live requests are capped to avoid saturating the extension pool.
-    private val homeRequestSemaphore = Semaphore(6)
+    // Large combined feeds can contain hundreds of catalogs. Hydrate every cached shelf,
+    // but refresh only a rotating batch on each pass so slow providers cannot hold Home open.
+    private val homeRequestSemaphore = Semaphore(12)
+    private val homeFeedCursor = AtomicInteger(0)
+    private const val MAX_FEED_LIVE_CATALOGS = 24
+    private const val FEED_HOME_TIMEOUT_MS = 15_000L
     fun homeFailure(provider: String): String? = homeFailures[provider]
 
     /** Sorted by name: extensions load in parallel, so registration order isn't stable. */
@@ -108,9 +112,11 @@ object Engine {
      * Home rows for [apis] (one, or several for the combined feed), using each extension's
      * enabled catalogs in the user's order. Rows arrive as soon as each catalog loads.
      */
+    private data class HomeRequest(val order: Int, val api: MainAPI, val section: MainPageData)
+
     fun home(apis: List<MainAPI>): Flow<HomeSection> = channelFlow {
-        apis.forEachIndexed { p, api ->
-            // A broken provider must never cancel the other providers' Home requests.
+        val requests = mutableListOf<HomeRequest>()
+        apis.forEachIndexed { providerIndex, api ->
             val entries = try {
                 Catalogs.enabled(api)
             } catch (t: Throwable) {
@@ -120,47 +126,78 @@ object Engine {
                 emptyList()
             }
             entries.forEachIndexed { position, entry ->
-                launch(dispatcher) {
-                    try {
-                        val baseOrder = p * 1_000_000 + position * 100
-                        // Paint the last successful response first so Home remains useful during refresh.
-                        runCatching { HomeCache.get(api.name, entry.section.name) }
-                            .onFailure { log(api, "read Home cache '${entry.section.name}'", it) }
-                            .getOrNull()
-                            ?.items
-                            ?.map { it.copy(list = ContentFilter.filter(it.list)) }
-                            ?.filter { it.list.isNotEmpty() }
-                            ?.forEachIndexed { i, list -> send(HomeSection(baseOrder + i, api, entry.section, list)) }
+                requests += HomeRequest(providerIndex * 1_000_000 + position * 100, api, entry.section)
+            }
+        }
 
-                        // Refresh this catalog independently. A timeout or exception here is isolated
-                        // to this one provider/catalog and cannot cancel the remaining Home shelves.
-                        val response = homeRequestSemaphore.withPermit {
-                            homePage(api, entry.section, 1)
-                        }
-                        if (response != null) {
-                            runCatching { HomeCache.put(api.name, entry.section.name, baseOrder, response) }
-                                .onFailure { log(api, "write Home cache '${entry.section.name}'", it) }
-                            response.items.map { it.copy(list = ContentFilter.filter(it.list)) }
-                                .filter { it.list.isNotEmpty() }
-                                .forEachIndexed { i, list -> send(HomeSection(baseOrder + i, api, entry.section, list)) }
-                        }
-                    } catch (t: Throwable) {
-                        if (t is CancellationException) throw t
-                        log(api, "Home catalog '${entry.section.name}'", t)
-                        System.err.println("W/providers: ${api.name} / ${entry.section.name} isolated failure: ${t.javaClass.simpleName}: ${t.message}")
+        // Hydrate every cached shelf before starting network work. This makes a large
+        // feed useful immediately even when many providers are slow or unavailable.
+        val cachedRows = withContext(Dispatchers.IO) {
+            requests.flatMap { request ->
+                runCatching { HomeCache.get(request.api.name, request.section.name) }
+                    .onFailure { log(request.api, "read Home cache '${request.section.name}'", it) }
+                    .getOrNull()
+                    ?.items
+                    ?.map { it.copy(list = ContentFilter.filter(it.list)) }
+                    ?.filter { it.list.isNotEmpty() }
+                    ?.mapIndexed { index, list ->
+                        HomeSection(request.order + index, request.api, request.section, list)
                     }
+                    .orEmpty()
+            }
+        }
+        cachedRows.forEach { send(it) }
+
+        // Large combined feeds can contain hundreds of catalogs. Refresh a rotating
+        // batch rather than queueing every catalog behind a semaphore. All cached
+        // shelves remain visible; manual refreshes rotate through the feed.
+        val liveRequests = if (apis.size > 1 && requests.size > MAX_FEED_LIVE_CATALOGS) {
+            val startIndex = Math.floorMod(homeFeedCursor.getAndAdd(MAX_FEED_LIVE_CATALOGS), requests.size)
+            List(MAX_FEED_LIVE_CATALOGS) { requests[(startIndex + it) % requests.size] }
+        } else requests
+        if (liveRequests.size < requests.size) {
+            System.err.println("I/home-feed: refreshing ${liveRequests.size}/${requests.size} catalogs this pass; checked cache for all")
+        }
+
+        liveRequests.forEach { request ->
+            launch(dispatcher) {
+                try {
+                    val response = homeRequestSemaphore.withPermit {
+                        homePage(request.api, request.section, 1,
+                            timeoutMs = if (apis.size > 1) FEED_HOME_TIMEOUT_MS else null)
+                    }
+                    if (response != null) {
+                        runCatching { HomeCache.put(request.api.name, request.section.name, request.order, response) }
+                            .onFailure { log(request.api, "write Home cache '${request.section.name}'", it) }
+                        response.items.map { it.copy(list = ContentFilter.filter(it.list)) }
+                            .filter { it.list.isNotEmpty() }
+                            .forEachIndexed { index, list ->
+                                send(HomeSection(request.order + index, request.api, request.section, list))
+                            }
+                    }
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
+                    log(request.api, "Home catalog '${request.section.name}'", t)
+                    System.err.println("W/providers: ${request.api.name} / ${request.section.name} isolated failure: ${t.javaClass.simpleName}: ${t.message}")
                 }
             }
         }
     }
 
-    suspend fun homePage(api: MainAPI, section: MainPageData, page: Int): HomePageResponse? = withContext(dispatcher) {
+    suspend fun homePage(
+        api: MainAPI,
+        section: MainPageData,
+        page: Int,
+        timeoutMs: Long? = null,
+    ): HomePageResponse? = withContext(dispatcher) {
         val started = System.nanoTime()
         homeFailures.remove(api.name)
         var cancellationRetries = 0
         while (true) {
             try {
-                val response = withTimeoutOrNull(api.getMainPageTimeoutMs ?: DEFAULT_TIMEOUT) {
+                val configuredTimeout = api.getMainPageTimeoutMs ?: DEFAULT_TIMEOUT
+                val effectiveTimeout = timeoutMs?.let { minOf(configuredTimeout, it) } ?: configuredTimeout
+                val response = withTimeoutOrNull(effectiveTimeout) {
                     api.getMainPage(page, MainPageRequest(section.name, section.data, section.horizontalImages))
                 }
                 System.err.println("I/providers: ${api.name} / ${section.name} page ${page} ${(System.nanoTime() - started) / 1_000_000} ms ${if (response == null) "timeout/empty" else "ok"}")
