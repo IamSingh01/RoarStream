@@ -75,7 +75,6 @@ object PluginManager {
 
     // Startup loads the saved Home extension first and waits for its Home feed before
     // spending time initialising the rest of the installed extensions.
-    private val homeFirstLoadLock = Any()
     @Volatile private var homeFirstLoad = CompletableDeferred<Unit>()
     private val _initialLoadComplete = MutableStateFlow(false)
     val initialLoadComplete: StateFlow<Boolean> = _initialLoadComplete
@@ -145,9 +144,17 @@ object PluginManager {
 
         var completed = 0
         val progressLock = Any()
-        suspend fun loadOne(data: PluginData) {
+        suspend fun loadOne(data: PluginData, priorityHome: Boolean = false) {
             runCatching { ensureLoaded(data.internalName, updateProgress = false) }
-                .onFailure { failures[data.internalName] = it }
+                .onSuccess { plugin ->
+                    if (priorityHome && plugin.providers.none { it.hasMainPage }) {
+                        homeFirstLoad.complete(Unit)
+                    }
+                }
+                .onFailure {
+                    failures[data.internalName] = it
+                    if (priorityHome) homeFirstLoad.complete(Unit)
+                }
             synchronized(progressLock) {
                 completed++
                 _progress.value = LoadProgress(completed, all.size)
@@ -161,7 +168,7 @@ object PluginManager {
             it.internalName.equals(Settings.lastHomePlugin, ignoreCase = true)
         }
         if (selected != null) {
-            loadOne(selected)
+            loadOne(selected, priorityHome = true)
             // Cached shelves can satisfy this immediately. Otherwise wait for the
             // selected extension's first Home request to finish, with a bounded fallback
             // for missing/failed providers so startup can never deadlock.
