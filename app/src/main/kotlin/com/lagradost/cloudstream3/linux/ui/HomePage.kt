@@ -138,6 +138,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     init {
+        PluginManager.registerHomePage()
         children += scroll
         // Keep Home's scroll position when navigation temporarily detaches this page.
         sceneProperty().addListener { _, _, newScene ->
@@ -183,7 +184,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         ui.launch {
             PluginManager.initialLoadComplete.collect { ready ->
                 homeTrace("initial extension/add-on load complete=$ready")
-                if (ready) refreshProviders(force = true)
+                if (ready) refreshProviders()
             }
         }
         // Keep the Home history shelf current even while Home is detached (for example,
