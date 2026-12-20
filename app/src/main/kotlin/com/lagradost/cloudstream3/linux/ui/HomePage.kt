@@ -182,7 +182,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         ui.launch {
             PluginManager.initialLoadComplete.collect { ready ->
                 homeTrace("initial extension/add-on load complete=$ready")
-                if (ready) refreshProviders()
+                // The first provider registration can race extension catalog setup.
+                // Once every extension and Stremio add-on is ready, retry the saved
+                // source automatically only if its first pass produced no shelves.
+                if (ready) refreshProviders(force = true)
             }
         }
         // Keep the Home history shelf current even while Home is detached (for example,
@@ -1164,13 +1167,37 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         render()
     }
 
+    private fun homeLoadingPanel(title: String, detail: String): Node =
+        HBox(12.0,
+            StackPane(ProgressIndicator().apply {
+                setPrefSize(22.0, 22.0)
+                minWidth = 22.0
+                minHeight = 22.0
+            }).apply {
+                minWidth = 30.0
+                minHeight = 30.0
+                alignment = Pos.CENTER
+            },
+            VBox(4.0,
+                label(title, "popover-text"),
+                label(detail, "muted", "small")
+            ).apply { alignment = Pos.CENTER_LEFT }
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            padding = javafx.geometry.Insets(14.0, 18.0, 14.0, 18.0)
+            maxWidth = Double.MAX_VALUE
+            style = "-fx-background-color: rgba(128, 128, 128, 0.075); -fx-background-radius: 12; -fx-border-color: rgba(128, 128, 128, 0.14); -fx-border-radius: 12;"
+        }
+
     private fun render() {
         val nodes = mutableListOf<Node>()
         val ready = PluginManager.initialLoadComplete.value
         val noProviders = providers.isEmpty() && ready && !PluginManager.progress.value.running
         when {
-            !ready && current == null && sections.isEmpty() -> nodes += emptyState(Icons.EXTENSION, "Restoring your Home source",
-                "RoarStream is still loading your installed extensions. Your saved source may appear as soon as its extension is ready.")
+            !ready && current == null && sections.isEmpty() -> nodes += homeLoadingPanel(
+                "Preparing your Home",
+                "Restoring your selected extension and checking its saved content…"
+            )
             noProviders && Profiles.isKids -> nodes += emptyState(Icons.FACE, "Nothing here yet",
                 "Ask a grown-up to allow some extensions for this profile (Manage profiles → edit → Allowed extensions).")
             noProviders -> nodes += emptyState(
@@ -1205,12 +1232,22 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         "You turned off every catalog for ${current?.label}.",
                         button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
                 offline -> nodes += offlineState { current?.let { select(it, force = true) } }
-                loading -> nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading selected Home source…", "muted"))
+                loading -> nodes += homeLoadingPanel(
+                    "Loading ${current?.label ?: "selected Home"}",
+                    "Showing saved cards first, then updating catalogs…"
+                )
+                !ready -> nodes += homeLoadingPanel(
+                    "Getting Home ready",
+                    "Waiting for the selected extension and its catalogs to finish starting…"
+                )
                 else -> nodes += emptyState(Icons.INFO, "No Home content returned",
                     "${current?.label ?: "The selected extension"} didn't return any cards for its enabled catalogs.")
             }
         } else if (loading) {
-            nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading more sections…", "muted"))
+            nodes += homeLoadingPanel(
+                "Updating ${current?.label ?: "Home"}",
+                "Your existing cards stay available while more catalogs load…"
+            )
         }
         updateBodyChildren(nodes)
         javafx.application.Platform.runLater { updateTopBar() }
