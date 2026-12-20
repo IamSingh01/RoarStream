@@ -1164,6 +1164,30 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         render()
     }
 
+    /** A more visible Home-specific loader that doesn't disturb shelves already on screen. */
+    private fun homeLoadingIndicator(title: String, detail: String): Node {
+        val spinner = ProgressIndicator().apply {
+            setPrefSize(32.0, 32.0)
+            minWidth = 32.0
+            minHeight = 32.0
+            maxWidth = 32.0
+            maxHeight = 32.0
+        }
+        val copy = VBox(4.0,
+            label(title, "home-loading-title"),
+            label(detail, "muted").apply { isWrapText = true }
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            minWidth = 0.0
+        }
+        return HBox(16.0, spinner, copy).apply {
+            alignment = Pos.CENTER_LEFT
+            style = "-fx-padding: 18 22 18 22; -fx-background-color: rgba(255,255,255,0.045); -fx-background-radius: 14; -fx-border-color: rgba(255,255,255,0.08); -fx-border-radius: 14;"
+            maxWidth = 520.0
+            minHeight = 82.0
+        }
+    }
+
     private fun render() {
         val nodes = mutableListOf<Node>()
         val ready = PluginManager.initialLoadComplete.value
@@ -1205,12 +1229,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         "You turned off every catalog for ${current?.label}.",
                         button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
                 offline -> nodes += offlineState { current?.let { select(it, force = true) } }
-                loading -> nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading selected Home source…", "muted"))
+                loading -> nodes += homeLoadingIndicator("Loading ${current?.label ?: "Home"}", "Getting your selected extension’s catalogs ready…")
                 else -> nodes += emptyState(Icons.INFO, "No Home content returned",
                     "${current?.label ?: "The selected extension"} didn't return any cards for its enabled catalogs.")
             }
         } else if (loading) {
-            nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading more sections…", "muted"))
+            nodes += homeLoadingIndicator("Finding more to watch", "Your Home shelves are ready. Loading more sections in the background…")
         }
         updateBodyChildren(nodes)
         javafx.application.Platform.runLater { updateTopBar() }
