@@ -110,7 +110,13 @@ class TopBar(private val window: AppWindow) : VBox() {
         render()
     }
 
+    private var solidState: Boolean? = null
+
     fun setSolid(solid: Boolean) {
+        // Home reports scroll progress on every wheel/trackpad frame. Avoid repeatedly
+        // mutating CSS style classes when the top bar has not crossed its solid threshold.
+        if (solidState == solid) return
+        solidState = solid
         for (node in children) {
             node.styleClass.remove("solid")
             if (solid) node.styleClass += "solid"
