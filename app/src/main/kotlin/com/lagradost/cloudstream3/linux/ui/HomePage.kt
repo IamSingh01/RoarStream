@@ -1024,7 +1024,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 homeTrace("first JavaFX paint reached for ${source.key}")
 
-                // Keep the animated skeleton visible until a catalog arrives or all requests finish.
+                // Load the selected source before other extensions; its complete feed
+                // is the first content RoarStream should present on startup.
                 val mixed = source.apis.size > 1
                 var receivedRows = 0
                 Engine.home(source.apis, forceRefresh = preserveHero).collect { row ->
@@ -1057,6 +1058,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 render()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 homeTrace("catalog load cancelled source=${source.key}")
+                PluginManager.completeHomeFirstLoad()
                 throw cancelled
             } catch (failure: Throwable) {
                 homeTrace("catalog load failed source=${source.key}: ${failure.javaClass.simpleName}: ${failure.message}")
@@ -1209,8 +1211,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         "You turned off every catalog for ${current?.label}.",
                         button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
                 offline -> nodes += offlineState { current?.let { select(it, force = true) } }
-                // Keep one stable loader in the shelf area while the selected source loads.
-                else -> nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading selected Home source…", "muted"))
+                loading -> nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading selected Home source…", "muted"))
+                else -> nodes += emptyState(Icons.INFO, "No Home content returned",
+                    "${current?.label ?: "The selected extension"} didn't return any cards for its enabled catalogs.")
             }
         } else if (loading) {
             nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading more sections…", "muted"))
