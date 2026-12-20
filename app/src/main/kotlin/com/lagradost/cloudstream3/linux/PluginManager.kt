@@ -174,9 +174,8 @@ object PluginManager {
         }
         if (selected != null) {
             loadOne(selected, priorityHome = true)
-            // Cached shelves can satisfy this immediately. Otherwise wait for the
-            // selected extension's first Home request to finish, with a bounded fallback
-            // for missing/failed providers so startup can never deadlock.
+            // Cached shelves emit immediately; then wait for the selected source's
+            // complete fresh Home flow before starting any other extension.
             if (homePageAvailable) homeFirstLoad.await()
             else homeFirstLoad.complete(Unit)
         } else {
