@@ -66,7 +66,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     /** One extension, the combined feed, or the dedicated all-NSFW feed. */
     private data class Source(val key: String, val label: String, val apis: List<MainAPI>, val hasHomePage: Boolean = true)
 
-    private val heroHolder = StackPane().apply { minWidth = 0.0 }
+    private val heroPlaceholder = Region().apply { minHeight = TopBar.HEIGHT + 12 }
+    private val heroHolder = StackPane(heroPlaceholder).apply { minWidth = 0.0 }
     // Home-only search is rendered inside the hero, so it appears with the featured banner.
     private val homeSearchField = TextField().apply {
         promptText = "Search selected extension…"
@@ -117,6 +118,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var hero: Hero? = null
     private var heroIndex = Int.MAX_VALUE
     private var historyShelf: Node? = null
+    private var renderedHistory: List<com.lagradost.cloudstream3.linux.WatchEntry>? = null
     private var loading = false
     private var offline = false
     private val diagnosticsStartedAt = System.nanoTime()
@@ -1054,11 +1056,14 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     private fun renderContinue() {
         val recent = Library.history()
+        if (renderedHistory == recent) return
+        renderedHistory = recent.toList()
         historyShelf = if (recent.isEmpty()) null else Shelf(
             "History",
             trailing = label("Clear", "link-button").onClick {
                 Library.clearHistory()
                 historyShelf = null
+                renderedHistory = emptyList()
                 render()
                 Toasts.show("Watch history cleared")
             },
@@ -1167,12 +1172,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val h = hero
         if (h != null) {
-            heroHolder.children.setAll(h)
+            if (heroHolder.children.size != 1 || heroHolder.children[0] !== h) heroHolder.children.setAll(h)
             // The first row tucks up into the banner's fade, as on streaming sites.
-            VBox.setMargin(body, javafx.geometry.Insets(-86.0, 0.0, 0.0, 0.0))
+            val overlap = javafx.geometry.Insets(-86.0, 0.0, 0.0, 0.0)
+            if (VBox.getMargin(body) != overlap) VBox.setMargin(body, overlap)
         } else {
-            heroHolder.children.setAll(Region().apply { minHeight = TopBar.HEIGHT + 12 })
-            VBox.setMargin(body, javafx.geometry.Insets.EMPTY)
+            if (heroHolder.children.size != 1 || heroHolder.children[0] !== heroPlaceholder) heroHolder.children.setAll(heroPlaceholder)
+            if (VBox.getMargin(body) != javafx.geometry.Insets.EMPTY) VBox.setMargin(body, javafx.geometry.Insets.EMPTY)
         }
         historyShelf?.let { nodes += it }
         nodes += sections.values
