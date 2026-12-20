@@ -1356,7 +1356,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 Region().apply {
                     styleClass += "hero-dot"
                     if (i == index) styleClass += "active"
-                    onClick { if (i != index) show(i) }
+                    // Slide indicators are mouse targets, not extra Tab stops; the slide actions stay in the focus order.
+                    onClick(false) { if (i != index) show(i) }
                 }
             })
         }
