@@ -637,7 +637,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 styleClass += "popover-row"
                 style = "-fx-padding: 8 12 8 12; -fx-background-color: rgba(244,114,182,0.065); -fx-background-radius: 8; -fx-border-color: rgba(244,114,182,0.13); -fx-border-radius: 8;"
                 minHeight = 42.0
-                if (child == current) styleClass += "selected"
+                isFocusTraversable = true
+                if (child.key == current?.key) styleClass += "selected"
                 onClick {
                     Nav.window.closeOverlay()
                     select(child)
@@ -817,7 +818,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             ).apply {
                 alignment = Pos.CENTER_LEFT
                 styleClass += "popover-row"
-                if (src == current) styleClass += "selected"
+                isFocusTraversable = true
+                if (src.key == current?.key) styleClass += "selected"
                 if (!src.hasHomePage) style = "-fx-background-color: rgba(31, 166, 126, 0.10); -fx-background-radius: 8;"
                 minHeight = 56.0
                 onClick {
@@ -898,22 +900,37 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             minWidth = 500.0
             maxWidth = 500.0
         })
-        // Open the picker at the currently selected extension, not at the top of
-        // the user's manually arranged list. Recalculate after JavaFX has laid it out.
-        val selectedIndex = orderedSources.indexOfFirst { it.key == current?.key }
-        val selectedNsfwIndex = nsfwSources.indexOfFirst { it.key == current?.key }
-        if (selectedIndex >= 0 || selectedNsfwIndex >= 0) {
-            javafx.application.Platform.runLater {
-                listScroll.applyCss()
-                listScroll.layout()
-                val selectedRow = if (selectedIndex >= 0) rows.getOrNull(selectedIndex) else nsfwRows.getOrNull(selectedNsfwIndex)
-                val scrollableHeight = list.height - listScroll.viewportBounds.height
-                if (selectedRow != null && scrollableHeight > 0.0) {
-                    listScroll.vvalue = (selectedRow.layoutY / scrollableHeight).coerceIn(0.0, 1.0)
+        // Open on the active extension itself. NSFW rows live inside a nested section,
+        // so their local layoutY is not relative to the ScrollPane content; use scene
+        // coordinates to calculate the real position for both regular and NSFW rows.
+        val selectedRegularIndex = orderedSources.indexOfFirst { it.key == current?.key }
+        val selectedNsfwIndex = orderedNsfwSources.indexOfFirst { it.key == current?.key }
+        val selectedRow = when {
+            selectedRegularIndex >= 0 -> rows.getOrNull(selectedRegularIndex)
+            selectedNsfwIndex >= 0 -> nsfwRows.getOrNull(selectedNsfwIndex)
+            else -> null
+        }
+        javafx.application.Platform.runLater {
+            listScroll.applyCss()
+            listScroll.layout()
+            list.applyCss()
+            list.layout()
+            if (selectedRow != null && selectedRow.isVisible && selectedRow.isManaged) {
+                val scrollableHeight = (list.height - listScroll.viewportBounds.height).coerceAtLeast(0.0)
+                if (scrollableHeight > 0.0) {
+                    val contentTop = list.localToScene(0.0, 0.0).y
+                    val selectedCenter = selectedRow.localToScene(selectedRow.boundsInLocal).centerY - contentTop
+                    val targetTop = (selectedCenter - listScroll.viewportBounds.height / 2.0)
+                        .coerceIn(0.0, scrollableHeight)
+                    listScroll.vvalue = targetTop / scrollableHeight
                 }
+                // Override the overlay's default first-control focus so keyboard focus
+                // and the visible selection both start on the currently active extension.
+                selectedRow.requestFocus()
+            } else {
+                filter.requestFocus()
             }
         }
-        filter.requestFocus()
     }
 
     private fun restoreSnapshot(entries: List<com.lagradost.cloudstream3.linux.HomeCache.SnapshotEntry>) {
