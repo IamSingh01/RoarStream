@@ -119,6 +119,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var historyShelf: Node? = null
     private var loading = false
     private var backgroundLoading = false
+    private var loadGeneration = 0L
     private var offline = false
     private val diagnosticsStartedAt = System.nanoTime()
 
@@ -182,7 +183,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         ui.launch {
             PluginManager.initialLoadComplete.collect { ready ->
                 homeTrace("initial extension/add-on load complete=$ready")
-                if (ready) refreshProviders(force = true)
+                if (ready) refreshProviders(force = true, reloadActive = true)
             }
         }
         // Keep the Home history shelf current even while Home is detached (for example,
@@ -190,7 +191,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // dropped valid playback updates, leaving the shelf stale until the next launch.
         Library.onChange { ui.launch { renderContinue() } }
         // Catalog edits rebuild the available sources, but must not discard the user's selection.
-        Catalogs.onChange { ui.launch { refreshProviders(force = true) } }
+        Catalogs.onChange { ui.launch { refreshProviders(force = true, reloadActive = true) } }
         // One bounded discovery retry catches a missed/late provider-registration notification
         // without repeatedly restarting provider network requests.
         ui.launch {
@@ -907,7 +908,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
         }
 
-    private fun refreshProviders(force: Boolean = false) {
+    private fun refreshProviders(force: Boolean = false, reloadActive: Boolean = false) {
         // Provider registration is incremental: resolve the saved source as soon as it
         // appears instead of waiting for every installed extension to finish loading.
         // The source picker is an installed-provider inventory, not the current profile's
@@ -929,14 +930,18 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         if (activeKey != null) {
             val active = sources.firstOrNull { it.key == activeKey }
             if (active != null) {
+                val activeChanged = active != current
                 current = active
                 updateHomeSearchPlaceholder()
                 sourceButton.text = active.label
                 sourceButton.isVisible = sources.size > 1 || active.key == FEED
                 render()
-                // The final startup-ready signal is also a recovery point: if an earlier
-                // attempt failed before producing any shelf, retry the selected source once.
-                if (force && sections.isEmpty() && !loading) {
+                // Incremental provider registration updates the picker without restarting
+                // the active feed. Once startup completes, restart once with the full feed.
+                if (reloadActive || (force && activeChanged)) {
+                    homeTrace("reloading active source after provider/catalog registry settled: ${active.key} providers=${active.apis.size}")
+                    select(active, force = true, preserveSnapshot = true)
+                } else if (force && sections.isEmpty() && !loading) {
                     homeTrace("retrying selected source after provider registry refresh: ${active.key}")
                     select(active, force = true, preserveSnapshot = true)
                 }
@@ -996,6 +1001,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             hero = null
             heroIndex = Int.MAX_VALUE
         }
+        val generation = ++loadGeneration
         loading = true
         backgroundLoading = false
         offline = false
@@ -1004,7 +1010,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // slow or empty. Catalog requests continue in the background and can still add rows.
         ui.launch {
             delay(10_000)
-            if (current == source && loading) {
+            if (loadGeneration == generation && current == source && loading) {
                 loading = false
                 backgroundLoading = sections.isEmpty()
                 homeTrace("initial Home response deadline reached; continuing catalog requests in background")
