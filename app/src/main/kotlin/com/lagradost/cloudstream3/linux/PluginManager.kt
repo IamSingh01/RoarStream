@@ -11,6 +11,8 @@ import com.lagradost.cloudstream3.utils.DataStore.getSharedPrefs
 import com.lagradost.cloudstream3.utils.extractorApis
 import android.content.res.Resources
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,9 +73,17 @@ object PluginManager {
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version
 
-    // Home must not choose a fallback provider until the first installed-extension scan has finished.
+    // Startup loads the saved Home extension first and waits for its Home feed before
+    // spending time initialising the rest of the installed extensions.
+    private val homeFirstLoadLock = Any()
+    @Volatile private var homeFirstLoad = CompletableDeferred<Unit>()
     private val _initialLoadComplete = MutableStateFlow(false)
     val initialLoadComplete: StateFlow<Boolean> = _initialLoadComplete
+
+    /** Called by HomePage after the saved source has emitted its initial shelves. */
+    fun completeHomeFirstLoad() {
+        homeFirstLoad.complete(Unit)
+    }
 
     private fun changed() {
         _version.value++
@@ -130,11 +140,7 @@ object PluginManager {
         _initialLoadComplete.value = false
 
         val all = installed()
-
-        // Do not serially initialise the previously selected Home extension first.
-        // Home restores its saved catalog snapshot independently, while every installed
-        // extension starts loading in the same batch. The saved provider is selected as
-        // soon as it registers; it must not hold every other extension (or the UI) hostage.
+        homeFirstLoad = CompletableDeferred()
         _progress.value = LoadProgress(0, all.size)
 
         var completed = 0
@@ -148,7 +154,24 @@ object PluginManager {
             }
         }
 
-        all.map { data -> async(Engine.dispatcher) { loadOne(data) } }.awaitAll()
+        // Resolve the saved Home extension by its stable installed-plugin ID. Loading it
+        // first lets HomePage fetch/render its catalogs before the remaining extensions
+        // begin competing for CPU, disk and network during startup.
+        val selected = all.firstOrNull {
+            it.internalName.equals(Settings.lastHomePlugin, ignoreCase = true)
+        }
+        if (selected != null) {
+            loadOne(selected)
+            // Cached shelves can satisfy this immediately. Otherwise wait for the
+            // selected extension's first Home request to finish, with a bounded fallback
+            // for missing/failed providers so startup can never deadlock.
+            withTimeoutOrNull(45_000L) { homeFirstLoad.await() }
+        } else {
+            homeFirstLoad.complete(Unit)
+        }
+
+        val remaining = all.filterNot { it === selected || it.internalName == selected?.internalName }
+        remaining.map { data -> async(Engine.dispatcher) { loadOne(data) } }.awaitAll()
 
         _progress.value = LoadProgress(all.size, all.size)
         changed()
