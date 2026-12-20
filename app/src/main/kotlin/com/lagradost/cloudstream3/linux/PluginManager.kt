@@ -12,7 +12,6 @@ import com.lagradost.cloudstream3.utils.extractorApis
 import android.content.res.Resources
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -178,7 +177,7 @@ object PluginManager {
             // Cached shelves can satisfy this immediately. Otherwise wait for the
             // selected extension's first Home request to finish, with a bounded fallback
             // for missing/failed providers so startup can never deadlock.
-            if (homePageAvailable) withTimeoutOrNull(45_000L) { homeFirstLoad.await() }
+            if (homePageAvailable) homeFirstLoad.await()
             else homeFirstLoad.complete(Unit)
         } else {
             homeFirstLoad.complete(Unit)
