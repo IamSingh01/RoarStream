@@ -281,9 +281,12 @@ class ExtensionsPage : StackPane(), Refreshable {
 
     private fun growWide(node: Node) = javafx.scene.layout.HBox.setHgrow(node, Priority.ALWAYS)
 
-    // Always reload the repository catalogue whenever the Extensions screen is shown again.
-    // This picks up installs, uninstalls, repository changes, and updated plugin manifests.
-    override fun onShow() = refresh(force = true)
+    // Load the catalogue on first entry only. RepositoryManager.onChange and explicit
+    // add/remove actions already trigger forced refreshes; doing another forced refresh
+    // on every tab return clears the card cache and makes the whole page flicker.
+    override fun onShow() {
+        if (!repositoriesLoaded && !loadingRepos) refresh(force = false)
+    }
 
     fun refresh(force: Boolean = false) {
         if (loadingRepos && !force) {
