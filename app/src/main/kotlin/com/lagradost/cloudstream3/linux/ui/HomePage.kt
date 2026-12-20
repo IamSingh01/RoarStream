@@ -183,7 +183,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         ui.launch {
             PluginManager.initialLoadComplete.collect { ready ->
                 homeTrace("initial extension/add-on load complete=$ready")
-                if (ready) refreshProviders(force = true, reloadActive = true)
+                if (ready) refreshProviders(force = true)
             }
         }
         // Keep the Home history shelf current even while Home is detached (for example,
@@ -1028,6 +1028,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 val mixed = source.apis.size > 1
                 var receivedRows = 0
                 Engine.home(source.apis, forceRefresh = preserveHero).collect { row ->
+                    // A matching persisted snapshot is already on screen. Don't replace
+                    // those same cards with a second copy of the cache emission (which
+                    // causes a visible blink before the fresh network response arrives).
+                    if (row.cached && sections.containsKey(row.order)) return@collect
                     val items = row.list.list
                     if (items.isEmpty()) {
                         homeTrace("empty catalog row provider=${row.api.name} section=${row.list.name}")
@@ -1046,6 +1050,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     render()
                 }
                 homeTrace("catalog flow completed source=${source.key} rows=$receivedRows shelves=${sections.size}")
+                PluginManager.completeHomeFirstLoad()
                 loading = false
                 backgroundLoading = false
                 offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
@@ -1055,6 +1060,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 throw cancelled
             } catch (failure: Throwable) {
                 homeTrace("catalog load failed source=${source.key}: ${failure.javaClass.simpleName}: ${failure.message}")
+                PluginManager.completeHomeFirstLoad()
                 loading = false
                 backgroundLoading = false
                 offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
@@ -1203,9 +1209,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         "You turned off every catalog for ${current?.label}.",
                         button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
                 offline -> nodes += offlineState { current?.let { select(it, force = true) } }
-                // Keep card-shaped placeholders in the actual shelf area when a provider
-                // returns no rows or fails. Never replace the Home layout with "Nothing here".
-                else -> repeat(3) { nodes += skeletonShelf() }
+                // Keep one stable loader in the shelf area while the selected source loads.
+                else -> nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading selected Home source…", "muted"))
             }
         } else if (loading) {
             nodes += hbox(10.0, ProgressIndicator().apply { setPrefSize(18.0, 18.0) }, label("Loading more sections…", "muted"))
