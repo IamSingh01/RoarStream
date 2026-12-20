@@ -7,13 +7,13 @@ import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.LiveTv
 import com.lagradost.cloudstream3.linux.Metadata
 import com.lagradost.cloudstream3.linux.StremioApi
+import com.lagradost.cloudstream3.linux.SiteOverrides
 import com.lagradost.cloudstream3.linux.Logs
 import com.lagradost.cloudstream3.linux.Network
 import com.lagradost.cloudstream3.linux.Profiles
 import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.RepositoryManager
 import com.lagradost.cloudstream3.linux.Settings
-import com.lagradost.cloudstream3.linux.Updates
 import com.lagradost.cloudstream3.linux.StorageInfo
 import javafx.geometry.Pos
 import javafx.scene.Node
@@ -158,7 +158,41 @@ class SettingsPage : StackPane(), Refreshable {
             row("Install new extensions automatically", "Install new extensions from your repositories at startup, based on your selected provider languages.",
                 Switch(Settings.autoInstallExtensions) { Settings.autoInstallExtensions = it }),
         ),
+        siteAddresses(),
     )
+
+    /** Point an extension at a new domain when its site moves, until its repository publishes an update. */
+    private fun siteAddresses(): Node {
+        val apis = Engine.allProviders().filter { it.mainUrl.startsWith("http") && it !is StremioApi }
+        val rows = apis.map { api ->
+            val original = SiteOverrides.original(api)
+            val field = TextField(SiteOverrides.get(api) ?: "").apply {
+                promptText = original
+                prefWidth = 300.0
+            }
+            val save = {
+                val entered = field.text.trim()
+                if (entered.isNotEmpty() && !entered.startsWith("http://") && !entered.startsWith("https://")) {
+                    Toasts.show("Enter a full http:// or https:// address")
+                } else {
+                    SiteOverrides.set(api, entered.takeIf { it.isNotBlank() })
+                    Toasts.show(if (entered.isBlank()) "${api.name} uses its original address again" else "${api.name} now uses ${api.mainUrl}")
+                }
+            }
+            field.setOnAction { save() }
+            row(api.name, "Original: $original", hbox(8.0, field,
+                button("Save", null, "btn-ghost", "btn-small") { save() },
+                button(null, Icons.REFRESH, "btn-ghost", "btn-small") {
+                    field.clear()
+                    save()
+                }.tooltip("Restore original address"),
+            ))
+        }
+        return section("Extension site addresses",
+            row("When a site moves", "If a streaming site changes domain before its extension is updated, enter its new base address here. This changes the address used by that extension; it does not edit the repository URL.", Region()),
+            *rows.ifEmpty { listOf(label("No web extensions are currently loaded.", "muted")) }.toTypedArray(),
+        )
+    }
 
     private fun providers(): List<Node> = listOf(
         section("Provider languages",
@@ -918,58 +952,6 @@ class SettingsPage : StackPane(), Refreshable {
                 "To include a picture of a page, press ${if (com.lagradost.cloudstream3.linux.Os.isMac) "⌘⇧R" else "F12"} there, or choose Report a glitch in the profile menu.",
                 button("Report", Icons.BUG, "btn-ghost", "btn-small") { GlitchWindow.reportWithoutPicture(Nav.window.stage) }),
         ),
-        section("Updates",
-            row("Check for updates", "Small updates (only RoarStream's own code changed) install from here and apply when the app restarts; " +
-                "bigger ones open the download page. You have ${AppInfo.VERSION} (build ${Updates.build}).", updateButton()),
-            row("Check automatically", "Once a day when the app starts.", Switch(Settings.checkUpdates) { Settings.checkUpdates = it }),
-            row("Test builds", "Get the newest test versions (may have bugs) instead of releases.", Switch(Settings.testBuilds) { Settings.testBuilds = it }),
-            row("Release notes", Updates.RELEASES, button("Open", Icons.FILE, "btn-ghost", "btn-small") { openUrl(Updates.RELEASES) }),
-        ),
-    )
-
-    private fun updateButton(): Node {
-        val status = label("", "muted", "small")
-        val check = button("Check now", Icons.REFRESH, "btn-ghost", "btn-small") {}
-        val box = hbox(10.0, status, check)
-        check.setOnAction {
-            check.isDisable = true
-            status.text = "Checking…"
-            ui.launch {
-                val result = runCatching { Updates.check(AppInfo.VERSION) }
-                check.isDisable = false
-                result.fold({ r ->
-                    when {
-                        r == null -> status.text = "You have the latest ${if (Settings.testBuilds) "test build" else "version"} (${AppInfo.VERSION})"
-                        r.patch != null -> {
-                            status.text = "${r.version}${r.build?.let { " ($it)" }.orEmpty()} is available: ${"%.1f".format(r.patch.size / 1048576.0)} MB"
-                            val update = button("Update", Icons.DOWNLOAD, "btn-primary", "btn-small") {}
-                            update.setOnAction {
-                                update.isDisable = true; check.isDisable = true
-                                ui.launch {
-                                    runCatching { Updates.install(r.patch) { f -> javafx.application.Platform.runLater { status.text = "Downloading… ${(f * 100).toInt()} %" } } }
-                                        .onSuccess {
-                                            status.text = "Installed. It's used from the next start."
-                                            box.children.setAll(status, button("Restart now", Icons.REFRESH, "btn-primary", "btn-small") { Updates.restart() })
-                                        }
-                                        .onFailure { e ->
-                                            status.text = "Couldn't update (${e.message ?: e}). Download it instead:"
-                                            box.children.setAll(status, button("Download", Icons.DOWNLOAD, "btn-ghost", "btn-small") { openUrl(r.url) })
-                                        }
-                                }
-                            }
-                            box.children.setAll(status, update, check)
-                        }
-                        else -> {
-                            status.text = "${r.version} is available (download the full version)"
-                            box.children.setAll(status, button("Download", Icons.DOWNLOAD, "btn-primary", "btn-small") { openUrl(r.url) }, check)
-                        }
-                    }
-                }, { status.text = "Couldn't check: ${it.message ?: it}" })
-            }
-        }
-        return box
-    }
-
     /** Every shortcut in one searchable list. */
     private fun shortcuts(): List<Node> {
         val all = listOf(
