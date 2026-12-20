@@ -39,8 +39,10 @@ object HomeCache {
 
     /** A cached catalog stays usable for seven days, but only needs a network refresh every 15 minutes. */
     fun needsRefresh(provider: String, section: String): Boolean {
-        val savedAt = prefs.getLong("${key(provider, section)}:at", 0L)
-        return savedAt <= 0L || System.currentTimeMillis() - savedAt > REFRESH_AFTER_MS
+        val cacheKey = key(provider, section)
+        val savedAt = prefs.getLong("$cacheKey:at", 0L)
+        return savedAt <= 0L || prefs.getString(cacheKey, null) == null ||
+            System.currentTimeMillis() - savedAt > REFRESH_AFTER_MS
     }
 
     /** Cached response for a provider/catalog, if it is still within the seven-day window. */
