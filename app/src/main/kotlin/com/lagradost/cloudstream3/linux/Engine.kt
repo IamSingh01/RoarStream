@@ -81,8 +81,8 @@ object Engine {
     private const val DEFAULT_TIMEOUT = 45_000L
 
     private val homeFailures = java.util.concurrent.ConcurrentHashMap<String, String>()
-    // Large combined feeds can contain hundreds of catalogs. Hydrate every cached shelf,
-    // but refresh only a rotating batch on each pass so slow providers cannot hold Home open.
+    // Large combined feeds can contain hundreds of catalogs. Reuse fresh cache entries
+    // and cap concurrent live requests so slow providers cannot monopolize the worker pool.
     private val homeRequestSemaphore = Semaphore(12)
     private const val FEED_HOME_TIMEOUT_MS = 15_000L
     fun homeFailure(provider: String): String? = homeFailures[provider]
