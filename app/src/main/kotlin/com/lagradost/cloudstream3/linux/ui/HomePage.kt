@@ -959,7 +959,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             legacyNsfwPreferred >= 0 -> select(sources[legacyNsfwPreferred], force = true, preserveSnapshot = true)
             wanted.isNullOrBlank() -> sources.firstOrNull()?.let { select(it, force = true) }
                 ?: run {
-                    current = null; job?.cancel(); sections.clear(); hero?.stop(); hero = null; loading = false; backgroundLoading = false
+                    current = null; job?.cancel(); sections.clear(); hero?.stop(); hero = null; loading = false
                     sourceButton.text = if (PluginManager.installed().isNotEmpty()) "Select extension" else ""
                     sourceButton.isVisible = PluginManager.installed().isNotEmpty()
                     render()
