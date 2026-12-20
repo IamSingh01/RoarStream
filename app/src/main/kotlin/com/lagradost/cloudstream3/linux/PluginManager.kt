@@ -149,41 +149,61 @@ object PluginManager {
 
         var completed = 0
         val progressLock = Any()
-        suspend fun loadOne(data: PluginData, priorityHome: Boolean = false) {
-            runCatching { ensureLoaded(data.internalName, updateProgress = false) }
-                .onSuccess { plugin ->
-                    if (priorityHome && plugin.providers.none { it.hasMainPage }) {
-                        homeFirstLoad.complete(Unit)
-                    }
-                }
-                .onFailure {
-                    failures[data.internalName] = it
-                    if (priorityHome) homeFirstLoad.complete(Unit)
-                }
+        suspend fun loadOne(data: PluginData): LoadedPlugin? {
+            val plugin = runCatching { ensureLoaded(data.internalName, updateProgress = false) }
+                .onFailure { failures[data.internalName] = it }
+                .getOrNull()
             synchronized(progressLock) {
                 completed++
                 _progress.value = LoadProgress(completed, all.size)
             }
+            return plugin
         }
 
-        // Resolve the saved Home extension by its stable installed-plugin ID. Loading it
-        // first lets HomePage fetch/render its catalogs before the remaining extensions
-        // begin competing for CPU, disk and network during startup.
+        // Home is a hard startup dependency: load only the extension which owns the
+        // saved Home provider, wait for its Home flow to finish, and only then fan out
+        // the rest. Older profiles may have a saved provider name but no plugin ID, so
+        // resolve that owner by registering extensions one at a time until it appears.
+        val wantedProvider = Settings.lastHomeProvider
         val selected = all.firstOrNull {
             it.internalName.equals(Settings.lastHomePlugin, ignoreCase = true)
         }
+        val pending = all.filterNot { it === selected || it.internalName == selected?.internalName }
+            .toMutableList()
+        var homeOwnerFound = false
+
+        fun ownsHome(plugin: LoadedPlugin?): Boolean = plugin?.providers?.any { api ->
+            api.hasMainPage && (wantedProvider.isNullOrBlank() || api.name.equals(wantedProvider, ignoreCase = true))
+        } == true
+
         if (selected != null) {
-            loadOne(selected, priorityHome = true)
-            // Cached shelves emit immediately; then wait for the selected source's
-            // complete fresh Home flow before starting any other extension.
-            if (homePageAvailable) homeFirstLoad.await()
-            else homeFirstLoad.complete(Unit)
-        } else {
-            homeFirstLoad.complete(Unit)
+            System.err.println("I/startup-home: loading saved Home extension first: ${selected.internalName}")
+            homeOwnerFound = ownsHome(loadOne(selected))
         }
 
-        val remaining = all.filterNot { it === selected || it.internalName == selected?.internalName }
-        remaining.map { data -> async(Engine.dispatcher) { loadOne(data) } }.awaitAll()
+        if (homePageAvailable && !homeOwnerFound) {
+            // This also handles legacy settings where lastHomePlugin was never saved.
+            // Do not start unrelated extensions concurrently while searching for the
+            // provider the user actually selected.
+            while (pending.isNotEmpty() && !homeOwnerFound) {
+                val data = pending.removeAt(0)
+                System.err.println("I/startup-home: checking extension for Home provider: ${data.internalName}")
+                homeOwnerFound = ownsHome(loadOne(data))
+            }
+        }
+
+        if (homePageAvailable && homeOwnerFound) {
+            System.err.println("I/startup-home: waiting for selected Home feed to finish before loading remaining extensions")
+            homeFirstLoad.await()
+            System.err.println("I/startup-home: selected Home feed completed; starting remaining extensions")
+        } else {
+            // No installed extension owns the saved Home provider (or this is CLI mode).
+            // Avoid deadlocking startup; the remaining extensions are now the fallback.
+            homeFirstLoad.complete(Unit)
+            System.err.println("I/startup-home: no matching Home provider available; continuing with remaining extensions")
+        }
+
+        pending.map { data -> async(Engine.dispatcher) { loadOne(data) } }.awaitAll()
 
         _progress.value = LoadProgress(all.size, all.size)
         changed()
