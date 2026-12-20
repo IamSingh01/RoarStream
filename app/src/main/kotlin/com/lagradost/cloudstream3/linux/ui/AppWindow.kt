@@ -545,12 +545,27 @@ class AppWindow(val stage: Stage) : StackPane() {
             }
         }
         overlay.children.setAll(node)
-        // Move keyboard focus into the newly opened sheet. Prefer an actionable control,
-        // but don't automatically focus a text box and select/replace its contents.
-        node.applyCss()
-        val controls = focusables(node).filter { it !is javafx.scene.control.TextInputControl }
-        (controls.firstOrNull { "btn-icon" !in it.styleClass } ?: controls.firstOrNull()
-            ?: focusables(node).firstOrNull())?.requestFocus()
+        // Move focus into the sheet without walking and allocating a list of every
+        // control in a potentially huge menu (the Home source picker can contain hundreds).
+        // CSS is applied naturally on the next JavaFX pulse; control focusability is
+        // already known from the control type and does not require a forced subtree pass.
+        fun firstFocusable(accept: (Node) -> Boolean): Node? {
+            fun visit(candidate: Node): Node? {
+                if (!candidate.isVisible || candidate.isDisabled) return null
+                if (candidate.isFocusTraversable && accept(candidate)) return candidate
+                if (candidate is Parent) {
+                    for (child in candidate.childrenUnmodifiable) {
+                        visit(child)?.let { return it }
+                    }
+                }
+                return null
+            }
+            return visit(node)
+        }
+        val textInput = javafx.scene.control.TextInputControl::class.java
+        (firstFocusable { !textInput.isInstance(it) && "btn-icon" !in it.styleClass }
+            ?: firstFocusable { !textInput.isInstance(it) }
+            ?: firstFocusable { true })?.requestFocus()
     }
 
     private fun tabInOverlay(backwards: Boolean): Boolean {
