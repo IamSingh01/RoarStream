@@ -935,7 +935,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val all = Engine.allProviders()
         val fresh = all.filter { it.hasMainPage }
         homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); names=${all.joinToString { it.name + if (it.hasMainPage) "" else " [LIVE ONLY]" }} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
-        val feed = Catalogs.feedProviders(fresh).takeIf { Catalogs.multiFeed && it.isNotEmpty() }
+        // Don't expose a partially restored combined feed as the saved Home source.
+        // PluginManager loads its configured providers first and only releases startup
+        // after this complete feed has emitted its initial shelves.
+        val configuredFeed = Catalogs.feed
+        val feed = Catalogs.feedProviders(fresh).takeIf {
+            Catalogs.multiFeed && it.isNotEmpty() && it.size == configuredFeed.size
+        }
         val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) +
             all.map { Source(it.name, it.name, listOf(it), it.hasMainPage) }
         if (!force && fresher == sources && current != null) return
