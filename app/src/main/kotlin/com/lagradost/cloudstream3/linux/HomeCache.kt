@@ -22,6 +22,7 @@ object HomeCache {
     private const val MAX_ENTRIES = 80
     private const val MAX_RESPONSE_BYTES = 1_500_000L
     private const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+    private const val REFRESH_AFTER_MS = 15L * 60 * 1000
 
     private val prefs get() = Platform.context.getSharedPreferences(Profiles.file("home_cache"), 0)
 
@@ -35,6 +36,12 @@ object HomeCache {
         val raw = prefs.getString(ORDER_KEY, null) ?: return@runCatching mutableListOf()
         JSONArray(raw).let { json -> MutableList(json.length()) { json.getString(it) } }
     }.getOrDefault(mutableListOf())
+
+    /** A cached catalog stays usable for seven days, but only needs a network refresh every 15 minutes. */
+    fun needsRefresh(provider: String, section: String): Boolean {
+        val savedAt = prefs.getLong("${key(provider, section)}:at", 0L)
+        return savedAt <= 0L || System.currentTimeMillis() - savedAt > REFRESH_AFTER_MS
+    }
 
     /** Cached response for a provider/catalog, if it is still within the seven-day window. */
     fun get(provider: String, section: String): HomePageResponse? {
