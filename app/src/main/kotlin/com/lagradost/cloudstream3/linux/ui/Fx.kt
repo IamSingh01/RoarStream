@@ -132,7 +132,9 @@ fun Region.pad(top: Double, right: Double = top, bottom: Double = top, left: Dou
     apply { padding = Insets(top, right, bottom, left) }
 
 /** Clickable rows also work with Enter/Space and can be reached by keyboard focus. */
-fun <T : Node> T.onClick(focusable: Boolean = true, action: () -> Unit): T = apply {
+fun <T : Node> T.onClick(action: () -> Unit): T = onClick(true, action)
+
+fun <T : Node> T.onClick(focusable: Boolean, action: () -> Unit): T = apply {
     setOnMouseClicked { if (it.button == javafx.scene.input.MouseButton.PRIMARY) action() }
     if (!focusable) return@apply
     isFocusTraversable = true
