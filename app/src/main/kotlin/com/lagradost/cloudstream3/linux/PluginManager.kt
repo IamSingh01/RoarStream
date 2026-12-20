@@ -165,16 +165,33 @@ object PluginManager {
         // the rest. Older profiles may have a saved provider name but no plugin ID, so
         // resolve that owner by registering extensions one at a time until it appears.
         val wantedProvider = Settings.lastHomeProvider
+        val wantedFeedProviders = if (wantedProvider == "__feed__" && Catalogs.multiFeed) {
+            Catalogs.feed.map { it.lowercase() }.toSet()
+        } else emptySet()
         val selected = all.firstOrNull {
             it.internalName.equals(Settings.lastHomePlugin, ignoreCase = true)
         }
         val pending = all.filterNot { it === selected || it.internalName == selected?.internalName }
             .toMutableList()
-        var homeOwnerFound = false
 
-        fun ownsHome(plugin: LoadedPlugin?): Boolean = plugin?.providers?.any { api ->
-            api.hasMainPage && (wantedProvider.isNullOrBlank() || api.name.equals(wantedProvider, ignoreCase = true))
-        } == true
+        fun savedHomeIsAvailable(): Boolean {
+            if (wantedProvider.isNullOrBlank()) return false
+            val available = Engine.allProviders().filter { it.hasMainPage }
+                .map { it.name.lowercase() }.toSet()
+            return if (wantedFeedProviders.isNotEmpty()) {
+                wantedFeedProviders.all { it in available }
+            } else {
+                wantedProvider.lowercase() in available
+            }
+        }
+
+        fun ownsHome(plugin: LoadedPlugin?): Boolean =
+            savedHomeIsAvailable() || plugin?.providers?.any { api ->
+                api.hasMainPage && wantedFeedProviders.isEmpty() &&
+                    (wantedProvider.isNullOrBlank() || api.name.equals(wantedProvider, ignoreCase = true))
+            } == true
+
+        var homeOwnerFound = savedHomeIsAvailable()
 
         if (selected != null) {
             System.err.println("I/startup-home: loading saved Home extension first: ${selected.internalName}")
