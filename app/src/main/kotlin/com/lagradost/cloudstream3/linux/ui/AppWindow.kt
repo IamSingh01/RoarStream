@@ -256,24 +256,33 @@ class AppWindow(val stage: Stage) : StackPane() {
                 GlitchWindow.report(stage); e.consume(); return@addEventFilter
             }
             (playerLayer.children.firstOrNull() as? PlayerKeys)?.let { it.handle(e); return@addEventFilter }
-            val focus = scene?.focusOwner
-            val plainArrow = e.code in ARROWS && !e.isShiftDown && !e.isShortcutDown && !e.isAltDown && !e.isControlDown
-            if (plainArrow && focus != null &&
-                ("clickable" in focus.styleClass || focus is javafx.scene.control.ButtonBase) &&
-                generateSequence(focus.parent) { it.parent }.any { it is ScrollPane }) {
-                val scope = overlay.children.lastOrNull() ?: content
-                if (moveFocus(focus, e.code, scope)) {
-                    e.consume()
-                    return@addEventFilter
-                }
-            }
+            val target = e.target as? Node
+            val plain = !e.isShiftDown && !e.isShortcutDown && !e.isAltDown && !e.isControlDown
             when {
+                // JavaFX on macOS does not activate a focused button with Enter by default.
+                Os.isMac && e.code == KeyCode.ENTER && plain &&
+                    target is javafx.scene.control.ButtonBase && target !is javafx.scene.control.MenuButton -> {
+                    if (enterArmed == null && !target.isDisabled) {
+                        enterArmed = target
+                        target.arm()
+                    }
+                    e.consume()
+                }
+                e.code == KeyCode.BACK_SPACE && target !is javafx.scene.control.TextInputControl &&
+                    (target as? javafx.scene.control.ComboBoxBase<*>)?.isEditable != true -> {
+                    if (closeOverlay() || back()) e.consume()
+                }
+                e.code in ARROWS && plain && target != null &&
+                    (arrowsMoveFocus(target) || arrowsLeave(target, e.code)) -> {
+                    if (moveFocus(target, e.code, focusScope() ?: content)) e.consume()
+                }
                 Os.isMac && e.isMetaDown && !e.isShiftDown && e.code == KeyCode.R && currentTab == Tab.HOME -> {
                     (pages[Tab.HOME] as? HomePage)?.refresh()
                     e.consume()
                 }
                 e.code == KeyCode.ESCAPE -> { if (closeOverlay() || back()) e.consume() }
-                e.code == KeyCode.TAB && overlay.children.isNotEmpty() && scene?.focusOwner !is javafx.scene.control.TextArea -> {
+                e.code == KeyCode.TAB && !e.isShortcutDown && overlay.children.isNotEmpty() &&
+                    scene?.focusOwner !is javafx.scene.control.TextArea -> {
                     if (tabInOverlay(e.isShiftDown)) e.consume()
                 }
                 e.code == KeyCode.F11 || (Os.isMac && e.code == KeyCode.F && e.isControlDown && e.isMetaDown) ->
@@ -287,8 +296,79 @@ class AppWindow(val stage: Stage) : StackPane() {
                 }
             }
         }
+        addEventFilter(KeyEvent.KEY_RELEASED) { e ->
+            val armed = enterArmed ?: return@addEventFilter
+            if (e.code != KeyCode.ENTER) return@addEventFilter
+            enterArmed = null
+            e.consume()
+            if (armed.isArmed && e.target === armed) {
+                armed.disarm()
+                armed.fire()
+            } else armed.disarm()
+        }
         show(Tab.HOME)
         Profiles.onChange { Platform.runLater { profileChanged() } }
+        sceneProperty().addListener { _, _, attached ->
+            attached?.focusOwnerProperty()?.addListener { _, old, now ->
+                keepFocusInOverlay(old, now)
+                keepClearOfTopBar(now)
+                enterArmed?.takeIf { it !== now }?.let {
+                    it.disarm()
+                    enterArmed = null
+                }
+            }
+        }
+    }
+
+    private var enterArmed: javafx.scene.control.ButtonBase? = null
+
+    /** Controls which handle arrows themselves can leave at their edges for remote navigation. */
+    private fun arrowsLeave(target: Node, code: KeyCode): Boolean = when (target) {
+        is javafx.scene.control.TextField ->
+            (code == KeyCode.UP || code == KeyCode.DOWN) &&
+                (target.properties["keys.ownArrows"] as? () -> Boolean)?.invoke() != true
+        is javafx.scene.control.ComboBoxBase<*> ->
+            !target.isEditable && !target.isShowing &&
+                (code == KeyCode.LEFT || code == KeyCode.RIGHT)
+        else -> false
+    }
+
+    /** Clickable cards in scrolling shelves use arrows for spatial focus, not page scrolling. */
+    private fun arrowsMoveFocus(target: Node): Boolean =
+        ("clickable" in target.styleClass ||
+            (target is javafx.scene.control.ButtonBase && target !is javafx.scene.control.MenuButton)) &&
+            generateSequence(target.parent) { it.parent }.any { it is ScrollPane }
+
+    /** The active overlay (or an inner sheet) is the only directional-focus scope while it is open. */
+    private fun focusScope(): Node? = overlay.children.lastOrNull()
+
+    /** A focus change must not escape behind a modal overlay, even when a key targets a page control. */
+    private fun keepFocusInOverlay(old: Node?, now: Node?) {
+        val top = overlay.children.lastOrNull() ?: return
+        if (now == null || !overlay.isVisible || playerLayer.children.isNotEmpty() || isInside(now, overlay)) return
+        Platform.runLater {
+            val owner = scene?.focusOwner
+            if (overlay.children.lastOrNull() !== top || !overlay.isVisible ||
+                playerLayer.children.isNotEmpty() || owner == null || isInside(owner, overlay)) return@runLater
+            (old?.takeIf { it.scene != null && isInside(it, top) } ?: focusables(top).firstOrNull())?.requestFocus()
+        }
+    }
+
+    /** Keep keyboard-focused content below the floating top bar visible while navigating. */
+    private fun keepClearOfTopBar(now: Node?) {
+        if (now == null || !now.isFocusTraversable || !keyboardInUse ||
+            !isInside(now, content) || content.padding.top > 0.0) return
+        Platform.runLater {
+            if (scene?.focusOwner !== now) return@runLater
+            val pane = generateSequence(now.parent) { it.parent }
+                .takeWhile { it !== content }
+                .filterIsInstance<ScrollPane>().lastOrNull() ?: return@runLater
+            val minY = now.localToScene(now.layoutBounds)?.minY ?: return@runLater
+            val under = TopBar.HEIGHT + 10.0 - minY
+            val extra = ((pane.content as? Region)?.height ?: return@runLater) - pane.viewportBounds.height
+            if (under > 0.0 && extra > 0.0)
+                pane.vvalue = (pane.vvalue - under / extra).coerceIn(0.0, 1.0)
+        }
     }
 
     /** After switching profile: its own look, library and home; kids lose the grown-up pages. */
@@ -430,9 +510,15 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     /** Opens a sub-page (details, view-all) on top of the current tab. */
     fun push(node: Node) {
-        savePageFocus(backStack.lastOrNull() ?: pages[currentTab])
+        val below = backStack.lastOrNull() ?: pages[currentTab]
+        val openedFromKeyboardFocus = below != null && isInside(scene?.focusOwner, below)
+        savePageFocus(below)
         backStack.addLast(node)
         setContent(node)
+        if (openedFromKeyboardFocus) {
+            node.applyCss()
+            focusables(node).firstOrNull()?.requestFocus()
+        }
         node.opacity = 0.0
         animate(node.opacityProperty(), 1.0, 160.0)
     }
@@ -462,8 +548,9 @@ class AppWindow(val stage: Stage) : StackPane() {
         // Move keyboard focus into the newly opened sheet. Prefer an actionable control,
         // but don't automatically focus a text box and select/replace its contents.
         node.applyCss()
-        val controls = focusables(node)
-        (controls.firstOrNull { it !is javafx.scene.control.TextInputControl } ?: controls.firstOrNull())?.requestFocus()
+        val controls = focusables(node).filter { it !is javafx.scene.control.TextInputControl }
+        (controls.firstOrNull { "btn-icon" !in it.styleClass } ?: controls.firstOrNull()
+            ?: focusables(node).firstOrNull())?.requestFocus()
     }
 
     private fun tabInOverlay(backwards: Boolean): Boolean {
@@ -491,7 +578,10 @@ class AppWindow(val stage: Stage) : StackPane() {
         if (!force && (top as? Blocking)?.blocking == true) return true
         (top as? Disposable)?.dispose()
         overlay.children.clear()
-        focusBeforeOverlay?.takeIf { it.scene === scene && !it.isDisabled }?.let { previous ->
+        focusBeforeOverlay?.takeIf {
+            it.scene === scene && !it.isDisabled &&
+                generateSequence(it) { node -> node.parent }.all { node -> node.isVisible }
+        }?.let { previous ->
             previous.requestFocus()
             val selection = selectionBeforeOverlay
             if (previous is javafx.scene.control.TextInputControl && selection != null) Platform.runLater {
