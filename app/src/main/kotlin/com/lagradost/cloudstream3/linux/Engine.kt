@@ -84,7 +84,6 @@ object Engine {
     // Large combined feeds can contain hundreds of catalogs. Reuse fresh cache entries
     // and cap concurrent live requests so slow providers cannot monopolize the worker pool.
     private val homeRequestSemaphore = Semaphore(12)
-    private const val FEED_HOME_TIMEOUT_MS = 15_000L
     fun homeFailure(provider: String): String? = homeFailures[provider]
 
     /** Sorted by name: extensions load in parallel, so registration order isn't stable. */
@@ -159,8 +158,9 @@ object Engine {
             launch(dispatcher) {
                 try {
                     val response = homeRequestSemaphore.withPermit {
-                        homePage(request.api, request.section, 1,
-                            timeoutMs = if (apis.size > 1) FEED_HOME_TIMEOUT_MS else null)
+                        // Combined feeds must respect each provider's configured timeout
+                        // (or the normal 45-second default), not a short global cutoff.
+                        homePage(request.api, request.section, 1)
                     }
                     if (response != null) {
                         runCatching { HomeCache.put(request.api.name, request.section.name, request.order, response) }
