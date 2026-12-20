@@ -62,7 +62,10 @@ object Images {
     private val diskCacheLock = Any()
 
     fun clearDisk() {
-        diskDir.listFiles()?.forEach { it.delete() }
+        synchronized(diskCacheLock) {
+            diskDir.listFiles()?.forEach { it.delete() }
+            diskCacheChecked = true
+        }
         synchronized(memory) { memory.clear() }
     }
 
@@ -274,7 +277,9 @@ object Images {
 
     /** Caller holds [diskCacheLock]. */
     private fun pruneDiskCache() {
-        val files = diskDir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") } ?: emptyList()
+        val entries = diskDir.listFiles()?.toList().orEmpty()
+        entries.filter { it.isFile && it.name.endsWith(".tmp") }.forEach { it.delete() }
+        val files = entries.filter { it.isFile && !it.name.endsWith(".tmp") }
         var total = files.sumOf { it.length() }
         diskCacheChecked = true
         if (total <= MAX_DISK_BYTES) return
