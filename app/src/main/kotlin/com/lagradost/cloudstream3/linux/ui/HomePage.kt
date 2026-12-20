@@ -1031,7 +1031,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 // Keep the animated skeleton visible until a catalog arrives or all requests finish.
                 val mixed = source.apis.size > 1
                 var receivedRows = 0
-                Engine.home(source.apis).collect { row ->
+                Engine.home(source.apis, forceRefresh = preserveHero).collect { row ->
                     val items = row.list.list
                     if (items.isEmpty()) {
                         homeTrace("empty catalog row provider=${row.api.name} section=${row.list.name}")
