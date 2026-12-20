@@ -79,9 +79,10 @@ class SettingsPage : StackPane(), Refreshable {
         open(current)
     }
 
-    override fun onShow() {
-        if (search.text.isBlank()) open(current)
-    }
+    // Keep the current category's controls mounted when returning to Settings.
+    // Rebuilding the whole category on every tab switch causes visible flicker and
+    // resets transient control/layout state. Categories are rebuilt on explicit navigation.
+    override fun onShow() = Unit
 
     private fun renderNav() {
         nav.children.setAll(categories.map { c ->
