@@ -27,6 +27,7 @@ import java.io.File
 import java.nio.IntBuffer
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 
 /**
@@ -51,6 +52,14 @@ object Images {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Image>) = size > 240
     }
     private val diskDir by lazy { File(Platform.context.getCacheDir(), "images").apply { mkdirs() } }
+    // Keep poster downloads from growing the profile cache without bound. Pruning is
+    // amortized across writes and removes oldest files until the cache is comfortably
+    // below its ceiling, so normal image reads never scan the directory.
+    private const val MAX_DISK_BYTES = 256L * 1024 * 1024
+    private const val DISK_LOW_WATER_BYTES = 208L * 1024 * 1024
+    private val diskWrites = AtomicInteger()
+    @Volatile private var diskCacheChecked = false
+    private val diskCacheLock = Any()
 
     fun clearDisk() {
         diskDir.listFiles()?.forEach { it.delete() }
@@ -235,10 +244,46 @@ object Images {
 
     private fun cacheFile(url: String) = File(diskDir, MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) })
 
-    private fun readCached(url: String): ByteArray? = cacheFile(url).takeIf { it.exists() }?.readBytes()
+    private fun readCached(url: String): ByteArray? = synchronized(diskCacheLock) {
+        val file = cacheFile(url)
+        if (!file.isFile || file.length() == 0L) return@synchronized null
+        runCatching { file.readBytes() }.getOrNull()
+    }
 
     private fun writeCached(url: String, bytes: ByteArray) {
-        runCatching { cacheFile(url).writeBytes(bytes) }
+        if (bytes.isEmpty()) return
+        synchronized(diskCacheLock) {
+            runCatching {
+                val target = cacheFile(url)
+                val temporary = File(target.parentFile, target.name + ".tmp")
+                temporary.writeBytes(bytes)
+                try {
+                    java.nio.file.Files.move(
+                        temporary.toPath(), target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(temporary.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+                val writes = diskWrites.incrementAndGet()
+                if (!diskCacheChecked || writes % 16 == 0) pruneDiskCache()
+            }.onFailure { System.err.println("W/images: couldn't cache $url: $it") }
+        }
+    }
+
+    /** Caller holds [diskCacheLock]. */
+    private fun pruneDiskCache() {
+        val files = diskDir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") } ?: emptyList()
+        var total = files.sumOf { it.length() }
+        diskCacheChecked = true
+        if (total <= MAX_DISK_BYTES) return
+        for (file in files.sortedBy { it.lastModified() }) {
+            if (total <= DISK_LOW_WATER_BYTES) break
+            val size = file.length()
+            if (file.delete()) total -= size
+        }
+        // A failed deletion is harmless; the next scheduled pass will try again.
     }
 }
 
