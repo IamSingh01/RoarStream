@@ -597,7 +597,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             control("⇊", "Move to bottom") { orderedNsfwSources.lastIndex }
 
             val position = TextField().apply {
-                promptText = "No."
+                promptText = "Pos"
                 prefWidth = 48.0
                 minWidth = 48.0
                 maxWidth = 48.0
@@ -690,7 +690,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 control("↓", "Move down") { it + 1 }
                 control("⇊", "Move to bottom") { orderedNsfwPlugins.lastIndex }
                 val position = TextField().apply {
-                    promptText = "No."
+                    promptText = "Pos"
                     prefWidth = 48.0
                     minWidth = 48.0
                     maxWidth = 48.0
@@ -750,7 +750,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             control("⇊", "Move to bottom") { orderedSources.lastIndex }
 
             val position = TextField().apply {
-                promptText = "No."
+                promptText = "Pos"
                 prefWidth = 48.0
                 minWidth = 48.0
                 maxWidth = 48.0
