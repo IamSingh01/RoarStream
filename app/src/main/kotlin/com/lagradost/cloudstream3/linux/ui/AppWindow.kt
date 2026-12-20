@@ -654,9 +654,9 @@ class AppWindow(val stage: Stage) : StackPane() {
             System.err.println("I/startup: Home startup pipeline entered; tab=${currentTab}")
             if (System.getenv("CS_SCREENSHOT_ONLY") == "intro") Screenshots.captureIntro(this@AppWindow)
 
-            // Start extension restoration immediately. The Home page listens for each
-            // provider registration and can paint that provider's persisted catalog cache
-            // without waiting for the slowest extension in the installation.
+            // Restore the saved Home extension first. Its cached shelves appear
+            // immediately, and its live Home feed finishes before the other extensions
+            // begin loading in parallel.
             val loading = launch {
                 // Restore Stremio add-ons at the same time as extensions. A saved Home source
                 // may be a Stremio catalog; waiting for every CloudStream extension first
