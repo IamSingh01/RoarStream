@@ -302,6 +302,8 @@ class BuiltinPlayer(
             StackPane.setAlignment(leftControls, Pos.CENTER_LEFT)
             StackPane.setAlignment(centerControls, Pos.CENTER)
             StackPane.setAlignment(rightControls, Pos.CENTER_RIGHT)
+            prefWidth = 900.0
+            maxWidth = Double.MAX_VALUE
             minHeight = 42.0
         }
         val timeline = hbox(8.0, timeLabel, seek, durationLabel).apply {
@@ -312,6 +314,7 @@ class BuiltinPlayer(
         }
         bottom = VBox(7.0, transport, timeline).apply {
             styleClass += "player-bottom"
+            prefWidth = 900.0
             maxWidth = 900.0
         }
 
