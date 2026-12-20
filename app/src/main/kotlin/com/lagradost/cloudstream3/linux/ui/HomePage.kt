@@ -455,7 +455,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 alignment = Pos.CENTER_RIGHT
                 fun control(symbol: String, description: String, destination: (Int) -> Int) {
                     children += label(symbol, "muted").apply {
-                        style = "-fx-font-size: 15px; -fx-padding: 5 6 5 6; -fx-cursor: hand;"
+                        style = "-fx-font-size: 13px; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.075); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 6;"
+                        setMinSize(25.0, 26.0)
+                        setMaxSize(25.0, 26.0)
+                        alignment = Pos.CENTER
                         tooltip(description)
                         setOnMousePressed { it.consume() }
                         setOnMouseClicked {
@@ -470,7 +473,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 control("↓", "Move down") { it + 1 }
                 control("⇊", "Move to bottom") { orderedPendingRegular.lastIndex }
                 val position = TextField().apply {
-                    promptText = "No."
+                    promptText = "Pos"
                     prefWidth = 48.0
                     minWidth = 48.0
                     maxWidth = 48.0
@@ -575,7 +578,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             alignment = Pos.CENTER_RIGHT
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += label(symbol, "muted").apply {
-                    style = "-fx-font-size: 15px; -fx-padding: 5 6 5 6; -fx-cursor: hand;"
+                    style = "-fx-font-size: 13px; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.075); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 6;"
+                        setMinSize(25.0, 26.0)
+                        setMaxSize(25.0, 26.0)
+                        alignment = Pos.CENTER
                     tooltip(description)
                     setOnMousePressed { it.consume() }
                     setOnMouseClicked {
@@ -666,7 +672,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 alignment = Pos.CENTER_RIGHT
                 fun control(symbol: String, description: String, destination: (Int) -> Int) {
                     children += label(symbol, "muted").apply {
-                        style = "-fx-font-size: 15px; -fx-padding: 5 6 5 6; -fx-cursor: hand;"
+                        style = "-fx-font-size: 13px; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.075); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 6;"
+                        setMinSize(25.0, 26.0)
+                        setMaxSize(25.0, 26.0)
+                        alignment = Pos.CENTER
                         tooltip(description)
                         setOnMousePressed { it.consume() }
                         setOnMouseClicked {
@@ -722,7 +731,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             alignment = Pos.CENTER_RIGHT
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += label(symbol, "muted").apply {
-                    style = "-fx-font-size: 15px; -fx-padding: 5 6 5 6; -fx-cursor: hand;"
+                    style = "-fx-font-size: 13px; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.075); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 6;"
+                        setMinSize(25.0, 26.0)
+                        setMaxSize(25.0, 26.0)
+                        alignment = Pos.CENTER
                     tooltip(description)
                     setOnMousePressed { it.consume() }
                     setOnMouseClicked {
