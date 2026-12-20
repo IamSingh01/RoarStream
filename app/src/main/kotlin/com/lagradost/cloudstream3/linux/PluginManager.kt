@@ -76,8 +76,14 @@ object PluginManager {
     // Startup loads the saved Home extension first and waits for its Home feed before
     // spending time initialising the rest of the installed extensions.
     @Volatile private var homeFirstLoad = CompletableDeferred<Unit>()
+    @Volatile private var homePageAvailable = false
     private val _initialLoadComplete = MutableStateFlow(false)
     val initialLoadComplete: StateFlow<Boolean> = _initialLoadComplete
+
+    /** Desktop HomePage registers before startup begins; CLI loads must not wait for UI work. */
+    fun registerHomePage() {
+        homePageAvailable = true
+    }
 
     /** Called by HomePage after the saved source has emitted its initial shelves. */
     fun completeHomeFirstLoad() {
@@ -172,7 +178,8 @@ object PluginManager {
             // Cached shelves can satisfy this immediately. Otherwise wait for the
             // selected extension's first Home request to finish, with a bounded fallback
             // for missing/failed providers so startup can never deadlock.
-            withTimeoutOrNull(45_000L) { homeFirstLoad.await() }
+            if (homePageAvailable) withTimeoutOrNull(45_000L) { homeFirstLoad.await() }
+            else homeFirstLoad.complete(Unit)
         } else {
             homeFirstLoad.complete(Unit)
         }
