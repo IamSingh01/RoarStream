@@ -196,18 +196,24 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         if (!WebExtensions.sameHost(site.url, data)) return false
         val doc = WebExtensions.fetch(data)
         val candidates = linkedSetOf<String>()
-        doc.select("video[src], video source[src], source[src], a[href], iframe[src]").forEach { node ->
-            val raw = when (node.tagName().lowercase()) {
-                "video", "source" -> node.attr("src")
-                else -> node.attr("href").ifBlank { node.attr("src") }
+        val embeds = doc.select("iframe[src]").map { it.absUrl("src") }.filter { it.startsWith("http") }.distinct().take(4)
+        fun collectMedia(page: org.jsoup.nodes.Document, base: String) {
+            page.select("video[src], video source[src], source[src], a[href]").forEach { node ->
+                val raw = if (node.tagName().equals("a", true)) node.attr("href") else node.attr("src")
+                val absolute = WebExtensions.absolute(base, raw)
+                if (absolute.startsWith("http") && (absolute.contains(".m3u8", true) || absolute.contains(".mp4", true) || absolute.contains(".mkv", true))) {
+                    candidates += absolute
+                }
             }
-            val absolute = WebExtensions.absolute(data, raw)
-            if (absolute.startsWith("http") && (
-                absolute.contains(".m3u8", true) || absolute.contains(".mp4", true) ||
-                absolute.contains(".mkv", true) || absolute.contains(".mpd", true) ||
-                node.tagName().equals("iframe", true)
-            )) candidates += absolute
         }
+        collectMedia(doc, data)
+        if (candidates.isEmpty()) {
+            embeds.forEach { embed ->
+                val embeddedPage = runCatching { WebExtensions.fetch(embed) }.getOrNull() ?: return@forEach
+                collectMedia(embeddedPage, embed)
+            }
+        }
+        if (candidates.isEmpty()) candidates.addAll(embeds)
         var found = false
         candidates.take(8).forEach { source ->
             found = true
