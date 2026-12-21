@@ -14,6 +14,7 @@ import com.lagradost.cloudstream3.newMovieSearchResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import com.lagradost.cloudstream3.utils.loadExtractor
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
@@ -350,23 +351,25 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         }
 
         collectMedia(doc, data)
-        // Inspect embedded player pages too; several sites keep the actual stream there.
-        embeds.forEach { embed ->
-            val embeddedPage = runCatching { WebExtensions.fetch(embed) }.getOrNull() ?: return@forEach
-            collectMedia(embeddedPage, embed)
-        }
-        // Keep external player URLs visible as a last resort instead of returning no sources.
-        if (candidates.isEmpty()) candidates.addAll(embeds)
         var found = false
+        // Run CloudStream's registered extractors for third-party player hosts. A raw iframe
+        // URL is not itself a playable video URL, so never label it as a direct video source.
+        embeds.forEach { embed ->
+            val extracted = runCatching {
+                loadExtractor(embed, data, subtitleCallback, callback)
+            }.getOrDefault(false)
+            if (extracted) {
+                found = true
+            } else {
+                val embeddedPage = runCatching { WebExtensions.fetch(embed) }.getOrNull() ?: return@forEach
+                collectMedia(embeddedPage, embed)
+            }
+        }
         candidates.take(12).forEach { source ->
             found = true
             val hls = source.contains(".m3u8", true)
-            val label = when {
-                hls -> "$name HLS"
-                source in embeds -> "$name Player"
-                else -> "$name Source"
-            }
-            callback(newExtractorLink(name, label, source, if (hls) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
+            callback(newExtractorLink(name, if (hls) "$name HLS" else "$name Source", source,
+                if (hls) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
                 referer = data
             })
         }
