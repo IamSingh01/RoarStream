@@ -320,11 +320,11 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             }.distinct().take(8)
 
         fun addMedia(raw: String, base: String) {
-            val value = raw.trim().trim('\\'', '"', ' ')
+            val value = raw.trim().removeSurrounding("'").removeSurrounding("\"")
             if (value.isBlank() || value.startsWith("data:", true) || value.startsWith("blob:", true)) return
             val absolute = WebExtensions.absolute(base, value)
             if (absolute.startsWith("http") &&
-                Regex("""(?i)\\.(m3u8|mp4|m4v|webm|mkv)(?:$|[?#&])""").containsMatchIn(absolute)) {
+                Regex("""(?i)\.(m3u8|mp4|m4v|webm|mkv)(?:$|[?#&])""").containsMatchIn(absolute)) {
                 candidates += absolute
             }
         }
@@ -336,14 +336,14 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             }
             // Players commonly put the stream URL in inline JSON/JavaScript instead of
             // exposing a normal <video><source> element.
-            val scripts = page.select("script:not([src])").joinToString("\\n") { it.data() + "\\n" + it.html() }
+            val scripts = page.select("script:not([src])").joinToString("\n") { it.data() + "\n" + it.html() }
             val keyedMedia = Regex(
-                """(?i)["'](?:file|src|url|hls|mp4|video_url|videoUrl|contentUrl|source|playlist)["']\\s*:\\s*["']([^"'\\s]+\\.(?:m3u8|mp4|m4v|webm|mkv)(?:\\?[^"'\\s]*)?)["']"""
+                """(?i)["'](?:file|src|url|hls|mp4|video_url|videoUrl|contentUrl|source|playlist)["']\s*:\s*["']([^"'\s]+\.(?:m3u8|mp4|m4v|webm|mkv)(?:\?[^"'\s]*)?)["']"""
             )
             keyedMedia.findAll(scripts).forEach { match ->
-                addMedia(match.groupValues[1].replace("\\\\/", "/"), base)
+                addMedia(match.groupValues[1].replace("\\/", "/"), base)
             }
-            Regex("""https?://[^"'\\s<>]+\\.(?:m3u8|mp4|m4v|webm|mkv)(?:\\?[^"'\\s<>]*)?""", RegexOption.IGNORE_CASE)
+            Regex("""https?://[^"'\s<>]+\.(?:m3u8|mp4|m4v|webm|mkv)(?:\?[^"'\s<>]*)?""", RegexOption.IGNORE_CASE)
                 .findAll(scripts).forEach { addMedia(it.value, base) }
             page.select("meta[property=og:video], meta[property=og:video:url], meta[itemprop=contentUrl]")
                 .forEach { meta -> meta.attr("content").takeIf { it.isNotBlank() }?.let { addMedia(it, base) } }
