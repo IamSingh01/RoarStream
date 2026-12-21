@@ -453,9 +453,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
             val controls = javafx.scene.layout.HBox(2.0).apply {
                 alignment = Pos.CENTER_RIGHT
+                minWidth = 164.0
+                prefWidth = 164.0
+                maxWidth = 164.0
                 fun control(symbol: String, description: String, destination: (Int) -> Int) {
                     children += label(symbol, "muted").apply {
-                        style = "-fx-font-size: 13px; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.075); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 6;"
+                        style = "-fx-font-family: \"DejaVu Sans\"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
                         setMinSize(25.0, 26.0)
                         setMaxSize(25.0, 26.0)
                         alignment = Pos.CENTER
@@ -468,10 +471,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         }
                     }
                 }
-                control("⇈", "Move to top") { 0 }
+                control("↑↑", "Move to top") { 0 }
                 control("↑", "Move up") { it - 1 }
                 control("↓", "Move down") { it + 1 }
-                control("⇊", "Move to bottom") { orderedPendingRegular.lastIndex }
+                control("↓↓", "Move to bottom") { orderedPendingRegular.lastIndex }
                 val position = TextField().apply {
                     promptText = "Pos"
                     prefWidth = 48.0
@@ -581,7 +584,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             maxWidth = 164.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += label(symbol, "muted").apply {
-                    style = "-fx-font-size: 13px; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.075); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 6;"
+                    style = "-fx-font-family: \"DejaVu Sans\"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
                         setMinSize(25.0, 26.0)
                         setMaxSize(25.0, 26.0)
                         alignment = Pos.CENTER
@@ -594,10 +597,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                 }
             }
-            control("⇈", "Move to top") { 0 }
+            control("↑↑", "Move to top") { 0 }
             control("↑", "Move up") { it - 1 }
             control("↓", "Move down") { it + 1 }
-            control("⇊", "Move to bottom") { orderedNsfwSources.lastIndex }
+            control("↓↓", "Move to bottom") { orderedNsfwSources.lastIndex }
 
             val position = TextField().apply {
                 promptText = "Pos"
@@ -677,9 +680,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
             val controls = javafx.scene.layout.HBox(2.0).apply {
                 alignment = Pos.CENTER_RIGHT
+                minWidth = 164.0
+                prefWidth = 164.0
+                maxWidth = 164.0
                 fun control(symbol: String, description: String, destination: (Int) -> Int) {
                     children += label(symbol, "muted").apply {
-                        style = "-fx-font-size: 13px; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.075); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 6;"
+                        style = "-fx-font-family: \"DejaVu Sans\"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
                         setMinSize(25.0, 26.0)
                         setMaxSize(25.0, 26.0)
                         alignment = Pos.CENTER
@@ -692,10 +698,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         }
                     }
                 }
-                control("⇈", "Move to top") { 0 }
+                control("↑↑", "Move to top") { 0 }
                 control("↑", "Move up") { it - 1 }
                 control("↓", "Move down") { it + 1 }
-                control("⇊", "Move to bottom") { orderedNsfwPlugins.lastIndex }
+                control("↓↓", "Move to bottom") { orderedNsfwPlugins.lastIndex }
                 val position = TextField().apply {
                     promptText = "Pos"
                     prefWidth = 48.0
@@ -741,7 +747,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             maxWidth = 164.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += label(symbol, "muted").apply {
-                    style = "-fx-font-size: 13px; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.075); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 6;"
+                    style = "-fx-font-family: \"DejaVu Sans\"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
                         setMinSize(25.0, 26.0)
                         setMaxSize(25.0, 26.0)
                         alignment = Pos.CENTER
@@ -754,10 +760,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                 }
             }
-            control("⇈", "Move to top") { 0 }
+            control("↑↑", "Move to top") { 0 }
             control("↑", "Move up") { it - 1 }
             control("↓", "Move down") { it + 1 }
-            control("⇊", "Move to bottom") { orderedSources.lastIndex }
+            control("↓↓", "Move to bottom") { orderedSources.lastIndex }
 
             val position = TextField().apply {
                 promptText = "Pos"
