@@ -313,7 +313,7 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
     ): Boolean {
         if (!WebExtensions.sameHost(site.url, data)) return false
         val doc = WebExtensions.fetch(data)
-        val candidates = linkedSetOf<String>()
+        val candidates = linkedMapOf<String, String>()
         val embeds = doc.select("iframe[src], iframe[data-src], iframe[data-lazy-src]")
             .mapNotNull { frame ->
                 val raw = frame.attr("src").ifBlank { frame.attr("data-src").ifBlank { frame.attr("data-lazy-src") } }
@@ -326,7 +326,7 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             val absolute = WebExtensions.absolute(base, value)
             if (absolute.startsWith("http") &&
                 Regex("""(?i)\.(m3u8|mp4|m4v|webm|mkv)(?:$|[?#&])""").containsMatchIn(absolute)) {
-                candidates += absolute
+                candidates[absolute] = base
             }
         }
 
@@ -339,7 +339,7 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             // exposing a normal <video><source> element.
             val scripts = page.select("script:not([src])").joinToString("\n") { it.data() + "\n" + it.html() }
             val keyedMedia = Regex(
-                """(?i)["'](?:file|src|url|hls|mp4|video_url|videoUrl|contentUrl|source|playlist)["']\s*:\s*["']([^"'\s]+\.(?:m3u8|mp4|m4v|webm|mkv)(?:\?[^"'\s]*)?)["']"""
+                """(?i)["']?(?:file|src|url|hls|mp4|video_url|videoUrl|contentUrl|source|playlist)["']?\s*[:=]\s*["']([^"'\s]+\.(?:m3u8|mp4|m4v|webm|mkv)(?:\?[^"'\s]*)?)["']"""
             )
             keyedMedia.findAll(scripts).forEach { match ->
                 addMedia(match.groupValues[1].replace("\\/", "/"), base)
@@ -365,12 +365,12 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
                 collectMedia(embeddedPage, embed)
             }
         }
-        candidates.take(12).forEach { source ->
+        candidates.entries.take(12).forEach { (source, sourceReferer) ->
             found = true
             val hls = source.contains(".m3u8", true)
             callback(newExtractorLink(name, if (hls) "$name HLS" else "$name Source", source,
                 if (hls) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
-                referer = data
+                referer = sourceReferer
             })
         }
         return found
