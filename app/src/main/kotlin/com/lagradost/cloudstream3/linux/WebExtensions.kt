@@ -67,7 +67,7 @@ object WebExtensions {
         return current.map { site -> instances.computeIfAbsent(site.url) { WebPageProvider(site) } }
     }
 
-    suspend fun add(rawUrl: String): WebExtensionSite = withTimeout(18_000) {
+    suspend fun add(rawUrl: String, isNsfw: Boolean = false): WebExtensionSite = withTimeout(18_000) {
         val normalized = normalize(rawUrl)
         require(sites().none { it.url.equals(normalized, true) }) { "This webpage is already added." }
         val document = fetch(normalized)
@@ -88,7 +88,7 @@ object WebExtensions {
             document.select("a[href]").take(80).forEach { anchor ->
                 val href = anchor.absUrl("href").ifBlank { return@forEach }
                 val label = cleanTitle(anchor.text().ifBlank { anchor.attr("title") })
-                val categoryLike = listOf("movie", "film", "series", "show", "tv", "anime", "latest", "trending", "popular", "catalog", "category", "genre", "drama").any { label.contains(it, true) || href.contains(it, true) }
+                val categoryLike = listOf("movie", "film", "series", "show", "tv", "anime", "latest", "new", "trending", "popular", "catalog", "category", "genre", "drama", "video", "videos", "exclusive", "top", "hd", "porn", "xxx", "amateur", "pornstar", "channel").any { label.contains(it, true) || href.contains(it, true) }
                 if (!categoryLike || label.length !in 3..42 || label.lowercase() in excluded) return@forEach
                 if (!sameHost(normalized, href) || href == normalized || anchor.selectFirst("img") != null) return@forEach
                 if (href.contains("search", true) || href.contains("login", true)) return@forEach
@@ -97,7 +97,7 @@ object WebExtensions {
         }
         val site = WebExtensionSite(
             title, normalized, pages.entries.take(13).map { it.key to it.value },
-            isNsfw = detectNsfw(document, normalized),
+            isNsfw = isNsfw,
         )
         save(sites().filterNot { it.url.equals(normalized, true) } + site)
         instances[normalized] = WebPageProvider(site)
