@@ -42,6 +42,9 @@ dependencies {
     }
     // Many streaming sites serve WebP posters, which JavaFX cannot decode itself.
     implementation("com.github.usefulness:webp-imageio:0.11.0")
+    implementation("org.jsoup:jsoup:1.21.1")
+    // Jsoup marks its nullability with JSpecify, which is provided (not transitive) by its POM.
+    implementation("org.jspecify:jspecify:1.0.0")
     // Built-in player: libVLC 3 (from the system's VLC packages) through JNA.
     implementation("uk.co.caprica:vlcj:4.12.1")
     testImplementation(kotlin("test"))

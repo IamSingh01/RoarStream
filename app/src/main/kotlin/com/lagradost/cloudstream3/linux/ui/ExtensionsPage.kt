@@ -9,6 +9,7 @@ import com.lagradost.cloudstream3.linux.RepositoryManager
 import com.lagradost.cloudstream3.linux.LiveTv
 import com.lagradost.cloudstream3.linux.StremioAddons
 import com.lagradost.cloudstream3.linux.StremioApi
+import com.lagradost.cloudstream3.linux.WebExtensions
 import com.lagradost.cloudstream3.linux.statusName
 import javafx.animation.Animation
 import javafx.animation.Interpolator
@@ -73,6 +74,10 @@ private fun typeName(type: String) = when (type) {
 class ExtensionsPage : StackPane(), Refreshable {
     private val repoField = TextField().apply { promptText = "Repository URL or shortcode (the same ones the Android app uses)" }
     private val repoList = VBox()
+    private val webpageField = TextField().apply { promptText = "https://example.com" }
+    private val webpageStatus = label("Add a site URL and RoarStream will discover its catalogue pages.", "muted")
+    private val webpageRows = VBox(6.0)
+    private lateinit var addWebpageButton: Button
     private val filterField = TextField().apply { promptText = "Filter extensions" }
     private val language = ComboBox<String>().apply { items.setAll("All languages"); selectionModel.select(0) }
     private val repoFilter = ComboBox<String>().apply { items.setAll("All repositories"); selectionModel.select(0) }
@@ -165,6 +170,12 @@ class ExtensionsPage : StackPane(), Refreshable {
         repoField.setOnAction { addRepository(repoField.text) }
         val repoCard = vbox(10.0, label("REPOSITORIES", "section-label"), addRow, repoList).apply { styleClass += "card" }
 
+        growWide(webpageField)
+        addWebpageButton = button("Add webpage", Icons.ADD, "btn-accent") { addWebpage() }
+        webpageField.setOnAction { addWebpage() }
+        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Discover catalogue links and open titles in RoarStream, not a browser.", "muted"), hbox(10.0, webpageField, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
+        renderWebpages()
+
         view.setItems(listOf("All", "Installed", "Not installed", "Updates"))
         view.select(1, notify = false)
         types.setItems(TYPE_FILTERS.map { it.first })
@@ -206,7 +217,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         grid.widthProperty().addListener { _, _, _ -> sizeCards() }
 
         val pageControls = hbox(8.0).apply { alignment = Pos.CENTER }
-        val extensions = VBox(18.0, header, repoCard, filterRow, statusRow, types, grid, pageControls)
+        val extensions = VBox(18.0, header, repoCard, webpageCard, filterRow, statusRow, types, grid, pageControls)
         val addons = StremioPane()
         val body = StackPane(extensions)
         // Two kinds of sources: CloudStream extensions (repositories) and Stremio add-ons (manifest URLs).
@@ -267,6 +278,32 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
     }
 
+    private fun renderWebpages() {
+        webpageRows.children.setAll(WebExtensions.sites().map { site ->
+            hbox(8.0, vbox(2.0, label(site.name), label(site.url, "muted")), spacer(), button("Remove", null, "btn-ghost", "btn-small") {
+                WebExtensions.remove(site.url)
+                webpageStatus.text = "Removed " + site.name + "."
+                renderWebpages()
+            }).apply { alignment = Pos.CENTER_LEFT }
+        })
+    }
+
+    private fun addWebpage() {
+        val url = webpageField.text.trim()
+        if (url.isBlank()) { webpageStatus.text = "Enter a webpage URL first."; return }
+        addWebpageButton.isDisable = true
+        webpageStatus.text = "Discovering catalogue pages…"
+        ui.launch {
+            try {
+                val site = WebExtensions.add(url)
+                webpageField.clear()
+                webpageStatus.text = "Added " + site.name + " · " + site.pages.size + " catalogue page(s). Available in source dropdowns."
+                renderWebpages()
+            } catch (failure: Throwable) {
+                webpageStatus.text = "Could not add webpage: " + (failure.message ?: failure.javaClass.simpleName)
+            } finally { addWebpageButton.isDisable = false }
+        }
+    }
     private fun cardWidth(): Double {
         val gap = grid.hgap
         val width = grid.width.takeIf { it > 0 } ?: 900.0
