@@ -56,7 +56,7 @@ object WebExtensions {
                 item.optString("name").ifBlank { URI(url).host ?: url }, url,
                 pages.ifEmpty { listOf("Home" to url) },
                 isNsfw = item.optBoolean("isNsfw", false),
-                classificationKnown = item.has("isNsfw"),
+                classificationKnown = item.optBoolean("classificationKnown", item.has("isNsfw")),
             )
         }
     }.getOrDefault(emptyList())
@@ -131,7 +131,7 @@ object WebExtensions {
         sites.forEach { site ->
             val pages = JSONArray()
             site.pages.forEach { (name, url) -> pages.put(JSONObject().put("name", name).put("url", url)) }
-            array.put(JSONObject().put("name", site.name).put("url", site.url).put("pages", pages).put("isNsfw", site.isNsfw))
+            array.put(JSONObject().put("name", site.name).put("url", site.url).put("pages", pages).put("isNsfw", site.isNsfw).put("classificationKnown", site.classificationKnown))
         }
         prefs.edit().putString(KEY, array.toString()).apply()
     }
