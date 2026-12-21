@@ -576,6 +576,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun nsfwReorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
             alignment = Pos.CENTER_RIGHT
+            minWidth = 164.0
+            prefWidth = 164.0
+            maxWidth = 164.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += label(symbol, "muted").apply {
                     style = "-fx-font-size: 13px; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.075); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 6;"
@@ -630,7 +633,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     alignment = Pos.CENTER
                 },
                 label(child.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
-                name,
+                name.apply {
+                    minWidth = 0.0
+                    HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+                },
                 nsfwReorderControls(child.key)
             ).apply {
                 alignment = Pos.CENTER_LEFT
@@ -730,6 +736,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun reorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
             alignment = Pos.CENTER_RIGHT
+            minWidth = 164.0
+            prefWidth = 164.0
+            maxWidth = 164.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += label(symbol, "muted").apply {
                     style = "-fx-font-size: 13px; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.075); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.09); -fx-border-radius: 6;"
