@@ -67,4 +67,37 @@ class WebExtensionsTest {
         assertTrue(WebExtensions.siteDisplayName(document, "https://www.cine-world.net") == "Cine World")
     }
 
+    @Test
+    fun keepsTextOnlyCatalogueCardsWithoutPosters() {
+        val site = WebExtensionSite("Example", "https://example.test", listOf("Home" to "https://example.test"))
+        val provider = WebPageProvider(site)
+        val document = Jsoup.parse(
+            """<div class="video-item">
+                <h3><a href="/watch/one">A complete video title</a></h3>
+                <a class="watch" href="/watch/one">Watch video</a>
+            </div>""",
+            "https://example.test/"
+        )
+
+        val results = provider.parseCards(document, "https://example.test/")
+        assertTrue(results.size == 1)
+        assertTrue(results.first().name == "A complete video title")
+        assertTrue(results.first().posterUrl == null)
+    }
+
+    @Test
+    fun readsLazyLoadedCataloguePosters() {
+        val site = WebExtensionSite("Example", "https://example.test", listOf("Home" to "https://example.test"))
+        val provider = WebPageProvider(site)
+        val document = Jsoup.parse(
+            """<article class="movie-item">
+                <a href="/watch/one"><img data-src="/images/poster.jpg" alt="A movie title"></a>
+            </article>""",
+            "https://example.test/"
+        )
+
+        val result = provider.parseCards(document, "https://example.test/").single()
+        assertTrue(result.posterUrl == "https://example.test/images/poster.jpg")
+    }
+
 }
