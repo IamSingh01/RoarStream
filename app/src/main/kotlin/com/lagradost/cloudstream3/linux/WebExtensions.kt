@@ -110,7 +110,10 @@ object WebExtensions {
     suspend fun recheckClassification(site: WebExtensionSite): WebExtensionSite = withTimeout(18_000) {
         if (site.classificationKnown) return@withTimeout site
         val document = fetch(site.url)
-        val updated = site.copy(isNsfw = detectNsfw(document, site.url), classificationKnown = true)
+        // A user may have changed the toggle while this background check was running.
+        val latest = sites().firstOrNull { it.url.equals(site.url, true) } ?: return@withTimeout site
+        if (latest.classificationKnown) return@withTimeout latest
+        val updated = latest.copy(isNsfw = detectNsfw(document, site.url), classificationKnown = true)
         save(sites().map { if (it.url.equals(site.url, true)) updated else it })
         instances.remove(site.url)
         PluginManager.bumpVersion()
