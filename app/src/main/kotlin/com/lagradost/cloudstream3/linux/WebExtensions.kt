@@ -23,7 +23,14 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 /** A user-added website exposed through the same MainAPI/catalogue pipeline as an extension. */
-data class WebExtensionSite(val name: String, val url: String, val pages: List<Pair<String, String>>)
+data class WebExtensionSite(
+    val name: String,
+    val url: String,
+    val pages: List<Pair<String, String>>,
+    val isNsfw: Boolean = false,
+    /** False for sites saved by older builds; they are rechecked before being trusted as normal. */
+    val classificationKnown: Boolean = true,
+)
 
 object WebExtensions {
     private const val PREFS = "custom_web_extensions"
@@ -44,7 +51,12 @@ object WebExtensions {
                 name to url
             }
             val url = item.optString("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            WebExtensionSite(item.optString("name").ifBlank { URI(url).host ?: url }, url, pages.ifEmpty { listOf("Home" to url) })
+            WebExtensionSite(
+                item.optString("name").ifBlank { URI(url).host ?: url }, url,
+                pages.ifEmpty { listOf("Home" to url) },
+                isNsfw = item.optBoolean("isNsfw", false),
+                classificationKnown = item.has("isNsfw"),
+            )
         }
     }.getOrDefault(emptyList())
 
@@ -83,11 +95,25 @@ object WebExtensions {
                 pages.putIfAbsent(label, href)
             }
         }
-        val site = WebExtensionSite(title, normalized, pages.entries.take(13).map { it.key to it.value })
+        val site = WebExtensionSite(
+            title, normalized, pages.entries.take(13).map { it.key to it.value },
+            isNsfw = detectNsfw(document, normalized),
+        )
         save(sites().filterNot { it.url.equals(normalized, true) } + site)
         instances[normalized] = WebPageProvider(site)
         PluginManager.bumpVersion()
         site
+    }
+
+    /** Re-check sites saved before NSFW classification was introduced. */
+    suspend fun recheckClassification(site: WebExtensionSite): WebExtensionSite = withTimeout(18_000) {
+        if (site.classificationKnown) return@withTimeout site
+        val document = fetch(site.url)
+        val updated = site.copy(isNsfw = detectNsfw(document, site.url), classificationKnown = true)
+        save(sites().map { if (it.url.equals(site.url, true)) updated else it })
+        instances.remove(site.url)
+        PluginManager.bumpVersion()
+        updated
     }
 
     fun remove(url: String) {
@@ -101,7 +127,7 @@ object WebExtensions {
         sites.forEach { site ->
             val pages = JSONArray()
             site.pages.forEach { (name, url) -> pages.put(JSONObject().put("name", name).put("url", url)) }
-            array.put(JSONObject().put("name", site.name).put("url", site.url).put("pages", pages))
+            array.put(JSONObject().put("name", site.name).put("url", site.url).put("pages", pages).put("isNsfw", site.isNsfw))
         }
         prefs.edit().putString(KEY, array.toString()).apply()
     }
@@ -115,6 +141,56 @@ object WebExtensions {
     }
 
     internal suspend fun fetch(url: String) = Jsoup.parse(app.get(url).text, url)
+    /**
+     * Conservative homepage classifier. It uses explicit site metadata and repeated adult-catalogue
+     * signals; a single ambiguous word such as "sex" or "adult animation" is not enough.
+     */
+    internal fun detectNsfw(document: org.jsoup.nodes.Document, url: String): Boolean {
+        val title = document.title()
+        val host = runCatching { URI(url).host.orEmpty() }.getOrDefault("")
+        val description = document.selectFirst("meta[name=description], meta[property=og:description]")
+            ?.attr("content").orEmpty()
+        val metadata = document.select(
+            "meta[name=keywords], meta[property=og:title], meta[property=article:tag], " +
+                "meta[property=video:tag], meta[itemprop=genre]"
+        ).map { it.attr("content") }.filter { it.isNotBlank() }
+
+        val ratingValues = document.select(
+            "meta[name=rating], meta[name=content-rating], meta[property=og:rating], meta[itemprop=contentRating]"
+        ).map { it.attr("content").trim().lowercase() }
+        if (ratingValues.any { rating ->
+                rating == "adult" || rating == "18+" || rating == "r18" || rating == "r18+" ||
+                    rating == "nc-17" || rating.startsWith("rta") || rating == "xxx"
+            }) return true
+
+        val metadataTags = metadata.flatMap { it.split(',', '|', ';').map(String::trim) }
+        if (metadataTags.any(AdultTitles::adultTag)) return true
+        if (AdultTitles.explicit("$title $host") || AdultTitles.explicit(description) ||
+            metadata.any(AdultTitles::explicit)) return true
+
+        val navigationSignals = document.select("header a[href], nav a[href], [role=navigation] a[href]")
+            .map { anchor ->
+                val label = cleanTitle(anchor.text().ifBlank { anchor.attr("title") })
+                val path = runCatching { URI(anchor.absUrl("href")).path.orEmpty() }.getOrDefault("")
+                label to path.substringAfterLast('/').replace('-', ' ')
+            }
+        val adultNavigation = navigationSignals.count { (label, path) ->
+            AdultTitles.adultTag(label) || AdultTitles.adultTag(path) || AdultTitles.explicit(label)
+        }
+        if (adultNavigation >= 2) return true
+
+        val catalogueTitles = document.select(
+            "article a[href], .movie a[href], .item a[href], .film a[href], .card a[href], a[href]:has(img)"
+        ).mapNotNull { anchor ->
+            val image = anchor.selectFirst("img")
+            cleanTitle(image?.attr("alt").orEmpty().ifBlank {
+                anchor.attr("title").ifBlank { anchor.attr("data-title").ifBlank { anchor.text() } }
+            }).takeIf { it.isNotBlank() }
+        }.distinct()
+        val flaggedTitles = catalogueTitles.count(AdultTitles::explicit)
+        return flaggedTitles >= 3 && flaggedTitles * 4 >= catalogueTitles.size
+    }
+
     internal fun sameHost(base: String, candidate: String): Boolean = runCatching {
         val root = URI(base).host?.lowercase() ?: return@runCatching false
         val target = URI(candidate).host?.lowercase() ?: return@runCatching false
@@ -132,7 +208,9 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
     override var lang: String = "en"
     override val hasMainPage: Boolean = true
     override val mainPage: List<MainPageData> = site.pages.map { (name, url) -> MainPageData(name, url, false) }
-    override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
+    // Unknown legacy sites are hidden while adult content is off until their homepage is rechecked.
+    override val supportedTypes = if (site.isNsfw || !site.classificationKnown) setOf(TvType.NSFW)
+        else setOf(TvType.Movie, TvType.TvSeries)
     override val getMainPageTimeoutMs: Long = 15_000
     override val searchTimeoutMs: Long = 12_000
     private val pageUrls = ConcurrentHashMap<String, ConcurrentHashMap<Int, String>>()
