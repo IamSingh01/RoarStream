@@ -304,7 +304,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         // Older saved sites predate classification. Re-scan them once so they are not
         // accidentally treated as normal; unknown sites are hidden when NSFW is off.
         sites.filterNot { it.classificationKnown }.forEach { site ->
-            if (checkingWebpageClassifications.add(site.url)) ui.launch {
+            if (site.url !in failedWebpageClassifications && checkingWebpageClassifications.add(site.url)) ui.launch {
                 var checked = false
                 try {
                     withContext(Engine.dispatcher) { WebExtensions.recheckClassification(site) }
