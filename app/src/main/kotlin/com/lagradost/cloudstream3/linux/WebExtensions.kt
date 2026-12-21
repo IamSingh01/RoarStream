@@ -58,7 +58,9 @@ object WebExtensions {
         val normalized = normalize(rawUrl)
         require(sites().none { it.url.equals(normalized, true) }) { "This webpage is already added." }
         val document = fetch(normalized)
-        val title = cleanTitle(document.title()).ifBlank { URI(normalized).host ?: normalized }
+        val discoveredTitle = cleanTitle(document.title()).ifBlank { URI(normalized).host ?: normalized }
+        val duplicateName = Engine.allProviders().any { it.name.equals(discoveredTitle, true) }
+        val title = if (duplicateName) discoveredTitle + " (" + URI(normalized).host + ")" else discoveredTitle
         val pages = linkedMapOf("Home" to normalized)
         val excluded = setOf("home", "about", "contact", "login", "log in", "register", "sign up", "privacy", "terms", "dmca", "faq")
         document.select("header a[href], nav a[href], [role=navigation] a[href]").forEach { anchor ->
@@ -73,7 +75,8 @@ object WebExtensions {
             document.select("a[href]").take(80).forEach { anchor ->
                 val href = anchor.absUrl("href").ifBlank { return@forEach }
                 val label = cleanTitle(anchor.text().ifBlank { anchor.attr("title") })
-                if (label.length !in 3..32 || label.lowercase() in excluded) return@forEach
+                val categoryLike = listOf("movie", "film", "series", "show", "tv", "anime", "latest", "trending", "popular", "catalog", "category", "genre", "drama").any { label.contains(it, true) || href.contains(it, true) }
+                if (!categoryLike || label.length !in 3..42 || label.lowercase() in excluded) return@forEach
                 if (!sameHost(normalized, href) || href == normalized || anchor.selectFirst("img") != null) return@forEach
                 if (href.contains("search", true) || href.contains("login", true)) return@forEach
                 pages.putIfAbsent(label, href)
@@ -111,8 +114,11 @@ object WebExtensions {
     }
 
     internal suspend fun fetch(url: String) = Jsoup.parse(app.get(url).text, url)
-    internal fun sameHost(base: String, candidate: String): Boolean =
-        runCatching { URI(base).host.equals(URI(candidate).host, true) }.getOrDefault(false)
+    internal fun sameHost(base: String, candidate: String): Boolean = runCatching {
+        val root = URI(base).host?.lowercase() ?: return@runCatching false
+        val target = URI(candidate).host?.lowercase() ?: return@runCatching false
+        target == root || target.endsWith(".$root") || root.endsWith(".$target")
+    }.getOrDefault(false)
     internal fun absolute(base: String, value: String): String =
         runCatching { URI(base).resolve(value).toString() }.getOrDefault("")
     internal fun cleanTitle(value: String): String =
