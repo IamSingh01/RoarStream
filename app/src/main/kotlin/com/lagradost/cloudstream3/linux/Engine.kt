@@ -145,10 +145,21 @@ object Engine {
         }
         cachedRows.forEach { send(it) }
 
-        // Reuse recently refreshed cache entries. Only stale/missing catalogs trigger
-        // network work; explicit Home refresh bypasses this freshness window.
+        // A fresh timestamp does not mean a cache entry contains usable rows. It may
+        // deserialize to an empty response, contain only empty lists, or be filtered
+        // completely by the current profile. In all those cases we must still ask the
+        // provider for live content; otherwise Home stays blank until manual Refresh.
+        val cachedCatalogs = cachedRows
+            .mapTo(mutableSetOf()) { it.api.name to it.section.name }
+
+        // Reuse recently refreshed cache entries only when they actually produced
+        // visible shelves. Explicit Home refresh bypasses this freshness window.
         val liveRequests = withContext(Dispatchers.IO) {
-            if (forceRefresh) requests else requests.filter { HomeCache.needsRefresh(it.api.name, it.section.name) }
+            requests.filter { request ->
+                forceRefresh ||
+                    (request.api.name to request.section.name) !in cachedCatalogs ||
+                    HomeCache.needsRefresh(request.api.name, request.section.name)
+            }
         }
         if (liveRequests.size < requests.size) {
             System.err.println("I/home-feed: refreshing ${liveRequests.size}/${requests.size} stale catalogs; reused recent cache entries")
