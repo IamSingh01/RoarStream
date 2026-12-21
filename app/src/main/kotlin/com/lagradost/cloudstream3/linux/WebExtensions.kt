@@ -224,10 +224,10 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         }
 
         val mediaPattern = Regex(
-            """(?i)(https?:\\?/\\?/[^\\s"'<>\\\\]+?\\.(?:m3u8|mp4|m4v|mpd|webm|mkv|mov)(?:\\?[^\\s"'<>\\\\]*)?|//[^\\s"'<>\\\\]+?\\.(?:m3u8|mp4|m4v|mpd|webm|mkv|mov)(?:\\?[^\\s"'<>\\\\]*))"""
+            """(?i)(https?://[^\s"'<>\\]+?\.(?:m3u8|mp4|m4v|mpd|webm|mkv|mov)(?:\?[^\s"'<>\\]*)?|//[^\s"'<>\\]+?\.(?:m3u8|mp4|m4v|mpd|webm|mkv|mov)(?:\?[^\s"'<>\\]*))"""
         )
         val playerUrlPattern = Regex(
-            """(?i)["'](?:file|src|source|hls|dash|video|url|contentUrl)["']\\s*:\\s*["']([^"'<>]+)["']"""
+            """(?i)["'](?:file|src|source|hls|dash|video|url|contentUrl)["']\s*:\s*["']([^"'<>]+)["']"""
         )
 
         while (pending.isNotEmpty() && visited.size < 10) {
@@ -256,7 +256,8 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             // Player configs are frequently embedded in inline scripts (JWPlayer,
             // Video.js, custom players) and are invisible to Jsoup's media selectors.
             val html = page.html()
-            (mediaPattern.findAll(html).map { it.value } +
+            val searchableHtml = html.replace("\\/", "/")
+            (mediaPattern.findAll(searchableHtml).map { it.value } +
                 playerUrlPattern.findAll(html).map { it.groupValues[1] })
                 .forEach { raw ->
                     val target = resolve(pageUrl, raw)
