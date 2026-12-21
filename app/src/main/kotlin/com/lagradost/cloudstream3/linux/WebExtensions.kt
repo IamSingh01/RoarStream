@@ -391,14 +391,17 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
 
             // Card wrappers differ between sites. Look several levels above the link for
             // the actual item so text-only cards and lazy-loaded poster cards both work.
-            val card = sequenceOf(anchor.parent()).plus(anchor.parents().asSequence().take(5))
-                .filterNotNull().firstOrNull { element ->
-                    element.tagName() in setOf("article", "li") ||
-                        element.classNames().any { c ->
-                            listOf("video", "movie", "item", "card", "film", "thumb", "post", "entry")
-                                .any { key -> c.contains(key, true) }
-                        }
-                }
+            val ancestors = sequenceOf(anchor.parent()).plus(anchor.parents().asSequence().take(5))
+                .filterNotNull().toList()
+            val card = ancestors.firstOrNull { element ->
+                element.tagName() in setOf("article", "li") ||
+                    element.classNames().any { c ->
+                        listOf("video", "movie", "item", "card", "film", "thumb", "post", "entry")
+                            .any { key -> c.contains(key, true) }
+                    }
+            } ?: ancestors.firstOrNull { element ->
+                element.selectFirst("h1,h2,h3,h4,.title,[class*=title]") != null
+            }
             val image = anchor.selectFirst("img") ?: card?.selectFirst("img")
             val titleCandidates = listOf(
                 image?.attr("alt").orEmpty(), anchor.attr("title"), anchor.attr("data-title"),
