@@ -334,14 +334,15 @@ class ExtensionsPage : StackPane(), Refreshable {
     private fun addWebpage() {
         val url = webpageField.text.trim()
         if (url.isBlank()) { webpageStatus.text = "Enter a webpage URL first."; return }
+        val markAsNsfw = webpageNsfw.isSelected
         addWebpageButton.isDisable = true
         webpageStatus.text = "Discovering catalogue pages…"
         ui.launch {
             try {
-                val site = WebExtensions.add(url, isNsfw = webpageNsfw.isSelected)
+                val site = WebExtensions.add(url, isNsfw = markAsNsfw)
                 webpageField.clear()
                 webpageNsfw.isSelected = false
-                webpageStatus.text = "Added " + site.name + " · " + (if (site.isNsfw) "NSFW" else "Normal") + " site detected · " + site.pages.size + " catalogue page(s). Available in the " + (if (site.isNsfw) "NSFW" else "normal") + " source dropdown."
+                webpageStatus.text = "Added " + site.name + " · marked " + (if (site.isNsfw) "NSFW" else "Normal") + " · " + site.pages.size + " catalogue page(s). Available in the " + (if (site.isNsfw) "NSFW" else "normal") + " source dropdown."
                 renderWebpages()
             } catch (failure: Throwable) {
                 webpageStatus.text = "Could not add webpage: " + (failure.message ?: failure.javaClass.simpleName)
