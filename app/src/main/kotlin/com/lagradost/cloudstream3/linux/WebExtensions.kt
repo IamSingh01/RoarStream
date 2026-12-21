@@ -23,7 +23,7 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 /** A user-added website exposed through the same MainAPI/catalogue pipeline as an extension. */
-data class WebExtensionSite(val name: String, val url: String, val pages: List<Pair<String, String>>)
+data class WebExtensionSite(val name: String, val url: String, val pages: List<Pair<String, String>>, val isNsfw: Boolean = false)
 
 object WebExtensions {
     private const val PREFS = "custom_web_extensions"
@@ -44,7 +44,7 @@ object WebExtensions {
                 name to url
             }
             val url = item.optString("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            WebExtensionSite(item.optString("name").ifBlank { URI(url).host ?: url }, url, pages.ifEmpty { listOf("Home" to url) })
+            WebExtensionSite(item.optString("name").ifBlank { URI(url).host ?: url }, url, pages.ifEmpty { listOf("Home" to url) }, item.optBoolean("isNsfw", false))
         }
     }.getOrDefault(emptyList())
 
@@ -55,7 +55,7 @@ object WebExtensions {
         return current.map { site -> instances.computeIfAbsent(site.url) { WebPageProvider(site) } }
     }
 
-    suspend fun add(rawUrl: String): WebExtensionSite = withTimeout(18_000) {
+    suspend fun add(rawUrl: String, isNsfw: Boolean = false): WebExtensionSite = withTimeout(18_000) {
         val normalized = normalize(rawUrl)
         require(sites().none { it.url.equals(normalized, true) }) { "This webpage is already added." }
         val document = fetch(normalized)
@@ -83,7 +83,7 @@ object WebExtensions {
                 pages.putIfAbsent(label, href)
             }
         }
-        val site = WebExtensionSite(title, normalized, pages.entries.take(13).map { it.key to it.value })
+        val site = WebExtensionSite(title, normalized, pages.entries.take(13).map { it.key to it.value }, isNsfw)
         save(sites().filterNot { it.url.equals(normalized, true) } + site)
         instances[normalized] = WebPageProvider(site)
         PluginManager.bumpVersion()
@@ -101,7 +101,7 @@ object WebExtensions {
         sites.forEach { site ->
             val pages = JSONArray()
             site.pages.forEach { (name, url) -> pages.put(JSONObject().put("name", name).put("url", url)) }
-            array.put(JSONObject().put("name", site.name).put("url", site.url).put("pages", pages))
+            array.put(JSONObject().put("name", site.name).put("url", site.url).put("pages", pages).put("isNsfw", site.isNsfw))
         }
         prefs.edit().putString(KEY, array.toString()).apply()
     }
@@ -132,7 +132,7 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
     override var lang: String = "en"
     override val hasMainPage: Boolean = true
     override val mainPage: List<MainPageData> = site.pages.map { (name, url) -> MainPageData(name, url, false) }
-    override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
+    override val supportedTypes = if (site.isNsfw) setOf(TvType.NSFW) else setOf(TvType.Movie, TvType.TvSeries)
     override val getMainPageTimeoutMs: Long = 15_000
     override val searchTimeoutMs: Long = 12_000
     private val pageUrls = ConcurrentHashMap<String, ConcurrentHashMap<Int, String>>()
