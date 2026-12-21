@@ -1,0 +1,226 @@
+package com.lagradost.cloudstream3.linux
+
+import com.lagradost.cloudstream3.HomePageResponse
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageData
+import com.lagradost.cloudstream3.MainPageRequest
+import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.newHomePageResponse
+import com.lagradost.cloudstream3.newMovieLoadResponse
+import com.lagradost.cloudstream3.newMovieSearchResponse
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
+
+/** A user-added website exposed through the same MainAPI/catalogue pipeline as an extension. */
+data class WebExtensionSite(val name: String, val url: String, val pages: List<Pair<String, String>>)
+
+object WebExtensions {
+    private const val PREFS = "custom_web_extensions"
+    private const val KEY = "sites"
+    private val prefs get() = Platform.context.getSharedPreferences(PREFS, 0)
+    private val instances = ConcurrentHashMap<String, WebPageProvider>()
+
+    fun sites(): List<WebExtensionSite> = runCatching {
+        val raw = prefs.getString(KEY, null) ?: return emptyList()
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { i ->
+            val item = array.optJSONObject(i) ?: return@mapNotNull null
+            val pagesJson = item.optJSONArray("pages") ?: JSONArray()
+            val pages = (0 until pagesJson.length()).mapNotNull { p ->
+                val page = pagesJson.optJSONObject(p) ?: return@mapNotNull null
+                val name = page.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val url = page.optString("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                name to url
+            }
+            val url = item.optString("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            WebExtensionSite(item.optString("name").ifBlank { URI(url).host ?: url }, url, pages.ifEmpty { listOf("Home" to url) })
+        }
+    }.getOrDefault(emptyList())
+
+    fun providers(): List<MainAPI> {
+        val current = sites()
+        val keys = current.map { it.url }.toSet()
+        instances.keys.removeIf { it !in keys }
+        return current.map { site -> instances.computeIfAbsent(site.url) { WebPageProvider(site) } }
+    }
+
+    suspend fun add(rawUrl: String): WebExtensionSite = withTimeout(18_000) {
+        val normalized = normalize(rawUrl)
+        require(sites().none { it.url.equals(normalized, true) }) { "This webpage is already added." }
+        val document = fetch(normalized)
+        val title = cleanTitle(document.title()).ifBlank { URI(normalized).host ?: normalized }
+        val pages = linkedMapOf("Home" to normalized)
+        val excluded = setOf("home", "about", "contact", "login", "log in", "register", "sign up", "privacy", "terms", "dmca", "faq")
+        document.select("header a[href], nav a[href], [role=navigation] a[href]").forEach { anchor ->
+            val href = anchor.absUrl("href").ifBlank { return@forEach }
+            val label = cleanTitle(anchor.text().ifBlank { anchor.attr("title") })
+            if (label.length !in 2..42 || label.lowercase() in excluded) return@forEach
+            if (!sameHost(normalized, href) || href == normalized) return@forEach
+            if (href.startsWith("mailto:") || href.startsWith("javascript:")) return@forEach
+            pages.putIfAbsent(label, href)
+        }
+        if (pages.size == 1) {
+            document.select("a[href]").take(80).forEach { anchor ->
+                val href = anchor.absUrl("href").ifBlank { return@forEach }
+                val label = cleanTitle(anchor.text().ifBlank { anchor.attr("title") })
+                if (label.length !in 3..32 || label.lowercase() in excluded) return@forEach
+                if (!sameHost(normalized, href) || href == normalized || anchor.selectFirst("img") != null) return@forEach
+                if (href.contains("search", true) || href.contains("login", true)) return@forEach
+                pages.putIfAbsent(label, href)
+            }
+        }
+        val site = WebExtensionSite(title, normalized, pages.entries.take(13).map { it.key to it.value })
+        save(sites().filterNot { it.url.equals(normalized, true) } + site)
+        instances[normalized] = WebPageProvider(site)
+        PluginManager.bumpVersion()
+        site
+    }
+
+    fun remove(url: String) {
+        save(sites().filterNot { it.url.equals(url, true) })
+        instances.remove(url)
+        PluginManager.bumpVersion()
+    }
+
+    private fun save(sites: List<WebExtensionSite>) {
+        val array = JSONArray()
+        sites.forEach { site ->
+            val pages = JSONArray()
+            site.pages.forEach { (name, url) -> pages.put(JSONObject().put("name", name).put("url", url)) }
+            array.put(JSONObject().put("name", site.name).put("url", site.url).put("pages", pages))
+        }
+        prefs.edit().putString(KEY, array.toString()).apply()
+    }
+
+    private fun normalize(raw: String): String {
+        val input = raw.trim().let { if (it.startsWith("http://", true) || it.startsWith("https://", true)) it else "https://$it" }
+        val uri = URI(input).normalize()
+        require(uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) { "Only HTTP and HTTPS webpages are supported." }
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null) { "Enter a valid webpage URL." }
+        return URI(uri.scheme.lowercase(), null, uri.host.lowercase(), uri.port, uri.path?.takeIf { it.isNotBlank() } ?: "/", uri.query, null).toASCIIString().trimEnd('/')
+    }
+
+    internal suspend fun fetch(url: String) = Jsoup.parse(app.get(url).text, url)
+    internal fun sameHost(base: String, candidate: String): Boolean =
+        runCatching { URI(base).host.equals(URI(candidate).host, true) }.getOrDefault(false)
+    internal fun absolute(base: String, value: String): String =
+        runCatching { URI(base).resolve(value).toString() }.getOrDefault("")
+    internal fun cleanTitle(value: String): String =
+        value.replace(Regex("\\s+"), " ").replace(Regex("(?i)\\.(html?|php|aspx?)$"), "").trim()
+}
+
+private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
+    override var name: String = site.name
+    override var mainUrl: String = site.url
+    override var lang: String = "en"
+    override val hasMainPage: Boolean = true
+    override val mainPage: List<MainPageData> = site.pages.map { (name, url) -> MainPageData(name, url, false) }
+    override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
+    override val getMainPageTimeoutMs: Long = 15_000
+    override val searchTimeoutMs: Long = 12_000
+    private val pageUrls = ConcurrentHashMap<String, ConcurrentHashMap<Int, String>>()
+
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        val pageMap = pageUrls.computeIfAbsent(request.data) { ConcurrentHashMap<Int, String>().apply { put(1, request.data) } }
+        val currentUrl = pageMap[page] ?: return newHomePageResponse(request, emptyList(), hasNext = false)
+        val doc = WebExtensions.fetch(currentUrl)
+        val items = parseCards(doc, currentUrl)
+        val next = doc.selectFirst("a[rel=next], link[rel=next]")?.absUrl("href")
+            ?.takeIf { WebExtensions.sameHost(site.url, it) }
+            ?: doc.select("a[href]").firstOrNull { it.text().trim().matches(Regex("(?i)(next|older|›|»|→)")) }
+                ?.absUrl("href")?.takeIf { WebExtensions.sameHost(site.url, it) }
+        if (!next.isNullOrBlank() && next != currentUrl) pageMap[page + 1] = next
+        return newHomePageResponse(request, items, hasNext = !next.isNullOrBlank() && next != currentUrl)
+    }
+
+    override suspend fun search(query: String): List<SearchResponse> = emptyList()
+
+    override suspend fun load(url: String): com.lagradost.cloudstream3.LoadResponse? {
+        if (!WebExtensions.sameHost(site.url, url)) return null
+        val doc = WebExtensions.fetch(url)
+        val title = doc.selectFirst("h1")?.text()?.takeIf { it.isNotBlank() }
+            ?: doc.selectFirst("meta[property=og:title]")?.attr("content") ?: doc.title()
+        if (title.isBlank()) return null
+        val poster = doc.selectFirst("meta[property=og:image]")?.attr("content")?.let { WebExtensions.absolute(url, it) }
+            ?: doc.selectFirst("img")?.let { imageUrl(it, url) }
+        val description = doc.selectFirst("meta[name=description], meta[property=og:description]")?.attr("content")
+            ?: doc.selectFirst("article p, main p, .description, .plot")?.text()
+        val year = Regex("\\b(19|20)\\d{2}\\b").find(doc.text())?.value?.toIntOrNull()
+        return newMovieLoadResponse(title, url, TvType.Movie, url) {
+            posterUrl = poster
+            plot = description?.takeIf { it.isNotBlank() }
+            this.year = year
+        }
+    }
+
+    override suspend fun loadLinks(
+        data: String,
+        isCasting: Boolean,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit,
+    ): Boolean {
+        if (!WebExtensions.sameHost(site.url, data)) return false
+        val doc = WebExtensions.fetch(data)
+        val candidates = linkedSetOf<String>()
+        doc.select("video[src], video source[src], source[src], a[href], iframe[src]").forEach { node ->
+            val raw = when (node.tagName().lowercase()) {
+                "video", "source" -> node.attr("src")
+                else -> node.attr("href").ifBlank { node.attr("src") }
+            }
+            val absolute = WebExtensions.absolute(data, raw)
+            if (absolute.startsWith("http") && (
+                absolute.contains(".m3u8", true) || absolute.contains(".mp4", true) ||
+                absolute.contains(".mkv", true) || absolute.contains(".mpd", true) ||
+                node.tagName().equals("iframe", true)
+            )) candidates += absolute
+        }
+        var found = false
+        candidates.take(8).forEach { source ->
+            found = true
+            val hls = source.contains(".m3u8", true)
+            val label = if (hls) "$name HLS" else "$name Source"
+            callback(newExtractorLink(name, label, source, if (hls) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
+                referer = data
+            })
+        }
+        return found
+    }
+
+    private fun parseCards(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
+        val results = linkedMapOf<String, SearchResponse>()
+        doc.select("article a[href], .movie a[href], .item a[href], .film a[href], .card a[href], a[href]").forEach { anchor ->
+            val image = anchor.selectFirst("img") ?: anchor.parent()?.takeIf {
+                it.tagName() in setOf("article", "li") || it.classNames().any { c -> c.contains("item") || c.contains("movie") || c.contains("card") || c.contains("film") }
+            }?.selectFirst("img") ?: return@forEach
+            val href = anchor.absUrl("href").ifBlank { WebExtensions.absolute(base, anchor.attr("href")) }
+            if (!href.startsWith("http") || !WebExtensions.sameHost(site.url, href) || href == base) return@forEach
+            val title = WebExtensions.cleanTitle(image.attr("alt").ifBlank { anchor.attr("title").ifBlank { anchor.text() } })
+            if (title.length !in 1..160 || title.equals(site.name, true)) return@forEach
+            val poster = imageUrl(image, base).takeIf { it.startsWith("http") } ?: return@forEach
+            if (results.containsKey(href)) return@forEach
+            val year = Regex("\\b(19|20)\\d{2}\\b").find(title)?.value?.toIntOrNull()
+            results[href] = newMovieSearchResponse(title, href, TvType.Movie) {
+                posterUrl = poster
+                this.year = year
+            }
+        }
+        return results.values.toList()
+    }
+
+    private fun imageUrl(image: org.jsoup.nodes.Element, base: String): String {
+        val raw = image.attr("data-src").ifBlank {
+            image.attr("data-lazy-src").ifBlank { image.attr("data-original").ifBlank { image.attr("src") } }
+        }.ifBlank { image.attr("srcset").substringBefore(',').substringBefore(' ').trim() }
+        return WebExtensions.absolute(base, raw)
+    }
+}
