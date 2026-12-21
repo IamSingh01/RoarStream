@@ -313,29 +313,59 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         if (!WebExtensions.sameHost(site.url, data)) return false
         val doc = WebExtensions.fetch(data)
         val candidates = linkedSetOf<String>()
-        val embeds = doc.select("iframe[src]").map { it.absUrl("src") }.filter { it.startsWith("http") }.distinct().take(4)
+        val embeds = doc.select("iframe[src], iframe[data-src], iframe[data-lazy-src]")
+            .mapNotNull { frame ->
+                val raw = frame.attr("src").ifBlank { frame.attr("data-src").ifBlank { frame.attr("data-lazy-src") } }
+                WebExtensions.absolute(data, raw).takeIf { it.startsWith("http") }
+            }.distinct().take(8)
+
+        fun addMedia(raw: String, base: String) {
+            val value = raw.trim().trim('\\'', '"', ' ')
+            if (value.isBlank() || value.startsWith("data:", true) || value.startsWith("blob:", true)) return
+            val absolute = WebExtensions.absolute(base, value)
+            if (absolute.startsWith("http") &&
+                Regex("""(?i)\\.(m3u8|mp4|m4v|webm|mkv)(?:$|[?#&])""").containsMatchIn(absolute)) {
+                candidates += absolute
+            }
+        }
+
         fun collectMedia(page: org.jsoup.nodes.Document, base: String) {
-            page.select("video[src], video source[src], source[src], a[href]").forEach { node ->
-                val raw = if (node.tagName().equals("a", true)) node.attr("href") else node.attr("src")
-                val absolute = WebExtensions.absolute(base, raw)
-                if (absolute.startsWith("http") && (absolute.contains(".m3u8", true) || absolute.contains(".mp4", true) || absolute.contains(".mkv", true))) {
-                    candidates += absolute
-                }
+            page.select("video, video source, source, [data-video], [data-file], [data-src], a[href]").forEach { node ->
+                listOf("src", "data-src", "data-file", "data-video", "data-hls", "data-mp4", "href")
+                    .forEach { key -> node.attr(key).takeIf { it.isNotBlank() }?.let { addMedia(it, base) } }
             }
+            // Players commonly put the stream URL in inline JSON/JavaScript instead of
+            // exposing a normal <video><source> element.
+            val scripts = page.select("script:not([src])").joinToString("\\n") { it.data() + "\\n" + it.html() }
+            val keyedMedia = Regex(
+                """(?i)["'](?:file|src|url|hls|mp4|video_url|videoUrl|contentUrl|source|playlist)["']\\s*:\\s*["']([^"'\\s]+\\.(?:m3u8|mp4|m4v|webm|mkv)(?:\\?[^"'\\s]*)?)["']"""
+            )
+            keyedMedia.findAll(scripts).forEach { match ->
+                addMedia(match.groupValues[1].replace("\\\\/", "/"), base)
+            }
+            Regex("""https?://[^"'\\s<>]+\\.(?:m3u8|mp4|m4v|webm|mkv)(?:\\?[^"'\\s<>]*)?""", RegexOption.IGNORE_CASE)
+                .findAll(scripts).forEach { addMedia(it.value, base) }
+            page.select("meta[property=og:video], meta[property=og:video:url], meta[itemprop=contentUrl]")
+                .forEach { meta -> meta.attr("content").takeIf { it.isNotBlank() }?.let { addMedia(it, base) } }
         }
+
         collectMedia(doc, data)
-        if (candidates.isEmpty()) {
-            embeds.forEach { embed ->
-                val embeddedPage = runCatching { WebExtensions.fetch(embed) }.getOrNull() ?: return@forEach
-                collectMedia(embeddedPage, embed)
-            }
+        // Inspect embedded player pages too; several sites keep the actual stream there.
+        embeds.forEach { embed ->
+            val embeddedPage = runCatching { WebExtensions.fetch(embed) }.getOrNull() ?: return@forEach
+            collectMedia(embeddedPage, embed)
         }
+        // Keep external player URLs visible as a last resort instead of returning no sources.
         if (candidates.isEmpty()) candidates.addAll(embeds)
         var found = false
-        candidates.take(8).forEach { source ->
+        candidates.take(12).forEach { source ->
             found = true
             val hls = source.contains(".m3u8", true)
-            val label = if (hls) "$name HLS" else "$name Source"
+            val label = when {
+                hls -> "$name HLS"
+                source in embeds -> "$name Player"
+                else -> "$name Source"
+            }
             callback(newExtractorLink(name, label, source, if (hls) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
                 referer = data
             })
