@@ -120,6 +120,18 @@ object WebExtensions {
     fun isCustomSite(mainUrl: String): Boolean =
         sites().any { it.url.equals(mainUrl.trimEnd('/'), true) }
 
+    /** Let the user correct a site's adult classification without removing and re-adding it. */
+    fun setNsfw(url: String, isNsfw: Boolean) {
+        val current = sites()
+        if (current.none { it.url.equals(url, true) }) return
+        val updated = current.map { site ->
+            if (site.url.equals(url, true)) site.copy(isNsfw = isNsfw, classificationKnown = true) else site
+        }
+        save(updated)
+        instances.remove(url)
+        PluginManager.bumpVersion()
+    }
+
     fun remove(url: String) {
         save(sites().filterNot { it.url.equals(url, true) })
         instances.remove(url)
