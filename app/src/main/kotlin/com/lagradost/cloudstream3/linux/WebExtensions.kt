@@ -205,14 +205,23 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
     private fun parseCards(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
         val results = linkedMapOf<String, SearchResponse>()
         doc.select("article a[href], .movie a[href], .item a[href], .film a[href], .card a[href], a[href]").forEach { anchor ->
-            val image = anchor.selectFirst("img") ?: anchor.parent()?.takeIf {
+            val card = anchor.parent()?.takeIf {
                 it.tagName() in setOf("article", "li") || it.classNames().any { c -> c.contains("item") || c.contains("movie") || c.contains("card") || c.contains("film") }
-            }?.selectFirst("img") ?: return@forEach
+            }
+            val image = anchor.selectFirst("img") ?: card?.selectFirst("img")
             val href = anchor.absUrl("href").ifBlank { WebExtensions.absolute(base, anchor.attr("href")) }
             if (!href.startsWith("http") || !WebExtensions.sameHost(site.url, href) || href == base) return@forEach
-            val title = WebExtensions.cleanTitle(image.attr("alt").ifBlank { anchor.attr("title").ifBlank { anchor.text() } })
+            val title = WebExtensions.cleanTitle(
+                image?.attr("alt").orEmpty().ifBlank {
+                    anchor.attr("title").ifBlank { anchor.attr("data-title").ifBlank { anchor.text() } }
+                }
+            )
             if (title.length !in 1..160 || title.equals(site.name, true)) return@forEach
-            val poster = imageUrl(image, base).takeIf { it.startsWith("http") } ?: return@forEach
+            val style = anchor.attr("style").ifBlank { card?.attr("style").orEmpty() }
+            val background = Regex("url\\(['\\\"]?(.*?)['\\\"]?\\)", RegexOption.IGNORE_CASE).find(style)?.groupValues?.getOrNull(1)
+            val posterRaw = image?.let { imageUrl(it, base) }
+                ?: listOf(anchor.attr("data-poster"), anchor.attr("data-src"), background.orEmpty()).firstOrNull { it.isNotBlank() }?.let { WebExtensions.absolute(base, it) }
+            val poster = posterRaw?.takeIf { it.startsWith("http") } ?: return@forEach
             if (results.containsKey(href)) return@forEach
             val year = Regex("\\b(19|20)\\d{2}\\b").find(title)?.value?.toIntOrNull()
             results[href] = newMovieSearchResponse(title, href, TvType.Movie) {
