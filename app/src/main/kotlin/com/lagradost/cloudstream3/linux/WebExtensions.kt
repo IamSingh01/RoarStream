@@ -116,6 +116,9 @@ object WebExtensions {
         updated
     }
 
+    fun isCustomSite(mainUrl: String): Boolean =
+        sites().any { it.url.equals(mainUrl.trimEnd('/'), true) }
+
     fun remove(url: String) {
         save(sites().filterNot { it.url.equals(url, true) })
         instances.remove(url)
