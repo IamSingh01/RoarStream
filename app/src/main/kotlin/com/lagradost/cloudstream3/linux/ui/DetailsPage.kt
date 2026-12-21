@@ -204,11 +204,9 @@ class DetailsPage(
         }
         val trailer = extra?.trailer?.takeIf { Metadata.extras }?.let { t -> button("Trailer", Icons.PLAY_CIRCLE, "btn-ghost") { openUrl(t) }.tooltip("Opens on YouTube") }
         val download = playables.singleOrNull()?.takeIf { api !is com.lagradost.cloudstream3.linux.OfflineApi }?.let { DownloadsUi.button(api, r, it) }
-        val visitSource = if (api is com.lagradost.cloudstream3.linux.WebPageProvider) {
-            button("Visit source", Icons.OPEN, "btn-ghost") {
-                openUrl(r.url)
-            }.tooltip("Open this title's webpage in your browser")
-        } else null
+        val visitSource = button("Visit source", Icons.OPEN, "btn-ghost") {
+            openUrl(r.url)
+        }.tooltip("Open this title's webpage in your browser")
         val actions = FlowPane(10.0, 10.0, *listOfNotNull(playSlot, button("Sources", Icons.MOVIE, "btn-ghost") {
             target()?.let { Playback.open(api, r, it, chooseManually = true) }
         }.apply { isDisable = playables.isEmpty() }, visitSource, trailer, download, watchedButton, bookmarkButton).toTypedArray()).apply { alignment = Pos.CENTER_LEFT; maxWidth = 900.0 }
