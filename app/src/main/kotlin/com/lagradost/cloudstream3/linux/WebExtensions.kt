@@ -19,6 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import java.net.URI
+import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 /** A user-added website exposed through the same MainAPI/catalogue pipeline as an extension. */
@@ -149,7 +150,24 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         return newHomePageResponse(request, items, hasNext = !next.isNullOrBlank() && next != currentUrl)
     }
 
-    override suspend fun search(query: String): List<SearchResponse> = emptyList()
+    override suspend fun search(query: String): List<SearchResponse> {
+        if (query.isBlank()) return emptyList()
+        val home = WebExtensions.fetch(site.url)
+        val form = home.select("form").firstOrNull { candidate ->
+            candidate.select("input[name]").any { input ->
+                input.attr("name").lowercase() in setOf("s", "q", "query", "search", "keyword", "keywords")
+            }
+        } ?: return emptyList()
+        if (!form.attr("method").equals("get", true) && form.attr("method").isNotBlank()) return emptyList()
+        val field = form.select("input[name]").firstOrNull {
+            it.attr("name").lowercase() in setOf("s", "q", "query", "search", "keyword", "keywords")
+        } ?: return emptyList()
+        val action = form.absUrl("action").ifBlank { site.url }
+        val separator = if (action.contains("?")) "&" else "?"
+        val searchUrl = action + separator + URLEncoder.encode(field.attr("name"), "UTF-8") +
+            "=" + URLEncoder.encode(query, "UTF-8")
+        return parseCards(WebExtensions.fetch(searchUrl), searchUrl)
+    }
 
     override suspend fun load(url: String): com.lagradost.cloudstream3.LoadResponse? {
         if (!WebExtensions.sameHost(site.url, url)) return null
