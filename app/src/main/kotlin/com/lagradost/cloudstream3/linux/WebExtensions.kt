@@ -345,27 +345,54 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
 
     private fun parseCards(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
         val results = linkedMapOf<String, SearchResponse>()
-        doc.select("article a[href], .movie a[href], .item a[href], .film a[href], .card a[href], a[href]").forEach { anchor ->
-            val card = anchor.parent()?.takeIf {
-                it.tagName() in setOf("article", "li") || it.classNames().any { c -> c.contains("item") || c.contains("movie") || c.contains("card") || c.contains("film") }
-            }
-            val image = anchor.selectFirst("img") ?: card?.selectFirst("img")
+        val anchors = doc.select(
+            "article a[href], li[class*=video] a[href], li[class*=item] a[href], " +
+                "[class*=video] a[href], [class*=movie] a[href], [class*=item] a[href], " +
+                "[class*=thumb] a[href], [class*=card] a[href], a[href]:has(img), a[href]:has(video), a[href]"
+        )
+        anchors.forEach { anchor ->
             val href = anchor.absUrl("href").ifBlank { WebExtensions.absolute(base, anchor.attr("href")) }
-            if (!href.startsWith("http") || !WebExtensions.sameHost(site.url, href) || href == base) return@forEach
-            val title = WebExtensions.cleanTitle(
-                image?.attr("alt").orEmpty().ifBlank {
-                    anchor.attr("title").ifBlank { anchor.attr("data-title").ifBlank { anchor.text() } }
+            if (!href.startsWith("http") || !WebExtensions.sameHost(site.url, href) ||
+                href.trimEnd('/') == base.trimEnd('/') || href.contains("javascript:", true) ||
+                href.contains("mailto:", true) || href.contains("#")) return@forEach
+
+            // Card wrappers differ between sites. Look several levels above the link for
+            // the actual item so text-only cards and lazy-loaded poster cards both work.
+            val card = sequenceOf(anchor.parent()).plus(anchor.parents().asSequence().take(5))
+                .filterNotNull().firstOrNull { element ->
+                    element.tagName() in setOf("article", "li") ||
+                        element.classNames().any { c ->
+                            listOf("video", "movie", "item", "card", "film", "thumb", "post", "entry")
+                                .any { key -> c.contains(key, true) }
+                        }
                 }
-            )
-            if (title.length !in 1..160 || title.equals(site.name, true)) return@forEach
-            val style = anchor.attr("style").ifBlank { card?.attr("style").orEmpty() }
-            val background = Regex("url\\(['\\\"]?(.*?)['\\\"]?\\)", RegexOption.IGNORE_CASE).find(style)?.groupValues?.getOrNull(1)
-            val posterRaw = image?.let { imageUrl(it, base) }
-                ?: listOf(anchor.attr("data-poster"), anchor.attr("data-src"), background.orEmpty()).firstOrNull { it.isNotBlank() }?.let { WebExtensions.absolute(base, it) }
-            val poster = posterRaw?.takeIf { it.startsWith("http") } ?: return@forEach
+            val image = anchor.selectFirst("img") ?: card?.selectFirst("img")
+            val titleCandidates = listOf(
+                image?.attr("alt").orEmpty(), anchor.attr("title"), anchor.attr("data-title"),
+                anchor.attr("aria-label"), card?.selectFirst("h1,h2,h3,h4,.title,[class*=title]")?.text().orEmpty(),
+                anchor.text(), card?.text().orEmpty()
+            ).map(WebExtensions::cleanTitle)
+            val title = titleCandidates.firstOrNull { candidate ->
+                candidate.length in 3..160 && !candidate.equals(site.name, true) &&
+                    !candidate.matches(Regex("(?i)(watch|play|view)\\s*(video|now)?"))
+            } ?: return@forEach
+            if (title.matches(Regex("(?i)(home|videos?|categories|porn|xxx|login|register|next|previous)"))) return@forEach
+
+            val style = listOf(anchor.attr("style"), card?.attr("style").orEmpty(), image?.attr("style").orEmpty())
+                .firstOrNull { it.contains("url(", true) }.orEmpty()
+            val background = Regex("url\\(['\\\"]?(.*?)['\\\"]?\\)", RegexOption.IGNORE_CASE)
+                .find(style)?.groupValues?.getOrNull(1)
+            val posterRaw = image?.let { imageUrl(it, base) }?.takeIf { it.isNotBlank() }
+                ?: listOf(
+                    anchor.attr("data-poster"), anchor.attr("data-thumb"), anchor.attr("data-src"),
+                    card?.attr("data-poster").orEmpty(), card?.attr("data-thumb").orEmpty(),
+                    image?.attr("data-poster").orEmpty(), background.orEmpty()
+                ).firstOrNull { it.isNotBlank() }
+            val poster = posterRaw?.let { WebExtensions.absolute(base, it) }?.takeIf { it.startsWith("http") }
             if (results.containsKey(href)) return@forEach
             val year = Regex("\\b(19|20)\\d{2}\\b").find(title)?.value?.toIntOrNull()
             results[href] = newMovieSearchResponse(title, href, TvType.Movie) {
+                // A missing thumbnail must not cause a valid catalogue entry to be dropped.
                 posterUrl = poster
                 this.year = year
             }
@@ -374,9 +401,12 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
     }
 
     private fun imageUrl(image: org.jsoup.nodes.Element, base: String): String {
-        val raw = image.attr("data-src").ifBlank {
-            image.attr("data-lazy-src").ifBlank { image.attr("data-original").ifBlank { image.attr("src") } }
-        }.ifBlank { image.attr("srcset").substringBefore(',').substringBefore(' ').trim() }
-        return WebExtensions.absolute(base, raw)
+        val raw = listOf(
+            "data-src", "data-lazy-src", "data-original", "data-lazy", "data-original-src",
+            "data-thumb", "data-poster", "data-image", "src"
+        ).firstNotNullOfOrNull { key -> image.attr(key).takeIf { it.isNotBlank() } }
+            ?: image.attr("data-srcset").ifBlank { image.attr("srcset") }
+                .substringBefore(',').substringBefore(' ').trim()
+        return if (raw.startsWith("data:", true)) "" else WebExtensions.absolute(base, raw)
     }
 }
