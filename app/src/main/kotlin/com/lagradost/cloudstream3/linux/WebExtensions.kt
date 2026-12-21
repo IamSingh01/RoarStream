@@ -71,9 +71,9 @@ object WebExtensions {
         val normalized = normalize(rawUrl)
         require(sites().none { it.url.equals(normalized, true) }) { "This webpage is already added." }
         val document = fetch(normalized)
-        val discoveredTitle = cleanTitle(document.title()).ifBlank { URI(normalized).host ?: normalized }
+        val discoveredTitle = siteDisplayName(document, normalized)
         val duplicateName = Engine.allProviders().any { it.name.equals(discoveredTitle, true) }
-        val title = if (duplicateName) discoveredTitle + " (" + URI(normalized).host + ")" else discoveredTitle
+        val title = if (duplicateName) discoveredTitle + " (" + siteDisplayName(null, normalized) + ")" else discoveredTitle
         val pages = linkedMapOf("Home" to normalized)
         val excluded = setOf("home", "about", "contact", "login", "log in", "register", "sign up", "privacy", "terms", "dmca", "faq")
         document.select("header a[href], nav a[href], [role=navigation] a[href]").forEach { anchor ->
@@ -189,6 +189,42 @@ object WebExtensions {
         }.distinct()
         val flaggedTitles = catalogueTitles.count { AdultTitles.explicit(it) }
         return flaggedTitles >= 3 && flaggedTitles * 4 >= catalogueTitles.size
+    }
+
+
+    /** Return the site's brand name, not the browser title/tagline or a full domain. */
+    internal fun siteDisplayName(document: org.jsoup.nodes.Document?, url: String): String {
+        fun shortName(value: String): String {
+            val withoutTagline = value.trim().split(
+                Regex("""\s+(?:\||–|—|:|·|•)\s+|\s+-\s+""")
+            ).firstOrNull().orEmpty()
+            return cleanTitle(withoutTagline)
+                .replace(Regex("""(?i)\.(com|net|org|info|biz|tv|io|co|me|app|site|online|xyz)\b"""), "")
+                .trim(' ', '-', '_', '.', '|', ':')
+        }
+
+        val metadataName = document?.selectFirst(
+            "meta[property=og:site_name], meta[name=application-name], meta[name=apple-mobile-web-app-title]"
+        )?.attr("content").orEmpty()
+        val logoName = document?.selectFirst(
+            "header .logo img[alt], header a[rel=home] img[alt], img.logo[alt]"
+        )?.attr("alt").orEmpty()
+        val host = runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+            .removePrefix("www.").removePrefix("m.").removePrefix("amp.")
+        val labels = host.split('.').filter { it.isNotBlank() }.toMutableList()
+        if (labels.size > 1) labels.removeAt(labels.lastIndex)
+        if (labels.size > 1 && labels.last() in setOf("co", "com", "net", "org", "gov", "ac")) {
+            labels.removeAt(labels.lastIndex)
+        }
+        val domainName = labels.lastOrNull().orEmpty()
+            .replace('-', ' ').replace('_', ' ')
+            .split(Regex("""\s+""")).filter { it.isNotBlank() }
+            .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+        val titleName = shortName(document?.title().orEmpty())
+
+        return listOf(metadataName, logoName, domainName, titleName)
+            .asSequence().map(::shortName).firstOrNull { it.isNotBlank() }
+            ?: host.ifBlank { url }
     }
 
     internal fun sameHost(base: String, candidate: String): Boolean = runCatching {
