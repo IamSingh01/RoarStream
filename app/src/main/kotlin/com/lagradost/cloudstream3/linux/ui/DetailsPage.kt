@@ -204,7 +204,7 @@ class DetailsPage(
         }
         val trailer = extra?.trailer?.takeIf { Metadata.extras }?.let { t -> button("Trailer", Icons.PLAY_CIRCLE, "btn-ghost") { openUrl(t) }.tooltip("Opens on YouTube") }
         val download = playables.singleOrNull()?.takeIf { api !is com.lagradost.cloudstream3.linux.OfflineApi }?.let { DownloadsUi.button(api, r, it) }
-        val visitSource = if (com.lagradost.cloudstream3.linux.WebExtensions.isCustomSite(api.mainUrl)) {
+        val visitSource = if (api is com.lagradost.cloudstream3.linux.WebPageProvider) {
             button("Visit source", Icons.OPEN, "btn-ghost") {
                 openUrl(r.url)
             }.tooltip("Open this title's webpage in your browser")
