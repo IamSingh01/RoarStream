@@ -19,6 +19,7 @@ import javafx.geometry.Insets
 import javafx.scene.Node
 import javafx.scene.control.Alert
 import javafx.scene.control.Button
+import javafx.scene.control.CheckBox
 import javafx.scene.control.ButtonType
 import javafx.scene.control.ComboBox
 import javafx.scene.control.ProgressIndicator
@@ -75,6 +76,7 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val repoField = TextField().apply { promptText = "Repository URL or shortcode (the same ones the Android app uses)" }
     private val repoList = VBox()
     private val webpageField = TextField().apply { promptText = "https://example.com" }
+    private val webpageNsfw = CheckBox("NSFW site").apply { isSelected = false; tooltip = javafx.scene.control.Tooltip("Enable for adult websites so they appear in the NSFW source category.") }
     private val webpageStatus = label("Add a site URL and RoarStream will discover its catalogue pages.", "muted")
     private val webpageRows = VBox(6.0)
     private val checkingWebpageClassifications = mutableSetOf<String>()
@@ -175,7 +177,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         growWide(webpageField)
         addWebpageButton = button("Add webpage", Icons.ADD, "btn-accent") { addWebpage() }
         webpageField.setOnAction { addWebpage() }
-        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Discover catalogue links and open titles in RoarStream, not a browser.", "muted"), hbox(10.0, webpageField, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
+        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Discover catalogue links and open titles in RoarStream, not a browser. Choose whether the site is NSFW.", "muted"), hbox(10.0, webpageField, webpageNsfw, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
         renderWebpages()
 
         view.setItems(listOf("All", "Installed", "Not installed", "Updates"))
@@ -336,9 +338,10 @@ class ExtensionsPage : StackPane(), Refreshable {
         webpageStatus.text = "Discovering catalogue pages…"
         ui.launch {
             try {
-                val site = WebExtensions.add(url)
+                val site = WebExtensions.add(url, isNsfw = webpageNsfw.isSelected)
                 webpageField.clear()
-                webpageStatus.text = "Added " + site.name + " · " + (if (site.isNsfw) "NSFW" else "Normal") + " site detected · " + site.pages.size + " catalogue page(s). Available in source dropdowns."
+                webpageNsfw.isSelected = false
+                webpageStatus.text = "Added " + site.name + " · " + (if (site.isNsfw) "NSFW" else "Normal") + " site detected · " + site.pages.size + " catalogue page(s). Available in the " + (if (site.isNsfw) "NSFW" else "normal") + " source dropdown."
                 renderWebpages()
             } catch (failure: Throwable) {
                 webpageStatus.text = "Could not add webpage: " + (failure.message ?: failure.javaClass.simpleName)
