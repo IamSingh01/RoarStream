@@ -19,6 +19,7 @@ import javafx.geometry.Insets
 import javafx.scene.Node
 import javafx.scene.control.Alert
 import javafx.scene.control.Button
+import javafx.scene.control.CheckBox
 import javafx.scene.control.ButtonType
 import javafx.scene.control.ComboBox
 import javafx.scene.control.ProgressIndicator
@@ -75,6 +76,7 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val repoField = TextField().apply { promptText = "Repository URL or shortcode (the same ones the Android app uses)" }
     private val repoList = VBox()
     private val webpageField = TextField().apply { promptText = "https://example.com" }
+    private val webpageNsfwToggle = CheckBox("NSFW")
     private val webpageStatus = label("Add a site URL and RoarStream will discover its catalogue pages.", "muted")
     private val webpageRows = VBox(6.0)
     private lateinit var addWebpageButton: Button
@@ -173,7 +175,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         growWide(webpageField)
         addWebpageButton = button("Add webpage", Icons.ADD, "btn-accent") { addWebpage() }
         webpageField.setOnAction { addWebpage() }
-        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Discover catalogue links and open titles in RoarStream, not a browser.", "muted"), hbox(10.0, webpageField, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
+        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Discover catalogue links and open titles in RoarStream, not a browser.", "muted"), hbox(10.0, webpageField, webpageNsfwToggle, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
         renderWebpages()
 
         view.setItems(listOf("All", "Installed", "Not installed", "Updates"))
@@ -295,7 +297,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         webpageStatus.text = "Discovering catalogue pages…"
         ui.launch {
             try {
-                val site = WebExtensions.add(url)
+                val site = WebExtensions.add(url, webpageNsfwToggle.isSelected)
                 webpageField.clear()
                 webpageStatus.text = "Added " + site.name + " · " + site.pages.size + " catalogue page(s). Available in source dropdowns."
                 renderWebpages()
