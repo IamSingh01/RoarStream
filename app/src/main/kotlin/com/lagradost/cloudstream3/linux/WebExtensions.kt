@@ -163,10 +163,10 @@ object WebExtensions {
                     rating == "nc-17" || rating.startsWith("rta") || rating == "xxx"
             }) return true
 
-        val metadataTags = metadata.flatMap { it.split(',', '|', ';').map(String::trim) }
-        if (metadataTags.any(AdultTitles::adultTag)) return true
+        val metadataTags = metadata.flatMap { it.split(',', '|', ';').map { value -> value.trim() } }
+        if (metadataTags.any { AdultTitles.adultTag(it) }) return true
         if (AdultTitles.explicit("$title $host") || AdultTitles.explicit(description) ||
-            metadata.any(AdultTitles::explicit)) return true
+            metadata.any { AdultTitles.explicit(it) }) return true
 
         val navigationSignals = document.select("header a[href], nav a[href], [role=navigation] a[href]")
             .map { anchor ->
@@ -187,7 +187,7 @@ object WebExtensions {
                 anchor.attr("title").ifBlank { anchor.attr("data-title").ifBlank { anchor.text() } }
             }).takeIf { it.isNotBlank() }
         }.distinct()
-        val flaggedTitles = catalogueTitles.count(AdultTitles::explicit)
+        val flaggedTitles = catalogueTitles.count { AdultTitles.explicit(it) }
         return flaggedTitles >= 3 && flaggedTitles * 4 >= catalogueTitles.size
     }
 
