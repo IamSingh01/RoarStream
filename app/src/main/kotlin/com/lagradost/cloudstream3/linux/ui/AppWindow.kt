@@ -537,6 +537,11 @@ class AppWindow(val stage: Stage) : StackPane() {
     private var selectionBeforeOverlay: Pair<Int, Int>? = null
 
     fun showOverlay(node: Node) {
+        // The player normally hides the app overlay layer to avoid rendering it.
+        // If a player control opens a chooser (for example Download), reveal that
+        // layer above the player instead of leaving the sheet hidden behind it.
+        overlay.isVisible = true
+        if (playerLayer.children.isNotEmpty()) overlay.toFront()
         overlay.children.lastOrNull()?.let { (it as? Disposable)?.dispose() }
         if (overlay.children.isEmpty()) {
             focusBeforeOverlay = scene?.focusOwner?.takeIf { !isInside(it, overlay) }
@@ -593,6 +598,8 @@ class AppWindow(val stage: Stage) : StackPane() {
         if (!force && (top as? Blocking)?.blocking == true) return true
         (top as? Disposable)?.dispose()
         overlay.children.clear()
+        // Keep the normal full-screen player unobstructed after its chooser closes.
+        if (playerLayer.children.isNotEmpty()) overlay.isVisible = false
         focusBeforeOverlay?.takeIf {
             it.scene === scene && !it.isDisabled &&
                 generateSequence(it) { node -> node.parent }.all { node -> node.isVisible }
