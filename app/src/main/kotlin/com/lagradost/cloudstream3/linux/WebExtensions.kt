@@ -257,7 +257,7 @@ object WebExtensions {
         value.replace(Regex("\\s+"), " ").replace(Regex("(?i)\\.(html?|php|aspx?)$"), "").trim()
 }
 
-private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
+internal class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
     override var name: String = site.name
     override var mainUrl: String = site.url
     override var lang: String = "en"
@@ -391,7 +391,7 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         return found
     }
 
-    private fun parseCards(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
+    internal fun parseCards(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
         val results = linkedMapOf<String, SearchResponse>()
         val anchors = doc.select(
             "article a[href], li[class*=video] a[href], li[class*=item] a[href], " +
