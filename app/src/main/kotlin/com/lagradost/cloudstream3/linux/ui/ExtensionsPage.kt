@@ -77,6 +77,8 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val webpageField = TextField().apply { promptText = "https://example.com" }
     private val webpageStatus = label("Add a site URL and RoarStream will discover its catalogue pages.", "muted")
     private val webpageRows = VBox(6.0)
+    private val checkingWebpageClassifications = mutableSetOf<String>()
+    private val failedWebpageClassifications = mutableSetOf<String>()
     private lateinit var addWebpageButton: Button
     private val filterField = TextField().apply { promptText = "Filter extensions" }
     private val language = ComboBox<String>().apply { items.setAll("All languages"); selectionModel.select(0) }
@@ -279,12 +281,66 @@ class ExtensionsPage : StackPane(), Refreshable {
     }
 
     private fun renderWebpages() {
-        webpageRows.children.setAll(WebExtensions.sites().map { site ->
-            hbox(8.0, vbox(2.0, label(site.name), label(site.url, "muted")), spacer(), button("Remove", null, "btn-ghost", "btn-small") {
-                WebExtensions.remove(site.url)
-                webpageStatus.text = "Removed " + site.name + "."
-                renderWebpages()
-            }).apply { alignment = Pos.CENTER_LEFT }
+        val sites = WebExtensions.sites()
+        webpageRows.children.setAll(sites.map { site ->
+            val classification = when {
+                !site.classificationKnown && site.url in failedWebpageClassifications -> "Unverified"
+                !site.classificationKnown -> "Checking…"
+                site.isNsfw -> "NSFW"
+                else -> "Normal"
+            }
+            hbox(8.0,
+                vbox(2.0, label(site.name), label(site.url, "muted")),
+                label(classification, "tag", if (site.isNsfw) "accent" else "muted"),
+                spacer(),
+                button("Remove", null, "btn-ghost", "btn-small") {
+                    WebExtensions.remove(site.url)
+                    webpageStatus.text = "Removed " + site.name + "."
+                    renderWebpages()
+                }
+            ).apply { alignment = Pos.CENTER_LEFT }
+        })
+
+        // Older saved sites predate classification. Re-scan them once so they are not
+        // accidentally treated as normal; unknown sites are hidden when NSFW is off.
+        sites.filterNot { it.classificationKnown }.forEach { site ->
+            if (checkingWebpageClassifications.add(site.url)) ui.launch {
+                var checked = false
+                try {
+                    withContext(Engine.dispatcher) { WebExtensions.recheckClassification(site) }
+                    failedWebpageClassifications.remove(site.url)
+                    checked = true
+                } catch (failure: Throwable) {
+                    failedWebpageClassifications.add(site.url)
+                    webpageStatus.text = "Could not check " + site.name + ": " +
+                        (failure.message ?: failure.javaClass.simpleName)
+                } finally {
+                    checkingWebpageClassifications.remove(site.url)
+                    if (checked) renderWebpages()
+                    else renderWebpagesWithoutRetry()
+                }
+            }
+        }
+    }
+
+    private fun renderWebpagesWithoutRetry() {
+        val sites = WebExtensions.sites()
+        webpageRows.children.setAll(sites.map { site ->
+            val classification = when {
+                !site.classificationKnown -> "Unverified"
+                site.isNsfw -> "NSFW"
+                else -> "Normal"
+            }
+            hbox(8.0,
+                vbox(2.0, label(site.name), label(site.url, "muted")),
+                label(classification, "tag", if (site.isNsfw) "accent" else "muted"),
+                spacer(),
+                button("Remove", null, "btn-ghost", "btn-small") {
+                    WebExtensions.remove(site.url)
+                    webpageStatus.text = "Removed " + site.name + "."
+                    renderWebpages()
+                }
+            ).apply { alignment = Pos.CENTER_LEFT }
         })
     }
 
@@ -297,7 +353,7 @@ class ExtensionsPage : StackPane(), Refreshable {
             try {
                 val site = WebExtensions.add(url)
                 webpageField.clear()
-                webpageStatus.text = "Added " + site.name + " · " + site.pages.size + " catalogue page(s). Available in source dropdowns."
+                webpageStatus.text = "Added " + site.name + " · " + (if (site.isNsfw) "NSFW" else "Normal") + " site detected · " + site.pages.size + " catalogue page(s). Available in source dropdowns."
                 renderWebpages()
             } catch (failure: Throwable) {
                 webpageStatus.text = "Could not add webpage: " + (failure.message ?: failure.javaClass.simpleName)
