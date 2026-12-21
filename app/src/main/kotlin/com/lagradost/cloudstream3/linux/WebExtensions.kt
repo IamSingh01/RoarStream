@@ -194,32 +194,101 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
         if (!WebExtensions.sameHost(site.url, data)) return false
-        val doc = WebExtensions.fetch(data)
-        val candidates = linkedSetOf<String>()
-        val embeds = doc.select("iframe[src]").map { it.absUrl("src") }.filter { it.startsWith("http") }.distinct().take(4)
-        fun collectMedia(page: org.jsoup.nodes.Document, base: String) {
-            page.select("video[src], video source[src], source[src], a[href]").forEach { node ->
-                val raw = if (node.tagName().equals("a", true)) node.attr("href") else node.attr("src")
-                val absolute = WebExtensions.absolute(base, raw)
-                if (absolute.startsWith("http") && (absolute.contains(".m3u8", true) || absolute.contains(".mp4", true) || absolute.contains(".mkv", true))) {
-                    candidates += absolute
+
+        // Many catalogues render an empty HTML shell and put the real player URL in
+        // lazy iframe attributes or JavaScript player configuration. Walk those
+        // references instead of relying only on literal <video src> tags.
+        val visited = linkedSetOf<String>()
+        val media = linkedSetOf<String>()
+        val pending = ArrayDeque<Pair<String, String>>()
+        pending.add(data to data)
+
+        fun resolve(base: String, raw: String): String {
+            val value = raw.trim()
+                .removeSurrounding("\"", "\"")
+                .removeSurrounding("'", "'")
+                .replace("&amp;", "&")
+                .replace("\\/", "/")
+                .replace("\\u0026", "&")
+                .replace("\\u003d", "=")
+                .replace("\\u002F", "/")
+            if (value.isBlank() || value.startsWith("data:", true) ||
+                value.startsWith("blob:", true) || value.startsWith("javascript:", true)) return ""
+            return WebExtensions.absolute(base, value)
+        }
+
+        fun isMedia(url: String): Boolean {
+            val path = runCatching { URI(url).path.orEmpty() }.getOrDefault(url)
+            return Regex("(?i)\\.(m3u8|mp4|m4v|mpd|mp3|webm|mkv|mov|ts)$").containsMatchIn(path) ||
+                Regex("(?i)[?&](file|url|src|source|video)=https?%3a").containsMatchIn(url)
+        }
+
+        val mediaPattern = Regex(
+            """(?i)(https?:\\?/\\?/[^\\s"'<>\\\\]+?\\.(?:m3u8|mp4|m4v|mpd|webm|mkv|mov)(?:\\?[^\\s"'<>\\\\]*)?|//[^\\s"'<>\\\\]+?\\.(?:m3u8|mp4|m4v|mpd|webm|mkv|mov)(?:\\?[^\\s"'<>\\\\]*))"""
+        )
+        val playerUrlPattern = Regex(
+            """(?i)["'](?:file|src|source|hls|dash|video|url|contentUrl)["']\\s*:\\s*["']([^"'<>]+)["']"""
+        )
+
+        while (pending.isNotEmpty() && visited.size < 10) {
+            val (pageUrl, referer) = pending.removeFirst()
+            if (!visited.add(pageUrl)) continue
+            val page = runCatching { WebExtensions.fetch(pageUrl) }.getOrNull() ?: continue
+
+            // Native media tags, common lazy-load attributes and player data attributes.
+            page.select("video, video source, source, iframe, [data-video], [data-file], [data-src], [data-hls], [data-mp4], [data-url], [data-embed]").forEach { node ->
+                val attrs = listOf(
+                    "src", "data-src", "data-lazy-src", "data-original", "data-video",
+                    "data-file", "data-hls", "data-mp4", "data-url", "data-embed",
+                    "data-player", "content"
+                )
+                attrs.forEach { attr ->
+                    val raw = node.attr(attr).takeIf { it.isNotBlank() } ?: return@forEach
+                    val target = resolve(pageUrl, raw)
+                    if (!target.startsWith("http")) return@forEach
+                    if (isMedia(target)) media.add(target)
+                    else if (node.tagName().equals("iframe", true) || attr in setOf("data-embed", "data-player")) {
+                        if (visited.size + pending.size < 10) pending.add(target to pageUrl)
+                    }
                 }
             }
-        }
-        collectMedia(doc, data)
-        if (candidates.isEmpty()) {
-            embeds.forEach { embed ->
-                val embeddedPage = runCatching { WebExtensions.fetch(embed) }.getOrNull() ?: return@forEach
-                collectMedia(embeddedPage, embed)
+
+            // Player configs are frequently embedded in inline scripts (JWPlayer,
+            // Video.js, custom players) and are invisible to Jsoup's media selectors.
+            val html = page.html()
+            (mediaPattern.findAll(html).map { it.value } +
+                playerUrlPattern.findAll(html).map { it.groupValues[1] })
+                .forEach { raw ->
+                    val target = resolve(pageUrl, raw)
+                    if (target.startsWith("http") && isMedia(target)) media.add(target)
+                }
+
+            // Also follow player iframe URLs found inside scripts or JSON attributes.
+            Regex("""(?i)["'](?:embed|iframe|player_url|embed_url)["']\\s*:\\s*["']([^"'<>]+)["']""")
+                .findAll(html).forEach { match ->
+                    val target = resolve(pageUrl, match.groupValues[1])
+                    if (target.startsWith("http") && !isMedia(target) &&
+                        visited.size + pending.size < 10) pending.add(target to pageUrl)
+                }
+
+            // Some pages expose the actual media URL in OpenGraph / JSON-LD metadata.
+            page.select("meta[property=og:video], meta[property=og:video:url], meta[name=twitter:player:stream], video[content]").forEach { node ->
+                val raw = node.attr("content").ifBlank { node.attr("src") }
+                val target = resolve(pageUrl, raw)
+                if (target.startsWith("http") && isMedia(target)) media.add(target)
             }
         }
-        if (candidates.isEmpty()) candidates.addAll(embeds)
+
         var found = false
-        candidates.take(8).forEach { source ->
+        media.take(12).forEachIndexed { index, source ->
             found = true
-            val hls = source.contains(".m3u8", true)
-            val label = if (hls) "$name HLS" else "$name Source"
-            callback(newExtractorLink(name, label, source, if (hls) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
+            val type = when {
+                source.contains(".m3u8", true) -> ExtractorLinkType.M3U8
+                source.contains(".mpd", true) -> ExtractorLinkType.M3U8
+                else -> ExtractorLinkType.VIDEO
+            }
+            val label = if (media.size > 1) "$name Source ${index + 1}" else "$name Source"
+            callback(newExtractorLink(name, label, source, type) {
                 referer = data
             })
         }
