@@ -3,6 +3,7 @@ package com.lagradost.cloudstream3.linux
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.jsoup.Jsoup
 
 class WebExtensionsTest {
     @Test
@@ -18,4 +19,32 @@ class WebExtensionsTest {
         assertFalse(WebExtensions.sameHost("https://example.com", "https://another.test/title"))
         assertFalse(WebExtensions.sameHost("https://example.com", "javascript:alert(1)"))
     }
+    @Test
+    fun detectsExplicitAdultRatingMetadata() {
+        val document = Jsoup.parse(
+            """<html><head><title>Example</title><meta name="rating" content="RTA-5042-1996-1400-1577-RTA"></head></html>"""
+        )
+        assertTrue(WebExtensions.detectNsfw(document, "https://example.test"))
+    }
+
+    @Test
+    fun detectsAdultCataloguesWithoutFlaggingMainstreamSexTitles() {
+        val adult = Jsoup.parse(
+            """<html><head><title>Family Movies</title></head><body>
+                <article><a href="/one"><img alt="FAMILYXXX - Stepsister Wants a Ride"></a></article>
+                <article><a href="/two"><img alt="Step-son shares bed with MILF stepmom"></a></article>
+                <article><a href="/three"><img alt="busty 18yo TEEN enjoys pussy fucking"></a></article>
+                <article><a href="/four"><img alt="A normal comedy"></a></article>
+            </body></html>"""
+        )
+        assertTrue(WebExtensions.detectNsfw(adult, "https://family.example"))
+
+        val normal = Jsoup.parse(
+            """<html><head><title>Sex and the City</title>
+                <meta name="description" content="Sex and the City: a mainstream comedy catalogue">
+            </head><body><h1>Popular films</h1></body></html>"""
+        )
+        assertFalse(WebExtensions.detectNsfw(normal, "https://movies.example"))
+    }
+
 }
