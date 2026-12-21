@@ -288,12 +288,21 @@ class ExtensionsPage : StackPane(), Refreshable {
             val classification = when {
                 !site.classificationKnown && site.url in failedWebpageClassifications -> "Unverified"
                 !site.classificationKnown -> "Checking…"
-                site.isNsfw -> "NSFW"
-                else -> "Normal"
+                else -> ""
+            }
+            val nsfwToggle = CheckBox("NSFW").apply {
+                isSelected = site.isNsfw
+                tooltip = javafx.scene.control.Tooltip("Move this webpage into or out of the NSFW source category.")
+                setOnAction {
+                    WebExtensions.setNsfw(site.url, isSelected)
+                    webpageStatus.text = "Marked " + site.name + " as " + (if (isSelected) "NSFW" else "Normal") + "."
+                    renderWebpages(recheck = false)
+                }
             }
             hbox(8.0,
                 vbox(2.0, label(site.name), label(site.url, "muted")),
-                label(classification, "tag", if (site.isNsfw) "accent" else "muted"),
+                if (classification.isNotEmpty()) label(classification, "tag", "muted") else spacer(),
+                nsfwToggle,
                 spacer(),
                 if (!site.classificationKnown && site.url in failedWebpageClassifications) {
                     button("Retry", null, "btn-ghost", "btn-small") {
