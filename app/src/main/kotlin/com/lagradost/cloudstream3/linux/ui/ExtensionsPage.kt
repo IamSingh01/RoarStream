@@ -280,7 +280,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
     }
 
-    private fun renderWebpages() {
+    private fun renderWebpages(recheck: Boolean = true) {
         val sites = WebExtensions.sites()
         webpageRows.children.setAll(sites.map { site ->
             val classification = when {
@@ -293,6 +293,12 @@ class ExtensionsPage : StackPane(), Refreshable {
                 vbox(2.0, label(site.name), label(site.url, "muted")),
                 label(classification, "tag", if (site.isNsfw) "accent" else "muted"),
                 spacer(),
+                if (!site.classificationKnown && site.url in failedWebpageClassifications) {
+                    button("Retry", null, "btn-ghost", "btn-small") {
+                        failedWebpageClassifications.remove(site.url)
+                        renderWebpages()
+                    }
+                } else spacer(),
                 button("Remove", null, "btn-ghost", "btn-small") {
                     WebExtensions.remove(site.url)
                     webpageStatus.text = "Removed " + site.name + "."
@@ -301,8 +307,9 @@ class ExtensionsPage : StackPane(), Refreshable {
             ).apply { alignment = Pos.CENTER_LEFT }
         })
 
+        if (!recheck) return
         // Older saved sites predate classification. Re-scan them once so they are not
-        // accidentally treated as normal; unknown sites are hidden when NSFW is off.
+        // accidentally treated as normal; unknown sites are hidden while adult content is off.
         sites.filterNot { it.classificationKnown }.forEach { site ->
             if (site.url !in failedWebpageClassifications && checkingWebpageClassifications.add(site.url)) ui.launch {
                 var checked = false
@@ -316,32 +323,10 @@ class ExtensionsPage : StackPane(), Refreshable {
                         (failure.message ?: failure.javaClass.simpleName)
                 } finally {
                     checkingWebpageClassifications.remove(site.url)
-                    if (checked) renderWebpages()
-                    else renderWebpagesWithoutRetry()
+                    renderWebpages(recheck = checked)
                 }
             }
         }
-    }
-
-    private fun renderWebpagesWithoutRetry() {
-        val sites = WebExtensions.sites()
-        webpageRows.children.setAll(sites.map { site ->
-            val classification = when {
-                !site.classificationKnown -> "Unverified"
-                site.isNsfw -> "NSFW"
-                else -> "Normal"
-            }
-            hbox(8.0,
-                vbox(2.0, label(site.name), label(site.url, "muted")),
-                label(classification, "tag", if (site.isNsfw) "accent" else "muted"),
-                spacer(),
-                button("Remove", null, "btn-ghost", "btn-small") {
-                    WebExtensions.remove(site.url)
-                    webpageStatus.text = "Removed " + site.name + "."
-                    renderWebpages()
-                }
-            ).apply { alignment = Pos.CENTER_LEFT }
-        })
     }
 
     private fun addWebpage() {
