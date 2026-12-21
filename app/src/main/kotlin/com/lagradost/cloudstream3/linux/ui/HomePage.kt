@@ -458,7 +458,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 maxWidth = 164.0
                 fun control(symbol: String, description: String, destination: (Int) -> Int) {
                     children += label(symbol, "muted").apply {
-                        style = "-fx-font-family: \"DejaVu Sans\"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
+                        style = "-fx-font-family: "System"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
                         setMinSize(25.0, 26.0)
                         setMaxSize(25.0, 26.0)
                         alignment = Pos.CENTER
@@ -584,7 +584,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             maxWidth = 164.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += label(symbol, "muted").apply {
-                    style = "-fx-font-family: \"DejaVu Sans\"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
+                    style = "-fx-font-family: "System"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
                         setMinSize(25.0, 26.0)
                         setMaxSize(25.0, 26.0)
                         alignment = Pos.CENTER
@@ -685,7 +685,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 maxWidth = 164.0
                 fun control(symbol: String, description: String, destination: (Int) -> Int) {
                     children += label(symbol, "muted").apply {
-                        style = "-fx-font-family: \"DejaVu Sans\"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
+                        style = "-fx-font-family: "System"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
                         setMinSize(25.0, 26.0)
                         setMaxSize(25.0, 26.0)
                         alignment = Pos.CENTER
@@ -747,7 +747,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             maxWidth = 164.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += label(symbol, "muted").apply {
-                    style = "-fx-font-family: \"DejaVu Sans\"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
+                    style = "-fx-font-family: "System"; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
                         setMinSize(25.0, 26.0)
                         setMaxSize(25.0, 26.0)
                         alignment = Pos.CENTER
