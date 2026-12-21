@@ -47,4 +47,24 @@ class WebExtensionsTest {
         assertFalse(WebExtensions.detectNsfw(normal, "https://movies.example"))
     }
 
+
+    @Test
+    fun usesBrandNameInsteadOfDomainAndTagline() {
+        val document = Jsoup.parse(
+            """<html><head>
+                <title>MyFlix.com - Watch Movies and TV Shows Online</title>
+                <meta property="og:site_name" content="MyFlix.com | Free Movies Online">
+            </head></html>"""
+        )
+        assertTrue(WebExtensions.siteDisplayName(document, "https://www.myflix.com") == "MyFlix")
+    }
+
+    @Test
+    fun fallsBackToCleanDomainBrandWhenMetadataIsMissing() {
+        val document = Jsoup.parse(
+            """<html><head><title>Watch thousands of movies free - Stream now</title></head></html>"""
+        )
+        assertTrue(WebExtensions.siteDisplayName(document, "https://www.cine-world.net") == "Cine World")
+    }
+
 }
