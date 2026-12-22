@@ -75,6 +75,7 @@ private fun typeName(type: String) = when (type) {
 class ExtensionsPage : StackPane(), Refreshable {
     private val repoField = TextField().apply { promptText = "Repository URL or shortcode (the same ones the Android app uses)" }
     private val repoList = VBox()
+    private val repoRowCache = mutableMapOf<String, Pair<String, Node>>()
     private val webpageField = TextField().apply { promptText = "https://example.com" }
     private val webpageNsfwToggle = CheckBox("NSFW")
     private val webpageStatus = label("Add a site URL and RoarStream will discover its catalogue pages.", "muted")
@@ -345,8 +346,10 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
         val generation = ++refreshGeneration
         val repos = RepositoryManager.getRepositories()
-        // Keep the current catalogue and card nodes on screen while the changed repository
-        // list is fetched. New results replace only the affected rows as each repo completes.
+        val currentRepoUrls = repos.map { it.url.trimEnd('/') }.toSet()
+        // Drop only entries belonging to repositories that were actually removed. Keep the
+        // remaining catalogue and card nodes visible while the new repository data loads.
+        available = available.filter { it.repositoryData.url.trimEnd('/') in currentRepoUrls }
         renderRepos(repos, emptyMap())
         loadingRepos = true
         stats.text = if (repositoriesLoaded) "Refreshing ${repos.size} repositories…" else "Reading ${repos.size} repositories…"
@@ -431,24 +434,40 @@ class ExtensionsPage : StackPane(), Refreshable {
 
     private fun renderRepos(repos: List<RepositoryData>, plugins: Map<RepositoryData, List<PluginWrapper>?>) {
         if (repos.isEmpty()) {
+            repoRowCache.clear()
             repoList.children.setAll(label("No repositories yet. Paste a repository link above — any CloudStream repository works.", "muted").apply { isWrapText = true })
             return
         }
-        repoList.children.setAll(repos.map { repo ->
+        val nodes = repos.map { repo ->
             val list = plugins[repo]
             val count = when {
                 repo !in plugins -> "loading…"
                 list == null -> "unreachable"
                 else -> "${list.size} extensions"
             }
-            hbox(12.0,
+            val signature = "${repo.name}|${repo.url}|$count"
+            repoRowCache[repo.url]?.takeIf { it.first == signature }?.second ?: hbox(12.0,
                 vbox(2.0, label(repo.name, "bold"), label(repo.url, "faint", "small")),
                 spacer(),
                 label(count, if (list == null && repo in plugins) "error-text" else "muted", "small"),
                 button("Install all", Icons.DOWNLOAD, "btn-ghost", "btn-small") { installAll(list.orEmpty()) }.apply { isDisable = list.isNullOrEmpty() },
                 button(null, Icons.DELETE, "btn-danger", "btn-small") { removeRepository(repo) }.tooltip("Remove repository and its extensions"),
-            ).apply { styleClass += "card-row" }
-        })
+            ).apply { styleClass += "card-row" }.also { repoRowCache[repo.url] = signature to it }
+        }
+        repoRowCache.keys.retainAll(repos.map { it.url }.toSet())
+        nodes.forEachIndexed { index, node ->
+            val currentIndex = repoList.children.indexOf(node)
+            when {
+                currentIndex == index -> Unit
+                currentIndex >= 0 -> {
+                    repoList.children.removeAt(currentIndex)
+                    repoList.children.add(index.coerceAtMost(repoList.children.size), node)
+                }
+                index >= repoList.children.size -> repoList.children.add(node)
+                else -> repoList.children.add(index, node)
+            }
+        }
+        while (repoList.children.size > nodes.size) repoList.children.removeAt(repoList.children.lastIndex)
     }
 
     /**
