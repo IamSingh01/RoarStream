@@ -94,10 +94,10 @@ object WebExtensions {
         fun host(value: String): String? = runCatching {
             URI(value).host?.lowercase()?.removePrefix("www.")
         }.getOrNull()
-        val requestHosts = buildSet {
-            host(streamUrl)?.let(::add)
+        val requestHosts = buildSet<String> {
+            host(streamUrl)?.let { add(it) }
             headers.entries.firstOrNull { it.key.equals("Referer", true) }
-                ?.value?.let(::host)?.let(::add)
+                ?.value?.let(::host)?.let { add(it) }
         }
         return saved.any { site -> host(site.url)?.let { it in requestHosts } == true }
     }
