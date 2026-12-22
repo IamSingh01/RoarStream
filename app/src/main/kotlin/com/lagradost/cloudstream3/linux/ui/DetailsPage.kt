@@ -98,8 +98,11 @@ class DetailsPage(
                 enrich(r)
                 loadSuggestions(r)
             } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                content.children.setAll(topBar(), emptyState(Icons.INFO, "Couldn't open this title", t.message ?: t.toString(),
+                // A provider timeout is a CancellationException too; show Retry instead of leaving the page loading.
+                if (t is kotlinx.coroutines.CancellationException && t !is kotlinx.coroutines.TimeoutCancellationException) throw t
+                val message = if (t is kotlinx.coroutines.TimeoutCancellationException) "${api.name} took too long to answer. Try again in a moment."
+                    else t.message ?: t.toString()
+                content.children.setAll(topBar(), emptyState(Icons.INFO, "Couldn't open this title", message,
                     button("Retry", Icons.REFRESH, "btn-accent") { renderLoading(); load() }))
             }
         }
