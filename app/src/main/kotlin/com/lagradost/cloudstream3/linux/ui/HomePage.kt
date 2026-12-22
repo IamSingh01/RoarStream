@@ -707,6 +707,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 minWidth = 0.0
                 HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
             }
+            val isWebsiteSource = child.apis.singleOrNull()?.let { api ->
+                webSites.any { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') }
+            } == true
+            val nameWithBadge: Node = if (isWebsiteSource) hbox(7.0, name, label("WEB", "tag")) else name
             val row = javafx.scene.layout.HBox(
                 10.0,
                 label("${index + 1}", "muted", "small").apply {
@@ -714,7 +718,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     alignment = Pos.CENTER
                 },
                 sourceBadge(child),
-                name.apply {
+                nameWithBadge.apply {
                     minWidth = 0.0
                     HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
                 }
@@ -881,17 +885,21 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
                 }.getOrDefault(url)
             }
+            val isWebsiteSource = src.apis.singleOrNull()?.let { api ->
+                webSites.any { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') }
+            } == true
             val sourceTitle = label(src.label, "popover-text")
+            val sourceTitleRow: Node = if (isWebsiteSource) hbox(7.0, sourceTitle, label("WEB", "tag")) else sourceTitle
             val sourceOrigin = label(
                 when {
                     src.key == FEED -> "${src.apis.size} extensions"
                     !src.hasHomePage -> "LIVE ONLY · available in Live TV"
-                    src.apis.singleOrNull()?.let { api -> webSites.any { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') } } == true -> "Website"
+                    isWebsiteSource -> "Website"
                     else -> repositoryLabel ?: "Extension"
                 },
                 "faint", "small"
             )
-            val sourceText = VBox(3.0, sourceTitle, sourceOrigin).apply {
+            val sourceText = VBox(3.0, sourceTitleRow, sourceOrigin).apply {
                 alignment = Pos.CENTER_LEFT
                 minWidth = 0.0
                 HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
