@@ -25,6 +25,7 @@ import javafx.scene.effect.GaussianBlur
 import javafx.scene.image.ImageView
 import javafx.scene.layout.FlowPane
 import javafx.scene.layout.HBox
+import javafx.scene.layout.Pane
 import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
@@ -110,6 +111,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var providers: List<MainAPI> = emptyList()
     private var sources: List<Source> = emptyList()
     private var current: Source? = null
+    // Keep the source picker overlay alive so provider changes can update its rows in place.
+    private var sourceMenuLayer: Pane? = null
+    private var sourceMenuFilterText = ""
+    private var sourceMenuScrollValue = 0.0
+    private var sourceMenuFilterFocused = false
+    private var sourceMenuRefreshInProgress = false
 
     /** Home search follows the individually selected extension. */
     val searchProvider: String? get() = current?.apis?.singleOrNull()?.name
@@ -186,6 +193,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             PluginManager.version.collect { version ->
                 homeTrace("provider registry changed version=$version")
                 refreshProviders()
+                refreshOpenSourceMenu()
             }
         }
         ui.launch {
@@ -288,6 +296,22 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     private var sourceMenuOpening = false
 
+    /** Refresh an already-open picker without dismissing it or losing its search/scroll state. */
+    private fun refreshOpenSourceMenu() {
+        val layer = sourceMenuLayer?.takeIf { it.scene != null } ?: return
+        if (sourceMenuRefreshInProgress || sourceMenuOpening) return
+        sourceMenuRefreshInProgress = true
+        ui.launch {
+            val installedSnapshot = withContext(Dispatchers.IO) {
+                runCatching { PluginManager.installed() }.getOrDefault(emptyList())
+            }
+            sourceMenuRefreshInProgress = false
+            if (sourceMenuLayer === layer && layer.scene != null) {
+                showSourceMenu(installedSnapshot, updateExisting = true)
+            }
+        }
+    }
+
     private fun showSourceMenu() {
         if (sourceMenuOpening) return
         sourceMenuOpening = true
@@ -302,7 +326,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
     }
 
-    private fun showSourceMenu(installedSnapshot: List<PluginData>) {
+    private fun showSourceMenu(installedSnapshot: List<PluginData>, updateExisting: Boolean = false) {
         // Fetch lightweight repository type metadata only when the picker is opened.
         // This classifies older installed extensions without initialising their code.
         val needsTypeMetadata = installedSnapshot.any {
@@ -335,13 +359,24 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // The NSFW heading is a divider only; its individual extensions are selected directly.
         val orderedSources = orderedRegular.toMutableList()
 
+        if (!updateExisting) {
+            sourceMenuFilterText = ""
+            sourceMenuScrollValue = 0.0
+            sourceMenuFilterFocused = false
+        }
+        val preservedQuery = sourceMenuFilterText
+        val preservedScroll = sourceMenuScrollValue
+        val preserveFilterFocus = sourceMenuFilterFocused
         val filter = TextField().apply {
             promptText = "Search sources…"
             styleClass += "popover-search"
             prefWidth = 460.0
             minWidth = 460.0
             isFocusTraversable = true
+            text = preservedQuery
         }
+        filter.textProperty().addListener { _, _, value -> sourceMenuFilterText = value ?: "" }
+        filter.focusedProperty().addListener { _, _, focused -> sourceMenuFilterFocused = focused }
         val list = VBox(0.0)
         val rows = mutableListOf<Node>()
         val orderedNsfwSources = (Settings.homeSourceOrder.mapNotNull { key ->
@@ -938,6 +973,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             maxHeight = prefViewportHeight
             styleClass += "popover-source-scroll"
         }
+        listScroll.vvalueProperty().addListener { _, _, value -> sourceMenuScrollValue = value.toDouble() }
         val menuRows = mutableListOf<Node>(filter, listScroll)
         if (!Profiles.isKids) menuRows += Popover.row(icon(Icons.TUNE, 18.0), "Customize home…") { Nav.window.showOverlay(HomeManager(providers, null)) }
         menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Refresh extension list") {
@@ -945,13 +981,19 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             refreshProviders(force = true)
             javafx.application.Platform.runLater { showSourceMenu() }
         }
-        Popover.show(sourceButton, VBox(8.0, *menuRows.toTypedArray()).apply {
+        val menuPanel = VBox(8.0, *menuRows.toTypedArray()).apply {
             styleClass += "popover"
             padding = javafx.geometry.Insets(10.0)
             prefWidth = 500.0
             minWidth = 500.0
             maxWidth = 500.0
-        })
+        }
+        val openLayer = sourceMenuLayer?.takeIf { updateExisting && it.scene != null }
+        if (openLayer != null) {
+            Popover.update(sourceButton, openLayer, menuPanel)
+        } else {
+            sourceMenuLayer = Popover.show(sourceButton, menuPanel)
+        }
         // Open on the active extension itself. NSFW rows live inside a nested section,
         // so their local layoutY is not relative to the ScrollPane content; use scene
         // coordinates to calculate the real position for both regular and NSFW rows.
@@ -967,7 +1009,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             listScroll.layout()
             list.applyCss()
             list.layout()
-            if (selectedRow != null && selectedRow.isVisible && selectedRow.isManaged) {
+            if (updateExisting) {
+                listScroll.vvalue = preservedScroll
+                if (preserveFilterFocus) filter.requestFocus()
+                else selectedRow?.takeIf { it.isVisible && it.isManaged }?.requestFocus()
+            } else if (selectedRow != null && selectedRow.isVisible && selectedRow.isManaged) {
                 val scrollableHeight = (list.height - listScroll.viewportBounds.height).coerceAtLeast(0.0)
                 if (scrollableHeight > 0.0) {
                     val contentTop = list.localToScene(0.0, 0.0).y
