@@ -55,7 +55,14 @@ object HomeCache {
         }
         val raw = prefs.getString(cacheKey, null) ?: return null
         return runCatching { mapper.readValue<HomePageResponse>(raw) }
-            .onFailure { System.err.println("W/home-cache: ignoring invalid cache for $provider / $section: $it") }
+            .onFailure {
+                System.err.println("W/home-cache: discarding incompatible cache for $provider / $section: ${it.javaClass.simpleName}")
+                // Remove corrupt/old-format entries so they are not retried and logged
+                // on every Home visit. The live provider request will repopulate the shelf.
+                val keys = order().apply { remove(cacheKey) }
+                prefs.edit().remove(cacheKey).remove("$cacheKey:at").remove("$cacheKey:meta")
+                    .putString(ORDER_KEY, JSONArray(keys).toString()).commit()
+            }
             .getOrNull()
     }
 
@@ -79,6 +86,12 @@ object HomeCache {
         runCatching {
             val raw = mapper.writeValueAsString(response)
             if (raw.toByteArray(Charsets.UTF_8).size > MAX_RESPONSE_BYTES) return
+            // SearchResponse is an abstract provider model. Only persist a response when
+            // this mapper can deserialize it again; otherwise it becomes a broken cache
+            // entry that is discarded on every subsequent startup.
+            runCatching { mapper.readValue<HomePageResponse>(raw) }.onFailure {
+                System.err.println("W/home-cache: skipping non-round-trippable response for $provider / $section: ${it.javaClass.simpleName}")
+            }.getOrElse { return }
             if (response.items.isEmpty() || response.items.all { it.list.isEmpty() }) return
             val cacheKey = key(provider, section)
             val keys = order().apply {
