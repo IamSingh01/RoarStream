@@ -432,6 +432,15 @@ class BuiltinPlayer(
         }
         enginesTried.getOrPut(link.url) { mutableSetOf() } += engine.kind
         val target = if (engine.kind == EngineKind.MPV) streamUrl(link) else url
+        val customSite = com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(api.name)
+        if (customSite) {
+            val headers = link.getAllHeaders()
+            val refererHost = headers.entries.firstOrNull { it.key.equals("Referer", true) }
+                ?.value?.let { runCatching { URI(it).host }.getOrNull() } ?: "none"
+            android.util.Log.w("custom-playback", "OPEN provider=${api.name} source=${com.lagradost.cloudstream3.linux.WebExtensions.diagnosticEndpoint(link.url)} " +
+                "type=${link.type} engine=${engine.kind} route=${if (target.startsWith("http://127.0.0.1")) "proxy" else "direct"} " +
+                "headers=${headers.keys.joinToString()} refererHost=$refererHost")
+        }
         com.lagradost.cloudstream3.linux.Glitch.step("Playing ${link.name} with ${engine.kind.label}")
         val opened = runCatching { engine.open(target, opts, startAt, link.getAllHeaders()) }
             .onFailure { android.util.Log.w("player", "${engine.kind.label} failed to open ${link.name}: ${it.message}") }
@@ -681,6 +690,14 @@ class BuiltinPlayer(
 
     /** A source that fails is skipped automatically, keeping the position. */
     private fun onError() {
+        if (com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(api.name)) {
+            val headers = current.getAllHeaders()
+            val triedNow = enginesTried[current.url].orEmpty().joinToString()
+            android.util.Log.w("custom-playback", "FAIL provider=${api.name} source=${com.lagradost.cloudstream3.linux.WebExtensions.diagnosticEndpoint(current.url)} " +
+                "type=${current.type} engine=${engine.kind} enginesTried=$triedNow headers=${headers.keys.joinToString()}")
+            com.lagradost.cloudstream3.linux.Glitch.step("Custom webpage playback failed: ${engine.kind} / ${com.lagradost.cloudstream3.linux.WebExtensions.diagnosticEndpoint(current.url)}")
+            StreamProxy.diagnose(current.url, headers)
+        }
         // First the same source on the other player, then the next source.
         val other = if (engine.kind == EngineKind.MPV) EngineKind.VLC else EngineKind.MPV
         val tried = enginesTried[current.url].orEmpty()
