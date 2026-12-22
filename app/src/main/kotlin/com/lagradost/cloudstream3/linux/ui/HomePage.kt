@@ -1445,6 +1445,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         if (current != null && sections.isEmpty()) {
             val all = current?.apis.orEmpty()
+            val providerFailure = all.firstNotNullOfOrNull { Engine.homeFailure(it.name) }
             when {
                 all.isNotEmpty() && all.all { Catalogs.enabled(it).isEmpty() } ->
                     nodes += emptyState(Icons.TUNE, "All catalogs are hidden",
@@ -1459,8 +1460,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     "Getting Home ready",
                     "Waiting for the selected extension and its catalogs to finish starting…"
                 )
-                else -> nodes += emptyState(Icons.INFO, "No Home content returned",
-                    "${current?.label ?: "The selected extension"} didn't return any cards for its enabled catalogs.")
+                else -> nodes += emptyState(Icons.INFO,
+                    if (providerFailure?.contains("Cloudflare browser verification page") == true) "Website blocked by browser verification" else "No Home content returned",
+                    providerFailure ?: "${current?.label ?: "The selected extension"} didn't return any cards for its enabled catalogs.")
             }
         } else if (loading) {
             nodes += homeLoadingPanel(
