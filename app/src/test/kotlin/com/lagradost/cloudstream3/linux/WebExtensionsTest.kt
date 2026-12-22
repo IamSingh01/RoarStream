@@ -34,8 +34,10 @@ class WebExtensionsTest {
     @Test
     fun suppliesBrowserHeadersForDiscoveredStreams() {
         val headers = WebExtensions.streamHeaders("https://example.test/watch/559317")
-        assertEquals("https://example.test", headers["Origin"])
+        assertEquals("https://example.test/watch/559317", headers["Referer"])
         assertEquals("*/*", headers["Accept"])
+        assertEquals("identity", headers["Accept-Encoding"])
+        assertTrue("Origin" !in headers)
         assertTrue(headers["User-Agent"]?.contains("Chrome/131") == true)
     }
 
