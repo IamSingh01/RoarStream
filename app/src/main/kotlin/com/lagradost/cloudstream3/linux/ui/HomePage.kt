@@ -671,7 +671,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 alignment = Pos.CENTER_LEFT
                 styleClass += "popover-row"
                 style = "-fx-padding: 8 12 8 12; -fx-background-color: rgba(244,114,182,0.065); -fx-background-radius: 8; -fx-border-color: rgba(244,114,182,0.13); -fx-border-radius: 8;"
-                minHeight = 42.0
+                minHeight = 56.0
                 isFocusTraversable = true
                 if (child.key == current?.key) styleClass += "selected"
                 onClick {
@@ -835,6 +835,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 when {
                     src.key == FEED -> "${src.apis.size} extensions"
                     !src.hasHomePage -> "LIVE ONLY · available in Live TV"
+                    src.apis.singleOrNull()?.let { api -> webSites.any { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') } } == true -> "Website"
                     else -> repositoryLabel ?: "Extension"
                 },
                 "faint", "small"
@@ -1058,7 +1059,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
         fun sourceLabel(api: MainAPI): String {
             val site = webSites.firstOrNull { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') } ?: return api.name
-            val title = site.name.split(Regex("\\s*[|•–—:]\\s*")).firstOrNull().orEmpty()
+            val title = site.name.split(Regex("\\s*[|•–—:]\\s*|\\s+-\\s+")).firstOrNull().orEmpty()
                 .replace(Regex("(?i)\\.(com|net|org|co|tv|to|io|me|info|biz)$"), "")
                 .trim()
             return title.ifBlank { runCatching { java.net.URI(site.url).host.substringBefore('.').replaceFirstChar { it.uppercase() } }.getOrDefault(api.name) }
