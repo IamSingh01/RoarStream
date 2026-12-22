@@ -1478,13 +1478,16 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
 
         /**
-         * Before a slide is removed: if it has the keyboard focus (e.g. its Play button was clicked), give the
-         * focus to the banner itself. Otherwise JavaFX moves the focus to the next button and the page scrolls
-         * to it, which threw the page back to the top every few seconds while scrolling.
+         * Preserve the same banner action when a slide is replaced. This prevents JavaFX
+         * from moving focus to another page control and unexpectedly scrolling the page.
          */
-        private fun keepFocus() {
-            val owner = scene?.focusOwner ?: return
-            if (generateSequence(owner) { it.parent }.any { it === slides }) requestFocus()
+        private fun keepFocus(change: () -> Unit) {
+            val owner = scene?.focusOwner?.takeIf { isInside(it, slides) }
+            val role = owner?.styleClass?.firstOrNull { it == "hero-play" || it == "hero-info" }
+            change()
+            if (owner == null || (owner.scene != null && isInside(owner, slides))) return
+            val now = slides.children.lastOrNull()?.let { focusables(it) }.orEmpty()
+            (now.firstOrNull { role != null && role in it.styleClass } ?: now.firstOrNull() ?: this).requestFocus()
         }
         private val loads = mutableListOf<Job>()
 
@@ -1513,7 +1516,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             renderDots()
             if (items.size > 1) timer.play()
             // Fetch details for the first slides ahead of time.
-            items.take(2).forEach { fetch(it) }
+            items.take(3).forEach { fetch(it) }
         }
 
         private fun onScreen(): Boolean =
@@ -1525,11 +1528,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 val r = runCatching { kotlinx.coroutines.withTimeoutOrNull(12_000) { Engine.load(api, item.url) } }.getOrNull() ?: return@launch
                 synchronized(details) { details[item.url] = r }
                 // Upgrade the slide on screen in place.
-                if (items.getOrNull(index)?.url == item.url) { keepFocus(); slides.children.setAll(slide(index)) }
+                if (items.getOrNull(index)?.url == item.url) keepFocus { slides.children.setAll(slide(index)) }
                 val m = com.lagradost.cloudstream3.linux.Metadata
                 if (m.hasTmdb || m.cinemeta || m.anilist) {
                     runCatching { m.details(r) }.getOrNull()?.let { extras[item.url] = it }
-                    if (items.getOrNull(index)?.url == item.url && extras[item.url] != null) { keepFocus(); slides.children.setAll(slide(index)) }
+                    if (items.getOrNull(index)?.url == item.url && extras[item.url] != null) keepFocus { slides.children.setAll(slide(index)) }
                 }
             }
         }
@@ -1541,7 +1544,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             slides.children += next
             javafx.animation.FadeTransition(javafx.util.Duration.millis(700.0), next).apply {
                 toValue = 1.0
-                setOnFinished { old?.let { keepFocus(); slides.children.remove(it) } }
+                setOnFinished { old?.let { keepFocus { slides.children.remove(it) } } }
                 play()
             }
             renderDots()
@@ -1628,27 +1631,32 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 maxWidth = 680.0
                 isPickOnBounds = false
             }
-            val textLayer = StackPane(text).apply {
+            // Fit the content to the actual space available, including window resizing and display scaling.
+            // Keep the title and actions; hide secondary details only when they would otherwise be clipped.
+            val optional = listOfNotNull(rank, plot, meta)
+            val textLayer = object : StackPane(text) {
+                override fun layoutChildren() {
+                    val room = height - snappedTopInset() - snappedBottomInset()
+                    val w = minOf(text.maxWidth, width - snappedLeftInset() - snappedRightInset())
+                    fun h(n: Node): Double {
+                        val nw = minOf(w, n.maxWidth(-1.0).takeIf { it > 0 } ?: w)
+                        return maxOf(n.minHeight(nw), minOf(n.prefHeight(nw), n.maxHeight(nw)))
+                    }
+                    val shown = text.children.toMutableList()
+                    fun need() = shown.sumOf { h(it) } + text.spacing * (shown.size - 1)
+                    for (n in optional) if (need() > room) shown -= n
+                    for (n in optional) {
+                        val visible = n in shown
+                        if (n.isManaged != visible) n.isManaged = visible
+                        if (n.isVisible != visible) n.isVisible = visible
+                    }
+                    super.layoutChildren()
+                }
+            }.apply {
                 alignment = Pos.BOTTOM_LEFT
                 pad(TopBar.HEIGHT + 20, 40.0, 96.0, 40.0)
                 isPickOnBounds = false
             }
-            // On a short window (or 150% display scaling), keep the title and actions visible
-            // by progressively hiding secondary metadata instead of letting the buttons clip.
-            fun updateCompactLayout(availableHeight: Double) {
-                val compact = availableHeight < 560.0
-                val veryCompact = availableHeight < 470.0
-                rank.isVisible = !compact
-                rank.isManaged = !compact
-                plot?.let {
-                    it.isVisible = !veryCompact
-                    it.isManaged = !veryCompact
-                }
-                meta.isVisible = !veryCompact
-                meta.isManaged = !veryCompact
-            }
-            heightProperty().addListener { _, _, value -> updateCompactLayout(value.toDouble()) }
-            updateCompactLayout(height)
             layers += textLayer
             if (wide == null) {
                 // Without a wide picture, the poster stands on the right, as before.
