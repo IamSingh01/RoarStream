@@ -72,6 +72,22 @@ private fun typeName(type: String) = when (type) {
     else -> type
 }
 
+private fun reconcileNodes(container: VBox, nodes: List<Node>) {
+    nodes.forEachIndexed { index, node ->
+        val currentIndex = container.children.indexOf(node)
+        when {
+            currentIndex == index -> Unit
+            currentIndex >= 0 -> {
+                container.children.removeAt(currentIndex)
+                container.children.add(index.coerceAtMost(container.children.size), node)
+            }
+            index >= container.children.size -> container.children.add(node)
+            else -> container.children.add(index, node)
+        }
+    }
+    while (container.children.size > nodes.size) container.children.removeAt(container.children.lastIndex)
+}
+
 class ExtensionsPage : StackPane(), Refreshable {
     private val repoField = TextField().apply { promptText = "Repository URL or shortcode (the same ones the Android app uses)" }
     private val repoList = VBox()
@@ -80,6 +96,7 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val webpageNsfwToggle = CheckBox("NSFW")
     private val webpageStatus = label("Add a site URL and RoarStream will discover its catalogue pages.", "muted")
     private val webpageRows = VBox(6.0)
+    private val webpageRowCache = mutableMapOf<String, Pair<String, Node>>()
     private lateinit var addWebpageButton: Button
     private val filterField = TextField().apply { promptText = "Filter extensions" }
     private val language = ComboBox<String>().apply { items.setAll("All languages"); selectionModel.select(0) }
@@ -289,13 +306,18 @@ class ExtensionsPage : StackPane(), Refreshable {
     }
 
     private fun renderWebpages() {
-        webpageRows.children.setAll(WebExtensions.sites().map { site ->
-            hbox(8.0, vbox(2.0, label(site.name), label(site.url, "muted")), spacer(), button("Remove", null, "btn-ghost", "btn-small") {
-                WebExtensions.remove(site.url)
-                webpageStatus.text = "Removed " + site.name + "."
-                renderWebpages()
-            }).apply { alignment = Pos.CENTER_LEFT }
-        })
+        val sites = WebExtensions.sites()
+        val nodes = sites.map { site ->
+            val signature = "${site.name}|${site.url}|${site.pages.size}|${site.isNsfw}"
+            webpageRowCache[site.url]?.takeIf { it.first == signature }?.second
+                ?: hbox(8.0, vbox(2.0, label(site.name), label(site.url, "muted")), spacer(), button("Remove", null, "btn-ghost", "btn-small") {
+                    WebExtensions.remove(site.url)
+                    webpageStatus.text = "Removed " + site.name + "."
+                    renderWebpages()
+                }).apply { alignment = Pos.CENTER_LEFT }.also { webpageRowCache[site.url] = signature to it }
+        }
+        webpageRowCache.keys.retainAll(sites.map { it.url }.toSet())
+        reconcileNodes(webpageRows, nodes)
     }
 
     private fun addWebpage() {
@@ -346,6 +368,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
         val generation = ++refreshGeneration
         val repos = RepositoryManager.getRepositories()
+        repositorySignature = repos.map { "${it.url.trimEnd('/')}|${it.name}" }.sorted()
         val currentRepoUrls = repos.map { it.url.trimEnd('/') }.toSet()
         // Drop only entries belonging to repositories that were actually removed. Keep the
         // remaining catalogue and card nodes visible while the new repository data loads.
@@ -1218,6 +1241,7 @@ class StremioPane : VBox(18.0) {
     private val field = TextField().apply { promptText = "Add-on address: https://…/manifest.json or stremio://…" }
     private val list = VBox(12.0)
     private val status = label("", "muted")
+    private val cardCache = mutableMapOf<String, Pair<String, Node>>()
 
     init {
         javafx.scene.layout.HBox.setHgrow(field, Priority.ALWAYS)
@@ -1250,14 +1274,26 @@ class StremioPane : VBox(18.0) {
 
     fun render() {
         val addons = StremioAddons.all()
-        val nodes = addons.map { card(it) }.toMutableList<Node>()
+        val nodes = addons.map { addon ->
+            val manifest = addon.manifest
+            val signature = listOf(manifest.name, manifest.version, manifest.description, manifest.logo,
+                manifest.catalogs, manifest.types, manifest.resources, addon.enabled).joinToString("|")
+            cardCache[addon.url]?.takeIf { it.first == signature }?.second
+                ?: card(addon).also { cardCache[addon.url] = signature to it }
+        }.toMutableList<Node>()
         if (addons.none { it.url == StremioAddons.CINEMETA }) {
-            nodes += hbox(12.0, vbox(2.0, label("Cinemeta", "bold"),
-                label("Stremio's official catalog of films and series: popular, new and featured lists with rich details. Add a streaming add-on to play them.", "faint", "small").apply { isWrapText = true }).apply { HBox.setHgrow(this, Priority.ALWAYS) },
-                button("Add", Icons.ADD, "btn-ghost") { install(StremioAddons.CINEMETA) }).apply { styleClass += "card" }
+            val signature = "default-cinemeta"
+            nodes += cardCache[StremioAddons.CINEMETA]?.takeIf { it.first == signature }?.second
+                ?: hbox(12.0, vbox(2.0, label("Cinemeta", "bold"),
+                    label("Stremio's official catalog of films and series: popular, new and featured lists with rich details. Add a streaming add-on to play them.", "faint", "small").apply { isWrapText = true }).apply { HBox.setHgrow(this, Priority.ALWAYS) },
+                    button("Add", Icons.ADD, "btn-ghost") { install(StremioAddons.CINEMETA) }).apply { styleClass += "card" }
+                    .also { cardCache[StremioAddons.CINEMETA] = signature to it }
         }
         if (addons.isEmpty()) nodes.add(0, label("No add-ons yet. Paste an add-on's manifest address above, or start with Cinemeta below.", "muted"))
-        list.children.setAll(nodes)
+        val activeKeys = addons.map { it.url }.toMutableSet()
+        if (addons.none { it.url == StremioAddons.CINEMETA }) activeKeys += StremioAddons.CINEMETA
+        cardCache.keys.retainAll(activeKeys)
+        reconcileNodes(list, nodes)
     }
 
     private fun card(a: StremioAddons.Addon): Node {
