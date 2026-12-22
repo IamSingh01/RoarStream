@@ -26,6 +26,7 @@ import org.jsoup.Jsoup
 import java.net.URI
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** A user-added website exposed through the same MainAPI/catalogue pipeline as an extension. */
 data class WebExtensionSite(val name: String, val url: String, val pages: List<Pair<String, String>>, val isNsfw: Boolean = false, val tagline: String = "") {
@@ -106,6 +107,16 @@ object WebExtensions {
             }.getOrDefault(false)
         }
     private val instances = ConcurrentHashMap<String, WebPageProvider>()
+    private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
+
+    /** Notify UI consumers without forcing a global provider-registry refresh. */
+    fun onChange(listener: () -> Unit) {
+        changeListeners += listener
+    }
+
+    private fun notifyChanged() {
+        changeListeners.forEach { listener -> runCatching { listener() } }
+    }
 
     fun sites(): List<WebExtensionSite> = runCatching {
         val raw = prefs.getString(KEY, null) ?: return emptyList()
@@ -198,7 +209,7 @@ object WebExtensions {
         val site = WebExtensionSite(title, normalized, pages.entries.take(13).map { it.key to it.value }, isNsfw)
         save(sites().filterNot { it.url.equals(normalized, true) } + site)
         instances[normalized] = WebPageProvider(site)
-        PluginManager.bumpVersion()
+        notifyChanged()
         site
     }
 
@@ -208,10 +219,9 @@ object WebExtensions {
         if (current.isNsfw == isNsfw) return current
         val updated = current.copy(isNsfw = isNsfw)
         save(sites().map { if (it.url.equals(url, true)) updated else it })
-        // providers() is called again by HomePage when the version changes. Replace the
-        // cached instance so its supportedTypes reflects the new classification at once.
+        // Replace the cached instance so its supportedTypes reflects the new classification.
         instances[updated.url] = WebPageProvider(updated)
-        PluginManager.bumpVersion()
+        notifyChanged()
         return updated
     }
 
@@ -223,15 +233,19 @@ object WebExtensions {
         if (current.name == cleanName && current.tagline == cleanTagline) return current
         val updated = current.copy(name = cleanName, tagline = cleanTagline)
         save(sites().map { if (it.url.equals(url, true)) updated else it })
-        instances[updated.url] = WebPageProvider(updated)
-        PluginManager.bumpVersion()
+        // Keep the provider object stable: active shelves and selected sources may hold it.
+        // Updating its display name in place avoids restarting Home or flashing the picker.
+        instances[updated.url]?.updateDisplayDetails(updated) ?: run {
+            instances[updated.url] = WebPageProvider(updated)
+        }
+        notifyChanged()
         return updated
     }
 
     fun remove(url: String) {
         save(sites().filterNot { it.url.equals(url, true) })
         instances.remove(url)
-        PluginManager.bumpVersion()
+        notifyChanged()
     }
 
     private fun save(sites: List<WebExtensionSite>) {
@@ -293,8 +307,13 @@ object WebExtensions {
         value.replace(Regex("\\s+"), " ").replace(Regex("(?i)\\.(html?|php|aspx?)$"), "").trim()
 }
 
-private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
+private class WebPageProvider(@Volatile private var site: WebExtensionSite) : MainAPI() {
     override var name: String = site.dropdownName
+
+    fun updateDisplayDetails(updated: WebExtensionSite) {
+        site = updated
+        name = updated.dropdownName
+    }
     override var mainUrl: String = site.url
     override var lang: String = "en"
     override val hasMainPage: Boolean = true
