@@ -318,22 +318,63 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        if (query.isBlank()) return emptyList()
+        val term = query.trim()
+        if (term.isBlank()) return emptyList()
+
         val home = WebExtensions.fetch(site.url)
+        val searchNames = setOf("s", "q", "query", "search", "keyword", "keywords", "term")
+        // Prefer a real search form, including forms whose input is type=search but
+        // uses a site-specific parameter name.
         val form = home.select("form").firstOrNull { candidate ->
-            candidate.select("input[name]").any { input ->
-                input.attr("name").lowercase() in setOf("s", "q", "query", "search", "keyword", "keywords")
-            }
-        } ?: return emptyList()
-        if (!form.attr("method").equals("get", true) && form.attr("method").isNotBlank()) return emptyList()
-        val field = form.select("input[name]").firstOrNull {
-            it.attr("name").lowercase() in setOf("s", "q", "query", "search", "keyword", "keywords")
-        } ?: return emptyList()
-        val action = form.absUrl("action").ifBlank { site.url }
-        val separator = if (action.contains("?")) "&" else "?"
-        val searchUrl = action + separator + URLEncoder.encode(field.attr("name"), "UTF-8") +
-            "=" + URLEncoder.encode(query, "UTF-8")
-        return parseCards(WebExtensions.fetch(searchUrl), searchUrl)
+            candidate.select("input[name], textarea[name]").any { input ->
+                input.attr("name").lowercase() in searchNames ||
+                    input.attr("type").equals("search", true) ||
+                    input.attr("placeholder").contains("search", true)
+            } || candidate.attr("role").equals("search", true)
+        }
+        val searchUrl = if (form != null &&
+            (form.attr("method").isBlank() || form.attr("method").equals("get", true))) {
+            val inputs = form.select("input[name], textarea[name]")
+            val field = inputs.firstOrNull {
+                it.attr("name").lowercase() in searchNames ||
+                    it.attr("type").equals("search", true) ||
+                    it.attr("placeholder").contains("search", true)
+            } ?: inputs.firstOrNull()
+            if (field != null) {
+                val action = form.absUrl("action").ifBlank { site.url }
+                val params = linkedMapOf<String, String>()
+                inputs.forEach { input ->
+                    val name = input.attr("name").trim()
+                    if (name.isNotBlank() && !input.attr("type").equals("submit", true) &&
+                        !input.attr("type").equals("password", true)) {
+                        params[name] = if (input == field) term else input.attr("value")
+                    }
+                }
+                if (field.attr("name").isBlank()) null
+                else action + (if (action.contains("?")) "&" else "?") +
+                    params.entries.joinToString("&") {
+                        URLEncoder.encode(it.key, "UTF-8") + "=" + URLEncoder.encode(it.value, "UTF-8")
+                    }
+            } else null
+        } else null
+
+        // WordPress and many video catalogues use the standard ?s= search route,
+        // even when their search form is injected by JavaScript and absent in HTML.
+        val candidates = linkedSetOf<String>()
+        if (!searchUrl.isNullOrBlank()) candidates += searchUrl
+        val encoded = URLEncoder.encode(term, "UTF-8")
+        candidates += site.url + (if (site.url.contains("?")) "&" else "?") + "s=" + encoded
+        candidates += site.url.trimEnd('/') + "/?s=" + encoded
+        candidates += site.url.trimEnd('/') + "/search/" + encoded + "/"
+
+        for (candidate in candidates) {
+            val results = runCatching {
+                val document = WebExtensions.fetch(candidate)
+                parseCards(document, candidate, searchResults = true)
+            }.getOrDefault(emptyList())
+            if (results.isNotEmpty()) return results.distinctBy { it.url }
+        }
+        return emptyList()
     }
 
     override suspend fun load(url: String): com.lagradost.cloudstream3.LoadResponse? {
@@ -505,7 +546,7 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         return found
     }
 
-    private fun parseCards(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
+    private fun parseCards(doc: org.jsoup.nodes.Document, base: String, searchResults: Boolean = false): List<SearchResponse> {
         val results = linkedMapOf<String, SearchResponse>()
 
         // Inspect each same-site link and walk its ancestors: many sites put the
@@ -556,7 +597,7 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             val hasVisual = image != null || poster != null
             val detailPath = listOf("/video/", "/videos/", "/movie/", "/movies/", "/watch/", "/view/", "/clip/", "/episode/")
                 .any { path.contains(it) }
-            if (!hasVisual && !cardLike && !explicitLink && !detailPath) return@forEach
+            if (!hasVisual && !cardLike && !explicitLink && !detailPath && !searchResults) return@forEach
             val identity = title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
             if (identity.isBlank() || results.containsKey(identity)) return@forEach
 
