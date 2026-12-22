@@ -712,7 +712,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val isWebsiteSource = child.apis.singleOrNull()?.let { api ->
                 webSites.any { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') }
             } == true
-            val nameWithBadge: Node = if (isWebsiteSource) hbox(7.0, name, label("WEB", "tag")) else name
+            val nameWithBadge: Node = if (isWebsiteSource) hbox(7.0, name, label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" }) else name
             val row = javafx.scene.layout.HBox(
                 10.0,
                 label("${index + 1}", "muted", "small").apply {
@@ -890,7 +890,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 webSites.any { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') }
             } == true
             val sourceTitle = label(src.label, "popover-text")
-            val sourceTitleRow: Node = if (isWebsiteSource) hbox(7.0, sourceTitle, label("WEB", "tag")) else sourceTitle
+            val sourceTitleRow: Node = if (isWebsiteSource) hbox(7.0, sourceTitle, label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" }) else sourceTitle
             val sourceOrigin = label(
                 when {
                     src.key == FEED -> "${src.apis.size} extensions"
