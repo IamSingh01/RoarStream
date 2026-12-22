@@ -28,7 +28,10 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 /** A user-added website exposed through the same MainAPI/catalogue pipeline as an extension. */
-data class WebExtensionSite(val name: String, val url: String, val pages: List<Pair<String, String>>, val isNsfw: Boolean = false)
+data class WebExtensionSite(val name: String, val url: String, val pages: List<Pair<String, String>>, val isNsfw: Boolean = false, val tagline: String = "") {
+    /** Name shown in source selectors; custom websites stay visibly identifiable. */
+    val dropdownName: String get() = name + if (tagline.isBlank()) " · WEB" else " · $tagline · WEB"
+}
 
 object WebExtensions {
     private const val PREFS = "custom_web_extensions"
@@ -121,7 +124,7 @@ object WebExtensions {
             val siteName = if (isChallengeTitle(storedName)) {
                 URI(url).host.orEmpty().removePrefix("www.").ifBlank { url }
             } else storedName.ifBlank { URI(url).host ?: url }
-            WebExtensionSite(siteName, url, pages.ifEmpty { listOf("Home" to url) }, item.optBoolean("isNsfw", false))
+            WebExtensionSite(siteName, url, pages.ifEmpty { listOf("Home" to url) }, item.optBoolean("isNsfw", false), item.optString("tagline").trim())
         }
     }.getOrDefault(emptyList())
 
@@ -133,7 +136,7 @@ object WebExtensions {
     }
 
     internal fun isCustomProvider(providerName: String): Boolean =
-        sites().any { it.name.equals(providerName, ignoreCase = true) }
+        sites().any { it.dropdownName.equals(providerName, ignoreCase = true) || it.name.equals(providerName, ignoreCase = true) }
 
     /**
      * Provider names can be wrapped or rewritten by the source pipeline. Identify a manual
@@ -145,7 +148,7 @@ object WebExtensions {
         headers: Map<String, String>,
     ): Boolean {
         val saved = sites()
-        if (saved.any { it.name.equals(providerName, ignoreCase = true) }) return true
+        if (saved.any { it.dropdownName.equals(providerName, ignoreCase = true) || it.name.equals(providerName, ignoreCase = true) }) return true
         fun host(value: String): String? = runCatching {
             URI(value).host?.lowercase()?.removePrefix("www.")
         }.getOrNull()
@@ -212,6 +215,19 @@ object WebExtensions {
         return updated
     }
 
+    /** Persist editable display metadata and replace the provider so source selectors refresh immediately. */
+    fun updateDetails(url: String, name: String, tagline: String): WebExtensionSite? {
+        val current = sites().firstOrNull { it.url.equals(url, true) } ?: return null
+        val cleanName = name.trim().ifBlank { URI(url).host.orEmpty().removePrefix("www.") }
+        val cleanTagline = tagline.trim()
+        if (current.name == cleanName && current.tagline == cleanTagline) return current
+        val updated = current.copy(name = cleanName, tagline = cleanTagline)
+        save(sites().map { if (it.url.equals(url, true)) updated else it })
+        instances[updated.url] = WebPageProvider(updated)
+        PluginManager.bumpVersion()
+        return updated
+    }
+
     fun remove(url: String) {
         save(sites().filterNot { it.url.equals(url, true) })
         instances.remove(url)
@@ -223,7 +239,7 @@ object WebExtensions {
         sites.forEach { site ->
             val pages = JSONArray()
             site.pages.forEach { (name, url) -> pages.put(JSONObject().put("name", name).put("url", url)) }
-            array.put(JSONObject().put("name", site.name).put("url", site.url).put("pages", pages).put("isNsfw", site.isNsfw))
+            array.put(JSONObject().put("name", site.name).put("tagline", site.tagline).put("url", site.url).put("pages", pages).put("isNsfw", site.isNsfw))
         }
         prefs.edit().putString(KEY, array.toString()).apply()
     }
@@ -278,7 +294,7 @@ object WebExtensions {
 }
 
 private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
-    override var name: String = site.name
+    override var name: String = site.dropdownName
     override var mainUrl: String = site.url
     override var lang: String = "en"
     override val hasMainPage: Boolean = true
