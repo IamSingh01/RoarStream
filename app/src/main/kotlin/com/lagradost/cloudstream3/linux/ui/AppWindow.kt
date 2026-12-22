@@ -46,7 +46,7 @@ import kotlin.system.exitProcess
 
 object AppInfo {
     const val NAME = com.lagradost.cloudstream3.linux.BrandIdentity.APP_NAME
-    const val VERSION = "12.0.1"
+    const val VERSION = "14.1"
     const val CREDIT = com.lagradost.cloudstream3.linux.BrandIdentity.DEVELOPER_NAME
 }
 
