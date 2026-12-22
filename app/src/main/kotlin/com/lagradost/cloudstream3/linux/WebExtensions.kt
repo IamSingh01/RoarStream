@@ -45,7 +45,11 @@ object WebExtensions {
                 name to url
             }
             val url = item.optString("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            WebExtensionSite(item.optString("name").ifBlank { URI(url).host ?: url }, url, pages.ifEmpty { listOf("Home" to url) }, item.optBoolean("isNsfw", false))
+            val storedName = item.optString("name").trim()
+            val siteName = if (isChallengeTitle(storedName)) {
+                URI(url).host.orEmpty().removePrefix("www.").ifBlank { url }
+            } else storedName.ifBlank { URI(url).host ?: url }
+            WebExtensionSite(siteName, url, pages.ifEmpty { listOf("Home" to url) }, item.optBoolean("isNsfw", false))
         }
     }.getOrDefault(emptyList())
 
@@ -128,15 +132,36 @@ object WebExtensions {
         return URI(uri.scheme.lowercase(), null, uri.host.lowercase(), uri.port, uri.path?.takeIf { it.isNotBlank() } ?: "/", uri.query, null).toASCIIString().trimEnd('/')
     }
 
-    internal suspend fun fetch(url: String) = Jsoup.parse(
-        app.get(url, headers = mapOf(
+    internal suspend fun fetch(url: String): org.jsoup.nodes.Document {
+        val response = app.get(url, headers = mapOf(
             "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "Accept-Language" to "en-US,en;q=0.9",
             "Upgrade-Insecure-Requests" to "1"
-        )).text,
-        url
-    )
+        )).text
+        val document = Jsoup.parse(response, url)
+        if (isBrowserChallenge(document)) {
+            throw IllegalStateException(
+                "This website is showing a Cloudflare browser verification page. RoarStream's native catalogue reader cannot complete that check, so no catalogue content was loaded. Open the site in a regular browser; if the site owner allows automated access, a supported catalogue/API endpoint is needed."
+            )
+        }
+        return document
+    }
+
+    internal fun isChallengeTitle(title: String): Boolean =
+        title.trim().equals("just a moment...", true) ||
+            title.trim().equals("just a moment", true) ||
+            title.trim().equals("attention required! | cloudflare", true)
+
+    internal fun isBrowserChallenge(document: org.jsoup.nodes.Document): Boolean {
+        if (isChallengeTitle(document.title())) return true
+        val html = document.html().lowercase()
+        val body = document.body()?.text().orEmpty().lowercase()
+        return html.contains("/cdn-cgi/challenge-platform/") ||
+            html.contains("cf-chl-") ||
+            (body.contains("performing security verification") && body.contains("cloudflare")) ||
+            (body.contains("checking if the site connection is secure") && body.contains("cloudflare"))
+    }
     internal fun sameHost(base: String, candidate: String): Boolean = runCatching {
         val root = URI(base).host?.lowercase() ?: return@runCatching false
         val target = URI(candidate).host?.lowercase() ?: return@runCatching false
