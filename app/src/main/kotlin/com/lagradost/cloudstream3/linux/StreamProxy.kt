@@ -54,10 +54,17 @@ object StreamProxy {
             }.getOrDefault("unknown")
             val refererHost = headers.entries.firstOrNull { it.key.equals("Referer", true) }
                 ?.value?.let { runCatching { URI(it).host }.getOrNull() } ?: "none"
+            Glitch.step("HTTP probe started: ${endpoint(url)}")
             try {
                 val request = Request.Builder().url(url).headers(headers.toHeaders())
                     .header("Range", "bytes=0-1").get().build()
-                app.baseClient.newCall(request).execute().use { response ->
+                // Keep the diagnostic bounded: a stalled host must not occupy the only probe thread.
+                val probeClient = app.baseClient.newBuilder()
+                    .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                    .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                probeClient.newCall(request).execute().use { response ->
                     val type = response.header("Content-Type").orEmpty().take(100)
                     val length = response.header("Content-Length") ?: "unknown"
                     val contentRange = response.header("Content-Range") ?: "none"
@@ -76,9 +83,12 @@ object StreamProxy {
                         }
                     } else "not-inspected"
                     android.util.Log.w("custom-stream", details + " bodyHint=$bodyHint")
+                    Glitch.step("HTTP probe result: ${endpoint(url)} status=${response.code} type=${type.ifBlank { "none" }} range=${contentRange} redirects=$redirects body=$bodyHint")
                 }
             } catch (t: Throwable) {
-                android.util.Log.w("custom-stream", "probe endpoint=${endpoint(url)} failed=${t.javaClass.simpleName} refererHost=$refererHost")
+                val reason = t.javaClass.simpleName
+                android.util.Log.w("custom-stream", "probe endpoint=${endpoint(url)} failed=$reason refererHost=$refererHost")
+                Glitch.step("HTTP probe failed: ${endpoint(url)} reason=$reason")
             }
         }
     }
