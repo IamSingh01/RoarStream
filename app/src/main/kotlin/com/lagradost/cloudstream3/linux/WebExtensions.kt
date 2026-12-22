@@ -14,6 +14,7 @@ import com.lagradost.cloudstream3.newMovieSearchResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import com.lagradost.cloudstream3.utils.loadExtractor
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
@@ -241,6 +242,11 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         while (pending.isNotEmpty() && visited.size < 10) {
             val (pageUrl, referer) = pending.removeFirst()
             if (!visited.add(pageUrl)) continue
+            // Delegate external player pages to CloudStream's registered extractors.
+            if (!WebExtensions.sameHost(site.url, pageUrl)) {
+                runCatching { loadExtractor(pageUrl, referer, subtitleCallback, callback) }
+                continue
+            }
             val page = runCatching { WebExtensions.fetch(pageUrl) }.getOrNull() ?: continue
 
             // Native media tags, common lazy-load attributes and player data attributes.
@@ -364,10 +370,11 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             val detailPath = listOf("/video/", "/videos/", "/movie/", "/movies/", "/watch/", "/view/", "/clip/", "/episode/")
                 .any { path.contains(it) }
             if (!hasVisual && !cardLike && !explicitLink && !detailPath) return@forEach
-            if (results.containsKey(href)) return@forEach
+            val identity = title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+            if (identity.isBlank() || results.containsKey(identity)) return@forEach
 
             val year = Regex("\\b(19|20)\\d{2}\\b").find(title)?.value?.toIntOrNull()
-            results[href] = newMovieSearchResponse(title, href, TvType.Movie) {
+            results[identity] = newMovieSearchResponse(title, href, TvType.Movie) {
                 posterUrl = poster
                 this.year = year
             }
@@ -394,7 +401,9 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
                                 val target = WebExtensions.absolute(base, url)
                                 val poster = if (imageRaw.isNotBlank()) WebExtensions.absolute(base, imageRaw) else null
                                 if (target.startsWith("http") && WebExtensions.sameHost(site.url, target) && target != base) {
-                                    results.putIfAbsent(target, newMovieSearchResponse(WebExtensions.cleanTitle(title), target, TvType.Movie) {
+                                    val cleanName = WebExtensions.cleanTitle(title)
+                                    val identity = cleanName.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+                                    if (identity.isNotBlank()) results.putIfAbsent(identity, newMovieSearchResponse(cleanName, target, TvType.Movie) {
                                         posterUrl = poster
                                         year = Regex("\\b(19|20)\\d{2}\\b").find(title)?.value?.toIntOrNull()
                                     })
