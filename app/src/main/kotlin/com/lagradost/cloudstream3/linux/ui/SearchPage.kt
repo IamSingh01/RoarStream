@@ -205,6 +205,9 @@ class SearchPage : StackPane(), Refreshable {
             }
         }
         children += searchScroll
+        com.lagradost.cloudstream3.linux.WebExtensions.onChange {
+            ui.launch { refreshProviders() }
+        }
         ui.launch { PluginManager.version.collect { refreshProviders() } }
     }
 
