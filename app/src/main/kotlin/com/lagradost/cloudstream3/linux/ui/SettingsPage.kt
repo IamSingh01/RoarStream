@@ -64,17 +64,17 @@ class SettingsPage : StackPane(), Refreshable {
     private val index = mutableListOf<Triple<String, String, String>>()
     private var indexBuilt = false
     private val nav = VBox()
-    private val body = VBox(26.0)
+    private val body = VBox(18.0)
     private val search = TextField().apply { promptText = "Search settings" }
     private var current = "appearance"
 
     init {
         nav.styleClass += "settings-nav"
         search.textProperty().addListener { _, _, q -> if (q.isBlank()) open(current) else showSearch(q) }
-        val left = VBox(14.0, label("Settings", "h2"), search, nav).apply { minWidth = 250.0; maxWidth = 250.0 }
-        val right = pageScroll(body.pad(6.0, 6.0, 40.0, 6.0))
+        val left = VBox(12.0, label("Settings", "h2"), search, nav).apply { minWidth = 230.0; maxWidth = 230.0 }
+        val right = pageScroll(body.pad(6.0, 6.0, 28.0, 6.0))
         HBox.setHgrow(right, Priority.ALWAYS)
-        children += HBox(26.0, left, right).pad(22.0, 32.0, 0.0, 22.0)
+        children += HBox(18.0, left, right).pad(18.0, 24.0, 0.0, 18.0)
         renderNav()
         open(current)
     }
