@@ -326,7 +326,7 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             var parent = anchor.parent()
             repeat(5) {
                 if (parent != null) {
-                    ancestors += parent!!
+                    ancestors.add(parent!!)
                     parent = parent!!.parent()
                 }
             }
