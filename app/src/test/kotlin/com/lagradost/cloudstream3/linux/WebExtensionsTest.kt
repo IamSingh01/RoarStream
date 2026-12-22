@@ -37,7 +37,7 @@ class WebExtensionsTest {
         assertEquals("https://example.test/watch/559317", headers["Referer"])
         assertEquals("*/*", headers["Accept"])
         assertEquals("identity", headers["Accept-Encoding"])
-        assertTrue("Origin" !in headers)
+        assertEquals("https://example.test", headers["Origin"])
         assertTrue(headers["User-Agent"]?.contains("Chrome/131") == true)
     }
 
