@@ -91,6 +91,19 @@ object WebExtensions {
         site
     }
 
+    /** Change one saved webpage's classification and replace its live provider immediately. */
+    fun setNsfw(url: String, isNsfw: Boolean): WebExtensionSite? {
+        val current = sites().firstOrNull { it.url.equals(url, true) } ?: return null
+        if (current.isNsfw == isNsfw) return current
+        val updated = current.copy(isNsfw = isNsfw)
+        save(sites().map { if (it.url.equals(url, true)) updated else it })
+        // providers() is called again by HomePage when the version changes. Replace the
+        // cached instance so its supportedTypes reflects the new classification at once.
+        instances[updated.url] = WebPageProvider(updated)
+        PluginManager.bumpVersion()
+        return updated
+    }
+
     fun remove(url: String) {
         save(sites().filterNot { it.url.equals(url, true) })
         instances.remove(url)
