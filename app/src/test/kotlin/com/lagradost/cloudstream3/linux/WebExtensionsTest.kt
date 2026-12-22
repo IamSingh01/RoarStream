@@ -42,6 +42,23 @@ class WebExtensionsTest {
     }
 
     @Test
+    fun rejectsHtmlResponsesEvenWhenTheUrlLooksLikeVideo() {
+        val html = "<html>no</html>".toByteArray()
+        assertFalse(WebExtensions.isPlayableMediaResponse("text/html; charset=UTF-8", html))
+        assertFalse(WebExtensions.isPlayableMediaResponse("text/html; charset=UTF-8", "error".toByteArray()))
+    }
+
+    @Test
+    fun recognisesActualMediaSignatures() {
+        val mp4 = ByteArray(32).also { "ftyp".toByteArray().copyInto(it, 4) }
+        val webm = byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()) + ByteArray(20)
+        val ts = ByteArray(188 * 3).also { for (i in 0..2) it[i * 188] = 0x47 }
+        assertTrue(WebExtensions.isPlayableMediaResponse("application/octet-stream", mp4))
+        assertTrue(WebExtensions.isPlayableMediaResponse("application/octet-stream", webm))
+        assertTrue(WebExtensions.isPlayableMediaResponse("video/mp2t", ts))
+    }
+
+    @Test
     fun acceptsTheSiteAndItsSubdomains() {
         assertTrue(WebExtensions.sameHost("https://example.com", "https://www.example.com/catalog"))
         assertTrue(WebExtensions.sameHost("https://www.example.com", "https://example.com/title/one"))
