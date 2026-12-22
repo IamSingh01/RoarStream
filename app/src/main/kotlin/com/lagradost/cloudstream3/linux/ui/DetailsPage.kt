@@ -33,7 +33,7 @@ class DetailsPage(
 ) : StackPane(), Disposable, Refreshable, GlitchNamed {
     override val glitchName get() = "Details: $name (${api.name})"
     private val backdropLayer = StackPane()
-    private val content = VBox(30.0).apply { pad(18.0, 40.0, 48.0, 40.0) }
+    private val content = VBox(22.0).apply { pad(16.0, 32.0, 36.0, 32.0) }
     private var response: LoadResponse? = null
     /** Extra details from TMDB / Cinemeta / AniList (Settings → Metadata & integrations). */
     private var info: Metadata.Info? = null
@@ -112,10 +112,10 @@ class DetailsPage(
 
     private fun posterNode(url: String?, headers: Map<String, String>?): Node {
         val view = ImageView()
-        Images.load(view, url, 240.0, 360.0, headers)
+        Images.load(view, url, 210.0, 315.0, headers)
         return StackPane(view).apply {
             styleClass += "poster-frame"
-            setMinSize(240.0, 360.0); setMaxSize(240.0, 360.0)
+            setMinSize(210.0, 315.0); setMaxSize(210.0, 315.0)
             roundedClip(this, 14.0)
             style = "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.75), 30, 0.2, 0, 10);"
         }
@@ -221,7 +221,7 @@ class DetailsPage(
             logo?.let { StackPane(it).apply { alignment = Pos.BOTTOM_LEFT; maxWidth = 440.0 } } ?: label(r.name, "h1").apply { isWrapText = true; maxWidth = 820.0 },
             tags, plot, genres, actions.pad(6.0, 0.0, 0.0, 0.0),
         ).apply { alignment = Pos.BOTTOM_LEFT }
-        val header = hbox(36.0, posterNode(r.posterUrl ?: poster, r.posterHeaders ?: posterHeaders), info).apply { alignment = Pos.BOTTOM_LEFT }
+        val header = hbox(28.0, posterNode(r.posterUrl ?: poster, r.posterHeaders ?: posterHeaders), info).apply { alignment = Pos.BOTTOM_LEFT }
 
         val nodes = mutableListOf(topBar(), header)
         val cast = extra?.cast?.takeIf { it.isNotEmpty() && Metadata.extras }
