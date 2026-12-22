@@ -47,11 +47,14 @@ class SearchPage : StackPane(), Refreshable {
                         graphic = null
                         style = ""
                         isDisable = false
+                    } else if (item != NSFW_SCOPE && com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(item)) {
+                        text = null
+                        graphic = hbox(7.0, label(item, "popover-text"), label("WEB", "tag"))
+                        style = ""
+                        isDisable = false
                     } else {
                         text = if (item == NSFW_SCOPE) "🔞 NSFW providers" else item
                         graphic = if (item != NSFW_SCOPE && isNsfwProvider(item)) {
-                            // Use a real spacer instead of leading spaces, which JavaFX cells
-                            // render inconsistently across platforms and display scaling.
                             javafx.scene.layout.Region().apply {
                                 minWidth = 18.0
                                 prefWidth = 18.0
@@ -61,6 +64,24 @@ class SearchPage : StackPane(), Refreshable {
                         isDisable = false
                         style = if (item == NSFW_SCOPE) "-fx-font-weight: bold; -fx-text-fill: #f472b6;" else ""
                     }
+                }
+            }
+        }
+        buttonCell = object : javafx.scene.control.ListCell<String>() {
+            override fun updateItem(item: String?, empty: Boolean) {
+                super.updateItem(item, empty)
+                if (empty || item == null) {
+                    text = null
+                    graphic = null
+                    style = ""
+                } else if (item != NSFW_SCOPE && com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(item)) {
+                    text = null
+                    graphic = hbox(7.0, label(item, "popover-text"), label("WEB", "tag"))
+                    style = ""
+                } else {
+                    text = if (item == NSFW_SCOPE) "🔞 NSFW providers" else item
+                    graphic = null
+                    style = if (item == NSFW_SCOPE) "-fx-font-weight: bold; -fx-text-fill: #f472b6;" else ""
                 }
             }
         }
