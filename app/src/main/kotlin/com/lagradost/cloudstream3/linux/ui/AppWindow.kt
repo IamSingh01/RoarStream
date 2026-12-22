@@ -161,7 +161,13 @@ class AppWindow(val stage: Stage) : StackPane() {
      * Keep every visible scroll position across that rebuild so a click never
      * throws the user back to the beginning of a long page.
      */
-    private data class ScrollPosition(val pane: ScrollPane, val horizontal: Double, val vertical: Double)
+    private data class ScrollPosition(
+        val pane: ScrollPane,
+        val horizontal: Double,
+        val vertical: Double,
+        val horizontalOffset: Double,
+        val verticalOffset: Double,
+    )
     private data class ScrollSnapshot(val page: Node?, val positions: List<ScrollPosition>)
     private var pressedScrollPositions: ScrollSnapshot? = null
     private var playerScrollPositions: ScrollSnapshot? = null
@@ -170,7 +176,18 @@ class AppWindow(val stage: Stage) : StackPane() {
         val page = content.children.firstOrNull() ?: return ScrollSnapshot(null, emptyList())
         val found = mutableListOf<ScrollPosition>()
         fun visit(node: Node) {
-            if (node is ScrollPane) found += ScrollPosition(node, node.hvalue, node.vvalue)
+            if (node is ScrollPane) {
+                val contentNode = node.content
+                val maxX = (contentNode?.boundsInLocal?.width ?: 0.0) - node.viewportBounds.width
+                val maxY = (contentNode?.boundsInLocal?.height ?: 0.0) - node.viewportBounds.height
+                val xRange = (node.hmax - node.hmin).takeIf { it > 0.0 } ?: 1.0
+                val yRange = (node.vmax - node.vmin).takeIf { it > 0.0 } ?: 1.0
+                found += ScrollPosition(
+                    node, node.hvalue, node.vvalue,
+                    ((node.hvalue - node.hmin) / xRange) * maxX.coerceAtLeast(0.0),
+                    ((node.vvalue - node.vmin) / yRange) * maxY.coerceAtLeast(0.0),
+                )
+            }
             if (node is Parent) node.childrenUnmodifiable.forEach(::visit)
         }
         visit(page)
@@ -190,8 +207,17 @@ class AppWindow(val stage: Stage) : StackPane() {
             // restore the corresponding pane in this same page, never another tab.
             val pane = position.pane.takeIf { it.scene === scene } ?: current.getOrNull(index)
             if (pane != null && pane.scene === scene) {
-                pane.hvalue = position.horizontal
-                pane.vvalue = position.vertical
+                val contentNode = pane.content
+                val maxX = ((contentNode?.boundsInLocal?.width ?: 0.0) - pane.viewportBounds.width).coerceAtLeast(0.0)
+                val maxY = ((contentNode?.boundsInLocal?.height ?: 0.0) - pane.viewportBounds.height).coerceAtLeast(0.0)
+                val xRange = pane.hmax - pane.hmin
+                val yRange = pane.vmax - pane.vmin
+                pane.hvalue = if (maxX > 0.0 && xRange > 0.0)
+                    pane.hmin + (position.horizontalOffset / maxX).coerceIn(0.0, 1.0) * xRange
+                else position.horizontal.coerceIn(pane.hmin, pane.hmax)
+                pane.vvalue = if (maxY > 0.0 && yRange > 0.0)
+                    pane.vmin + (position.verticalOffset / maxY).coerceIn(0.0, 1.0) * yRange
+                else position.vertical.coerceIn(pane.vmin, pane.vmax)
             }
         }
     }
