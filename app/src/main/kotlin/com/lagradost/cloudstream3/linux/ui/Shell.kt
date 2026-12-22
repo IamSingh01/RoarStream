@@ -135,18 +135,24 @@ class TopBar(private val window: AppWindow) : VBox() {
  * rather than as a separate popup window, so it follows the theme like everything else.
  */
 object Popover {
-    fun show(anchor: Node, panel: Region, alignRight: Boolean = true, preferRightOfAnchor: Boolean = false) {
-        val bounds = anchor.localToScene(anchor.boundsInLocal)
+    fun show(anchor: Node, panel: Region, alignRight: Boolean = true, preferRightOfAnchor: Boolean = false): Pane {
         val layer = Pane().apply {
             styleClass += "popover-layer"
             onClick { Nav.window.closeOverlay() }
         }
+        update(anchor, layer, panel, alignRight, preferRightOfAnchor)
+        Nav.window.showOverlay(layer)
+        return layer
+    }
+
+    /** Replace an open popover's contents without dismissing/reopening its overlay. */
+    fun update(anchor: Node, layer: Pane, panel: Region, alignRight: Boolean = true, preferRightOfAnchor: Boolean = false) {
+        val bounds = anchor.localToScene(anchor.boundsInLocal)
         panel.styleClass += "popover"
         panel.setOnMouseClicked { it.consume() }
-        // Let the overlay's normal JavaFX layout pulse size and style the panel.
-        // For card menus, prefer the space to the right so the popup does not cover
-        // the preceding poster; flip left only when there is not enough room.
-        layer.children += panel
+        layer.children.setAll(panel)
+        // Rebind positioning for the replacement panel while keeping the same overlay layer.
+        panel.layoutXProperty().unbind()
         val sceneWidth = anchor.scene.width
         panel.layoutY = bounds.maxY + 6
         panel.layoutXProperty().bind(panel.widthProperty().map { w ->
@@ -157,7 +163,6 @@ object Popover {
                 else -> bounds.minX.coerceAtMost(sceneWidth - w.toDouble() - 8)
             }
         })
-        Nav.window.showOverlay(layer)
     }
 
     /** A menu row: optional leading node, text, optional trailing text. */
