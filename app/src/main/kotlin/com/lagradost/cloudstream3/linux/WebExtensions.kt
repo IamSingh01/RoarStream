@@ -32,16 +32,14 @@ object WebExtensions {
     private const val BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private val prefs get() = Platform.context.getSharedPreferences(PREFS, 0)
 
-    /** Direct media links often require the same browser context as the page's player. */
+    /** Match a normal browser's cross-site media request without inventing CORS headers. */
     internal fun streamHeaders(referer: String): Map<String, String> = buildMap {
         put("User-Agent", BROWSER_USER_AGENT)
         put("Accept", "*/*")
-        runCatching {
-            val uri = URI(referer)
-            if (!uri.scheme.isNullOrBlank() && !uri.rawAuthority.isNullOrBlank()) {
-                put("Origin", uri.scheme + "://" + uri.rawAuthority)
-            }
-        }
+        put("Accept-Encoding", "identity")
+        // Keep this in the header map as well as ExtractorLink.referer so every player
+        // and StreamProxy path sends the exact title/embed page that exposed the file.
+        if (referer.isNotBlank()) put("Referer", referer)
     }
 
     internal fun isMediaUrl(url: String): Boolean {
