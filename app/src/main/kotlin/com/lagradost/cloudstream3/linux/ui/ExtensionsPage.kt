@@ -126,6 +126,8 @@ class ExtensionsPage : StackPane(), Refreshable {
     private var changingRepoFilter = false
     private var resettingFilters = false
     private var refreshGeneration = 0L
+    private var repositorySignature = RepositoryManager.getRepositories()
+        .map { "${it.url.trimEnd('/')}|${it.name}" }.sorted()
 
     private fun resetFiltersForRepositoryChange() {
         if (resettingFilters) return
@@ -235,9 +237,14 @@ class ExtensionsPage : StackPane(), Refreshable {
         // recovery and provider registration are reflected immediately, even while this page
         // remains open. renderGrid reuses cached cards whose state did not change.
         com.lagradost.cloudstream3.linux.RepositoryManager.onChange {
-            // Repository add/remove/replace actions can originate in Settings or an extension.
-            // Reload this page's catalogue immediately; onShow remains a fallback for missed events.
-            ui.launch { refresh(force = true) }
+            // Plugin install/uninstall can also emit repository notifications. Only reload
+            // manifests when the repository list itself actually changed.
+            val nextSignature = RepositoryManager.getRepositories()
+                .map { "${it.url.trimEnd('/')}|${it.name}" }.sorted()
+            if (nextSignature != repositorySignature) {
+                repositorySignature = nextSignature
+                ui.launch { refresh(force = true) }
+            }
         }
         ui.launch {
             var lastInstalledState: List<Triple<String, Int, String>>? = null
@@ -338,17 +345,12 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
         val generation = ++refreshGeneration
         val repos = RepositoryManager.getRepositories()
-        // A forced refresh starts a new catalogue generation. Never let cards from the
-        // previously selected repository bleed into the new "All repositories" view.
-        available = emptyList()
-        cardCache.clear()
-        repoFilterUrls = emptyMap()
+        // Keep the current catalogue and card nodes on screen while the changed repository
+        // list is fetched. New results replace only the affected rows as each repo completes.
         renderRepos(repos, emptyMap())
         loadingRepos = true
-        stats.text = "Reading ${repos.size} repositories…"
-        // Installed extension records are local and available immediately. Do not leave
-        // the grid showing a stale "No extensions match" message while repo metadata loads.
-        applyFilter()
+        stats.text = if (repositoriesLoaded) "Refreshing ${repos.size} repositories…" else "Reading ${repos.size} repositories…"
+        applyFilter(resetPage = false, preserveScroll = repositoriesLoaded)
         ui.launch {
             val duplicateNames = repos.groupBy { it.name }.filterValues { it.size > 1 }.keys
             val labelsByUrl = repos.associate { repo ->
@@ -413,7 +415,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                         // whole cache here would cancel icon downloads for every earlier result.
                         plugins.orEmpty().forEach { invalidateCards(it.plugin.internalName) }
                         stats.text = "Loaded ${perRepo.size} of ${repos.size} repositories · ${available.size} available"
-                        applyFilter()
+                        applyFilter(resetPage = false, preserveScroll = true)
                     }
                     completed.close()
                 }
@@ -421,7 +423,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                 if (generation == refreshGeneration) {
                     loadingRepos = false
                     repositoriesLoaded = true
-                    applyFilter(resetPage = false)
+                    applyFilter(resetPage = false, preserveScroll = true)
                 }
             }
         }
