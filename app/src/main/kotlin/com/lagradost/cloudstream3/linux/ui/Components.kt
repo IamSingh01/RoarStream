@@ -56,7 +56,7 @@ fun qualityText(q: SearchQuality?): String? = when (q) {
 /** Gentle grow on hover, like the Android TV / desktop media centers. */
 fun Node.hoverGrow(scale: Double = 1.02) {
     val grow = ScaleTransition(Duration.millis(100.0), this).apply { toX = scale; toY = scale; interpolator = Interpolator.EASE_OUT }
-    val shrink = ScaleTransition(Duration.millis(140.0), this).apply { toX = 1.0; toY = 1.0; interpolator = Interpolator.EASE_OUT }
+    val shrink = ScaleTransition(Duration.millis(100.0), this).apply { toX = 1.0; toY = 1.0; interpolator = Interpolator.EASE_OUT }
     setOnMouseEntered { shrink.stop(); grow.playFromStart() }
     setOnMouseExited { grow.stop(); shrink.playFromStart() }
 }
