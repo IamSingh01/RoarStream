@@ -31,7 +31,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** A user-added website exposed through the same MainAPI/catalogue pipeline as an extension. */
 data class WebExtensionSite(val name: String, val url: String, val pages: List<Pair<String, String>>, val isNsfw: Boolean = false, val tagline: String = "") {
     /** Name shown in source selectors; custom websites stay visibly identifiable. */
-    val dropdownName: String get() = name + if (tagline.isBlank()) " · WEB" else " · $tagline · WEB"
+    val dropdownName: String get() = "WEB · " + name + if (tagline.isBlank()) "" else " — $tagline"
 }
 
 object WebExtensions {
@@ -138,6 +138,14 @@ object WebExtensions {
             WebExtensionSite(siteName, url, pages.ifEmpty { listOf("Home" to url) }, item.optBoolean("isNsfw", false), item.optString("tagline").trim())
         }
     }.getOrDefault(emptyList())
+
+    /** Re-apply the saved custom-website label after generic provider overrides. The URL is the stable identity; names may be edited. */
+    internal fun applyDisplayName(api: MainAPI) {
+        val site = sites().firstOrNull {
+            it.url.trimEnd('/').equals(api.mainUrl.trimEnd('/'), ignoreCase = true)
+        } ?: return
+        api.name = site.dropdownName
+    }
 
     fun providers(): List<MainAPI> {
         val current = sites()
