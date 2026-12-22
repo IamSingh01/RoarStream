@@ -66,11 +66,16 @@ object StreamProxy {
                         "status=${response.code} type=${type.ifBlank { "none" }} length=$length " +
                         "contentRange=$contentRange acceptRanges=${response.header("Accept-Ranges") ?: "none"} " +
                         "redirects=$redirects refererHost=$refererHost"
-                    val sample = if (response.code >= 400 || type.contains("text/html", true)) {
-                        response.peekBody(256).string().replace(Regex("\\s+"), " ").take(160)
-                            .let { com.lagradost.cloudstream3.linux.Glitch.redact(it) }
-                    } else ""
-                    android.util.Log.w("custom-stream", details + if (sample.isNotBlank()) " body=$sample" else "")
+                    val bodyHint = if (response.code >= 400 || type.contains("text/html", true)) {
+                        val body = response.peekBody(512).string().lowercase()
+                        when {
+                            "cloudflare" in body && ("challenge" in body || "just a moment" in body) -> "cloudflare-challenge"
+                            "access denied" in body || "request blocked" in body -> "access-denied"
+                            type.contains("text/html", true) -> "html-response"
+                            else -> "error-response"
+                        }
+                    } else "not-inspected"
+                    android.util.Log.w("custom-stream", details + " bodyHint=$bodyHint")
                 }
             } catch (t: Throwable) {
                 android.util.Log.w("custom-stream", "probe endpoint=${endpoint(url)} failed=${t.javaClass.simpleName} refererHost=$refererHost")
