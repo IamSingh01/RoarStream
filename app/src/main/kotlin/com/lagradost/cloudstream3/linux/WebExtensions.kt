@@ -63,20 +63,22 @@ object WebExtensions {
 
     /** Reject extension-looking URLs that actually return an HTML error/placeholder page. */
     internal fun isPlayableMediaResponse(contentType: String, bytes: ByteArray): Boolean {
-        if (bytes.size < 16) return false
+        if (bytes.isEmpty()) return false
         val type = contentType.substringBefore(';').trim().lowercase()
-        if (type == "text/html" || type == "application/xhtml+xml" || type.startsWith("text/")) {
-            val head = bytes.take(256).toByteArray().toString(Charsets.UTF_8).trimStart().lowercase()
-            if (head.startsWith("<!doctype html") || head.startsWith("<html") || head.startsWith("{") ||
-                head.startsWith("access denied") || head.startsWith("not found")) return false
-            if (type.startsWith("text/")) return false
-        }
-        val mp4 = bytes.size >= 8 && String(bytes, 4, 4, Charsets.US_ASCII) == "ftyp"
-        val webm = bytes.size >= 4 && bytes[0] == 0x1A.toByte() && bytes[1] == 0x45.toByte() &&
+        val textHead = bytes.take(512).toByteArray().toString(Charsets.UTF_8)
+            .trimStart('\uFEFF', ' ', '\r', '\n', '\t')
+        val lowerHead = textHead.lowercase()
+        val playlist = textHead.startsWith("#EXTM3U")
+        val dash = textHead.contains("<MPD", ignoreCase = true)
+        if (type == "text/html" || type == "application/xhtml+xml" ||
+            lowerHead.startsWith("<!doctype html") || lowerHead.startsWith("<html") ||
+            lowerHead.startsWith("access denied") || lowerHead.startsWith("not found")) return false
+        if (type.startsWith("text/")) return playlist || dash
+
+        val mp4 = bytes.size >= 16 && String(bytes, 4, 4, Charsets.US_ASCII) == "ftyp"
+        val webm = bytes.size >= 16 && bytes[0] == 0x1A.toByte() && bytes[1] == 0x45.toByte() &&
             bytes[2] == 0xDF.toByte() && bytes[3] == 0xA3.toByte()
         val transportStream = bytes.size >= 3 * 188 && (0..2).all { bytes[it * 188] == 0x47.toByte() }
-        val playlist = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n', '\t').startsWith("#EXTM3U")
-        val dash = bytes.toString(Charsets.UTF_8).take(512).contains("<MPD", ignoreCase = true)
         val mediaMime = type.startsWith("video/") || type.startsWith("audio/") ||
             type in setOf("application/vnd.apple.mpegurl", "application/x-mpegurl", "application/dash+xml")
         return mp4 || webm || transportStream || playlist || dash || (mediaMime && bytes.size >= 32)
