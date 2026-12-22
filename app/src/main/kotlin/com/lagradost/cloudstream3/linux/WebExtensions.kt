@@ -16,6 +16,10 @@ import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import com.lagradost.cloudstream3.utils.loadExtractor
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import okhttp3.Request
+import okhttp3.Headers.Companion.toHeaders
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -56,6 +60,46 @@ object WebExtensions {
         return Regex("(?i)\\.(m3u8|mp4|m4v|mpd|mp3|webm|mkv|mov|ts)$").containsMatchIn(path) ||
             Regex("(?i)[?&](file|url|src|source|video)=https?%3a").containsMatchIn(url)
     }
+
+    /** Reject extension-looking URLs that actually return an HTML error/placeholder page. */
+    internal fun isPlayableMediaResponse(contentType: String, bytes: ByteArray): Boolean {
+        if (bytes.size < 16) return false
+        val type = contentType.substringBefore(';').trim().lowercase()
+        if (type == "text/html" || type == "application/xhtml+xml" || type.startsWith("text/")) {
+            val head = bytes.take(256).toByteArray().toString(Charsets.UTF_8).trimStart().lowercase()
+            if (head.startsWith("<!doctype html") || head.startsWith("<html") || head.startsWith("{") ||
+                head.startsWith("access denied") || head.startsWith("not found")) return false
+            if (type.startsWith("text/")) return false
+        }
+        val mp4 = bytes.size >= 8 && String(bytes, 4, 4, Charsets.US_ASCII) == "ftyp"
+        val webm = bytes.size >= 4 && bytes[0] == 0x1A.toByte() && bytes[1] == 0x45.toByte() &&
+            bytes[2] == 0xDF.toByte() && bytes[3] == 0xA3.toByte()
+        val transportStream = bytes.size >= 3 * 188 && (0..2).all { bytes[it * 188] == 0x47.toByte() }
+        val playlist = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n', '\t').startsWith("#EXTM3U")
+        val dash = bytes.toString(Charsets.UTF_8).take(512).contains("<MPD", ignoreCase = true)
+        val mediaMime = type.startsWith("video/") || type.startsWith("audio/") ||
+            type in setOf("application/vnd.apple.mpegurl", "application/x-mpegurl", "application/dash+xml")
+        return mp4 || webm || transportStream || playlist || dash || (mediaMime && bytes.size >= 32)
+    }
+
+    internal suspend fun isPlayableMediaCandidate(url: String, referer: String): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val headers = streamHeaders(referer) + ("Range" to "bytes=0-1023")
+                val request = Request.Builder().url(url).headers(headers.toHeaders()).get().build()
+                val client = app.baseClient.newBuilder()
+                    .connectTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(3, java.util.concurrent.TimeUnit.SECONDS)
+                    .callTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    response.isSuccessful && isPlayableMediaResponse(
+                        response.header("Content-Type").orEmpty(),
+                        response.peekBody(1024).bytes()
+                    )
+                }
+            }.getOrDefault(false)
+        }
     private val instances = ConcurrentHashMap<String, WebPageProvider>()
 
     fun sites(): List<WebExtensionSite> = runCatching {
@@ -410,10 +454,20 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         }
 
         android.util.Log.w("custom-stream", "discovery provider=$name title=${WebExtensions.diagnosticEndpoint(data)} pagesVisited=${visited.size} directMedia=${media.size} found=$found")
-        media.entries.take(12).forEachIndexed { index, entry ->
+        val verified = media.entries.take(12).mapNotNull { entry ->
             val source = entry.key
             val sourceReferer = entry.value
-            android.util.Log.w("custom-stream", "candidate provider=$name source=${WebExtensions.diagnosticEndpoint(source)} refererHost=${runCatching { URI(sourceReferer).host }.getOrNull() ?: "none"}")
+            val valid = WebExtensions.isPlayableMediaCandidate(source, sourceReferer)
+            android.util.Log.w(
+                "custom-stream",
+                "candidate provider=$name source=${WebExtensions.diagnosticEndpoint(source)} verified=$valid " +
+                    "refererHost=${runCatching { URI(sourceReferer).host }.getOrNull() ?: "none"}"
+            )
+            entry.takeIf { valid }
+        }
+        verified.forEachIndexed { index, entry ->
+            val source = entry.key
+            val sourceReferer = entry.value
             found = true
             val path = runCatching { URI(source).path.orEmpty() }.getOrDefault(source)
             val type = when {
@@ -421,11 +475,14 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
                 path.endsWith(".mpd", true) -> ExtractorLinkType.DASH
                 else -> ExtractorLinkType.VIDEO
             }
-            val label = if (media.size > 1) "$name Source " + (index + 1) else "$name Source"
+            val label = if (verified.size > 1) "$name Source " + (index + 1) else "$name Source"
             callback(newExtractorLink(name, label, source, type) {
                 referer = sourceReferer
                 headers = WebExtensions.streamHeaders(sourceReferer)
             })
+        }
+        if (media.isNotEmpty() && verified.isEmpty()) {
+            android.util.Log.w("custom-stream", "no playable candidates provider=$name rejected=${media.size.coerceAtMost(12)} reason=non-media-response")
         }
         return found
     }
