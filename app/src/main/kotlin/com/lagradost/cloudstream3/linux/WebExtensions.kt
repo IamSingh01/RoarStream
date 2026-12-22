@@ -80,6 +80,28 @@ object WebExtensions {
     internal fun isCustomProvider(providerName: String): Boolean =
         sites().any { it.name.equals(providerName, ignoreCase = true) }
 
+    /**
+     * Provider names can be wrapped or rewritten by the source pipeline. Identify a manual
+     * webpage by its saved site host too, using both the media URL and its Referer.
+     */
+    internal fun isCustomStream(
+        providerName: String,
+        streamUrl: String,
+        headers: Map<String, String>,
+    ): Boolean {
+        val saved = sites()
+        if (saved.any { it.name.equals(providerName, ignoreCase = true) }) return true
+        fun host(value: String): String? = runCatching {
+            URI(value).host?.lowercase()?.removePrefix("www.")
+        }.getOrNull()
+        val requestHosts = buildSet {
+            host(streamUrl)?.let(::add)
+            headers.entries.firstOrNull { it.key.equals("Referer", true) }
+                ?.value?.let(::host)?.let(::add)
+        }
+        return saved.any { site -> host(site.url)?.let { it in requestHosts } == true }
+    }
+
     /** Host and file extension only; never expose token-bearing paths or query strings in logs. */
     internal fun diagnosticEndpoint(rawUrl: String): String = runCatching {
         val uri = URI(rawUrl)
