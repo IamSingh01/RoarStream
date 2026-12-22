@@ -468,7 +468,8 @@ class ExtensionsPage : StackPane(), Refreshable {
                 list == null -> "unreachable"
                 else -> "${list.size} extensions"
             }
-            val signature = "${repo.name}|${repo.url}|$count"
+            val pluginSignature = list.orEmpty().joinToString(",") { "${it.plugin.internalName}:${it.plugin.version}" }
+            val signature = "${repo.name}|${repo.url}|$count|$pluginSignature"
             repoRowCache[repo.url]?.takeIf { it.first == signature }?.second ?: hbox(12.0,
                 vbox(2.0, label(repo.name, "bold"), label(repo.url, "faint", "small")),
                 spacer(),
