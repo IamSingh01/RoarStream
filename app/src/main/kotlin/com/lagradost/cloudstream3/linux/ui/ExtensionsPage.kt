@@ -194,7 +194,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         growWide(webpageField)
         addWebpageButton = button("Add webpage", Icons.ADD, "btn-accent") { addWebpage() }
         webpageField.setOnAction { addWebpage() }
-        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Discover catalogue links and open titles in RoarStream, not a browser. Set NSFW separately for each saved site.", "muted"), hbox(10.0, webpageField, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
+        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Custom websites are marked WEB in source dropdowns. Edit the display name and optional tagline below; dropdown labels update as you type.", "muted"), hbox(10.0, webpageField, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
         renderWebpages()
 
         view.setItems(listOf("All", "Installed", "Not installed", "Updates"))
@@ -307,26 +307,40 @@ class ExtensionsPage : StackPane(), Refreshable {
     private fun renderWebpages() {
         val sites = WebExtensions.sites()
         val nodes = sites.map { site ->
-            val signature = "${site.name}|${site.url}|${site.pages.size}|${site.isNsfw}"
+            val signature = "${site.name}|${site.tagline}|${site.url}|${site.pages.size}|${site.isNsfw}"
             webpageRowCache[site.url]?.takeIf { it.first == signature }?.second
-                ?: hbox(8.0, vbox(2.0, label(site.name), label(site.url, "muted")), spacer(),
-                    CheckBox("NSFW").apply {
-                        isSelected = site.isNsfw
-                        setOnAction {
-                            val updated = WebExtensions.setNsfw(site.url, isSelected)
-                            webpageStatus.text = if (updated?.isNsfw == true) {
-                                "Moved " + site.name + " to the NSFW source list."
-                            } else {
-                                "Moved " + site.name + " to the normal source list."
+                ?: run {
+                    val nameField = TextField(site.name).apply { promptText = "Website name"; prefColumnCount = 15 }
+                    val taglineField = TextField(site.tagline).apply { promptText = "Tagline (optional)"; prefColumnCount = 15 }
+                    fun persistDetails() {
+                        val updated = WebExtensions.updateDetails(site.url, nameField.text, taglineField.text)
+                        if (updated != null) webpageStatus.text = "Updated source label: ${updated.dropdownName}"
+                    }
+                    // Save on every edit so provider names and all source dropdowns update live.
+                    nameField.textProperty().addListener { _, _, _ -> persistDetails() }
+                    taglineField.textProperty().addListener { _, _, _ -> persistDetails() }
+                    hbox(8.0,
+                        label("WEB", "chip"),
+                        vbox(4.0, hbox(6.0, nameField, taglineField), label(site.url, "muted")),
+                        spacer(),
+                        CheckBox("NSFW").apply {
+                            isSelected = site.isNsfw
+                            setOnAction {
+                                val updated = WebExtensions.setNsfw(site.url, isSelected)
+                                webpageStatus.text = if (updated?.isNsfw == true) {
+                                    "Moved " + site.name + " to the NSFW source list."
+                                } else {
+                                    "Moved " + site.name + " to the normal source list."
+                                }
+                                renderWebpages()
                             }
+                        },
+                        button("Remove", null, "btn-ghost", "btn-small") {
+                            WebExtensions.remove(site.url)
+                            webpageStatus.text = "Removed " + site.name + "."
                             renderWebpages()
-                        }
-                    },
-                    button("Remove", null, "btn-ghost", "btn-small") {
-                        WebExtensions.remove(site.url)
-                        webpageStatus.text = "Removed " + site.name + "."
-                        renderWebpages()
-                    }).apply { alignment = Pos.CENTER_LEFT }.also { webpageRowCache[site.url] = signature to it }
+                        }).apply { alignment = Pos.CENTER_LEFT }
+                }.also { webpageRowCache[site.url] = signature to it }
         }
         webpageRowCache.keys.retainAll(sites.map { it.url }.toSet())
         reconcileNodes(webpageRows, nodes)
