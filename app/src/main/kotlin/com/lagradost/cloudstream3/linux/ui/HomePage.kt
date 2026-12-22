@@ -189,6 +189,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         scroll.vvalueProperty().addListener { _, _, _ -> updateTopBar() }
         // Refresh as each extension registers. Waiting for initialLoadComplete made
         // the entire Home screen blank until every installed extension had finished.
+        com.lagradost.cloudstream3.linux.WebExtensions.onChange {
+            ui.launch { refreshWebExtensionSources() }
+        }
         ui.launch {
             PluginManager.version.collect { version ->
                 homeTrace("provider registry changed version=$version")
@@ -1100,6 +1103,29 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
         }
 
+    /** Update only custom-website source labels/inventory; do not reload Home shelves. */
+    private fun refreshWebExtensionSources() {
+        val all = Engine.allProviders()
+        providers = all.filter { it.hasMainPage }
+        val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
+        fun sourceLabel(api: MainAPI): String =
+            webSites.firstOrNull { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') }?.dropdownName ?: api.name
+
+        val feed = sources.firstOrNull { it.key == FEED }
+        val updated = listOfNotNull(feed) + all.map { api ->
+            Source(api.name, sourceLabel(api), listOf(api), api.hasMainPage)
+        }
+        sources = updated
+        current = current?.let { active -> updated.firstOrNull { it.key == active.key } ?: active }
+        current?.let {
+            sourceButton.text = it.label
+            updateHomeSearchPlaceholder()
+        }
+        sourceButton.isVisible = sources.size > 1 || current?.key == FEED
+        // Rebuild an open picker in place, preserving its filter, scroll and focus.
+        refreshOpenSourceMenu()
+    }
+
     private fun refreshProviders(force: Boolean = false, reloadActive: Boolean = false) {
         // Provider registration is incremental: resolve the saved source as soon as it
         // appears instead of waiting for every installed extension to finish loading.
@@ -1119,10 +1145,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
         fun sourceLabel(api: MainAPI): String {
             val site = webSites.firstOrNull { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') } ?: return api.name
-            val title = site.name.split(Regex("\\s*[|•–—:]\\s*|\\s+-\\s+")).firstOrNull().orEmpty()
-                .replace(Regex("(?i)\\.(com|net|org|co|tv|to|io|me|info|biz)$"), "")
-                .trim()
-            return title.ifBlank { runCatching { java.net.URI(site.url).host.substringBefore('.').replaceFirstChar { it.uppercase() } }.getOrDefault(api.name) }
+            return site.dropdownName
         }
         val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) +
             all.map { Source(it.name, sourceLabel(it), listOf(it), it.hasMainPage) }
