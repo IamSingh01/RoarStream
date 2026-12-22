@@ -29,7 +29,26 @@ data class WebExtensionSite(val name: String, val url: String, val pages: List<P
 object WebExtensions {
     private const val PREFS = "custom_web_extensions"
     private const val KEY = "sites"
+    private const val BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private val prefs get() = Platform.context.getSharedPreferences(PREFS, 0)
+
+    /** Direct media links often require the same browser context as the page's player. */
+    internal fun streamHeaders(referer: String): Map<String, String> = buildMap {
+        put("User-Agent", BROWSER_USER_AGENT)
+        put("Accept", "*/*")
+        runCatching {
+            val uri = URI(referer)
+            if (!uri.scheme.isNullOrBlank() && !uri.rawAuthority.isNullOrBlank()) {
+                put("Origin", uri.scheme + "://" + uri.rawAuthority)
+            }
+        }
+    }
+
+    internal fun isMediaUrl(url: String): Boolean {
+        val path = runCatching { URI(url).path.orEmpty() }.getOrDefault(url)
+        return Regex("(?i)\\.(m3u8|mp4|m4v|mpd|mp3|webm|mkv|mov|ts)$").containsMatchIn(path) ||
+            Regex("(?i)[?&](file|url|src|source|video)=https?%3a").containsMatchIn(url)
+    }
     private val instances = ConcurrentHashMap<String, WebPageProvider>()
 
     fun sites(): List<WebExtensionSite> = runCatching {
@@ -134,7 +153,7 @@ object WebExtensions {
 
     internal suspend fun fetch(url: String): org.jsoup.nodes.Document {
         val response = app.get(url, headers = mapOf(
-            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "User-Agent" to BROWSER_USER_AGENT,
             "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "Accept-Language" to "en-US,en;q=0.9",
             "Upgrade-Insecure-Requests" to "1"
@@ -246,8 +265,11 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         // lazy iframe attributes or JavaScript player configuration. Walk those
         // references instead of relying only on literal <video src> tags.
         val visited = linkedSetOf<String>()
-        val media = linkedSetOf<String>()
+        // Keep the page that exposed each stream: nested players may require that
+        // exact iframe URL as Referer, rather than the original title page URL.
+        val media = linkedMapOf<String, String>()
         val pending = ArrayDeque<Pair<String, String>>()
+        var found = false
         pending.add(data to data)
 
         fun resolve(base: String, raw: String): String {
@@ -264,12 +286,6 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             return WebExtensions.absolute(base, value)
         }
 
-        fun isMedia(url: String): Boolean {
-            val path = runCatching { URI(url).path.orEmpty() }.getOrDefault(url)
-            return Regex("(?i)\\.(m3u8|mp4|m4v|mpd|mp3|webm|mkv|mov|ts)$").containsMatchIn(path) ||
-                Regex("(?i)[?&](file|url|src|source|video)=https?%3a").containsMatchIn(url)
-        }
-
         val mediaPattern = Regex(
             """(?i)(https?://[^\s"'<>\\]+?\.(?:m3u8|mp4|m4v|mpd|webm|mkv|mov)(?:\?[^\s"'<>\\]*)?|//[^\s"'<>\\]+?\.(?:m3u8|mp4|m4v|mpd|webm|mkv|mov)(?:\?[^\s"'<>\\]*))"""
         )
@@ -280,17 +296,28 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
         while (pending.isNotEmpty() && visited.size < 10) {
             val (pageUrl, referer) = pending.removeFirst()
             if (!visited.add(pageUrl)) continue
+            // A cross-host iframe may itself be a direct MP4/HLS file. Preserve it
+            // as a stream instead of passing it to an embed-page extractor.
+            if (WebExtensions.isMediaUrl(pageUrl)) {
+                media.putIfAbsent(pageUrl, referer)
+                continue
+            }
             // Delegate external player pages to CloudStream's registered extractors.
             if (!WebExtensions.sameHost(site.url, pageUrl)) {
-                runCatching { loadExtractor(pageUrl, referer, subtitleCallback, callback) }
+                runCatching {
+                    loadExtractor(pageUrl, referer, subtitleCallback) { link ->
+                        found = true
+                        callback(link)
+                    }
+                }
                 continue
             }
             val page = runCatching { WebExtensions.fetch(pageUrl) }.getOrNull() ?: continue
 
             // Native media tags, common lazy-load attributes and player data attributes.
-            page.select("video, video source, source, iframe, [data-video], [data-file], [data-src], [data-hls], [data-mp4], [data-url], [data-embed]").forEach { node ->
+            page.select("a[href], video, video source, source, iframe, [data-video], [data-file], [data-src], [data-hls], [data-mp4], [data-url], [data-embed]").forEach { node ->
                 val attrs = listOf(
-                    "src", "data-src", "data-lazy-src", "data-original", "data-video",
+                    "href", "src", "data-src", "data-lazy-src", "data-original", "data-video",
                     "data-file", "data-hls", "data-mp4", "data-url", "data-embed",
                     "data-player", "content"
                 )
@@ -298,7 +325,7 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
                     val raw = node.attr(attr).takeIf { it.isNotBlank() } ?: return@forEach
                     val target = resolve(pageUrl, raw)
                     if (!target.startsWith("http")) return@forEach
-                    if (isMedia(target)) media.add(target)
+                    if (WebExtensions.isMediaUrl(target)) media.putIfAbsent(target, pageUrl)
                     else if (node.tagName().equals("iframe", true) || attr in setOf("data-embed", "data-player")) {
                         if (visited.size + pending.size < 10) pending.add(target to pageUrl)
                     }
@@ -321,14 +348,14 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
                 expandedPlayerKeys.findAll(searchableHtml).map { it.groupValues[1] })
                 .forEach { raw ->
                     val target = resolve(pageUrl, raw)
-                    if (target.startsWith("http") && isMedia(target)) media.add(target)
+                    if (target.startsWith("http") && WebExtensions.isMediaUrl(target)) media.putIfAbsent(target, pageUrl)
                 }
 
             // Also follow player iframe URLs found inside scripts or JSON attributes.
             Regex("""(?i)["'](?:embed|iframe|player_url|embed_url)["']\\s*:\\s*["']([^"'<>]+)["']""")
                 .findAll(html).forEach { match ->
                     val target = resolve(pageUrl, match.groupValues[1])
-                    if (target.startsWith("http") && !isMedia(target) &&
+                    if (target.startsWith("http") && !WebExtensions.isMediaUrl(target) &&
                         visited.size + pending.size < 10) pending.add(target to pageUrl)
                 }
 
@@ -336,21 +363,24 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             page.select("meta[property=og:video], meta[property=og:video:url], meta[name=twitter:player:stream], video[content]").forEach { node ->
                 val raw = node.attr("content").ifBlank { node.attr("src") }
                 val target = resolve(pageUrl, raw)
-                if (target.startsWith("http") && isMedia(target)) media.add(target)
+                if (target.startsWith("http") && WebExtensions.isMediaUrl(target)) media.putIfAbsent(target, pageUrl)
             }
         }
 
-        var found = false
-        media.take(12).forEachIndexed { index, source ->
+        media.entries.take(12).forEachIndexed { index, entry ->
+            val source = entry.key
+            val sourceReferer = entry.value
             found = true
+            val path = runCatching { URI(source).path.orEmpty() }.getOrDefault(source)
             val type = when {
-                source.contains(".m3u8", true) -> ExtractorLinkType.M3U8
-                source.contains(".mpd", true) -> ExtractorLinkType.M3U8
+                path.endsWith(".m3u8", true) -> ExtractorLinkType.M3U8
+                path.endsWith(".mpd", true) -> ExtractorLinkType.DASH
                 else -> ExtractorLinkType.VIDEO
             }
-            val label = if (media.size > 1) "$name Source ${index + 1}" else "$name Source"
+            val label = if (media.size > 1) "$name Source " + (index + 1) else "$name Source"
             callback(newExtractorLink(name, label, source, type) {
-                referer = data
+                referer = sourceReferer
+                headers = WebExtensions.streamHeaders(sourceReferer)
             })
         }
         return found
