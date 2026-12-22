@@ -702,6 +702,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             children += position
         }
 
+        val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
+
         orderedNsfwSources.forEachIndexed { index, child ->
             val name = label(child.label, "popover-text").apply {
                 minWidth = 0.0
@@ -867,7 +869,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
 
         // Resolve custom webpage entries in this scope for source labels and badges.
-        val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
         orderedSources.forEachIndexed { sourceIndex, src ->
             val plugin = if (src.key == FEED) null else PluginManager.loaded.values.firstOrNull { loaded ->
                 loaded.providers.any { provider -> src.apis.any { it === provider } }
