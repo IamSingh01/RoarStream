@@ -803,6 +803,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             children += position
         }
 
+        // Resolve custom webpage entries in this scope for source labels and badges.
+        val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
         orderedSources.forEachIndexed { sourceIndex, src ->
             val plugin = if (src.key == FEED) null else PluginManager.loaded.values.firstOrNull { loaded ->
                 loaded.providers.any { provider -> src.apis.any { it === provider } }
