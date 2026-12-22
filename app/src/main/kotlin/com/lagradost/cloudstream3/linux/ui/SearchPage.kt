@@ -49,7 +49,7 @@ class SearchPage : StackPane(), Refreshable {
                         isDisable = false
                     } else if (item != NSFW_SCOPE && com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(item)) {
                         text = null
-                        graphic = hbox(7.0, label(item, "popover-text"), label("WEB", "tag"))
+                        graphic = hbox(7.0, label(item, "popover-text"), label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" })
                         style = ""
                         isDisable = false
                     } else {
@@ -76,7 +76,7 @@ class SearchPage : StackPane(), Refreshable {
                     style = ""
                 } else if (item != NSFW_SCOPE && com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(item)) {
                     text = null
-                    graphic = hbox(7.0, label(item, "popover-text"), label("WEB", "tag"))
+                    graphic = hbox(7.0, label(item, "popover-text"), label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" })
                     style = ""
                 } else {
                     text = if (item == NSFW_SCOPE) "🔞 NSFW providers" else item
