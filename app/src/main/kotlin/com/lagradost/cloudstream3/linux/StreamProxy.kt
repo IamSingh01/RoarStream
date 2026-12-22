@@ -33,6 +33,50 @@ object StreamProxy {
     }
 
     private val keys = ConcurrentHashMap<String, ByteArray>()
+    private val diagnosed = ConcurrentHashMap.newKeySet<String>()
+    private val diagnosticExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "stream-diagnostic").apply { isDaemon = true }
+    }
+
+    /**
+     * Probe a failed media URL with the same headers the player was given.
+     * Only safe response metadata is logged: query strings and token-bearing paths are never written.
+     */
+    fun diagnose(url: String, headers: Map<String, String>) {
+        val key = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).take(12)
+            .joinToString("") { "%02x".format(it) }
+        if (!diagnosed.add(key)) return
+        diagnosticExecutor.execute {
+            fun endpoint(value: String): String = runCatching {
+                val uri = URI(value)
+                val ext = uri.path.substringAfterLast('.', "none").take(8)
+                "${uri.host ?: "?"}/….$ext"
+            }.getOrDefault("unknown")
+            val refererHost = headers.entries.firstOrNull { it.key.equals("Referer", true) }
+                ?.value?.let { runCatching { URI(it).host }.getOrNull() } ?: "none"
+            try {
+                val request = Request.Builder().url(url).headers(headers.toHeaders())
+                    .header("Range", "bytes=0-1").get().build()
+                app.baseClient.newCall(request).execute().use { response ->
+                    val type = response.header("Content-Type").orEmpty().take(100)
+                    val length = response.header("Content-Length") ?: "unknown"
+                    val contentRange = response.header("Content-Range") ?: "none"
+                    val redirects = generateSequence(response) { it.priorResponse }.count() - 1
+                    val details = "probe endpoint=${endpoint(url)} final=${endpoint(response.request.url.toString())} " +
+                        "status=${response.code} type=${type.ifBlank { "none" }} length=$length " +
+                        "contentRange=$contentRange acceptRanges=${response.header("Accept-Ranges") ?: "none"} " +
+                        "redirects=$redirects refererHost=$refererHost"
+                    val sample = if (response.code >= 400 || type.contains("text/html", true)) {
+                        response.peekBody(256).string().replace(Regex("\\s+"), " ").take(160)
+                            .let { com.lagradost.cloudstream3.linux.Glitch.redact(it) }
+                    } else ""
+                    android.util.Log.w("custom-stream", details + if (sample.isNotBlank()) " body=$sample" else "")
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("custom-stream", "probe endpoint=${endpoint(url)} failed=${t.javaClass.simpleName} refererHost=$refererHost")
+            }
+        }
+    }
 
     private val targets = ConcurrentHashMap<String, Target>()
     @Volatile private var server: HttpServer? = null
