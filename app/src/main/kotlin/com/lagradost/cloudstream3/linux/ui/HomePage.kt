@@ -298,7 +298,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     /** Refresh an already-open picker without dismissing it or losing its search/scroll state. */
     private fun refreshOpenSourceMenu() {
-        val layer = sourceMenuLayer?.takeIf { it.scene != null } ?: return
+        val layer = sourceMenuLayer?.takeIf { it.scene != null && sourceButton.scene != null } ?: return
         if (sourceMenuRefreshInProgress || sourceMenuOpening) return
         sourceMenuRefreshInProgress = true
         ui.launch {
@@ -341,7 +341,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 javafx.application.Platform.runLater {
                     sourceButton.text = current?.label ?: "Sources"
-                    showSourceMenu(refreshedSnapshot, updateExisting = updateExisting)
+                    if (!updateExisting || sourceMenuLayer?.scene != null) {
+                        showSourceMenu(refreshedSnapshot, updateExisting = updateExisting)
+                    }
                 }
             }
             return
