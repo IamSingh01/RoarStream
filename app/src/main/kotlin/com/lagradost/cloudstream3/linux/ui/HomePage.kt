@@ -348,6 +348,32 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             nsfwSources.firstOrNull { it.key == key }
         } + nsfwSources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
         val nsfwRows = mutableListOf<Node>()
+        fun sourceBadge(source: Source): Node {
+            val api = source.apis.singleOrNull()
+            val site = api?.let { candidate ->
+                com.lagradost.cloudstream3.linux.WebExtensions.sites()
+                    .firstOrNull { it.url.trimEnd('/') == candidate.mainUrl.trimEnd('/') }
+            }
+            if (site == null) {
+                return label(source.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge")
+            }
+            val initials = label(source.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge")
+            val favicon = ImageView().apply {
+                isPreserveRatio = true
+                fitWidth = 25.0
+                fitHeight = 25.0
+                val host = runCatching { java.net.URI(site.url).host }.getOrNull()
+                if (!host.isNullOrBlank()) Images.load(this, "https://www.google.com/s2/favicons?domain=$host&sz=64", 25.0, 25.0)
+            }
+            return StackPane(initials, favicon).apply {
+                minWidth = 32.0
+                prefWidth = 32.0
+                maxWidth = 32.0
+                minHeight = 32.0
+                prefHeight = 32.0
+                maxHeight = 32.0
+            }
+        }
         // Keep every installed extension visible without loading its code at startup.
         // A failed previously selected extension can be retried directly from its row.
         val loadedIds = PluginManager.loaded.values.map { it.data.internalName.lowercase() }.toSet()
@@ -635,7 +661,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     minWidth = 24.0
                     alignment = Pos.CENTER
                 },
-                label(child.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
+                sourceBadge(child),
                 name.apply {
                     minWidth = 0.0
                     HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
@@ -825,6 +851,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     alignment = Pos.CENTER
                 },
                 if (src.key == FEED) icon(Icons.APPS, 18.0)
+                else if (src.apis.singleOrNull()?.let { api -> webSites.any { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') } } == true) sourceBadge(src)
                 else if (!src.hasHomePage) label("LIVE", "provider-badge", "small-badge").apply {
                     style = "-fx-background-color: rgba(31, 166, 126, 0.24); -fx-text-fill: #75e0bd; -fx-background-radius: 6; -fx-padding: 4 7 4 7;"
                 }
@@ -1028,8 +1055,16 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val feed = Catalogs.feedProviders(fresh).takeIf {
             Catalogs.multiFeed && it.isNotEmpty() && it.size == configuredFeed.size
         }
+        val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
+        fun sourceLabel(api: MainAPI): String {
+            val site = webSites.firstOrNull { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') } ?: return api.name
+            val title = site.name.split(Regex("\\s*[|•–—:]\\s*")).firstOrNull().orEmpty()
+                .replace(Regex("(?i)\\.(com|net|org|co|tv|to|io|me|info|biz)$"), "")
+                .trim()
+            return title.ifBlank { runCatching { java.net.URI(site.url).host.substringBefore('.').replaceFirstChar { it.uppercase() } }.getOrDefault(api.name) }
+        }
         val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) +
-            all.map { Source(it.name, it.name, listOf(it), it.hasMainPage) }
+            all.map { Source(it.name, sourceLabel(it), listOf(it), it.hasMainPage) }
         if (!force && fresher == sources && current != null) return
         val activeKey = current?.key
         providers = fresh
