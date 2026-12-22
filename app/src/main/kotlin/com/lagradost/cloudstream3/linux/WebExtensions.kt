@@ -77,6 +77,16 @@ object WebExtensions {
         return current.map { site -> instances.computeIfAbsent(site.url) { WebPageProvider(site) } }
     }
 
+    internal fun isCustomProvider(providerName: String): Boolean =
+        sites().any { it.name.equals(providerName, ignoreCase = true) }
+
+    /** Host and file extension only; never expose token-bearing paths or query strings in logs. */
+    internal fun diagnosticEndpoint(rawUrl: String): String = runCatching {
+        val uri = URI(rawUrl)
+        val extension = uri.path.substringAfterLast('.', "none").take(8)
+        "${uri.host ?: "?"}/….$extension"
+    }.getOrDefault("unknown")
+
     suspend fun add(rawUrl: String, isNsfw: Boolean = false): WebExtensionSite = withTimeout(18_000) {
         val normalized = normalize(rawUrl)
         require(sites().none { it.url.equals(normalized, true) }) { "This webpage is already added." }
@@ -305,8 +315,11 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
                 runCatching {
                     loadExtractor(pageUrl, referer, subtitleCallback) { link ->
                         found = true
+                        android.util.Log.w("custom-stream", "extractor provider=$name source=${WebExtensions.diagnosticEndpoint(link.url)} type=${link.type} headers=${link.getAllHeaders().keys.joinToString()}")
                         callback(link)
                     }
+                }.onFailure {
+                    android.util.Log.w("custom-stream", "extractor provider=$name embed=${WebExtensions.diagnosticEndpoint(pageUrl)} failed=${it.javaClass.simpleName}")
                 }
                 continue
             }
@@ -365,9 +378,11 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             }
         }
 
+        android.util.Log.w("custom-stream", "discovery provider=$name title=${WebExtensions.diagnosticEndpoint(data)} pagesVisited=${visited.size} directMedia=${media.size} found=$found")
         media.entries.take(12).forEachIndexed { index, entry ->
             val source = entry.key
             val sourceReferer = entry.value
+            android.util.Log.w("custom-stream", "candidate provider=$name source=${WebExtensions.diagnosticEndpoint(source)} refererHost=${runCatching { URI(sourceReferer).host }.getOrNull() ?: "none"}")
             found = true
             val path = runCatching { URI(source).path.orEmpty() }.getOrDefault(source)
             val type = when {
