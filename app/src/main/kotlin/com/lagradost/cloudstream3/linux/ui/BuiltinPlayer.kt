@@ -432,9 +432,11 @@ class BuiltinPlayer(
         }
         enginesTried.getOrPut(link.url) { mutableSetOf() } += engine.kind
         val target = if (engine.kind == EngineKind.MPV) streamUrl(link) else url
-        val customSite = com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(api.name)
+        val customHeaders = link.getAllHeaders()
+        val customSite = com.lagradost.cloudstream3.linux.WebExtensions.isCustomStream(api.name, link.url, customHeaders)
         if (customSite) {
-            val headers = link.getAllHeaders()
+            val headers = customHeaders
+            com.lagradost.cloudstream3.linux.Glitch.step("Custom webpage source opened: ${com.lagradost.cloudstream3.linux.WebExtensions.diagnosticEndpoint(link.url)} via ${engine.kind.label}")
             val refererHost = headers.entries.firstOrNull { it.key.equals("Referer", true) }
                 ?.value?.let { runCatching { URI(it).host }.getOrNull() } ?: "none"
             android.util.Log.w("custom-playback", "OPEN provider=${api.name} source=${com.lagradost.cloudstream3.linux.WebExtensions.diagnosticEndpoint(link.url)} " +
@@ -690,8 +692,9 @@ class BuiltinPlayer(
 
     /** A source that fails is skipped automatically, keeping the position. */
     private fun onError() {
-        if (com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(api.name)) {
-            val headers = current.getAllHeaders()
+        val failureHeaders = current.getAllHeaders()
+        if (com.lagradost.cloudstream3.linux.WebExtensions.isCustomStream(api.name, current.url, failureHeaders)) {
+            val headers = failureHeaders
             val triedNow = enginesTried[current.url].orEmpty().joinToString()
             android.util.Log.w("custom-playback", "FAIL provider=${api.name} source=${com.lagradost.cloudstream3.linux.WebExtensions.diagnosticEndpoint(current.url)} " +
                 "type=${current.type} engine=${engine.kind} enginesTried=$triedNow headers=${headers.keys.joinToString()}")
