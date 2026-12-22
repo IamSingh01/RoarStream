@@ -479,22 +479,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
             val controls = javafx.scene.layout.HBox(2.0).apply {
                 alignment = Pos.CENTER_RIGHT
-                minWidth = 164.0
-                prefWidth = 164.0
-                maxWidth = 164.0
+                minWidth = 174.0
+                prefWidth = 174.0
+                maxWidth = 174.0
                 fun control(symbol: String, description: String, destination: (Int) -> Int) {
-                    children += label(symbol, "muted").apply {
-                        style = "-fx-font-family: System; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
-                        setMinSize(25.0, 26.0)
-                        setMaxSize(25.0, 26.0)
-                        alignment = Pos.CENTER
-                        tooltip(description)
-                        setOnMousePressed { it.consume() }
-                        setOnMouseClicked {
-                            it.consume()
-                            val position = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
-                            if (position >= 0) movePendingRegular(data, destination(position))
-                        }
+                    children += reorderArrowButton(symbol, description) {
+                        val position = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
+                        if (position >= 0) movePendingRegular(data, destination(position))
                     }
                 }
                 control("↑↑", "Move to top") { 0 }
@@ -502,10 +493,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 control("↓", "Move down") { it + 1 }
                 control("↓↓", "Move to bottom") { orderedPendingRegular.lastIndex }
                 val position = TextField().apply {
-                    promptText = "Pos"
-                    prefWidth = 48.0
-                    minWidth = 48.0
-                    maxWidth = 48.0
+                    promptText = "No."
+                    prefWidth = 42.0
+                    minWidth = 42.0
+                    maxWidth = 42.0
                     alignment = Pos.CENTER
                     tooltip("Enter a position (1–" + orderedPendingRegular.size + ") and press Enter")
                     setOnMousePressed { it.consume() }
@@ -541,6 +532,32 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val nsfwSection = VBox(5.0, nsfwHeader).apply {
             style = "-fx-padding: 8 8 8 8; -fx-background-color: rgba(244,114,182,0.045); -fx-background-radius: 10; -fx-border-color: rgba(244,114,182,0.16); -fx-border-radius: 10;"
         }
+
+        fun reorderArrowButton(symbol: String, description: String, action: () -> Unit): Node =
+            javafx.scene.layout.StackPane().apply {
+                val upward = symbol.startsWith("↑")
+                val double = symbol.length > 1
+                val arrows = javafx.scene.layout.VBox(if (double) 1.0 else 0.0).apply {
+                    alignment = Pos.CENTER
+                    repeat(if (double) 2 else 1) {
+                        val triangle = javafx.scene.shape.Polygon(
+                            2.0, if (upward) 8.0 else 2.0,
+                            12.0, if (upward) 8.0 else 2.0,
+                            7.0, if (upward) 2.0 else 8.0
+                        )
+                        triangle.fill = javafx.scene.paint.Color.web("#F4F4F7")
+                        children += triangle
+                    }
+                }
+                children += arrows
+                setMinSize(27.0, 28.0)
+                setPrefSize(27.0, 28.0)
+                setMaxSize(27.0, 28.0)
+                style = "-fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.14); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.22); -fx-border-radius: 6;"
+                tooltip(description)
+                setOnMousePressed { it.consume() }
+                setOnMouseClicked { it.consume(); action() }
+            }
 
         fun renderRows() {
             val visibleRows = rows.filter { it.isVisible && it.isManaged }
@@ -605,22 +622,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun nsfwReorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
             alignment = Pos.CENTER_RIGHT
-            minWidth = 164.0
-            prefWidth = 164.0
-            maxWidth = 164.0
+            minWidth = 174.0
+            prefWidth = 174.0
+            maxWidth = 174.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
-                children += label(symbol, "muted").apply {
-                    style = "-fx-font-family: System; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
-                        setMinSize(25.0, 26.0)
-                        setMaxSize(25.0, 26.0)
-                        alignment = Pos.CENTER
-                    tooltip(description)
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked {
-                        it.consume()
-                        val index = orderedNsfwSources.indexOfFirst { source -> source.key == key }
-                        if (index >= 0) moveNsfwSource(key, destination(index))
-                    }
+                children += reorderArrowButton(symbol, description) {
+                    val index = orderedNsfwSources.indexOfFirst { source -> source.key == key }
+                    if (index >= 0) moveNsfwSource(key, destination(index))
                 }
             }
             control("↑↑", "Move to top") { 0 }
@@ -629,10 +637,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             control("↓↓", "Move to bottom") { orderedNsfwSources.lastIndex }
 
             val position = TextField().apply {
-                promptText = "Pos"
-                prefWidth = 48.0
-                minWidth = 48.0
-                maxWidth = 48.0
+                promptText = "No."
+                prefWidth = 42.0
+                minWidth = 42.0
+                maxWidth = 42.0
                 alignment = Pos.CENTER
                 tooltip("Enter a position (1–" + orderedNsfwSources.size + ") and press Enter")
                 setOnMousePressed { it.consume() }
@@ -706,22 +714,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
             val controls = javafx.scene.layout.HBox(2.0).apply {
                 alignment = Pos.CENTER_RIGHT
-                minWidth = 164.0
-                prefWidth = 164.0
-                maxWidth = 164.0
+                minWidth = 174.0
+                prefWidth = 174.0
+                maxWidth = 174.0
                 fun control(symbol: String, description: String, destination: (Int) -> Int) {
-                    children += label(symbol, "muted").apply {
-                        style = "-fx-font-family: System; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
-                        setMinSize(25.0, 26.0)
-                        setMaxSize(25.0, 26.0)
-                        alignment = Pos.CENTER
-                        tooltip(description)
-                        setOnMousePressed { it.consume() }
-                        setOnMouseClicked {
-                            it.consume()
-                            val position = orderedNsfwPlugins.indexOfFirst { it.first.internalName == data.internalName }
-                            if (position >= 0) movePendingNsfw(data, destination(position))
-                        }
+                    children += reorderArrowButton(symbol, description) {
+                        val position = orderedNsfwPlugins.indexOfFirst { it.first.internalName == data.internalName }
+                        if (position >= 0) movePendingNsfw(data, destination(position))
                     }
                 }
                 control("↑↑", "Move to top") { 0 }
@@ -729,10 +728,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 control("↓", "Move down") { it + 1 }
                 control("↓↓", "Move to bottom") { orderedNsfwPlugins.lastIndex }
                 val position = TextField().apply {
-                    promptText = "Pos"
-                    prefWidth = 48.0
-                    minWidth = 48.0
-                    maxWidth = 48.0
+                    promptText = "No."
+                    prefWidth = 42.0
+                    minWidth = 42.0
+                    maxWidth = 42.0
                     alignment = Pos.CENTER
                     tooltip("Enter a position (1–" + orderedNsfwPlugins.size + ") and press Enter")
                     setOnMousePressed { it.consume() }
@@ -768,22 +767,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun reorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
             alignment = Pos.CENTER_RIGHT
-            minWidth = 164.0
-            prefWidth = 164.0
-            maxWidth = 164.0
+            minWidth = 174.0
+            prefWidth = 174.0
+            maxWidth = 174.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
-                children += label(symbol, "muted").apply {
-                    style = "-fx-font-family: System; -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #f4f4f7; -fx-opacity: 1; -fx-padding: 4 7 4 7; -fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.12); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.18); -fx-border-radius: 6;"
-                        setMinSize(25.0, 26.0)
-                        setMaxSize(25.0, 26.0)
-                        alignment = Pos.CENTER
-                    tooltip(description)
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked {
-                        it.consume()
-                        val index = orderedSources.indexOfFirst { source -> source.key == key }
-                        if (index >= 0) moveSource(key, destination(index))
-                    }
+                children += reorderArrowButton(symbol, description) {
+                    val index = orderedSources.indexOfFirst { source -> source.key == key }
+                    if (index >= 0) moveSource(key, destination(index))
                 }
             }
             control("↑↑", "Move to top") { 0 }
@@ -792,10 +782,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             control("↓↓", "Move to bottom") { orderedSources.lastIndex }
 
             val position = TextField().apply {
-                promptText = "Pos"
-                prefWidth = 48.0
-                minWidth = 48.0
-                maxWidth = 48.0
+                promptText = "No."
+                prefWidth = 42.0
+                minWidth = 42.0
+                maxWidth = 42.0
                 alignment = Pos.CENTER
                 tooltip("Enter a position (1–" + orderedSources.size + ") and press Enter")
                 setOnMousePressed { it.consume() }
