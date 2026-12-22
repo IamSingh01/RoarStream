@@ -93,7 +93,6 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val repoList = VBox()
     private val repoRowCache = mutableMapOf<String, Pair<String, Node>>()
     private val webpageField = TextField().apply { promptText = "https://example.com" }
-    private val webpageNsfwToggle = CheckBox("NSFW")
     private val webpageStatus = label("Add a site URL and RoarStream will discover its catalogue pages.", "muted")
     private val webpageRows = VBox(6.0)
     private val webpageRowCache = mutableMapOf<String, Pair<String, Node>>()
@@ -195,7 +194,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         growWide(webpageField)
         addWebpageButton = button("Add webpage", Icons.ADD, "btn-accent") { addWebpage() }
         webpageField.setOnAction { addWebpage() }
-        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Discover catalogue links and open titles in RoarStream, not a browser.", "muted"), hbox(10.0, webpageField, webpageNsfwToggle, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
+        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Discover catalogue links and open titles in RoarStream, not a browser. Set NSFW separately for each saved site.", "muted"), hbox(10.0, webpageField, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
         renderWebpages()
 
         view.setItems(listOf("All", "Installed", "Not installed", "Updates"))
@@ -310,11 +309,24 @@ class ExtensionsPage : StackPane(), Refreshable {
         val nodes = sites.map { site ->
             val signature = "${site.name}|${site.url}|${site.pages.size}|${site.isNsfw}"
             webpageRowCache[site.url]?.takeIf { it.first == signature }?.second
-                ?: hbox(8.0, vbox(2.0, label(site.name), label(site.url, "muted")), spacer(), button("Remove", null, "btn-ghost", "btn-small") {
-                    WebExtensions.remove(site.url)
-                    webpageStatus.text = "Removed " + site.name + "."
-                    renderWebpages()
-                }).apply { alignment = Pos.CENTER_LEFT }.also { webpageRowCache[site.url] = signature to it }
+                ?: hbox(8.0, vbox(2.0, label(site.name), label(site.url, "muted")), spacer(),
+                    CheckBox("NSFW").apply {
+                        isSelected = site.isNsfw
+                        setOnAction {
+                            val updated = WebExtensions.setNsfw(site.url, isSelected)
+                            webpageStatus.text = if (updated?.isNsfw == true) {
+                                "Moved " + site.name + " to the NSFW source list."
+                            } else {
+                                "Moved " + site.name + " to the normal source list."
+                            }
+                            renderWebpages()
+                        }
+                    },
+                    button("Remove", null, "btn-ghost", "btn-small") {
+                        WebExtensions.remove(site.url)
+                        webpageStatus.text = "Removed " + site.name + "."
+                        renderWebpages()
+                    }).apply { alignment = Pos.CENTER_LEFT }.also { webpageRowCache[site.url] = signature to it }
         }
         webpageRowCache.keys.retainAll(sites.map { it.url }.toSet())
         reconcileNodes(webpageRows, nodes)
@@ -327,7 +339,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         webpageStatus.text = "Discovering catalogue pages…"
         ui.launch {
             try {
-                val site = WebExtensions.add(url, webpageNsfwToggle.isSelected)
+                val site = WebExtensions.add(url)
                 webpageField.clear()
                 webpageStatus.text = "Added " + site.name + " · " + site.pages.size + " catalogue page(s). Available in source dropdowns."
                 renderWebpages()
