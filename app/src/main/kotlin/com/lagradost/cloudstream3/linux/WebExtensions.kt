@@ -225,7 +225,7 @@ object WebExtensions {
         return updated
     }
 
-    /** Persist editable display metadata and replace the provider so source selectors refresh immediately. */
+    /** Persist editable display metadata and notify source selectors without restarting active providers. */
     fun updateDetails(url: String, name: String, tagline: String): WebExtensionSite? {
         val current = sites().firstOrNull { it.url.equals(url, true) } ?: return null
         val cleanName = name.trim().ifBlank { URI(url).host.orEmpty().removePrefix("www.") }
