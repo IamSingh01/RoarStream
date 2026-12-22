@@ -76,7 +76,7 @@ object WebExtensions {
             document.select("a[href]").take(80).forEach { anchor ->
                 val href = anchor.absUrl("href").ifBlank { return@forEach }
                 val label = cleanTitle(anchor.text().ifBlank { anchor.attr("title") })
-                val categoryLike = listOf("movie", "film", "series", "show", "tv", "anime", "latest", "trending", "popular", "catalog", "category", "genre", "drama").any { label.contains(it, true) || href.contains(it, true) }
+                val categoryLike = listOf("video", "videos", "movie", "movies", "film", "films", "series", "show", "tv", "anime", "latest", "trending", "popular", "catalog", "category", "categories", "genre", "drama", "channel", "channels", "model", "models", "pornstar", "performer", "most viewed", "top rated").any { label.contains(it, true) || href.contains(it, true) }
                 if (!categoryLike || label.length !in 3..42 || label.lowercase() in excluded) return@forEach
                 if (!sameHost(normalized, href) || href == normalized || anchor.selectFirst("img") != null) return@forEach
                 if (href.contains("search", true) || href.contains("login", true)) return@forEach
@@ -114,7 +114,15 @@ object WebExtensions {
         return URI(uri.scheme.lowercase(), null, uri.host.lowercase(), uri.port, uri.path?.takeIf { it.isNotBlank() } ?: "/", uri.query, null).toASCIIString().trimEnd('/')
     }
 
-    internal suspend fun fetch(url: String) = Jsoup.parse(app.get(url).text, url)
+    internal suspend fun fetch(url: String) = Jsoup.parse(
+        app.get(url, headers = mapOf(
+            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language" to "en-US,en;q=0.9",
+            "Upgrade-Insecure-Requests" to "1"
+        )).text,
+        url
+    )
     internal fun sameHost(base: String, candidate: String): Boolean = runCatching {
         val root = URI(base).host?.lowercase() ?: return@runCatching false
         val target = URI(candidate).host?.lowercase() ?: return@runCatching false
@@ -256,9 +264,17 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
             // Player configs are frequently embedded in inline scripts (JWPlayer,
             // Video.js, custom players) and are invisible to Jsoup's media selectors.
             val html = page.html()
-            val searchableHtml = html.replace("\\/", "/")
+            val searchableHtml = html
+                .replace("\\/", "/")
+                .replace("\\u0026", "&").replace("\\u003d", "=")
+                .replace("\\u003a", ":").replace("\\u002F", "/")
+                .replace("\\x3A", ":").replace("\\x2F", "/")
+            val expandedPlayerKeys = Regex(
+                """(?i)["'](?:file|src|source|hls|dash|video|url|contentUrl|content_url|video_url|stream_url|mp4|m3u8)["']\s*[:=]\s*["']([^"'<>]+)["']"""
+            )
             (mediaPattern.findAll(searchableHtml).map { it.value } +
-                playerUrlPattern.findAll(html).map { it.groupValues[1] })
+                playerUrlPattern.findAll(searchableHtml).map { it.groupValues[1] } +
+                expandedPlayerKeys.findAll(searchableHtml).map { it.groupValues[1] })
                 .forEach { raw ->
                     val target = resolve(pageUrl, raw)
                     if (target.startsWith("http") && isMedia(target)) media.add(target)
@@ -298,29 +314,98 @@ private class WebPageProvider(private val site: WebExtensionSite) : MainAPI() {
 
     private fun parseCards(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
         val results = linkedMapOf<String, SearchResponse>()
-        doc.select("article a[href], .movie a[href], .item a[href], .film a[href], .card a[href], a[href]").forEach { anchor ->
-            val card = anchor.parent()?.takeIf {
-                it.tagName() in setOf("article", "li") || it.classNames().any { c -> c.contains("item") || c.contains("movie") || c.contains("card") || c.contains("film") }
-            }
-            val image = anchor.selectFirst("img") ?: card?.selectFirst("img")
+
+        // Inspect each same-site link and walk its ancestors: many sites put the
+        // thumbnail and title beside the anchor rather than inside it.
+        doc.select("a[href]").forEach { anchor ->
             val href = anchor.absUrl("href").ifBlank { WebExtensions.absolute(base, anchor.attr("href")) }
             if (!href.startsWith("http") || !WebExtensions.sameHost(site.url, href) || href == base) return@forEach
-            val title = WebExtensions.cleanTitle(
-                image?.attr("alt").orEmpty().ifBlank {
-                    anchor.attr("title").ifBlank { anchor.attr("data-title").ifBlank { anchor.text() } }
+            if (href.startsWith("mailto:", true) || href.startsWith("javascript:", true)) return@forEach
+
+            val ancestors = mutableListOf<org.jsoup.nodes.Element>()
+            var parent = anchor.parent()
+            repeat(5) {
+                if (parent != null) {
+                    ancestors += parent!!
+                    parent = parent!!.parent()
                 }
-            )
-            if (title.length !in 1..160 || title.equals(site.name, true)) return@forEach
-            val style = anchor.attr("style").ifBlank { card?.attr("style").orEmpty() }
-            val background = Regex("url\\(['\\\"]?(.*?)['\\\"]?\\)", RegexOption.IGNORE_CASE).find(style)?.groupValues?.getOrNull(1)
+            }
+            val image = anchor.selectFirst("img") ?: ancestors.firstNotNullOfOrNull { it.selectFirst("img") }
+            val nearbyTitle = ancestors.asSequence()
+                .mapNotNull { it.selectFirst("[title], [data-title], [data-name], h1, h2, h3, h4, .title, .name, figcaption") }
+                .map { it.attr("title").ifBlank { it.attr("data-title").ifBlank { it.attr("data-name").ifBlank { it.text() } } } }
+                .firstOrNull { it.isNotBlank() }
+            val titleRaw = sequenceOf(
+                image?.attr("alt"), anchor.attr("title"), anchor.attr("data-title"),
+                anchor.attr("data-name"), anchor.attr("aria-label"), nearbyTitle, anchor.text()
+            ).filterNotNull().firstOrNull { it.isNotBlank() }.orEmpty()
+            val title = WebExtensions.cleanTitle(titleRaw)
+            if (title.length !in 2..160 || title.equals(site.name, true)) return@forEach
+
+            val style = sequenceOf(anchor.attr("style"), *ancestors.map { it.attr("style") }.toTypedArray())
+                .firstOrNull { it.contains("url(", true) }.orEmpty()
+            val background = Regex("url\\(['\\\"]?(.*?)['\\\"]?\\)", RegexOption.IGNORE_CASE)
+                .find(style)?.groupValues?.getOrNull(1)
             val posterRaw = image?.let { imageUrl(it, base) }
-                ?: listOf(anchor.attr("data-poster"), anchor.attr("data-src"), background.orEmpty()).firstOrNull { it.isNotBlank() }?.let { WebExtensions.absolute(base, it) }
-            val poster = posterRaw?.takeIf { it.startsWith("http") } ?: return@forEach
+                ?: sequenceOf(
+                    anchor.attr("data-poster"), anchor.attr("data-src"), anchor.attr("data-image"),
+                    anchor.attr("data-thumb"), background.orEmpty()
+                ).firstOrNull { it.isNotBlank() }?.let { WebExtensions.absolute(base, it) }
+            val poster = posterRaw?.takeIf { it.startsWith("http") }
+            val path = runCatching { URI(href).path.orEmpty().lowercase() }.getOrDefault("")
+            val cardLike = ancestors.any { node ->
+                node.tagName() in setOf("article", "li") ||
+                    node.classNames().any { c ->
+                        listOf("item", "movie", "video", "card", "film", "thumb", "post", "entry", "result").any { c.contains(it) }
+                    }
+            }
+            val explicitLink = listOf("title", "data-title", "data-name", "aria-label").any { anchor.attr(it).isNotBlank() }
+            val hasVisual = image != null || poster != null
+            val detailPath = listOf("/video/", "/videos/", "/movie/", "/movies/", "/watch/", "/view/", "/clip/", "/episode/")
+                .any { path.contains(it) }
+            if (!hasVisual && !cardLike && !explicitLink && !detailPath) return@forEach
             if (results.containsKey(href)) return@forEach
+
             val year = Regex("\\b(19|20)\\d{2}\\b").find(title)?.value?.toIntOrNull()
             results[href] = newMovieSearchResponse(title, href, TvType.Movie) {
                 posterUrl = poster
                 this.year = year
+            }
+        }
+
+        // Read JSON-LD and embedded application state where catalogue entries are
+        // present in the response even if JavaScript normally renders the cards.
+        doc.select("script[type=application/ld+json], script#__NEXT_DATA__, script#__NUXT_DATA__, script[type=application/json]").forEach { script ->
+            val raw = script.data().ifBlank { script.html() }
+            runCatching {
+                fun walk(value: Any?) {
+                    when (value) {
+                        is JSONObject -> {
+                            val url = value.optString("url").ifBlank { value.optString("@id") }
+                            val title = value.optString("name").ifBlank { value.optString("headline") }
+                            val imageValue = value.opt("image")
+                            val imageRaw = when (imageValue) {
+                                is JSONArray -> imageValue.optString(0)
+                                is JSONObject -> imageValue.optString("url")
+                                is String -> imageValue
+                                else -> ""
+                            }
+                            if (url.isNotBlank() && title.isNotBlank()) {
+                                val target = WebExtensions.absolute(base, url)
+                                val poster = if (imageRaw.isNotBlank()) WebExtensions.absolute(base, imageRaw) else null
+                                if (target.startsWith("http") && WebExtensions.sameHost(site.url, target) && target != base) {
+                                    results.putIfAbsent(target, newMovieSearchResponse(WebExtensions.cleanTitle(title), target, TvType.Movie) {
+                                        posterUrl = poster
+                                        year = Regex("\\b(19|20)\\d{2}\\b").find(title)?.value?.toIntOrNull()
+                                    })
+                                }
+                            }
+                            value.keys().forEach { key -> walk(value.opt(key)) }
+                        }
+                        is JSONArray -> for (i in 0 until value.length()) walk(value.opt(i))
+                    }
+                }
+                walk(org.json.JSONTokener(raw).nextValue())
             }
         }
         return results.values.toList()
