@@ -1111,12 +1111,27 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         fun sourceLabel(api: MainAPI): String =
             webSites.firstOrNull { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') }?.dropdownName ?: api.name
 
+        val previousCurrent = current
         val feed = sources.firstOrNull { it.key == FEED }
         val updated = listOfNotNull(feed) + all.map { api ->
             Source(api.name, sourceLabel(api), listOf(api), api.hasMainPage)
         }
         sources = updated
-        current = current?.let { active -> updated.firstOrNull { it.key == active.key } ?: active }
+        current = previousCurrent?.let { active ->
+            updated.firstOrNull { candidate ->
+                candidate.apis.any { nextApi ->
+                    active.apis.any { oldApi ->
+                        nextApi.mainUrl.trimEnd('/').equals(oldApi.mainUrl.trimEnd('/'), true)
+                    }
+                }
+            } ?: updated.firstOrNull { it.key == active.key }
+        }
+        if (previousCurrent != null && current != null && previousCurrent.key != current?.key) {
+            if (Settings.lastHomeProvider == previousCurrent.key) Settings.lastHomeProvider = current!!.key
+            Settings.homeSourceOrder = Settings.homeSourceOrder.map {
+                if (it == previousCurrent.key) current!!.key else it
+            }.distinct()
+        }
         current?.let {
             sourceButton.text = it.label
             updateHomeSearchPlaceholder()
