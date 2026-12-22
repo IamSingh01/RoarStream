@@ -336,9 +336,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             sourceButton.text = "Checking extension types…"
             ui.launch {
                 runCatching { PluginManager.refreshInstalledTypes() }
+                val refreshedSnapshot = withContext(Dispatchers.IO) {
+                    runCatching { PluginManager.installed() }.getOrDefault(emptyList())
+                }
                 javafx.application.Platform.runLater {
                     sourceButton.text = current?.label ?: "Sources"
-                    showSourceMenu()
+                    showSourceMenu(refreshedSnapshot, updateExisting = updateExisting)
                 }
             }
             return
