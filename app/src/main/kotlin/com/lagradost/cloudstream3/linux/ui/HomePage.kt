@@ -673,8 +673,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 name.apply {
                     minWidth = 0.0
                     HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
-                },
-                nsfwReorderControls(child.key)
+                }
             ).apply {
                 alignment = Pos.CENTER_LEFT
                 styleClass += "popover-row"
@@ -687,6 +686,19 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     select(child)
                 }
             }
+            if (!Profiles.isKids && child.hasHomePage) {
+                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
+                    styleClass += "popover-tune"
+                    tooltip("Choose ${child.label}'s catalogs")
+                    setOnMousePressed { it.consume() }
+                    setOnMouseClicked {
+                        it.consume()
+                        Nav.window.closeOverlay()
+                        Nav.window.showOverlay(HomeManager(providers, child.apis.singleOrNull()))
+                    }
+                }
+            }
+            row.children += nsfwReorderControls(child.key)
             nsfwRows += row
         }
         nsfwSection.children.addAll(nsfwRows)
