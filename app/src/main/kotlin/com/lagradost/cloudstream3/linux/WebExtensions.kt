@@ -132,10 +132,24 @@ object WebExtensions {
             }
             val url = item.optString("url").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val storedName = item.optString("name").trim()
-            val siteName = if (isChallengeTitle(storedName)) {
-                URI(url).host.orEmpty().removePrefix("www.").ifBlank { url }
-            } else storedName.ifBlank { URI(url).host ?: url }
-            WebExtensionSite(siteName, url, pages.ifEmpty { listOf("Home" to url) }, item.optBoolean("isNsfw", false), item.optString("tagline").trim())
+            val storedTagline = item.optString("tagline").trim()
+            val hostName = URI(url).host.orEmpty().removePrefix("www.").substringBefore('.')
+                .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                .ifBlank { url }
+            // Older entries could have the SEO page title stored as the website name
+            // and the short brand stored in the tagline field. Repair that mapping.
+            val nameLooksLikeSeoTitle = storedName.length > 28 ||
+                storedName.contains(" | ") || storedName.contains(" — ") || storedName.contains(" - ")
+            val taglineLooksLikeBrand = storedTagline.isNotBlank() && storedTagline.length in 2..24 &&
+                !storedTagline.contains(" | ") && !storedTagline.contains(" — ")
+            val siteName = when {
+                isChallengeTitle(storedName) -> hostName
+                nameLooksLikeSeoTitle && taglineLooksLikeBrand -> storedTagline
+                storedName.isBlank() -> hostName
+                else -> storedName
+            }
+            val siteTagline = if (nameLooksLikeSeoTitle && taglineLooksLikeBrand) storedName else storedTagline
+            WebExtensionSite(siteName, url, pages.ifEmpty { listOf("Home" to url) }, item.optBoolean("isNsfw", false), siteTagline)
         }
     }.getOrDefault(emptyList())
 
@@ -191,8 +205,11 @@ object WebExtensions {
         require(sites().none { it.url.equals(normalized, true) }) { "This webpage is already added." }
         val document = fetch(normalized)
         val discoveredTitle = cleanTitle(document.title()).ifBlank { URI(normalized).host ?: normalized }
-        val duplicateName = Engine.allProviders().any { it.name.equals(discoveredTitle, true) }
-        val title = if (duplicateName) discoveredTitle + " (" + URI(normalized).host + ")" else discoveredTitle
+        val hostName = URI(normalized).host.orEmpty().removePrefix("www.").substringBefore('.')
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+            .ifBlank { discoveredTitle }
+        val duplicateName = Engine.allProviders().any { it.name.equals(hostName, true) }
+        val title = if (duplicateName) hostName + " (" + URI(normalized).host + ")" else hostName
         val pages = linkedMapOf("Home" to normalized)
         val excluded = setOf("home", "about", "contact", "login", "log in", "register", "sign up", "privacy", "terms", "dmca", "faq")
         document.select("header a[href], nav a[href], [role=navigation] a[href]").forEach { anchor ->
@@ -214,7 +231,7 @@ object WebExtensions {
                 pages.putIfAbsent(label, href)
             }
         }
-        val site = WebExtensionSite(title, normalized, pages.entries.take(13).map { it.key to it.value }, isNsfw)
+        val site = WebExtensionSite(title, normalized, pages.entries.take(13).map { it.key to it.value }, isNsfw, discoveredTitle.takeIf { !it.equals(title, true) }.orEmpty())
         save(sites().filterNot { it.url.equals(normalized, true) } + site)
         instances[normalized] = WebPageProvider(site)
         notifyChanged()
