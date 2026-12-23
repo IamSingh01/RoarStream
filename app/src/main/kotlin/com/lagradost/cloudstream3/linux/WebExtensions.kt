@@ -165,7 +165,9 @@ object WebExtensions {
         val current = sites()
         val keys = current.map { it.url }.toSet()
         instances.keys.removeIf { it !in keys }
-        return current.map { site -> instances.computeIfAbsent(site.url) { WebPageProvider(site) } }
+        return current.map { site ->
+            instances.computeIfAbsent(site.url) { WebPageProvider(site) }.also { it.updateDisplayDetails(site) }
+        }
     }
 
     internal fun isCustomProvider(providerName: String): Boolean =
