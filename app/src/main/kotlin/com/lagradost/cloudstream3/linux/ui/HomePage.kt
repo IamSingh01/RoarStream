@@ -392,30 +392,23 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         } + nsfwSources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
         val nsfwRows = mutableListOf<Node>()
         fun sourceBadge(source: Source): Node {
-            val api = source.apis.singleOrNull()
-            val site = api?.let { candidate ->
-                com.lagradost.cloudstream3.linux.WebExtensions.sites()
-                    .firstOrNull { it.url.trimEnd('/') == candidate.mainUrl.trimEnd('/') }
+            val isWebsite = source.apis.any { api ->
+                com.lagradost.cloudstream3.linux.WebExtensions.sites().any {
+                    it.url.trimEnd('/').equals(api.mainUrl.trimEnd('/'), ignoreCase = true)
+                }
             }
-            if (site == null) {
-                return label(source.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge")
+            if (isWebsite) {
+                return label("WEB", "provider-badge", "small-badge").apply {
+                    minWidth = 42.0
+                    prefWidth = 42.0
+                    maxWidth = 42.0
+                    minHeight = 28.0
+                    prefHeight = 28.0
+                    alignment = Pos.CENTER
+                    style = "-fx-background-color: #0891b2; -fx-text-fill: white; -fx-font-size: 11px; -fx-font-weight: 900; -fx-background-radius: 7; -fx-border-color: #67e8f9; -fx-border-width: 1.5; -fx-border-radius: 7; -fx-padding: 5 8 5 8;"
+                }
             }
-            val initials = label(source.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge")
-            val favicon = ImageView().apply {
-                isPreserveRatio = true
-                fitWidth = 25.0
-                fitHeight = 25.0
-                val host = runCatching { java.net.URI(site.url).host }.getOrNull()
-                if (!host.isNullOrBlank()) Images.load(this, "https://www.google.com/s2/favicons?domain=$host&sz=64", 25.0, 25.0)
-            }
-            return StackPane(initials, favicon).apply {
-                minWidth = 32.0
-                prefWidth = 32.0
-                maxWidth = 32.0
-                minHeight = 32.0
-                prefHeight = 32.0
-                maxHeight = 32.0
-            }
+            return label(source.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge")
         }
         // Keep every installed extension visible without loading its code at startup.
         // A failed previously selected extension can be retried directly from its row.
@@ -709,10 +702,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 minWidth = 0.0
                 HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
             }
-            val isWebsiteSource = child.apis.singleOrNull()?.let { api ->
-                webSites.any { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') }
+            val isWebsiteSource = child.apis.any { api ->
+                webSites.any { it.url.trimEnd('/').equals(api.mainUrl.trimEnd('/'), ignoreCase = true) }
             } == true
-            val nameWithBadge: Node = if (isWebsiteSource) hbox(7.0, name, label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" }) else name
+            val nameWithBadge: Node = name
             val row = javafx.scene.layout.HBox(
                 10.0,
                 label("${index + 1}", "muted", "small").apply {
@@ -886,9 +879,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
                 }.getOrDefault(url)
             }
-            val isWebsiteSource = src.apis.singleOrNull()?.let { api ->
-                webSites.any { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') }
-            } == true
+            val isWebsiteSource = src.apis.any { api ->
+                webSites.any { it.url.trimEnd('/').equals(api.mainUrl.trimEnd('/'), ignoreCase = true) }
+            }
             val sourceTitle = label(src.label, "popover-text")
             val sourceTitleRow: Node = if (isWebsiteSource) hbox(7.0, sourceTitle, label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" }) else sourceTitle
             val sourceOrigin = label(
@@ -912,7 +905,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     alignment = Pos.CENTER
                 },
                 if (src.key == FEED) icon(Icons.APPS, 18.0)
-                else if (src.apis.singleOrNull()?.let { api -> webSites.any { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') } } == true) sourceBadge(src)
+                else if (isWebsiteSource) sourceBadge(src)
                 else if (!src.hasHomePage) label("LIVE", "provider-badge", "small-badge").apply {
                     style = "-fx-background-color: rgba(31, 166, 126, 0.24); -fx-text-fill: #75e0bd; -fx-background-radius: 6; -fx-padding: 4 7 4 7;"
                 }
