@@ -31,7 +31,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** A user-added website exposed through the same MainAPI/catalogue pipeline as an extension. */
 data class WebExtensionSite(val name: String, val url: String, val pages: List<Pair<String, String>>, val isNsfw: Boolean = false, val tagline: String = "") {
     /** Name shown in source selectors; custom websites stay visibly identifiable. */
-    val dropdownName: String get() = name + if (tagline.isBlank()) "" else " — $tagline"
+    val dropdownName: String get() = name
 }
 
 object WebExtensions {
