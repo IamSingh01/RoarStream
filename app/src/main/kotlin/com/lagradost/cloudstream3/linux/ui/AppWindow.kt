@@ -545,8 +545,12 @@ class AppWindow(val stage: Stage) : StackPane() {
             node.applyCss()
             focusables(node).firstOrNull()?.requestFocus()
         }
+        // A short fade plus a subtle horizontal movement makes sub-page navigation
+        // feel continuous without animating layout bounds or disturbing scroll state.
         node.opacity = 0.0
-        animate(node.opacityProperty(), 1.0, 160.0)
+        node.translateX = 18.0
+        animate(node.opacityProperty(), 1.0, 180.0)
+        animate(node.translateXProperty(), 0.0, 180.0)
     }
 
     fun back(): Boolean {
@@ -556,6 +560,11 @@ class AppWindow(val stage: Stage) : StackPane() {
         setContent(node)
         if (node !== pages[currentTab]) (node as? Refreshable)?.onShow()
         restorePageFocus(node)
+        // Mirror the push transition when returning to the previous page.
+        node.opacity = 0.0
+        node.translateX = -18.0
+        animate(node.opacityProperty(), 1.0, 180.0)
+        animate(node.translateXProperty(), 0.0, 180.0)
         return true
     }
 
