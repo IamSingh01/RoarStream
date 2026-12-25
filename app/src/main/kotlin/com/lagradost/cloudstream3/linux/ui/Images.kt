@@ -250,7 +250,14 @@ object Images {
     private fun readCached(url: String): ByteArray? = synchronized(diskCacheLock) {
         val file = cacheFile(url)
         if (!file.isFile || file.length() == 0L) return@synchronized null
-        runCatching { file.readBytes() }.getOrNull()
+        runCatching {
+            // Pruning uses lastModified as its recency signal. Refresh it on cache
+            // hits (at most once per minute) so frequently viewed posters survive
+            // while genuinely cold files are reclaimed first.
+            val now = System.currentTimeMillis()
+            if (now - file.lastModified() > 60_000L) file.setLastModified(now)
+            file.readBytes()
+        }.getOrNull()
     }
 
     private fun writeCached(url: String, bytes: ByteArray) {
