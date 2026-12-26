@@ -265,7 +265,7 @@ internal object BrowserAdBlock {
         var matchCase = false
         val supportedTypes = setOf(
             "script", "image", "stylesheet", "object", "xmlhttprequest",
-            "subdocument", "media", "font", "websocket", "other"
+            "subdocument", "document", "media", "font", "websocket", "ping", "other"
         )
         optionText.split(',').filter { it.isNotBlank() }.forEach { rawOption ->
             val option = rawOption.trim()
