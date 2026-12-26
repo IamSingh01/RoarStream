@@ -126,7 +126,7 @@ class BrowserPage(
                     val cefClient = cef.createClient()
                     client = cefClient
                     configureClient(cefClient)
-                    val cefBrowser = cefClient.createBrowser("about:blank", true, true)
+                    val cefBrowser = cefClient.createBrowser("about:blank", false, false)
                     browser = cefBrowser
                     val panel = JPanel(BorderLayout()).apply {
                         add(cefBrowser.getUIComponent(), BorderLayout.CENTER)
@@ -496,7 +496,7 @@ private object CefRuntime {
                     }
                 })
                 builder.setAppHandler(object : MavenCefAppHandlerAdapter() {})
-                builder.getCefSettings().windowless_rendering_enabled = true
+                builder.getCefSettings().windowless_rendering_enabled = false
                 builder.build().also { instance = it }
             }, executor)
             startup = future
