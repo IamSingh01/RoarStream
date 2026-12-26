@@ -123,7 +123,7 @@ class BrowserPage(
                         } else {
                             browserSurface.content = panel
                             navigate(initialUrl)
-                            status.text = "Ad and tracker blocking enabled · ${BrowserAdBlock.ruleCount()} rules"
+                            status.text = "Ad and tracker blocking active · ${BrowserAdBlock.ruleCount()} domains"
                         }
                     }
                 }.onFailure { failure ->
@@ -179,7 +179,7 @@ class BrowserPage(
 
             override fun onTitleChange(browser: CefBrowser, title: String) {
                 if (title.isNotBlank()) Platform.runLater {
-                    status.text = "$title · Ad blocking on"
+                    status.text = "$title · Ad blocking active"
                 }
             }
         })
@@ -457,6 +457,7 @@ private object CefRuntime {
             instance?.let { return CompletableFuture.completedFuture(it) }
             startup?.let { return it }
             val future = CompletableFuture.supplyAsync({
+                BrowserAdBlock.ruleCount() // Load cached rules off the JavaFX thread before the first page request.
                 val builder = CefAppBuilder()
                 builder.setInstallDir(File(AppDirs.data, "jcef-runtime"))
                 builder.getCefSettings().cache_path = File(AppDirs.data, "jcef-profile").absolutePath
