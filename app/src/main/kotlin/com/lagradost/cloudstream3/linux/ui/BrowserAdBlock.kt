@@ -50,7 +50,7 @@ internal object BrowserAdBlock {
     fun shouldBlock(resourceUrl: String, initiatorUrl: String): Boolean {
         val domain = host(resourceUrl) ?: return false
         val initiator = host(initiatorUrl)
-        if (initiator != null && (domain == initiator || domain.endsWith(".$initiator") || initiator.endsWith(".$domain"))) {
+        if (initiator != null && domain == initiator) {
             return false
         }
         if (matches(domain, allowed.get())) return false
