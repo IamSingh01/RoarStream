@@ -159,6 +159,20 @@ class BrowserPage(
         })
 
         cefClient.addLifeSpanHandler(object : CefLifeSpanHandlerAdapter() {
+            override fun onAfterCreated(browser: CefBrowser) {
+                // Chromium CookieControlsMode.kBlockThirdParty = 1.
+                // Apply on the CEF UI thread (this callback is invoked there).
+                val error = browser.getRequestContext()
+                    .setPreference("profile.cookie_controls_mode", 1)
+                Platform.runLater {
+                    status.text = if (error == null) {
+                        "Third-party cookies blocked · Ad blocking active"
+                    } else {
+                        "Cookie restriction could not be applied: $error"
+                    }
+                }
+            }
+
             override fun onBeforePopup(
                 browser: CefBrowser,
                 frame: CefFrame,
