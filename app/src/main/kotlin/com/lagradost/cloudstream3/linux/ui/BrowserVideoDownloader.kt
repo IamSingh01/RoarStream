@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * FFmpeg is used automatically by yt-dlp when it is available on PATH.
  */
 internal object BrowserVideoDownloader {
-    private val executor = Executors.newCachedThreadPool { task ->
+    private val executor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "roarstream-video-download").apply { isDaemon = true }
     }
     @Volatile private var activeProcess: Process? = null
@@ -22,7 +22,7 @@ internal object BrowserVideoDownloader {
 
     fun cancel() { cancelRequested.set(true); activeProcess?.destroy() }
 
-    fun download(pageUrl: String, profileDir: File, outputDir: File, onStatus: (String) -> Unit) {
+    fun download(pageUrl: String, referer: String, profileDir: File, outputDir: File, onStatus: (String) -> Unit) {
         executor.execute {
             var process: Process? = null
             try {
@@ -39,6 +39,7 @@ internal object BrowserVideoDownloader {
                     "download:ROAR_PROGRESS:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes_estimate)s",
                     "--format", "bv*+ba/b", "--merge-output-format", "mp4", "--embed-metadata",
                     "--output", output,
+                    "--referer", referer,
                     "--cookies-from-browser", "chromium:$profile",
                 )
                 if (ffmpeg != null) command.addAll(listOf("--ffmpeg-location", ffmpeg.absolutePath))
