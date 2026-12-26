@@ -340,6 +340,11 @@ class BrowserPage(
     }
 
     private fun installPageProtections(cefBrowser: CefBrowser) {
+        val cosmeticCss = BrowserAdBlock.cosmeticCssFor(cefBrowser.getURL())
+            .replace("\\", "\\\\")
+            .replace("'", "\\'")
+            .replace("\r", "")
+            .replace("\n", "")
         val script = """
             (function() {
                 if (window.__roarBrowserProtections) return;
@@ -357,7 +362,8 @@ class BrowserPage(
                     '[data-ad-client]'
                 ].join(',');
                 var style = document.createElement('style');
-                style.textContent = css + '{display:none!important;visibility:hidden!important;pointer-events:none!important}';
+                var cosmetic = '$cosmeticCss';
+                style.textContent = css + '{display:none!important;visibility:hidden!important;pointer-events:none!important}' + (cosmetic ? ',' + cosmetic + '{display:none!important;visibility:hidden!important;pointer-events:none!important}' : '');
                 (document.head || document.documentElement).appendChild(style);
                 try {
                     var observer = new MutationObserver(function() {
