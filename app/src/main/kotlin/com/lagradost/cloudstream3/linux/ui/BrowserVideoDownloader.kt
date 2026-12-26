@@ -16,6 +16,9 @@ internal object BrowserVideoDownloader {
     private val executor = Executors.newCachedThreadPool { task ->
         Thread(task, "roarstream-video-download").apply { isDaemon = true }
     }
+    @Volatile private var activeProcess: Process? = null
+
+    fun cancel() { activeProcess?.destroy() }
 
     fun download(pageUrl: String, profileDir: File, outputDir: File, onStatus: (String) -> Unit) {
         executor.execute {
@@ -42,8 +45,10 @@ internal object BrowserVideoDownloader {
                     "Extracting video · FFmpeg not found (separate streams may not merge)"
                 else "Extracting best available video and audio…")
 
-                process = ProcessBuilder(command).directory(outputDir).redirectErrorStream(true).start()
-                process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                val runningProcess = ProcessBuilder(command).directory(outputDir).redirectErrorStream(true).start()
+                process = runningProcess
+                activeProcess = runningProcess
+                runningProcess.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
                     lines.forEach { line ->
                         when {
                             line.startsWith("ROAR_PROGRESS:") ->
@@ -57,13 +62,14 @@ internal object BrowserVideoDownloader {
                         }
                     }
                 }
-                val exit = process.waitFor()
+                val exit = runningProcess.waitFor()
                 onStatus(if (exit == 0) "Video download completed · ${outputDir.absolutePath}"
                     else "Video download failed (yt-dlp exit $exit). Check site access, cookies or extractor support.")
             } catch (error: Throwable) {
                 onStatus("Video download failed: ${error.message ?: error.javaClass.simpleName}")
             } finally {
                 process?.destroy()
+                if (activeProcess === process) activeProcess = null
             }
         }
     }
@@ -111,8 +117,8 @@ internal object BrowserVideoDownloader {
     }
 
     private fun findExecutable(name: String): File? =
-        System.getenv("PATH").orEmpty().split(File.pathSeparator).asSequence()
-            .map { File(it, if (isWindows()) "$name.exe" else name) }
+        (System.getenv("PATH").orEmpty().split(File.pathSeparator) + listOf("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"))
+            .asSequence().map { File(it, if (isWindows()) "$name.exe" else name) }
             .firstOrNull { it.isFile && it.canExecute() }
 
     private fun isWindows() = System.getProperty("os.name").startsWith("Windows", true)
