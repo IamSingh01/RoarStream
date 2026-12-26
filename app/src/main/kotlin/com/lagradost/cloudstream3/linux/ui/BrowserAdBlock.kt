@@ -108,8 +108,8 @@ internal object BrowserAdBlock {
     }
 
     private fun parse(lines: List<String>, deny: MutableSet<String>, allow: MutableSet<String>) {
-        val hostLine = Regex("""^(?:0\\.0\\.0\\.0|127\\.0\\.0\\.1|::1)\\s+([^\\s#]+)""")
-        val networkRule = Regex("""^(@@)?\\|\\|([a-z0-9.-]+)\\^(?:\\$.*)?$""", RegexOption.IGNORE_CASE)
+        val hostLine = Regex("""^(?:0\.0\.0\.0|127\.0\.0\.1|::1)\s+([^\s#]+)""")
+        val networkRule = Regex("""^(@@)?\|\|([a-z0-9.-]+)\^(?:\$.*)?$""", RegexOption.IGNORE_CASE)
         lines.forEach { raw ->
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith("!") || line.startsWith("#")) return@forEach
