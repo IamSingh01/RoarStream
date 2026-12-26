@@ -122,6 +122,12 @@ internal object BrowserAdBlock {
 
     // A conservative registrable-domain approximation; exact PSL matching is not
     // needed for blocking most trackers, but avoids treating subdomains as third-party.
+    fun isThirdPartyRequest(requestUrl: String, initiatorUrl: String): Boolean {
+        val requestHost = host(requestUrl) ?: return false
+        val initiatorHost = host(initiatorUrl) ?: return false
+        return isThirdParty(requestHost, initiatorHost)
+    }
+
     private fun isThirdParty(requestHost: String, initiatorHost: String?): Boolean {
         if (initiatorHost == null) return true
         return registrable(requestHost) != registrable(initiatorHost)
