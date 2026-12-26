@@ -177,7 +177,7 @@ class BrowserPage(
                 }
                 val requestUrl = request.getURL()
                 if (!BrowserAdBlock.shouldBlock(requestUrl, requestInitiator.orEmpty(), resourceType)) {
-                    if (resourceType == "media" || Regex("""\\.(m3u8|mpd|mp4|m4v|webm|mov)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(requestUrl)) {
+                    if (Regex("""\.(m3u8|mpd|mp4|m4v|webm|mov)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(requestUrl)) {
                         mediaCandidates.remove(requestUrl)
                         mediaCandidates.addLast(requestUrl)
                         while (mediaCandidates.size > 30) mediaCandidates.pollFirst()
