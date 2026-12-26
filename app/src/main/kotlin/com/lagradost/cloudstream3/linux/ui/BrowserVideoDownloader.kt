@@ -5,6 +5,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -86,7 +87,10 @@ internal object BrowserVideoDownloader {
         val toolsDir = File(System.getProperty("user.home"), ".roarstream/tools").apply { mkdirs() }
         val executableName = if (isWindows()) "yt-dlp.exe" else "yt-dlp"
         val target = File(toolsDir, executableName)
-        if (target.isFile && target.length() > 1_000_000L) return target
+        if (target.isFile && target.length() > 1_000_000L) {
+            makeExecutable(target)
+            return target
+        }
 
         val asset = when {
             isWindows() && isArm64() -> "yt-dlp_arm64.exe"
@@ -108,6 +112,24 @@ internal object BrowserVideoDownloader {
             connection.disconnect()
         }
         check(temporary.isFile && temporary.length() > 1_000_000L) { "The official yt-dlp executable download was incomplete." }
+        val checksumsConnection = URL("https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-512SUMS")
+            .openConnection() as HttpURLConnection
+        checksumsConnection.connectTimeout = 15_000
+        checksumsConnection.readTimeout = 30_000
+        val expectedHash = try {
+            checksumsConnection.getInputStream().bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.map { it.trim().split(Regex("\\s+"), limit = 2) }
+                    .firstOrNull { it.size == 2 && it[1].trimStart('*') == asset }?.first
+            }
+        } finally {
+            checksumsConnection.disconnect()
+        }
+        check(!expectedHash.isNullOrBlank()) { "The official yt-dlp release checksum was not found for $asset." }
+        val actualHash = MessageDigest.getInstance("SHA-512").digest(temporary.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        check(actualHash.equals(expectedHash, ignoreCase = true)) {
+            "The yt-dlp download failed SHA-512 verification."
+        }
         Files.move(temporary.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         makeExecutable(target)
         return target
