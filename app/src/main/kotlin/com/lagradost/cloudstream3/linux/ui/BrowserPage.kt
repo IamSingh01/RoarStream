@@ -161,7 +161,18 @@ class BrowserPage(
                 disableDefaultHandling: org.cef.misc.BoolRef,
             ): org.cef.handler.CefResourceRequestHandler? {
                 if (isNavigation && frame?.isMain == true && requestInitiator.isNullOrBlank()) return null
-                if (!BrowserAdBlock.shouldBlock(request.getURL(), requestInitiator.orEmpty())) return null
+                val resourceType = when (request.getResourceType().name) {
+                    "RT_SCRIPT" -> "script"
+                    "RT_IMAGE", "RT_FAVICON" -> "image"
+                    "RT_STYLESHEET" -> "stylesheet"
+                    "RT_OBJECT", "RT_PLUGIN_RESOURCE" -> "object"
+                    "RT_XHR", "RT_SERVICE_WORKER", "RT_SHARED_WORKER", "RT_WORKER" -> "xmlhttprequest"
+                    "RT_SUB_FRAME" -> "subdocument"
+                    "RT_MEDIA" -> "media"
+                    "RT_FONT_RESOURCE" -> "font"
+                    else -> "other"
+                }
+                if (!BrowserAdBlock.shouldBlock(request.getURL(), requestInitiator.orEmpty(), resourceType)) return null
                 return object : CefResourceRequestHandlerAdapter() {
                     override fun onBeforeResourceLoad(
                         browser: CefBrowser,
