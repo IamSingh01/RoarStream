@@ -162,7 +162,7 @@ val packageWindows by tasks.registering(Exec::class) {
             addAll(listOf("--add-launcher", "roarstream-cli=" + rootProject.file("packaging/windows/cli-launcher.properties").path))
             addAll(listOf("--jlink-options", "--strip-debug --no-man-pages --no-header-files --strip-native-commands"))
             addAll(listOf("--add-modules", listOf(
-                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
+                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.web",
                 "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
                 "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
             ).joinToString(",")))
@@ -191,7 +191,7 @@ val packageMac by tasks.registering(Exec::class) {
     val runtime = layout.buildDirectory.dir("jpackage-mac-runtime")
     val javaHome = File(System.getProperty("java.home"))
     val runtimeModules = listOf(
-        "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
+        "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.web",
         "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
         "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
     )
