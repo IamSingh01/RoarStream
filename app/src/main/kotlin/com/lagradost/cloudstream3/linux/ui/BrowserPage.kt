@@ -140,7 +140,7 @@ class BrowserPage(
                         } else {
                             browserSurface.content = panel
                             navigate(initialUrl)
-                            status.text = "Ad and tracker blocking active · ${BrowserAdBlock.ruleCount()} domains"
+                            status.text = "Ad and tracker filtering active · ${BrowserAdBlock.ruleCount()} rules"
                         }
                     }
                 }.onFailure { failure ->
