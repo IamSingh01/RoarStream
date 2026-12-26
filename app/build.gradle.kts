@@ -59,21 +59,30 @@ application {
     applicationName = "RoarStream"
     // Boot starts MainKt, with an installed update patch when there is one (Boot.java).
     mainClass.set("com.lagradost.cloudstream3.linux.Boot")
-    applicationDefaultJvmArgs = listOf(
-        // Plugin bytecode comes from dex2jar and may reference Android classes we only stub.
-        "-XX:+UnlockDiagnosticVMOptions",
-        "-XX:-BytecodeVerificationRemote",
-        "--enable-native-access=ALL-UNNAMED",
-        // JCEF requires these desktop internals on macOS and exports for off-screen rendering.
-        "--add-opens=java.desktop/sun.awt=ALL-UNNAMED",
-        "--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED",
-        "--add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED",
-        "--add-exports=java.base/java.lang=ALL-UNNAMED",
-        "--add-exports=java.desktop/sun.awt=ALL-UNNAMED",
-        "--add-exports=java.desktop/sun.java2d=ALL-UNNAMED",
-        "-Dstdout.encoding=UTF-8",
-        "-Dstderr.encoding=UTF-8",
-    )
+    applicationDefaultJvmArgs = buildList {
+        addAll(listOf(
+            // Plugin bytecode comes from dex2jar and may reference Android classes we only stub.
+            "-XX:+UnlockDiagnosticVMOptions",
+            "-XX:-BytecodeVerificationRemote",
+            "--enable-native-access=ALL-UNNAMED",
+        ))
+        if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
+            // JCEF's macOS app handler and off-screen AWT rendering require these opens.
+            addAll(listOf(
+                "--add-opens=java.desktop/sun.awt=ALL-UNNAMED",
+                "--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED",
+                "--add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED",
+            ))
+        }
+        // JCEF's off-screen renderer uses these desktop internals on all platforms.
+        addAll(listOf(
+            "--add-exports=java.base/java.lang=ALL-UNNAMED",
+            "--add-exports=java.desktop/sun.awt=ALL-UNNAMED",
+            "--add-exports=java.desktop/sun.java2d=ALL-UNNAMED",
+            "-Dstdout.encoding=UTF-8",
+            "-Dstderr.encoding=UTF-8",
+        ))
+    }
 }
 
 tasks.test {
