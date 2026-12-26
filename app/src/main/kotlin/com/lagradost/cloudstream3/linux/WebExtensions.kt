@@ -173,6 +173,16 @@ object WebExtensions {
     internal fun isCustomProvider(providerName: String): Boolean =
         sites().any { it.dropdownName.equals(providerName, ignoreCase = true) || it.name.equals(providerName, ignoreCase = true) }
 
+    /** Match a custom website by host, not exact URL text (slashes, ports and paths may differ). */
+    internal fun isCustomSiteUrl(value: String): Boolean {
+        val candidateHost = runCatching { URI(value).host?.lowercase()?.removePrefix("www.") }.getOrNull()
+            ?: return false
+        return sites().any { site ->
+            runCatching { URI(site.url).host?.lowercase()?.removePrefix("www.") == candidateHost }
+                .getOrDefault(false)
+        }
+    }
+
     /**
      * Provider names can be wrapped or rewritten by the source pipeline. Identify a manual
      * webpage by its saved site host too, using both the media URL and its Referer.
