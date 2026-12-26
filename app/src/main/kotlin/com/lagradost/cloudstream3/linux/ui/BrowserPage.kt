@@ -99,7 +99,21 @@ class BrowserPage(
             styleClass += "browser-status"
         }
 
-        CefRuntime.start().whenComplete { cef, error ->
+        CefRuntime.start { state, percent ->
+            Platform.runLater {
+                progress.isVisible = state != EnumProgress.INITIALIZED
+                progress.progress = if (percent >= 0f) percent / 100.0 else -1.0
+                status.text = when (state) {
+                    EnumProgress.LOCATING -> "Checking the Chromium runtime…"
+                    EnumProgress.DOWNLOADING -> "Downloading Chromium runtime (first launch, about 100 MB)…"
+                    EnumProgress.EXTRACTING -> "Installing Chromium runtime…"
+                    EnumProgress.INSTALL -> "Preparing Chromium for this Mac…"
+                    EnumProgress.INITIALIZING -> "Starting Chromium…"
+                    EnumProgress.INITIALIZED -> "Chromium ready"
+                    else -> "Preparing in-app browser…"
+                }
+            }
+        }.whenComplete { cef, error ->
             if (disposed) return@whenComplete
             if (error != null || cef == null) {
                 Platform.runLater {
@@ -239,6 +253,7 @@ class BrowserPage(
                 val destination = uniqueDownloadFile(safeName)
                 Platform.runLater { status.text = "Downloading $safeName…" }
                 callback.Continue(destination.absolutePath, false)
+                return true
             }
 
             override fun onDownloadUpdated(
@@ -465,7 +480,7 @@ private object CefRuntime {
     @Volatile private var instance: CefApp? = null
     @Volatile private var startup: CompletableFuture<CefApp>? = null
 
-    fun start(): CompletableFuture<CefApp> {
+    fun start(onProgress: (EnumProgress, Float) -> Unit): CompletableFuture<CefApp> {
         instance?.let { return CompletableFuture.completedFuture(it) }
         synchronized(this) {
             instance?.let { return CompletableFuture.completedFuture(it) }
@@ -477,19 +492,7 @@ private object CefRuntime {
                 builder.getCefSettings().cache_path = File(AppDirs.data, "jcef-profile").absolutePath
                 builder.setProgressHandler(object : IProgressHandler {
                     override fun handleProgress(state: EnumProgress, percent: Float) {
-                        Platform.runLater {
-                            progress.isVisible = state != EnumProgress.INITIALIZED
-                            progress.progress = if (percent >= 0f) percent / 100.0 else -1.0
-                            status.text = when (state) {
-                                EnumProgress.LOCATING -> "Checking the Chromium runtime…"
-                                EnumProgress.DOWNLOADING -> "Downloading Chromium runtime (first launch, about 100 MB)…"
-                                EnumProgress.EXTRACTING -> "Installing Chromium runtime…"
-                                EnumProgress.INSTALL -> "Preparing Chromium for this Mac…"
-                                EnumProgress.INITIALIZING -> "Starting Chromium…"
-                                EnumProgress.INITIALIZED -> "Chromium ready"
-                                else -> "Preparing in-app browser…"
-                            }
-                        }
+                        onProgress(state, percent)
                     }
                 })
                 builder.setAppHandler(object : MavenCefAppHandlerAdapter() {})
