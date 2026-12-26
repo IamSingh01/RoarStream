@@ -18,8 +18,9 @@ import java.net.URI
 /**
  * Persistent in-app website fallback for custom webpage extensions.
  *
- * The WebEngine profile keeps cookies and local storage between visits, allowing
- * the site's own preferences (including catalogue filters) to remain active.
+ * The WebEngine profile keeps cookies and local storage between visits, so preferences
+ * configured in this in-app browser remain available when the same site is opened again.
+ * This browser profile is separate from the native HTTP catalogue reader.
  */
 class BrowserPage(
     private val initialUrl: String,
