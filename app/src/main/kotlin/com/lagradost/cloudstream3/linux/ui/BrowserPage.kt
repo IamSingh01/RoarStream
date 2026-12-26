@@ -115,7 +115,7 @@ class BrowserPage(
                     val cefBrowser = cefClient.createBrowser("about:blank", true, true)
                     browser = cefBrowser
                     val panel = JPanel(BorderLayout()).apply {
-                        add(cefBrowser.uiComponent, BorderLayout.CENTER)
+                        add(cefBrowser.getUIComponent(), BorderLayout.CENTER)
                     }
                     Platform.runLater {
                         if (disposed) {
@@ -147,7 +147,7 @@ class BrowserPage(
                 disableDefaultHandling: org.cef.misc.BoolRef,
             ): org.cef.handler.CefResourceRequestHandler? {
                 if (isNavigation && frame?.isMain == true && requestInitiator.isNullOrBlank()) return null
-                if (!BrowserAdBlock.shouldBlock(request.url, requestInitiator.orEmpty())) return null
+                if (!BrowserAdBlock.shouldBlock(request.getURL(), requestInitiator.orEmpty())) return null
                 return object : CefResourceRequestHandlerAdapter() {
                     override fun onBeforeResourceLoad(
                         browser: CefBrowser,
@@ -337,7 +337,7 @@ class BrowserPage(
                 } catch (e) {}
             })();
         """.trimIndent()
-        runCatching { cefBrowser.executeJavaScript(script, cefBrowser.url, 0) }
+        runCatching { cefBrowser.executeJavaScript(script, cefBrowser.getURL(), 0) }
     }
 
     private fun requestVideoDownload() {
@@ -370,7 +370,7 @@ class BrowserPage(
                 });
             })();
         """.trimIndent()
-        onBrowser { it.executeJavaScript(script, it.url, 0) }
+        onBrowser { it.executeJavaScript(script, it.getURL(), 0) }
         status.text = "Looking for a downloadable video…"
     }
 
