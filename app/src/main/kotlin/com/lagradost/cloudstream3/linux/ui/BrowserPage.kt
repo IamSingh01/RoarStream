@@ -83,6 +83,7 @@ class BrowserPage(
             address,
             browserButton("Go") { navigate(address.text) },
             browserButton("Download video") { requestVideoDownload() },
+            browserButton("Cancel download") { BrowserVideoDownloader.cancel(); status.text = "Cancelling video download…" },
             browserButton("Downloads") { openDownloads() },
             progress,
         ).apply {
