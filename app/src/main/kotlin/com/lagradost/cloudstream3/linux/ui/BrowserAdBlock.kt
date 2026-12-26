@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Supports host lists, ABP URL patterns/wildcards/separators, allow rules,
  * resource-type options, third-party rules and domain include/exclude options.
  * Unsupported/unknown options are ignored rather than turning a filter into a
- * false-positive block. Cosmetic selectors are handled by Chromium separately.
+ * false-positive block. Unsupported-option rules are skipped; standard cosmetic selectors are applied in Chromium.
  */
 internal object BrowserAdBlock {
     private data class CosmeticRule(val domains: Set<String>, val excludedDomains: Set<String>, val selector: String, val exception: Boolean)
