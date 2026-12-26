@@ -173,14 +173,18 @@ class LoadingScreen(
         }
         if (sources.finished && n == 0) {
             armed = false
-            actions.children.setAll(
-                button("Open website", Icons.OPEN, "btn-primary") {
+            val websiteFallback = com.lagradost.cloudstream3.linux.WebExtensions.sites()
+                .any { it.url.equals(api.mainUrl, ignoreCase = true) }
+            actions.children.setAll(*buildList<Node> {
+                if (websiteFallback) add(button("Open website", Icons.OPEN, "btn-primary") {
                     Nav.window.closeOverlay()
                     Nav.window.push(BrowserPage(response.url, response.name))
-                },
-                button("Retry", Icons.REFRESH, "btn-ghost") { sweep.play(); bar.setMinSize(220.0, 4.0); sources.start() },
-                button("Close", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() },
-            )
+                })
+                add(button("Retry", Icons.REFRESH, if (websiteFallback) "btn-ghost" else "btn-primary") {
+                    sweep.play(); bar.setMinSize(220.0, 4.0); sources.start()
+                })
+                add(button("Close", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() })
+            }.toTypedArray())
             return
         }
         if (!armed) return
