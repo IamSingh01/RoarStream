@@ -11,6 +11,7 @@ import com.lagradost.cloudstream3.linux.Library
 import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.PluginData
 import com.lagradost.cloudstream3.linux.Settings
+import com.lagradost.cloudstream3.linux.WebExtensions
 import javafx.animation.AnimationTimer
 import javafx.animation.TranslateTransition
 import javafx.geometry.Pos
