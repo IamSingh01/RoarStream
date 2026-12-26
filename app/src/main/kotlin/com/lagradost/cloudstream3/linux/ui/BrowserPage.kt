@@ -41,6 +41,7 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentLinkedDeque
 import javax.swing.JPanel
 import javax.swing.SwingUtilities
 
@@ -64,6 +65,7 @@ class BrowserPage(
     private val progress = ProgressIndicator()
     private val browserSurface = SwingNode()
     private val downloadDir = File(Os.downloadsDir(), "RoarStream").apply { mkdirs() }
+    private val mediaCandidates = ConcurrentLinkedDeque<String>()
     @Volatile private var browser: CefBrowser? = null
     @Volatile private var client: CefClient? = null
     @Volatile private var messageRouter: CefMessageRouter? = null
@@ -173,7 +175,15 @@ class BrowserPage(
                     "RT_FONT_RESOURCE" -> "font"
                     else -> "other"
                 }
-                if (!BrowserAdBlock.shouldBlock(request.getURL(), requestInitiator.orEmpty(), resourceType)) return null
+                val requestUrl = request.getURL()
+                if (!BrowserAdBlock.shouldBlock(requestUrl, requestInitiator.orEmpty(), resourceType)) {
+                    if (resourceType == "media" || Regex("""\\.(m3u8|mpd|mp4|m4v|webm|mov)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(requestUrl)) {
+                        mediaCandidates.remove(requestUrl)
+                        mediaCandidates.addLast(requestUrl)
+                        while (mediaCandidates.size > 30) mediaCandidates.pollFirst()
+                    }
+                    return null
+                }
                 return object : CefResourceRequestHandlerAdapter() {
                     override fun onBeforeResourceLoad(
                         browser: CefBrowser,
@@ -388,9 +398,13 @@ class BrowserPage(
                 Platform.runLater { status.text = "Open a website before starting a video download." }
                 return@onBrowser
             }
+            // Prefer a manifest/media URL observed in Chromium's real network requests;
+            // otherwise let yt-dlp extract the stream from the current page.
+            val mediaUrl = mediaCandidates.lastOrNull() ?: pageUrl
             Platform.runLater { status.text = "Preparing video extractor…" }
             BrowserVideoDownloader.download(
-                pageUrl = pageUrl,
+                pageUrl = mediaUrl,
+                referer = pageUrl,
                 profileDir = File(AppDirs.data, "jcef-profile"),
                 outputDir = downloadDir,
             ) { message ->
