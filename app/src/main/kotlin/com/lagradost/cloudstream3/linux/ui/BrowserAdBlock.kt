@@ -9,29 +9,52 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Request-level ad and tracker blocking for the embedded Chromium browser.
+ * ABP-style network filtering for the embedded Chromium browser.
  *
- * EasyList/EasyPrivacy domain rules and the StevenBlack hosts list are cached locally.
- * This intentionally evaluates host rules only; cosmetic filters are applied separately
- * inside Chromium. Site-specific exceptions can be added without disabling the blocker.
+ * Supports host lists, ABP URL patterns/wildcards/separators, allow rules,
+ * resource-type options, third-party rules and domain include/exclude options.
+ * Unsupported/unknown options are ignored rather than turning a filter into a
+ * false-positive block. Cosmetic selectors are handled by Chromium separately.
  */
 internal object BrowserAdBlock {
+    private data class Rule(
+        val pattern: Regex,
+        val exception: Boolean,
+        val types: Set<String>,
+        val excludedTypes: Set<String>,
+        val thirdParty: Boolean?,
+        val includedDomains: Set<String>,
+        val excludedDomains: Set<String>,
+        val matchCase: Boolean,
+    ) {
+        fun matches(url: String, requestHost: String, initiatorHost: String?, resourceType: String): Boolean {
+            if (types.isNotEmpty() && resourceType !in types) return false
+            if (resourceType in excludedTypes) return false
+            if (thirdParty != null && (isThirdParty(requestHost, initiatorHost) != thirdParty)) return false
+            if (includedDomains.isNotEmpty() &&
+                (initiatorHost == null || includedDomains.none { domainMatches(initiatorHost, it) })) return false
+            if (excludedDomains.any { initiatorHost != null && domainMatches(initiatorHost, it) }) return false
+            return pattern.containsMatchIn(url)
+        }
+    }
+
     private val worker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "browser-adblock-updater").apply { isDaemon = true }
     }
     private val cacheDir get() = File(AppDirs.data, "browser-adblock").apply { mkdirs() }
-    private val blocked = AtomicReference(
-        setOf(
-            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-            "adservice.google.com", "adnxs.com", "taboola.com", "outbrain.com",
-            "popads.net", "popcash.net", "exoclick.com", "trafficjunky.net",
-            "scorecardresearch.com", "quantserve.com", "adform.net", "adsrvr.org",
-            "rubiconproject.com", "openx.net", "pubmatic.com", "criteo.com",
-            "zedo.com", "lijit.com", "sharethrough.com", "smartadserver.com",
-            "teads.tv", "adsterra.com", "propellerads.com"
-        )
+    private val builtInDomains = setOf(
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "adservice.google.com", "adnxs.com", "taboola.com", "outbrain.com",
+        "popads.net", "popcash.net", "exoclick.com", "trafficjunky.net",
+        "scorecardresearch.com", "quantserve.com", "adform.net", "adsrvr.org",
+        "rubiconproject.com", "openx.net", "pubmatic.com", "criteo.com",
+        "zedo.com", "lijit.com", "sharethrough.com", "smartadserver.com",
+        "teads.tv", "adsterra.com", "propellerads.com"
     )
-    private val allowed = AtomicReference(emptySet<String>())
+    private val blockedDomains = AtomicReference(builtInDomains)
+    private val allowedDomains = AtomicReference(emptySet<String>())
+    private val networkRules = AtomicReference<List<Rule>>(emptyList())
+    private val exceptionRules = AtomicReference<List<Rule>>(emptyList())
 
     private val sources = listOf(
         "https://big.oisd.nl/domainswild" to "oisd-big.txt",
@@ -45,19 +68,26 @@ internal object BrowserAdBlock {
         refresh()
     }
 
-    fun ruleCount(): Int = blocked.get().size
+    fun ruleCount(): Int = blockedDomains.get().size + networkRules.get().size
 
-    fun shouldBlock(resourceUrl: String, initiatorUrl: String): Boolean {
-        val domain = host(resourceUrl) ?: return false
-        val initiator = host(initiatorUrl)
-        if (initiator != null && domain == initiator) {
-            return false
-        }
-        if (matches(domain, allowed.get())) return false
-        return matches(domain, blocked.get())
+    /**
+     * resourceType should be one of script, image, stylesheet, object,
+     * xmlhttprequest, subdocument, media, font, websocket or other.
+     */
+    fun shouldBlock(resourceUrl: String, initiatorUrl: String, resourceType: String = "other"): Boolean {
+        val requestHost = host(resourceUrl) ?: return false
+        val initiatorHost = host(initiatorUrl)
+        val type = resourceType.lowercase()
+        val isDomainBlocked = matchesDomain(requestHost, blockedDomains.get()) &&
+            !matchesDomain(requestHost, allowedDomains.get())
+        val url = resourceUrl
+        val exceptions = exceptionRules.get()
+        if (exceptions.any { it.matches(url, requestHost, initiatorHost, type) }) return false
+        if (isDomainBlocked) return true
+        return networkRules.get().any { it.matches(url, requestHost, initiatorHost, type) }
     }
 
-    private fun matches(host: String, rules: Set<String>): Boolean {
+    private fun matchesDomain(host: String, rules: Set<String>): Boolean {
         var current = host
         while (current.isNotBlank()) {
             if (current in rules) return true
@@ -72,62 +102,172 @@ internal object BrowserAdBlock {
         runCatching { URI(value).host?.lowercase()?.trimEnd('.') }.getOrNull()
             ?.takeIf { it.isNotBlank() }
 
+    private fun domainMatches(host: String, domain: String): Boolean =
+        host == domain || host.endsWith(".$domain")
+
+    // A conservative registrable-domain approximation; exact PSL matching is not
+    // needed for blocking most trackers, but avoids treating subdomains as third-party.
+    private fun isThirdParty(requestHost: String, initiatorHost: String?): Boolean {
+        if (initiatorHost == null) return true
+        return registrable(requestHost) != registrable(initiatorHost)
+    }
+
+    private fun registrable(host: String): String {
+        val labels = host.split('.')
+        return if (labels.size <= 2) host else labels.takeLast(2).joinToString(".")
+    }
+
     private fun loadCached() {
-        val deny = linkedSetOf<String>()
-        val allow = linkedSetOf<String>()
+        val domains = linkedSetOf<String>()
+        val allowed = linkedSetOf<String>()
+        val rules = linkedMapOf<String, Rule>()
+        val exceptions = linkedMapOf<String, Rule>()
         sources.forEach { (_, fileName) ->
-            File(cacheDir, fileName).takeIf { it.isFile }?.let { parse(it.readLines(), deny, allow) }
+            File(cacheDir, fileName).takeIf { it.isFile }?.let {
+                parse(it.readLines(), domains, allowed, rules, exceptions)
+            }
         }
-        if (deny.isNotEmpty()) blocked.set(blocked.get() + deny)
-        if (allow.isNotEmpty()) allowed.set(allow)
+        blockedDomains.set(builtInDomains + domains)
+        allowedDomains.set(allowed)
+        networkRules.set(rules.values.toList())
+        exceptionRules.set(exceptions.values.toList())
     }
 
     private fun refresh() {
         worker.execute {
-            val deny = linkedSetOf<String>()
-            val allow = linkedSetOf<String>()
+            val domains = linkedSetOf<String>()
+            val allowed = linkedSetOf<String>()
+            val rules = linkedMapOf<String, Rule>()
+            val exceptions = linkedMapOf<String, Rule>()
             sources.forEach { (source, fileName) ->
                 runCatching {
                     val connection = URL(source).openConnection() as HttpURLConnection
                     connection.connectTimeout = 7_000
-                    connection.readTimeout = 12_000
-                    connection.setRequestProperty("User-Agent", "RoarStream-AdBlock/1.0")
+                    connection.readTimeout = 20_000
+                    connection.setRequestProperty("User-Agent", "RoarStream-AdBlock/2.0")
                     connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
                         val lines = reader.readLines()
                         if (lines.isNotEmpty()) {
                             File(cacheDir, fileName).writeText(lines.joinToString("\n"))
-                            parse(lines, deny, allow)
+                            parse(lines, domains, allowed, rules, exceptions)
                         }
                     }
                     connection.disconnect()
-                }
+                }.onFailure { System.err.println("W/browser-adblock: couldn't refresh $source: ${it.message}") }
             }
-            if (deny.isNotEmpty()) blocked.set(blocked.get() + deny)
-            if (allow.isNotEmpty()) allowed.set(allow)
-            System.err.println("I/browser-adblock: loaded ${blocked.get().size} blocked domains and ${allowed.get().size} exceptions")
+            if (domains.isNotEmpty() || rules.isNotEmpty() || exceptions.isNotEmpty()) {
+                blockedDomains.set(builtInDomains + domains)
+                allowedDomains.set(allowed)
+                networkRules.set(rules.values.toList())
+                exceptionRules.set(exceptions.values.toList())
+                System.err.println("I/browser-adblock: loaded ${ruleCount()} network/domain rules and ${allowed.size} domain exceptions")
+            }
         }
     }
 
-    private fun parse(lines: List<String>, deny: MutableSet<String>, allow: MutableSet<String>) {
-        val hostLine = Regex("""^(?:0\.0\.0\.0|127\.0\.0\.1|::1)\s+([^\s#]+)""")
-        val networkRule = Regex("""^(@@)?\|\|([a-z0-9.-]+)\^(?:\$.*)?$""", RegexOption.IGNORE_CASE)
-        val plainDomain = Regex("""^(?:\*\.)?([a-z0-9.-]+)$""", RegexOption.IGNORE_CASE)
+    private fun parse(
+        lines: List<String>,
+        domains: MutableSet<String>,
+        allowed: MutableSet<String>,
+        rules: MutableMap<String, Rule>,
+        exceptions: MutableMap<String, Rule>,
+    ) {
+        val hostsLine = Regex("""^(?:0\.0\.0\.0|127\.0\.0\.1|::1)\s+([^\s#]+)""")
         lines.forEach { raw ->
             val line = raw.trim()
-            if (line.isEmpty() || line.startsWith("!") || line.startsWith("#")) return@forEach
-            val hosts = hostLine.find(line)?.groupValues?.getOrNull(1)
-            if (hosts != null && hosts.contains('.') && hosts != "localhost") {
-                deny += hosts.lowercase()
+            if (line.isEmpty() || line.startsWith("!") || line.startsWith("#") ||
+                line.startsWith("[") || line.startsWith("@@?")) return@forEach
+
+            val mappedHost = hostsLine.find(line)?.groupValues?.getOrNull(1)
+            if (mappedHost != null && mappedHost.contains('.') && mappedHost != "localhost") {
+                domains += mappedHost.lowercase()
                 return@forEach
             }
-            val rule = networkRule.matchEntire(line)
-            val domain = rule?.groupValues?.getOrNull(2)
-                ?: plainDomain.matchEntire(line)?.groupValues?.getOrNull(1)
-                ?: return@forEach
-            val normalized = domain.lowercase().trim('.')
-            if (normalized.isBlank() || !normalized.contains('.') ||
-                normalized.any { !(it.isLetterOrDigit() || it == '.' || it == '-') }) return@forEach
-            if (rule?.groupValues?.getOrNull(1) == "@@") allow += normalized else deny += normalized
+
+            // OISD domainswild format and plain hosts allow-list input.
+            if (!line.contains('/') && !line.contains('$') && !line.contains('*') &&
+                !line.contains('^') && !line.startsWith("@@")) {
+                val plain = line.removePrefix("||").removePrefix("*.").trim('.').lowercase()
+                if (plain.matches(Regex("""[a-z0-9.-]+""")) && plain.contains('.')) {
+                    domains += plain
+                    return@forEach
+                }
+            }
+
+            val parsed = parseNetworkRule(line) ?: return@forEach
+            val key = line
+            if (parsed.exception) exceptions[key] = parsed else rules[key] = parsed
         }
+    }
+
+    private fun parseNetworkRule(line: String): Rule? {
+        val exception = line.startsWith("@@")
+        var body = if (exception) line.removePrefix("@@") else line
+        val optionIndex = body.lastIndexOf('$')
+        val optionText = if (optionIndex >= 0) body.substring(optionIndex + 1) else ""
+        if (optionIndex >= 0) body = body.substring(0, optionIndex)
+        if (body.isBlank() || body.startsWith("!") || body.startsWith("#")) return null
+
+        val types = linkedSetOf<String>()
+        val excludedTypes = linkedSetOf<String>()
+        var thirdParty: Boolean? = null
+        val includedDomains = linkedSetOf<String>()
+        val excludedDomains = linkedSetOf<String>()
+        var matchCase = false
+        val supportedTypes = setOf(
+            "script", "image", "stylesheet", "object", "xmlhttprequest",
+            "subdocument", "media", "font", "websocket", "other"
+        )
+        optionText.split(',').filter { it.isNotBlank() }.forEach { rawOption ->
+            val option = rawOption.trim()
+            when {
+                option.equals("third-party", true) -> thirdParty = true
+                option.equals("~third-party", true) -> thirdParty = false
+                option.equals("match-case", true) -> matchCase = true
+                option.startsWith("domain=", true) -> option.substringAfter('=').split('|').forEach {
+                    val value = it.trim().lowercase()
+                    if (value.startsWith('~')) excludedDomains += value.drop(1) else if (value.isNotBlank()) includedDomains += value
+                }
+                option.startsWith("~") && option.drop(1).lowercase() in supportedTypes ->
+                    excludedTypes += option.drop(1).lowercase()
+                option.lowercase() in supportedTypes -> types += option.lowercase()
+                // Unknown options are ignored, as ABP-compatible engines do for options
+                // outside this deliberately implemented subset.
+            }
+        }
+        val regex = compilePattern(body, matchCase) ?: return null
+        return Rule(regex, exception, types, excludedTypes, thirdParty, includedDomains, excludedDomains, matchCase)
+    }
+
+    private fun compilePattern(pattern: String, matchCase: Boolean): Regex? {
+        val out = StringBuilder()
+        var i = 0
+        while (i < pattern.length) {
+            when {
+                pattern.startsWith("||", i) -> {
+                    out.append("^(?:https?:)?//(?:[^/]+\\.)?")
+                    i += 2
+                }
+                pattern[i] == '|' -> {
+                    out.append(if (i == 0) "^" else "$")
+                    i++
+                }
+                pattern[i] == '*' -> {
+                    out.append(".*")
+                    i++
+                }
+                pattern[i] == '^' -> {
+                    out.append("(?:[^a-zA-Z0-9_.%-]|$)")
+                    i++
+                }
+                else -> {
+                    out.append(Regex.escape(pattern[i].toString()))
+                    i++
+                }
+            }
+        }
+        return runCatching {
+            Regex(out.toString(), if (matchCase) emptySet() else setOf(RegexOption.IGNORE_CASE))
+        }.getOrNull()
     }
 }
