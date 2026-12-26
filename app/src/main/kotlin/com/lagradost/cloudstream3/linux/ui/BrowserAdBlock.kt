@@ -27,7 +27,7 @@ internal object BrowserAdBlock {
             "popads.net", "popcash.net", "exoclick.com", "trafficjunky.net",
             "scorecardresearch.com", "quantserve.com", "adform.net", "adsrvr.org",
             "rubiconproject.com", "openx.net", "pubmatic.com", "criteo.com",
-            "zedo.com", " lijit.com".trim(), "sharethrough.com", "smartadserver.com",
+            "zedo.com", "lijit.com", "sharethrough.com", "smartadserver.com",
             "teads.tv", "adsterra.com", "propellerads.com"
         )
     )
