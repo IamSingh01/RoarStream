@@ -105,9 +105,9 @@ class BrowserPage(
                 progress.isVisible = state != EnumProgress.INITIALIZED
                 progress.progress = if (percent >= 0f) percent / 100.0 else -1.0
                 status.text = when (state) {
-                    EnumProgress.LOCATING -> "Checking the Chromium runtime…"
-                    EnumProgress.DOWNLOADING -> "Downloading Chromium runtime (first launch, about 100 MB)…"
-                    EnumProgress.EXTRACTING -> "Installing Chromium runtime…"
+                    EnumProgress.LOCATING -> "Checking the bundled Chromium runtime…"
+                    EnumProgress.DOWNLOADING -> "Downloading Chromium runtime (bundled copy unavailable)…"
+                    EnumProgress.EXTRACTING -> "Installing bundled Chromium runtime (first launch only)…"
                     EnumProgress.INSTALL -> "Preparing Chromium for this Mac…"
                     EnumProgress.INITIALIZING -> "Starting Chromium…"
                     EnumProgress.INITIALIZED -> "Chromium ready"
