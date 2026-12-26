@@ -307,6 +307,10 @@ internal object BrowserAdBlock {
     }
 
     private fun compilePattern(pattern: String, matchCase: Boolean): Regex? {
+        val options = if (matchCase) emptySet() else setOf(RegexOption.IGNORE_CASE)
+        if (pattern.length >= 2 && pattern.startsWith("/") && pattern.endsWith("/")) {
+            return runCatching { Regex(pattern.substring(1, pattern.length - 1), options) }.getOrNull()
+        }
         val out = StringBuilder()
         var i = 0
         while (i < pattern.length) {
@@ -334,7 +338,7 @@ internal object BrowserAdBlock {
             }
         }
         return runCatching {
-            Regex(out.toString(), if (matchCase) emptySet() else setOf(RegexOption.IGNORE_CASE))
+            Regex(out.toString(), options)
         }.getOrNull()
     }
 }
