@@ -245,7 +245,7 @@ class BrowserPage(
                 downloadItem: CefDownloadItem,
                 suggestedName: String,
                 callback: CefBeforeDownloadCallback,
-            ) {
+            ): Boolean {
                 val safeName = suggestedName
                     .replace(Regex("""[/\\\\:*?"<>|]"""), "_")
                     .trim()
