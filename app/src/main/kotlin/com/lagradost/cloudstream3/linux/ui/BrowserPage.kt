@@ -179,14 +179,14 @@ class BrowserPage(
                     else -> "other"
                 }
                 val requestUrl = request.getURL()
-                if (!BrowserAdBlock.shouldBlock(requestUrl, requestInitiator.orEmpty(), resourceType)) {
-                    if (Regex("""\.(m3u8|mpd|mp4|m4v|webm|mov)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(requestUrl)) {
-                        mediaCandidates.remove(requestUrl)
-                        mediaCandidates.addLast(requestUrl)
-                        while (mediaCandidates.size > 30) mediaCandidates.pollFirst()
-                    }
-                    return null
+                val blocked = BrowserAdBlock.shouldBlock(requestUrl, requestInitiator.orEmpty(), resourceType)
+                if (!blocked && Regex("""\.(m3u8|mpd|mp4|m4v|webm|mov)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(requestUrl)) {
+                    mediaCandidates.remove(requestUrl)
+                    mediaCandidates.addLast(requestUrl)
+                    while (mediaCandidates.size > 30) mediaCandidates.pollFirst()
                 }
+                // Return a handler for allowed requests too: its cookie filter is what
+                // enforces third-party cookie blocking at the network layer.
                 return object : CefResourceRequestHandlerAdapter() {
                     override fun getCookieAccessFilter(
                         browser: CefBrowser,
@@ -219,7 +219,7 @@ class BrowserPage(
                         browser: CefBrowser,
                         frame: CefFrame?,
                         request: org.cef.network.CefRequest,
-                    ): Boolean = true
+                    ): Boolean = blocked
                 }
             }
         })
