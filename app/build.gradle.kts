@@ -213,9 +213,18 @@ val packageMac by tasks.registering(Exec::class) {
             addAll(listOf("--output", runtimeDir.path))
             addAll(listOf("--strip-debug", "--no-man-pages", "--no-header-files", "--strip-native-commands"))
         }).inheritIO().start().waitFor()
-        check(jlinkResult == 0 && runtimeDir.resolve("lib/libjawt.dylib").isFile) {
-            "Could not create a complete macOS runtime (libjawt.dylib is missing)"
+        check(jlinkResult == 0) { "jlink failed while creating the macOS runtime" }
+        // Some JDK distributions keep libjawt in the full JDK but omit it from jlink output.
+        // Restore it from the same JDK so the packaged runtime remains self-contained.
+        val runtimeJawt = runtimeDir.resolve("lib/libjawt.dylib")
+        if (!runtimeJawt.isFile) {
+            val sourceJawt = javaHome.resolve("lib/libjawt.dylib")
+            check(sourceJawt.isFile) {
+                "The active JDK does not provide libjawt.dylib: $sourceJawt. Use a complete macOS JDK."
+            }
+            Files.copy(sourceJawt.toPath(), runtimeJawt.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
+        check(runtimeJawt.isFile) { "Could not create a complete macOS runtime (libjawt.dylib is missing)" }
         // jlink can omit the JDK's CA bundle (or fail to preserve a vendor-managed link).
         // Ship the build JDK's trust store inside the app runtime so HTTPS works without
         // depending on a separate Java installation on the user's Mac.
