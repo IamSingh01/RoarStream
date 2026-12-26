@@ -206,9 +206,18 @@ val packageMac by tasks.registering(Exec::class) {
         val runtimeDir = runtime.get().asFile.apply { deleteRecursively() }
         val jlink = javaHome.resolve("bin/jlink")
         check(jlink.isFile) { "jlink not found in the active JDK: $jlink" }
+        // JavaFX modules are supplied by the platform-specific OpenJFX dependencies,
+        // not by the JDK's jmods directory. Include those modular JARs for jlink resolution.
+        val javafxModuleJars = configurations.runtimeClasspath.get().files
+            .filter { it.name.startsWith("javafx-") && it.extension == "jar" }
+        check(javafxModuleJars.isNotEmpty()) {
+            "JavaFX runtime modules were not resolved for this macOS architecture"
+        }
+        val modulePath = (listOf(javaHome.resolve("jmods")) + javafxModuleJars)
+            .joinToString(File.pathSeparator) { it.absolutePath }
         val jlinkResult = ProcessBuilder(buildList {
             add(jlink.path)
-            addAll(listOf("--module-path", javaHome.resolve("jmods").path))
+            addAll(listOf("--module-path", modulePath))
             addAll(listOf("--add-modules", runtimeModules.joinToString(",")))
             addAll(listOf("--output", runtimeDir.path))
             addAll(listOf("--strip-debug", "--no-man-pages", "--no-header-files", "--strip-native-commands"))
