@@ -174,7 +174,11 @@ class LoadingScreen(
         if (sources.finished && n == 0) {
             armed = false
             actions.children.setAll(
-                button("Retry", Icons.REFRESH, "btn-primary") { sweep.play(); bar.setMinSize(220.0, 4.0); sources.start() },
+                button("Open website", Icons.OPEN, "btn-primary") {
+                    Nav.window.closeOverlay()
+                    Nav.window.push(BrowserPage(response.url, response.name))
+                },
+                button("Retry", Icons.REFRESH, "btn-ghost") { sweep.play(); bar.setMinSize(220.0, 4.0); sources.start() },
                 button("Close", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() },
             )
             return
