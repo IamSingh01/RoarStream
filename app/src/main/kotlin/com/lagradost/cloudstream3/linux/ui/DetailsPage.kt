@@ -32,7 +32,8 @@ class DetailsPage(
     private val posterHeaders: Map<String, String>?,
 ) : StackPane(), Disposable, Refreshable, GlitchNamed {
     override val glitchName get() = "Details: $name (${api.name})"
-    private val isCustomWebsite get() = com.lagradost.cloudstream3.linux.WebExtensions.isCustomSiteUrl(api.mainUrl)
+    private val isCustomWebsite get() = com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(api.name) ||
+        com.lagradost.cloudstream3.linux.WebExtensions.isCustomSiteUrl(api.mainUrl)
     private val backdropLayer = StackPane()
     private val content = VBox(22.0).apply { pad(16.0, 32.0, 36.0, 32.0) }
     private var response: LoadResponse? = null
