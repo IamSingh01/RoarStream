@@ -280,6 +280,7 @@ internal object BrowserAdBlock {
         val includedDomains = linkedSetOf<String>()
         val excludedDomains = linkedSetOf<String>()
         var matchCase = false
+        var unsupportedOption = false
         val supportedTypes = setOf(
             "script", "image", "stylesheet", "object", "xmlhttprequest",
             "subdocument", "document", "media", "font", "websocket", "ping", "other"
@@ -297,10 +298,10 @@ internal object BrowserAdBlock {
                 option.startsWith("~") && option.drop(1).lowercase() in supportedTypes ->
                     excludedTypes += option.drop(1).lowercase()
                 option.lowercase() in supportedTypes -> types += option.lowercase()
-                // Unknown options are ignored, as ABP-compatible engines do for options
-                // outside this deliberately implemented subset.
+                else -> unsupportedOption = true
             }
         }
+        if (unsupportedOption) return null
         val regex = compilePattern(body, matchCase) ?: return null
         return Rule(regex, exception, types, excludedTypes, thirdParty, includedDomains, excludedDomains, matchCase)
     }
