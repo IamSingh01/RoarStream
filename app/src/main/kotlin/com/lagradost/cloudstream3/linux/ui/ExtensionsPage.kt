@@ -335,6 +335,9 @@ class ExtensionsPage : StackPane(), Refreshable {
                                 renderWebpages()
                             }
                         },
+                        button("View website", Icons.OPEN, "btn-ghost", "btn-small") {
+                            Nav.window.push(BrowserPage(site.url, site.name))
+                        }.tooltip("Open this web extension in RoarStream's in-app browser"),
                         button("Remove", null, "btn-ghost", "btn-small") {
                             WebExtensions.remove(site.url)
                             webpageStatus.text = "Removed " + site.name + "."
