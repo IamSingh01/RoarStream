@@ -370,37 +370,21 @@ class BrowserPage(
     }
 
     private fun requestVideoDownload() {
-        val script = """
-            (function() {
-                function direct(url) {
-                    try {
-                        var path = new URL(url, location.href).pathname;
-                        return /\.(mp4|m4v|webm|mov)$/i.test(path);
-                    } catch (e) { return false; }
-                }
-                function stream(url) {
-                    return /\.(m3u8|mpd)(?:$|[?#])/i.test(url || '');
-                }
-                var urls = [];
-                document.querySelectorAll('video').forEach(function(v) {
-                    if (v.currentSrc) urls.push(v.currentSrc);
-                    if (v.src) urls.push(v.src);
-                    v.querySelectorAll('source[src]').forEach(function(s) { urls.push(s.src); });
-                });
-                performance.getEntriesByType('resource').forEach(function(r) {
-                    if (direct(r.name) || stream(r.name)) urls.push(r.name);
-                });
-                var target = urls.find(direct) || urls.find(stream) || '';
-                window.cefQuery({
-                    request: 'download|' + encodeURIComponent(target),
-                    persistent: false,
-                    onSuccess: function(message) {},
-                    onFailure: function(code, message) { window.cefQuery({request:'message|' + encodeURIComponent(message),persistent:false,onSuccess:function(){},onFailure:function(){}}); }
-                });
-            })();
-        """.trimIndent()
-        onBrowser { it.executeJavaScript(script, it.getURL(), 0) }
-        status.text = "Looking for a downloadable video…"
+        onBrowser { cefBrowser ->
+            val pageUrl = cefBrowser.getURL()
+            if (!pageUrl.startsWith("http://", true) && !pageUrl.startsWith("https://", true)) {
+                Platform.runLater { status.text = "Open a website before starting a video download." }
+                return@onBrowser
+            }
+            Platform.runLater { status.text = "Preparing video extractor…" }
+            BrowserVideoDownloader.download(
+                pageUrl = pageUrl,
+                profileDir = File(AppDirs.data, "jcef-profile"),
+                outputDir = downloadDir,
+            ) { message ->
+                Platform.runLater { if (!disposed) status.text = message }
+            }
+        }
     }
 
     private fun isDirectVideoUrl(value: String): Boolean {
