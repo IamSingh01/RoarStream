@@ -139,19 +139,19 @@ class BrowserPage(
         cefClient.addRequestHandler(object : CefRequestHandlerAdapter() {
             override fun getResourceRequestHandler(
                 browser: CefBrowser,
-                frame: CefFrame,
+                frame: CefFrame?,
                 request: org.cef.network.CefRequest,
                 isNavigation: Boolean,
                 isDownload: Boolean,
-                requestInitiator: String,
+                requestInitiator: String?,
                 disableDefaultHandling: org.cef.misc.BoolRef,
             ): org.cef.handler.CefResourceRequestHandler? {
-                if (isNavigation && frame.isMain) return null
-                if (!BrowserAdBlock.shouldBlock(request.url, requestInitiator)) return null
+                if (isNavigation && frame?.isMain == true) return null
+                if (!BrowserAdBlock.shouldBlock(request.url, requestInitiator.orEmpty())) return null
                 return object : CefResourceRequestHandlerAdapter() {
                     override fun onBeforeResourceLoad(
                         browser: CefBrowser,
-                        frame: CefFrame,
+                        frame: CefFrame?,
                         request: org.cef.network.CefRequest,
                     ): Boolean = true
                 }
