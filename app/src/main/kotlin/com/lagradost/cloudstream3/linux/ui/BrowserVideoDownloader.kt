@@ -35,15 +35,19 @@ internal object BrowserVideoDownloader {
                 val output = File(outputDir, "%(title).180B [%(id)s].%(ext)s").absolutePath
                 val command = mutableListOf(
                     executable.absolutePath,
-                    "--newline", "--no-warnings", "--no-playlist", "--continue", "--no-overwrites",
+                    "--newline", "--no-playlist", "--continue", "--no-overwrites",
+                    "--socket-timeout", "20", "--retries", "10", "--fragment-retries", "10", "--concurrent-fragments", "4",
                     "--progress", "--progress-template",
                     "download:ROAR_PROGRESS:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes_estimate)s",
-                    "--format", "bv*+ba/b", "--merge-output-format", "mp4", "--embed-metadata",
+                    "--format", if (ffmpeg != null) "bv*+ba/b" else "best",
                     "--output", output,
                     "--referer", referer,
                     "--cookies-from-browser", "chromium:$profile",
                 )
-                if (ffmpeg != null) command.addAll(listOf("--ffmpeg-location", ffmpeg.absolutePath))
+                if (ffmpeg != null) command.addAll(listOf(
+                    "--merge-output-format", "mp4", "--embed-metadata",
+                    "--ffmpeg-location", ffmpeg.absolutePath,
+                ))
                 command += pageUrl
 
                 onStatus(if (ffmpeg == null)
@@ -61,7 +65,7 @@ internal object BrowserVideoDownloader {
                             line.startsWith("[Merger]") || line.contains("Merging formats") ->
                                 onStatus("Merging video and audio…")
                             line.startsWith("[ExtractAudio]") -> onStatus("Processing downloaded media…")
-                            line.contains("ERROR:", true) -> onStatus(line.take(240))
+                            line.contains("ERROR:", true) || line.startsWith("WARNING:", true) -> onStatus(line.take(240))
                             line.startsWith("[download] Destination:") ->
                                 onStatus("Saving " + File(line.substringAfter(": ").trim()).name + "…")
                         }
