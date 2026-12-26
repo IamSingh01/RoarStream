@@ -47,13 +47,13 @@ internal object BrowserAdBlock {
     fun ruleCount(): Int = blocked.get().size
 
     fun shouldBlock(resourceUrl: String, initiatorUrl: String): Boolean {
-        val host = host(resourceUrl) ?: return false
+        val domain = host(resourceUrl) ?: return false
         val initiator = host(initiatorUrl)
-        if (initiator != null && (host == initiator || host.endsWith(".$initiator") || initiator.endsWith(".$host"))) {
+        if (initiator != null && (domain == initiator || domain.endsWith(".$initiator") || initiator.endsWith(".$domain"))) {
             return false
         }
-        if (matches(host, allowed.get())) return false
-        return matches(host, blocked.get())
+        if (matches(domain, allowed.get())) return false
+        return matches(domain, blocked.get())
     }
 
     private fun matches(host: String, rules: Set<String>): Boolean {
