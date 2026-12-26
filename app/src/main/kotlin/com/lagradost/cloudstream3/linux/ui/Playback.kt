@@ -173,10 +173,10 @@ class LoadingScreen(
         }
         if (sources.finished && n == 0) {
             armed = false
-            val websiteFallback = com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(api.name) ||
-                com.lagradost.cloudstream3.linux.WebExtensions.isCustomSiteUrl(api.mainUrl)
+            val pageUrl = runCatching { URI(response.url) }.getOrNull()
+            val canOpenPage = pageUrl?.scheme in setOf("http", "https") && !pageUrl?.host.isNullOrBlank()
             actions.children.setAll(*buildList<Node> {
-                if (websiteFallback) add(button("Open website", Icons.OPEN, "btn-primary") {
+                if (canOpenPage) add(button("Play on website", Icons.OPEN, "btn-primary") {
                     Nav.window.closeOverlay()
                     Nav.window.push(BrowserPage(response.url, response.name))
                 })
