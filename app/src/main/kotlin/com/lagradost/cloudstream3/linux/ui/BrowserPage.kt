@@ -78,13 +78,51 @@ class BrowserPage(
         engine.loadWorker.stateProperty().addListener { _, _, state ->
             progress.isVisible = state == Worker.State.SCHEDULED || state == Worker.State.RUNNING
             when (state) {
-                Worker.State.SUCCEEDED -> status.text = engine.title?.takeIf { it.isNotBlank() } ?: engine.location
+                Worker.State.SUCCEEDED -> {
+                    status.text = engine.title?.takeIf { it.isNotBlank() } ?: engine.location
+                    enableNativeHtmlVideoControls()
+                }
                 Worker.State.FAILED -> status.text = "This page couldn't be loaded. Check the address or try again."
                 Worker.State.CANCELLED -> status.text = "Navigation cancelled"
                 else -> Unit
             }
         }
         navigate(initialUrl)
+    }
+
+    /**
+     * Some catalogue pages hide native HTML video controls behind custom overlays.
+     * Expose the browser engine's built-in controls on video elements, including players
+     * inserted after initial page load. Playback remains inside the website's own page.
+     */
+    private fun enableNativeHtmlVideoControls() {
+        val script = """
+            (function() {
+                if (window.__roarVideoControlsInstalled) return;
+                window.__roarVideoControlsInstalled = true;
+                function exposeVideos(root) {
+                    try {
+                        var nodes = [];
+                        if (root && root.matches && root.matches('video')) nodes.push(root);
+                        if (root && root.querySelectorAll) nodes = nodes.concat(Array.from(root.querySelectorAll('video')));
+                        nodes.forEach(function(video) {
+                            video.setAttribute('controls', 'controls');
+                            video.setAttribute('playsinline', 'playsinline');
+                            video.controls = true;
+                        });
+                    } catch (e) {}
+                }
+                exposeVideos(document);
+                try {
+                    new MutationObserver(function(records) {
+                        records.forEach(function(record) {
+                            record.addedNodes.forEach(exposeVideos);
+                        });
+                    }).observe(document.documentElement, { childList: true, subtree: true });
+                } catch (e) {}
+            })();
+        """.trimIndent()
+        runCatching { engine.executeScript(script) }
     }
 
     private fun browserButton(text: String, action: () -> Unit) = Button(text).apply {
