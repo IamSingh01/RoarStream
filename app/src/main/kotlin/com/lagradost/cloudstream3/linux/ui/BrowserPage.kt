@@ -15,7 +15,8 @@ import javafx.scene.layout.Priority
 import javafx.embed.swing.SwingNode
 import me.friwi.jcefmaven.CefAppBuilder
 import me.friwi.jcefmaven.MavenCefAppHandlerAdapter
-import me.friwi.jcefmaven.impl.progress.ConsoleProgressHandler
+import me.friwi.jcefmaven.EnumProgress
+import me.friwi.jcefmaven.IProgressHandler
 import org.cef.CefApp
 import org.cef.CefClient
 import org.cef.browser.CefBrowser
@@ -435,7 +436,23 @@ private object CefRuntime {
                 val builder = CefAppBuilder()
                 builder.setInstallDir(File(AppDirs.data, "jcef-runtime"))
                 builder.getCefSettings().cache_path = File(AppDirs.data, "jcef-profile").absolutePath
-                builder.setProgressHandler(ConsoleProgressHandler())
+                builder.setProgressHandler(object : IProgressHandler {
+                    override fun handleProgress(state: EnumProgress, percent: Float) {
+                        Platform.runLater {
+                            progress.isVisible = state != EnumProgress.INITIALIZED
+                            progress.progress = if (percent >= 0f) percent / 100.0 else -1.0
+                            status.text = when (state) {
+                                EnumProgress.LOCATING -> "Checking the Chromium runtime…"
+                                EnumProgress.DOWNLOADING -> "Downloading Chromium runtime (first launch, about 100 MB)…"
+                                EnumProgress.EXTRACTING -> "Installing Chromium runtime…"
+                                EnumProgress.INSTALL -> "Preparing Chromium for this Mac…"
+                                EnumProgress.INITIALIZING -> "Starting Chromium…"
+                                EnumProgress.INITIALIZED -> "Chromium ready"
+                                else -> "Preparing in-app browser…"
+                            }
+                        }
+                    }
+                })
                 builder.setAppHandler(object : MavenCefAppHandlerAdapter() {})
                 builder.getCefSettings().windowless_rendering_enabled = true
                 builder.build().also { instance = it }
