@@ -60,7 +60,7 @@ class BrowserPage(
             padding = Insets(10.0, 14.0, 10.0, 14.0)
             styleClass += "browser-toolbar"
         }
-        progress.maxSize = 18.0
+        progress.setMaxSize(18.0, 18.0)
         progress.isVisible = false
         top = toolbar
         center = webView
