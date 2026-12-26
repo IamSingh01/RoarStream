@@ -6,6 +6,7 @@ import java.net.URL
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Website-level media extraction and downloading using the official yt-dlp release.
@@ -17,13 +18,15 @@ internal object BrowserVideoDownloader {
         Thread(task, "roarstream-video-download").apply { isDaemon = true }
     }
     @Volatile private var activeProcess: Process? = null
+    private val cancelRequested = AtomicBoolean(false)
 
-    fun cancel() { activeProcess?.destroy() }
+    fun cancel() { cancelRequested.set(true); activeProcess?.destroy() }
 
     fun download(pageUrl: String, profileDir: File, outputDir: File, onStatus: (String) -> Unit) {
         executor.execute {
             var process: Process? = null
             try {
+                cancelRequested.set(false)
                 outputDir.mkdirs()
                 val executable = ensureYtDlp()
                 val ffmpeg = findExecutable("ffmpeg")
@@ -63,10 +66,14 @@ internal object BrowserVideoDownloader {
                     }
                 }
                 val exit = runningProcess.waitFor()
-                onStatus(if (exit == 0) "Video download completed · ${outputDir.absolutePath}"
-                    else "Video download failed (yt-dlp exit $exit). Check site access, cookies or extractor support.")
+                onStatus(when {
+                    cancelRequested.get() -> "Video download cancelled."
+                    exit == 0 -> "Video download completed · ${outputDir.absolutePath}"
+                    else -> "Video download failed (yt-dlp exit $exit). Check site access, cookies or extractor support."
+                })
             } catch (error: Throwable) {
-                onStatus("Video download failed: ${error.message ?: error.javaClass.simpleName}")
+                onStatus(if (cancelRequested.get()) "Video download cancelled."
+                    else "Video download failed: ${error.message ?: error.javaClass.simpleName}")
             } finally {
                 process?.destroy()
                 if (activeProcess === process) activeProcess = null
