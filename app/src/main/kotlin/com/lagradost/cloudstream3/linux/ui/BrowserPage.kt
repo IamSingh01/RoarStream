@@ -321,11 +321,11 @@ class BrowserPage(
                 function direct(url) {
                     try {
                         var path = new URL(url, location.href).pathname;
-                        return /\\.(mp4|m4v|webm|mov)$/i.test(path);
+                        return /\.(mp4|m4v|webm|mov)$/i.test(path);
                     } catch (e) { return false; }
                 }
                 function stream(url) {
-                    return /\\.(m3u8|mpd)(?:$|[?#])/i.test(url || '');
+                    return /\.(m3u8|mpd)(?:$|[?#])/i.test(url || '');
                 }
                 var urls = [];
                 document.querySelectorAll('video').forEach(function(v) {
