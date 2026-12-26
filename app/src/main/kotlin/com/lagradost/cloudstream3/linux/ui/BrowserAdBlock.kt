@@ -195,7 +195,8 @@ internal object BrowserAdBlock {
         val hostsLine = Regex("""^(?:0\.0\.0\.0|127\.0\.0\.1|::1)\s+([^\s#]+)""")
         lines.forEach { raw ->
             val line = raw.trim()
-            if (line.isEmpty() || line.startsWith("!") || line.startsWith("#") ||
+            if (line.isEmpty() || line.startsWith("!") ||
+                (line.startsWith("#") && !line.startsWith("##") && !line.startsWith("#@#")) ||
                 line.startsWith("[") || line.startsWith("@@?")) return@forEach
 
             val cosmetic = parseCosmeticRule(line)
