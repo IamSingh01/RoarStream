@@ -434,8 +434,9 @@ private object CefRuntime {
             val future = CompletableFuture.supplyAsync({
                 val builder = CefAppBuilder()
                 builder.setInstallDir(File(AppDirs.data, "jcef-runtime"))
+                builder.getCefSettings().cache_path = File(AppDirs.data, "jcef-profile").absolutePath
                 builder.setProgressHandler(ConsoleProgressHandler())
-                builder.setAppHandler(MavenCefAppHandlerAdapter())
+                builder.setAppHandler(object : MavenCefAppHandlerAdapter() {})
                 builder.getCefSettings().windowless_rendering_enabled = true
                 builder.build().also { instance = it }
             }, executor)
