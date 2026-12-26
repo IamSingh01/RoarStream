@@ -24,6 +24,18 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-javafx:1.11.0")
     // Chromium Embedded Framework: request interception, pop-up control and native browser downloads.
     implementation("me.friwi:jcefmaven:152.0.6")
+    // Bundle the matching Chromium native runtime in each platform build. This adds roughly
+    // 100 MB to the installer but removes the first-launch network download of JCEF.
+    val jcefNativesVersion = "jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83"
+    val jcefNativesArtifact = when {
+        mac && arm -> "jcef-natives-macosx-arm64"
+        mac -> "jcef-natives-macosx-amd64"
+        windows && arm -> "jcef-natives-windows-arm64"
+        windows -> "jcef-natives-windows-amd64"
+        arm -> "jcef-natives-linux-arm64"
+        else -> "jcef-natives-linux-amd64"
+    }
+    runtimeOnly("me.friwi:$jcefNativesArtifact:$jcefNativesVersion")
     // NewPipe Extractor, which the official app ships: extensions such as YoutubeProvider (official repository) use it.
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
     // org.xmlpull.v1 is part of Android; extensions' settings screens reference it (42 of 587 scanned).
