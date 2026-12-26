@@ -17,6 +17,8 @@ import java.util.concurrent.atomic.AtomicReference
  * false-positive block. Cosmetic selectors are handled by Chromium separately.
  */
 internal object BrowserAdBlock {
+    private data class CosmeticRule(val domains: Set<String>, val excludedDomains: Set<String>, val selector: String, val exception: Boolean)
+
     private data class Rule(
         val pattern: Regex,
         val exception: Boolean,
@@ -55,6 +57,7 @@ internal object BrowserAdBlock {
     private val allowedDomains = AtomicReference(emptySet<String>())
     private val networkRules = AtomicReference<List<Rule>>(emptyList())
     private val exceptionRules = AtomicReference<List<Rule>>(emptyList())
+    private val cosmeticRules = AtomicReference<List<CosmeticRule>>(emptyList())
 
     private val sources = listOf(
         "https://big.oisd.nl/domainswild" to "oisd-big.txt",
@@ -69,6 +72,18 @@ internal object BrowserAdBlock {
     }
 
     fun ruleCount(): Int = blockedDomains.get().size + networkRules.get().size
+
+    fun cosmeticCssFor(pageUrl: String): String {
+        val pageHost = host(pageUrl) ?: return ""
+        val rules = cosmeticRules.get()
+        val exceptions = rules.filter { it.exception && (it.domains.isEmpty() || it.domains.any { d -> domainMatches(pageHost, d) }) }
+            .map { it.selector }.toSet()
+        return rules.asSequence().filter { !it.exception }
+            .filter { it.domains.isEmpty() || it.domains.any { d -> domainMatches(pageHost, d) } }
+            .filter { rule -> rule.excludedDomains.none { domainMatches(pageHost, it) } }
+            .map { it.selector }.filter { it !in exceptions }
+            .distinct().take(5000).joinToString(",")
+    }
 
     /**
      * resourceType should be one of script, image, stylesheet, object,
@@ -122,15 +137,17 @@ internal object BrowserAdBlock {
         val allowed = linkedSetOf<String>()
         val rules = linkedMapOf<String, Rule>()
         val exceptions = linkedMapOf<String, Rule>()
+        val cosmetics = linkedMapOf<String, CosmeticRule>()
         sources.forEach { (_, fileName) ->
             File(cacheDir, fileName).takeIf { it.isFile }?.let {
-                parse(it.readLines(), domains, allowed, rules, exceptions)
+                parse(it.readLines(), domains, allowed, rules, exceptions, cosmetics)
             }
         }
         blockedDomains.set(builtInDomains + domains)
         allowedDomains.set(allowed)
         networkRules.set(rules.values.toList())
         exceptionRules.set(exceptions.values.toList())
+        cosmeticRules.set(cosmetics.values.toList())
     }
 
     private fun refresh() {
@@ -139,6 +156,7 @@ internal object BrowserAdBlock {
             val allowed = linkedSetOf<String>()
             val rules = linkedMapOf<String, Rule>()
             val exceptions = linkedMapOf<String, Rule>()
+            val cosmetics = linkedMapOf<String, CosmeticRule>()
             sources.forEach { (source, fileName) ->
                 runCatching {
                     val connection = URL(source).openConnection() as HttpURLConnection
@@ -149,7 +167,7 @@ internal object BrowserAdBlock {
                         val lines = reader.readLines()
                         if (lines.isNotEmpty()) {
                             File(cacheDir, fileName).writeText(lines.joinToString("\n"))
-                            parse(lines, domains, allowed, rules, exceptions)
+                            parse(lines, domains, allowed, rules, exceptions, cosmetics)
                         }
                     }
                     connection.disconnect()
@@ -160,6 +178,7 @@ internal object BrowserAdBlock {
                 allowedDomains.set(allowed)
                 networkRules.set(rules.values.toList())
                 exceptionRules.set(exceptions.values.toList())
+                cosmeticRules.set(cosmetics.values.toList())
                 System.err.println("I/browser-adblock: loaded ${ruleCount()} network/domain rules and ${allowed.size} domain exceptions")
             }
         }
@@ -171,12 +190,19 @@ internal object BrowserAdBlock {
         allowed: MutableSet<String>,
         rules: MutableMap<String, Rule>,
         exceptions: MutableMap<String, Rule>,
+        cosmetics: MutableMap<String, CosmeticRule>,
     ) {
         val hostsLine = Regex("""^(?:0\.0\.0\.0|127\.0\.0\.1|::1)\s+([^\s#]+)""")
         lines.forEach { raw ->
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith("!") || line.startsWith("#") ||
                 line.startsWith("[") || line.startsWith("@@?")) return@forEach
+
+            val cosmetic = parseCosmeticRule(line)
+            if (cosmetic != null) {
+                cosmetics[line] = cosmetic
+                return@forEach
+            }
 
             val mappedHost = hostsLine.find(line)?.groupValues?.getOrNull(1)
             if (mappedHost != null && mappedHost.contains('.') && mappedHost != "localhost") {
@@ -198,6 +224,28 @@ internal object BrowserAdBlock {
             val key = line
             if (parsed.exception) exceptions[key] = parsed else rules[key] = parsed
         }
+    }
+
+    private fun parseCosmeticRule(line: String): CosmeticRule? {
+        // Extended CSS/scriptlet filters are deliberately excluded; only standard CSS
+        // selectors are injected into Chromium.
+        if (line.contains("#?#") || line.contains("#$#") || line.contains("#%#")) return null
+        val exceptionIndex = line.indexOf("#@#")
+        val normalIndex = line.indexOf("##")
+        val isException = exceptionIndex >= 0 && (normalIndex < 0 || exceptionIndex <= normalIndex)
+        val index = if (isException) exceptionIndex else normalIndex
+        if (index < 0) return null
+        val domainPart = line.substring(0, index)
+        val selector = line.substring(index + if (isException) 3 else 2).trim()
+        if (selector.isBlank() || selector.length > 500 || selector.contains("{") || selector.contains("}")) return null
+        val included = linkedSetOf<String>()
+        val excluded = linkedSetOf<String>()
+        if (domainPart.isNotBlank()) domainPart.split(',').forEach {
+            val value = it.trim().lowercase().removePrefix("www.")
+            if (value.startsWith("~")) excluded += value.drop(1)
+            else if (value.isNotBlank() && value.matches(Regex("[a-z0-9.-]+"))) included += value
+        }
+        return CosmeticRule(included, excluded, selector, isException)
     }
 
     private fun parseNetworkRule(line: String): Rule? {
