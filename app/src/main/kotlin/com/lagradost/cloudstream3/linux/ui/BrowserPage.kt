@@ -26,6 +26,7 @@ import org.cef.callback.CefDownloadItem
 import org.cef.callback.CefDownloadItemCallback
 import org.cef.callback.CefQueryCallback
 import org.cef.handler.CefDisplayHandlerAdapter
+import org.cef.handler.CefCookieAccessFilterAdapter
 import org.cef.handler.CefDownloadHandlerAdapter
 import org.cef.handler.CefLifeSpanHandlerAdapter
 import org.cef.handler.CefLoadHandlerAdapter
@@ -187,6 +188,33 @@ class BrowserPage(
                     return null
                 }
                 return object : CefResourceRequestHandlerAdapter() {
+                    override fun getCookieAccessFilter(
+                        browser: CefBrowser,
+                        frame: CefFrame?,
+                        request: org.cef.network.CefRequest,
+                    ): org.cef.handler.CefCookieAccessFilter? {
+                        val initiator = requestInitiator.orEmpty()
+                        val isThirdParty = initiator.isNotBlank() &&
+                            BrowserAdBlock.isThirdPartyRequest(request.getURL(), initiator)
+                        if (!isThirdParty) return null
+                        return object : CefCookieAccessFilterAdapter() {
+                            override fun canSendCookie(
+                                browser: CefBrowser,
+                                frame: CefFrame?,
+                                request: org.cef.network.CefRequest,
+                                cookie: org.cef.network.CefCookie,
+                            ): Boolean = false
+
+                            override fun canSaveCookie(
+                                browser: CefBrowser,
+                                frame: CefFrame?,
+                                request: org.cef.network.CefRequest,
+                                response: org.cef.network.CefResponse,
+                                cookie: org.cef.network.CefCookie,
+                            ): Boolean = false
+                        }
+                    }
+
                     override fun onBeforeResourceLoad(
                         browser: CefBrowser,
                         frame: CefFrame?,
