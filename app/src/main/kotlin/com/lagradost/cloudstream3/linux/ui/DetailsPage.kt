@@ -209,12 +209,14 @@ class DetailsPage(
         }
         val trailer = extra?.trailer?.takeIf { Metadata.extras }?.let { t -> button("Trailer", Icons.PLAY_CIRCLE, "btn-ghost") { openUrl(t) }.tooltip("Opens on YouTube") }
         val download = playables.singleOrNull()?.takeIf { api !is com.lagradost.cloudstream3.linux.OfflineApi }?.let { DownloadsUi.button(api, r, it) }
-        val visitSource = button("Visit source", Icons.OPEN, "btn-ghost") {
-            if (isCustomWebsite) Nav.window.push(BrowserPage(r.url, r.name)) else openUrl(r.url)
-        }.tooltip(if (isCustomWebsite) "Open this title inside RoarStream with its saved website preferences" else "Open this title's webpage in your browser")
+        // Only manually added web extensions expose a website-view action.
+        // Regular extensions keep their existing native actions and never show this button.
+        val viewWebsite = if (isCustomWebsite) button("View website", Icons.OPEN, "btn-ghost") {
+            Nav.window.push(BrowserPage(r.url, r.name))
+        }.tooltip("Open this title inside RoarStream with its saved website preferences") else null
         val actions = FlowPane(10.0, 10.0, *listOfNotNull(playSlot, button("Sources", Icons.MOVIE, "btn-ghost") {
             target()?.let { Playback.open(api, r, it, chooseManually = true) }
-        }.apply { isDisable = playables.isEmpty() }, visitSource, trailer, download, watchedButton, bookmarkButton).toTypedArray()).apply { alignment = Pos.CENTER_LEFT; maxWidth = 900.0 }
+        }.apply { isDisable = playables.isEmpty() }, viewWebsite, trailer, download, watchedButton, bookmarkButton).toTypedArray()).apply { alignment = Pos.CENTER_LEFT; maxWidth = 900.0 }
 
         val logo = (r.logoUrl ?: extra?.logo?.takeIf { Metadata.artwork })?.let { url ->
             ImageView(javafx.scene.image.Image(url, 880.0, 280.0, true, true, true)).apply { isPreserveRatio = true; fitWidth = 440.0; fitHeight = 140.0 }
