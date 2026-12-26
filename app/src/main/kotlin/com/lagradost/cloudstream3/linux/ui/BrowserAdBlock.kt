@@ -34,6 +34,7 @@ internal object BrowserAdBlock {
     private val allowed = AtomicReference(emptySet<String>())
 
     private val sources = listOf(
+        "https://big.oisd.nl/domainswild" to "oisd-big.txt",
         "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts" to "hosts.txt",
         "https://easylist.to/easylist/easylist.txt" to "easylist.txt",
         "https://easylist.to/easylist/easyprivacy.txt" to "easyprivacy.txt",
@@ -110,6 +111,7 @@ internal object BrowserAdBlock {
     private fun parse(lines: List<String>, deny: MutableSet<String>, allow: MutableSet<String>) {
         val hostLine = Regex("""^(?:0\.0\.0\.0|127\.0\.0\.1|::1)\s+([^\s#]+)""")
         val networkRule = Regex("""^(@@)?\|\|([a-z0-9.-]+)\^(?:\$.*)?$""", RegexOption.IGNORE_CASE)
+        val plainDomain = Regex("""^(?:\*\.)?([a-z0-9.-]+)$""", RegexOption.IGNORE_CASE)
         lines.forEach { raw ->
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith("!") || line.startsWith("#")) return@forEach
@@ -118,10 +120,14 @@ internal object BrowserAdBlock {
                 deny += hosts.lowercase()
                 return@forEach
             }
-            val rule = networkRule.matchEntire(line) ?: return@forEach
-            val domain = rule.groupValues[2].lowercase().trim('.')
-            if (domain.isBlank() || domain.any { !(it.isLetterOrDigit() || it == '.' || it == '-') }) return@forEach
-            if (rule.groupValues[1] == "@@") allow += domain else deny += domain
+            val rule = networkRule.matchEntire(line)
+            val domain = rule?.groupValues?.getOrNull(2)
+                ?: plainDomain.matchEntire(line)?.groupValues?.getOrNull(1)
+                ?: return@forEach
+            val normalized = domain.lowercase().trim('.')
+            if (normalized.isBlank() || !normalized.contains('.') ||
+                normalized.any { !(it.isLetterOrDigit() || it == '.' || it == '-') }) return@forEach
+            if (rule?.groupValues?.getOrNull(1) == "@@") allow += normalized else deny += normalized
         }
     }
 }
