@@ -208,8 +208,8 @@ class DetailsPage(
         val trailer = extra?.trailer?.takeIf { Metadata.extras }?.let { t -> button("Trailer", Icons.PLAY_CIRCLE, "btn-ghost") { openUrl(t) }.tooltip("Opens on YouTube") }
         val download = playables.singleOrNull()?.takeIf { api !is com.lagradost.cloudstream3.linux.OfflineApi }?.let { DownloadsUi.button(api, r, it) }
         val visitSource = button("Visit source", Icons.OPEN, "btn-ghost") {
-            openUrl(r.url)
-        }.tooltip("Open this title's webpage in your browser")
+            Nav.window.push(BrowserPage(r.url, r.name))
+        }.tooltip("Open this title inside RoarStream with its saved website preferences")
         val actions = FlowPane(10.0, 10.0, *listOfNotNull(playSlot, button("Sources", Icons.MOVIE, "btn-ghost") {
             target()?.let { Playback.open(api, r, it, chooseManually = true) }
         }.apply { isDisable = playables.isEmpty() }, visitSource, trailer, download, watchedButton, bookmarkButton).toTypedArray()).apply { alignment = Pos.CENTER_LEFT; maxWidth = 900.0 }
@@ -251,7 +251,10 @@ class DetailsPage(
                 }
             }
         }
-        if (playables.isEmpty()) nodes += emptyState(Icons.INFO, "Nothing to play", "${api.name} didn't list any playable items for this title.")
+        if (playables.isEmpty()) nodes += vbox(12.0,
+            emptyState(Icons.INFO, "No native stream found", "${api.name} didn't expose a playable media link. You can still open the original page and use its own player."),
+            button("Open website in RoarStream", Icons.OPEN, "btn-primary") { Nav.window.push(BrowserPage(r.url, r.name)) },
+        )
         content.children.setAll(nodes)
     }
 
@@ -295,8 +298,10 @@ class DetailsPage(
             playables.size > 1 -> "Play ${shortCode(target)}"
             else -> "Play"
         }
-        return button(text, Icons.PLAY, "btn-primary") { target?.let { Playback.open(api, response!!, it) } }.apply {
-            isDisable = target == null
+        return button(if (target == null) "Open website" else text, if (target == null) Icons.OPEN else Icons.PLAY, "btn-primary") {
+            if (target != null) Playback.open(api, response!!, target)
+            else Nav.window.push(BrowserPage(response?.url ?: url, name))
+        }.apply {
             minWidth = 220.0
             style = "-fx-font-size: 14px; -fx-padding: 12 26 12 22;"
         }
