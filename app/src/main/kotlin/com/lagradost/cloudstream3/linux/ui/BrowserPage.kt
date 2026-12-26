@@ -255,6 +255,14 @@ class BrowserPage(
                 persistent: Boolean,
                 callback: CefQueryCallback,
             ): Boolean {
+                if (request.startsWith("message|")) {
+                    val message = runCatching {
+                        URLDecoder.decode(request.removePrefix("message|"), StandardCharsets.UTF_8.name())
+                    }.getOrDefault("Browser action failed")
+                    Platform.runLater { status.text = message }
+                    callback.success("Message displayed")
+                    return true
+                }
                 if (!request.startsWith("download|")) return false
                 val encoded = request.removePrefix("download|")
                 val mediaUrl = runCatching {
@@ -358,7 +366,7 @@ class BrowserPage(
                     request: 'download|' + encodeURIComponent(target),
                     persistent: false,
                     onSuccess: function(message) {},
-                    onFailure: function(code, message) { console.warn('RoarStream download: ' + message); }
+                    onFailure: function(code, message) { window.cefQuery({request:'message|' + encodeURIComponent(message),persistent:false,onSuccess:function(){},onFailure:function(){}}); }
                 });
             })();
         """.trimIndent()
