@@ -173,8 +173,7 @@ class LoadingScreen(
         }
         if (sources.finished && n == 0) {
             armed = false
-            val websiteFallback = com.lagradost.cloudstream3.linux.WebExtensions.sites()
-                .any { it.url.equals(api.mainUrl, ignoreCase = true) }
+            val websiteFallback = com.lagradost.cloudstream3.linux.WebExtensions.isCustomSiteUrl(api.mainUrl)
             actions.children.setAll(*buildList<Node> {
                 if (websiteFallback) add(button("Open website", Icons.OPEN, "btn-primary") {
                     Nav.window.closeOverlay()
