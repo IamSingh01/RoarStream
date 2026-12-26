@@ -277,7 +277,7 @@ class BrowserPage(
                 Platform.runLater {
                     progress.isVisible = isLoading
                     if (!isLoading) {
-                        status.text = "Ad and tracker blocking active · ${BrowserAdBlock.ruleCount()} domains"
+                        status.text = "Ad and tracker filtering active · ${BrowserAdBlock.ruleCount()} rules"
                         installPageProtections(browser)
                     }
                 }
