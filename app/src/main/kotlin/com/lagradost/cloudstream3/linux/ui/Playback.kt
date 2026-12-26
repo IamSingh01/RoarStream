@@ -180,7 +180,7 @@ class LoadingScreen(
                     Nav.window.closeOverlay()
                     Nav.window.push(BrowserPage(response.url, response.name))
                 })
-                add(button("Retry", Icons.REFRESH, if (websiteFallback) "btn-ghost" else "btn-primary") {
+                add(button("Retry", Icons.REFRESH, if (canOpenPage) "btn-ghost" else "btn-primary") {
                     sweep.play(); bar.setMinSize(220.0, 4.0); sources.start()
                 })
                 add(button("Close", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() })
