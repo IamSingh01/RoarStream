@@ -105,8 +105,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         StackPane.setAlignment(clear, Pos.CENTER_RIGHT)
         StackPane.setMargin(clear, javafx.geometry.Insets(0.0, 13.0, 2.0, 0.0))
     }
+    private val websiteModeHolder = HBox().apply {
+        alignment = Pos.CENTER_LEFT
+        minWidth = 0.0
+        pad(TopBar.HEIGHT + 14.0, 40.0, 18.0, 40.0)
+    }
     private val body = VBox(34.0).apply { pad(0.0, 40.0, 48.0, 40.0) }
-    private val scroll = pageScroll(VBox(heroHolder, body))
+    private val scroll = pageScroll(VBox(websiteModeHolder, heroHolder, body))
     private var savedScrollValue = 0.0
     private val sections = TreeMap<Int, Node>()
     private var providers: List<MainAPI> = emptyList()
@@ -1487,8 +1492,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private fun render() {
         val nodes = mutableListOf<Node>()
         val webExtension = selectedWebExtension()
+        websiteModeHolder.isVisible = webExtension != null
+        websiteModeHolder.isManaged = webExtension != null
+        websiteModeHolder.children.setAll(if (webExtension != null) listOf(websiteViewModeBar()) else emptyList())
         if (webExtension != null && websiteMode) {
-            heroHolder.children.setAll(Region().apply { minHeight = TopBar.HEIGHT + 12 })
+            // The mode switch owns the space below the top bar; keep the hero out of WebView mode.
+            heroHolder.children.clear()
             VBox.setMargin(body, javafx.geometry.Insets.EMPTY)
             val browser = if (websiteBrowserUrl == webExtension.url) {
                 websiteBrowser
@@ -1501,13 +1510,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     websiteBrowserUrl = webExtension.url
                 }
             }
-            nodes += websiteViewModeBar()
             if (browser != null) nodes += browser
             updateBodyChildren(nodes)
             javafx.application.Platform.runLater { updateTopBar() }
             return
         }
-        if (webExtension != null) nodes += websiteViewModeBar()
         val ready = PluginManager.initialLoadComplete.value
         val noProviders = providers.isEmpty() && ready && !PluginManager.progress.value.running
         when {
