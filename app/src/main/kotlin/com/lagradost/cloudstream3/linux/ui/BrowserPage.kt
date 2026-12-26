@@ -146,7 +146,7 @@ class BrowserPage(
                 requestInitiator: String?,
                 disableDefaultHandling: org.cef.misc.BoolRef,
             ): org.cef.handler.CefResourceRequestHandler? {
-                if (isNavigation && frame?.isMain == true) return null
+                if (isNavigation && frame?.isMain == true && requestInitiator.isNullOrBlank()) return null
                 if (!BrowserAdBlock.shouldBlock(request.url, requestInitiator.orEmpty())) return null
                 return object : CefResourceRequestHandlerAdapter() {
                     override fun onBeforeResourceLoad(
