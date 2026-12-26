@@ -306,11 +306,27 @@ class BrowserPage(
                     });
                     observer.observe(document.documentElement, {childList:true,subtree:true});
                 } catch (e) {}
-                document.querySelectorAll('video').forEach(function(video) {
-                    video.controls = true;
-                    video.setAttribute('controls', 'controls');
-                    video.setAttribute('playsinline', 'playsinline');
-                });
+                function exposeVideos(root) {
+                    try {
+                        var videos = [];
+                        if (root && root.matches && root.matches('video')) videos.push(root);
+                        if (root && root.querySelectorAll) videos = videos.concat(Array.from(root.querySelectorAll('video')));
+                        videos.forEach(function(video) {
+                            video.controls = true;
+                            video.setAttribute('controls', 'controls');
+                            video.setAttribute('playsinline', 'playsinline');
+                        });
+                    } catch (e) {}
+                }
+                exposeVideos(document);
+                try {
+                    var observer = new MutationObserver(function(records) {
+                        records.forEach(function(record) {
+                            record.addedNodes.forEach(exposeVideos);
+                        });
+                    });
+                    observer.observe(document.documentElement, {childList:true,subtree:true});
+                } catch (e) {}
             })();
         """.trimIndent()
         runCatching { cefBrowser.executeJavaScript(script, cefBrowser.url, 0) }
