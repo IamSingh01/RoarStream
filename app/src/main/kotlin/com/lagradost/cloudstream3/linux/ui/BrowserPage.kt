@@ -1,7 +1,6 @@
 package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.AppDirs
-import javafx.application.Platform
 import javafx.concurrent.Worker
 import javafx.geometry.Insets
 import javafx.geometry.Pos
@@ -42,7 +41,6 @@ class BrowserPage(
         // Set this before the first navigation. WebKit stores cookies and local storage here.
         engine.userDataDirectory = profileDir
         webView.isContextMenuEnabled = true
-        webView.isZoom = true
 
         address.promptText = "Enter website address"
         address.maxWidth = Double.MAX_VALUE
