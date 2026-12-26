@@ -252,8 +252,11 @@ class BrowserPage(
 
         cefClient.addDisplayHandler(object : CefDisplayHandlerAdapter() {
             override fun onAddressChange(browser: CefBrowser, frame: CefFrame, url: String) {
-                if (frame.isMain) Platform.runLater {
+                if (frame.isMain) {
+                    mediaCandidates.clear()
+                    Platform.runLater {
                     if (!address.isFocused) address.text = url
+                    }
                 }
             }
 
@@ -496,6 +499,7 @@ class BrowserPage(
             return
         }
         address.text = normalized
+        mediaCandidates.clear()
         status.text = "Loading with ad blocking…"
         onBrowser { it.loadURL(normalized) }
     }
