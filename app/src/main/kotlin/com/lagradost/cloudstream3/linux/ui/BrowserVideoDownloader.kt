@@ -1,0 +1,122 @@
+package com.lagradost.cloudstream3.linux.ui
+
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
+import java.util.concurrent.Executors
+
+/**
+ * Website-level media extraction and downloading using the official yt-dlp release.
+ * Handles extractor-supported websites, direct media URLs and common HLS/DASH sources.
+ * FFmpeg is used automatically by yt-dlp when it is available on PATH.
+ */
+internal object BrowserVideoDownloader {
+    private val executor = Executors.newCachedThreadPool { task ->
+        Thread(task, "roarstream-video-download").apply { isDaemon = true }
+    }
+
+    fun download(pageUrl: String, profileDir: File, outputDir: File, onStatus: (String) -> Unit) {
+        executor.execute {
+            var process: Process? = null
+            try {
+                outputDir.mkdirs()
+                val executable = ensureYtDlp()
+                val ffmpeg = findExecutable("ffmpeg")
+                val profile = profileDir.absolutePath
+                val output = File(outputDir, "%(title).180B [%(id)s].%(ext)s").absolutePath
+                val command = mutableListOf(
+                    executable.absolutePath,
+                    "--newline", "--no-warnings", "--no-playlist", "--continue", "--no-overwrites",
+                    "--progress", "--progress-template",
+                    "download:ROAR_PROGRESS:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes_estimate)s",
+                    "--format", "bv*+ba/b", "--merge-output-format", "mp4", "--embed-metadata",
+                    "--output", output,
+                    "--cookies-from-browser", "chromium:$profile",
+                )
+                if (ffmpeg != null) command.addAll(listOf("--ffmpeg-location", ffmpeg.absolutePath))
+                command += pageUrl
+
+                onStatus(if (ffmpeg == null)
+                    "Extracting video · FFmpeg not found (separate streams may not merge)"
+                else "Extracting best available video and audio…")
+
+                process = ProcessBuilder(command).directory(outputDir).redirectErrorStream(true).start()
+                process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    lines.forEach { line ->
+                        when {
+                            line.startsWith("ROAR_PROGRESS:") ->
+                                onStatus("Downloading · " + line.removePrefix("ROAR_PROGRESS:").substringBefore('|').trim())
+                            line.startsWith("[Merger]") || line.contains("Merging formats") ->
+                                onStatus("Merging video and audio…")
+                            line.startsWith("[ExtractAudio]") -> onStatus("Processing downloaded media…")
+                            line.contains("ERROR:", true) -> onStatus(line.take(240))
+                            line.startsWith("[download] Destination:") ->
+                                onStatus("Saving " + File(line.substringAfter(": ").trim()).name + "…")
+                        }
+                    }
+                }
+                val exit = process.waitFor()
+                onStatus(if (exit == 0) "Video download completed · ${outputDir.absolutePath}"
+                    else "Video download failed (yt-dlp exit $exit). Check site access, cookies or extractor support.")
+            } catch (error: Throwable) {
+                onStatus("Video download failed: ${error.message ?: error.javaClass.simpleName}")
+            } finally {
+                process?.destroy()
+            }
+        }
+    }
+
+    private fun ensureYtDlp(): File {
+        val toolsDir = File(System.getProperty("user.home"), ".roarstream/tools").apply { mkdirs() }
+        val executableName = if (isWindows()) "yt-dlp.exe" else "yt-dlp"
+        val target = File(toolsDir, executableName)
+        if (target.isFile && target.length() > 1_000_000L) return target
+
+        val asset = when {
+            isWindows() && isArm64() -> "yt-dlp_arm64.exe"
+            isWindows() -> "yt-dlp.exe"
+            isMac() -> "yt-dlp_macos"
+            isLinux() && isArm64() -> "yt-dlp_linux_aarch64"
+            isLinux() -> "yt-dlp_linux"
+            else -> error("Automatic yt-dlp installation is not supported on this operating system.")
+        }
+        val temporary = File(toolsDir, "$executableName.part")
+        val connection = URL("https://github.com/yt-dlp/yt-dlp/releases/latest/download/$asset")
+            .openConnection() as HttpURLConnection
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 60_000
+        connection.setRequestProperty("User-Agent", "RoarStream/1.0")
+        try {
+            connection.inputStream.use { input -> temporary.outputStream().use { output -> input.copyTo(output) } }
+        } finally {
+            connection.disconnect()
+        }
+        check(temporary.isFile && temporary.length() > 1_000_000L) { "The official yt-dlp executable download was incomplete." }
+        Files.move(temporary.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        makeExecutable(target)
+        return target
+    }
+
+    private fun makeExecutable(file: File) {
+        if (isWindows()) return
+        runCatching {
+            Files.setPosixFilePermissions(file.toPath(), setOf(
+                PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE,
+                PosixFilePermission.GROUP_READ, PosixFilePermission.GROUP_EXECUTE,
+                PosixFilePermission.OTHERS_READ, PosixFilePermission.OTHERS_EXECUTE,
+            ))
+        }.onFailure { file.setExecutable(true, false) }
+    }
+
+    private fun findExecutable(name: String): File? =
+        System.getenv("PATH").orEmpty().split(File.pathSeparator).asSequence()
+            .map { File(it, if (isWindows()) "$name.exe" else name) }
+            .firstOrNull { it.isFile && it.canExecute() }
+
+    private fun isWindows() = System.getProperty("os.name").startsWith("Windows", true)
+    private fun isMac() = System.getProperty("os.name").startsWith("Mac", true)
+    private fun isLinux() = System.getProperty("os.name").startsWith("Linux", true)
+    private fun isArm64(): Boolean = System.getProperty("os.arch").lowercase() in setOf("aarch64", "arm64")
+}
