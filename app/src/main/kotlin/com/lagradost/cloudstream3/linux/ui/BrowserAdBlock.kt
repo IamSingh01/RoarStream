@@ -64,6 +64,9 @@ internal object BrowserAdBlock {
         "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts" to "hosts.txt",
         "https://easylist.to/easylist/easylist.txt" to "easylist.txt",
         "https://easylist.to/easylist/easyprivacy.txt" to "easyprivacy.txt",
+        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt" to "ublock-filters.txt",
+        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt" to "ublock-privacy.txt",
+        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt" to "ublock-badware.txt",
     )
 
     init {
