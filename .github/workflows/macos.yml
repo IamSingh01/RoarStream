@@ -201,8 +201,8 @@ jobs:
           done < <(find "$runtime" -type f -name '*.dylib' -print0)
           fx_dir="$app/Contents/app"
           fx_count=$(find "$fx_dir" -maxdepth 1 -type f -name "javafx-*-21.0.8-$FX_CLASSIFIER.jar" | wc -l | tr -d ' ')
-          [ "$fx_count" = "3" ] || {
-            echo "::error::Expected three JavaFX 21.0.8 $FX_CLASSIFIER jars; found $fx_count"
+          [ "$fx_count" = "4" ] || {
+            echo "::error::Expected four JavaFX 21.0.8 $FX_CLASSIFIER jars; found $fx_count"
             ls "$fx_dir"/javafx-*.jar || true
             exit 1
           }
