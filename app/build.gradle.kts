@@ -22,6 +22,8 @@ dependencies {
     implementation("com.github.weisj:jsvg:1.6.1")
     implementation("org.ow2.asm:asm-tree:9.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-javafx:1.11.0")
+    // Chromium Embedded Framework: request interception, pop-up control and native browser downloads.
+    implementation("me.friwi:jcefmaven:152.0.6")
     // NewPipe Extractor, which the official app ships: extensions such as YoutubeProvider (official repository) use it.
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
     // org.xmlpull.v1 is part of Android; extensions' settings screens reference it (42 of 587 scanned).
@@ -37,7 +39,7 @@ dependencies {
         arm -> "linux-aarch64"
         else -> "linux"
     }
-    for (module in listOf("base", "graphics", "controls", "media", "web")) {
+    for (module in listOf("base", "graphics", "controls", "media", "web", "swing")) {
         implementation("org.openjfx:javafx-$module:21.0.8:$fxPlatform")
     }
     // Many streaming sites serve WebP posters, which JavaFX cannot decode itself.
@@ -62,6 +64,12 @@ application {
         "-XX:+UnlockDiagnosticVMOptions",
         "-XX:-BytecodeVerificationRemote",
         "--enable-native-access=ALL-UNNAMED",
+        // JCEF requires these desktop internals on macOS and exports for off-screen rendering.
+        "--add-opens=java.desktop/sun.awt=ALL-UNNAMED",
+        "--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED",
+        "--add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED",
+        "--add-exports=java.base/java.lang=ALL-UNNAMED",
+        "--add-exports=java.desktop/sun.java2d=ALL-UNNAMED",
         "-Dstdout.encoding=UTF-8",
         "-Dstderr.encoding=UTF-8",
     )
@@ -117,7 +125,7 @@ val packageDeb by tasks.registering(Exec::class) {
         addAll(listOf("--jlink-options", "--strip-debug --no-man-pages --no-header-files --strip-native-commands"))
         // Android gives extensions roughly java.base; the rest is for Swing, TLS, Jackson, Rhino and okhttp.
         addAll(listOf("--add-modules", listOf(
-            "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.web",
+            "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing", "javafx.web",
             "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
             "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
         ).joinToString(",")))
@@ -162,7 +170,7 @@ val packageWindows by tasks.registering(Exec::class) {
             addAll(listOf("--add-launcher", "roarstream-cli=" + rootProject.file("packaging/windows/cli-launcher.properties").path))
             addAll(listOf("--jlink-options", "--strip-debug --no-man-pages --no-header-files --strip-native-commands"))
             addAll(listOf("--add-modules", listOf(
-                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.web",
+                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing", "javafx.web",
                 "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
                 "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
             ).joinToString(",")))
@@ -191,7 +199,7 @@ val packageMac by tasks.registering(Exec::class) {
     val runtime = layout.buildDirectory.dir("jpackage-mac-runtime")
     val javaHome = File(System.getProperty("java.home"))
     val runtimeModules = listOf(
-        "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.web",
+        "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing", "javafx.web",
         "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
         "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
     )
