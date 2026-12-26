@@ -133,9 +133,20 @@ internal object BrowserAdBlock {
         return registrable(requestHost) != registrable(initiatorHost)
     }
 
+    private val multiLabelPublicSuffixes = setOf(
+        "co.uk", "org.uk", "gov.uk", "ac.uk", "com.au", "net.au", "org.au", "edu.au",
+        "gov.au", "co.nz", "net.nz", "org.nz", "com.br", "com.cn", "net.cn", "org.cn",
+        "com.sg", "com.hk", "com.my", "com.ph", "com.tw", "co.in", "firm.in", "net.in",
+        "org.in", "gen.in", "ind.in", "co.jp", "ne.jp", "or.jp", "com.mx", "com.tr",
+        "com.ar", "com.pl", "com.ua", "com.ru", "co.za", "com.ng", "com.pk", "com.bd",
+        "com.vn", "com.eg", "com.sa", "com.ae", "com.co", "com.pe", "com.ve"
+    )
+
     private fun registrable(host: String): String {
         val labels = host.split('.')
-        return if (labels.size <= 2) host else labels.takeLast(2).joinToString(".")
+        if (labels.size <= 2) return host
+        val suffix = labels.takeLast(2).joinToString(".")
+        return if (suffix in multiLabelPublicSuffixes) labels.takeLast(3).joinToString(".") else suffix
     }
 
     private fun loadCached() {
