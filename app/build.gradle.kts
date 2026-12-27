@@ -233,6 +233,31 @@ val packageMac by tasks.registering(Exec::class) {
     doFirst {
         val inDir = input.get().asFile.apply { deleteRecursively(); mkdirs() }
         lib.get().asFile.copyRecursively(inDir)
+        // Pre-extract the matching JCEF native bundle into the app image. JCEF otherwise
+        // expands this ~100 MB archive on the user's first browser launch.
+        val jcefNativeJar = configurations.runtimeClasspath.get().files.firstOrNull {
+            it.name.startsWith("jcef-natives-macosx-") && it.extension == "jar"
+        } ?: error("The macOS JCEF native runtime was not resolved")
+        val jcefArchive = layout.buildDirectory.file("tmp/jcef-macos-natives.tar.gz").get().asFile
+        jcefArchive.parentFile.mkdirs()
+        java.util.zip.ZipFile(jcefNativeJar).use { jar ->
+            val entry = jar.entries().asSequence().firstOrNull { it.name.endsWith(".tar.gz") }
+                ?: error("The JCEF native artifact contains no .tar.gz bundle")
+            jar.getInputStream(entry).use { inputStream ->
+                jcefArchive.outputStream().use { outputStream -> inputStream.copyTo(outputStream) }
+            }
+        }
+        val bundledJcefDir = inDir.resolve("jcef-runtime")
+        bundledJcefDir.deleteRecursively()
+        copy {
+            from(tarTree(resources.gzip(jcefArchive)))
+            into(bundledJcefDir)
+        }
+        check(bundledJcefDir.resolve("build_meta.json").isFile) {
+            "The bundled JCEF runtime is missing build_meta.json"
+        }
+        bundledJcefDir.resolve("install.lock").writeText("bundled by RoarStream\\n")
+        jcefArchive.delete()
         // Build the runtime explicitly: MacPorts jpackage can omit libjawt.dylib when it invokes jlink internally.
         val runtimeDir = runtime.get().asFile.apply { deleteRecursively() }
         val jlink = javaHome.resolve("bin/jlink")
