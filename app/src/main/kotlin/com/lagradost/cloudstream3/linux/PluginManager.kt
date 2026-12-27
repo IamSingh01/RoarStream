@@ -161,7 +161,16 @@ object PluginManager {
         val selected = all.firstOrNull {
             it.internalName.equals(Settings.lastHomePlugin, ignoreCase = true)
         }
+        val preferredProviderNames = buildSet {
+            wantedProvider?.takeIf { it.isNotBlank() && it != "__feed__" }
+                ?.let { add(it.lowercase()) }
+            addAll(wantedFeedProviders)
+        }
         val pending = all.filterNot { it === selected || it.internalName == selected?.internalName }
+            .sortedBy { data ->
+                val names = listOfNotNull(data.name, data.internalName).map { it.lowercase() }
+                if (names.any { it in preferredProviderNames }) 0 else 1
+            }
             .toMutableList()
 
         fun savedHomeIsAvailable(): Boolean {
