@@ -70,10 +70,7 @@ For a local build, set the same two environment variables before running Gradle.
 ## What users see
 
 Settings → *Updates and backup* (Android) or *Storage* (Windows/Linux) → **Google Drive backup → Sign in with
-Google**: a code and a QR code for google.com/device. Each device keeps its own backup file
-(`stream-goat-backup-<device>.json`), so a phone and a TV on one account don't overwrite each other. After signing
-in, the other devices' backups are offered for restoring (pick the phone's on the TV); otherwise this device's backup
-is saved there. Google Drive backup is manual: use **Back up now** to upload the current backup, or **Restore** to choose a backup from any device. Nothing is uploaded automatically in the background. Old backups can be deleted from the restore list. On a fresh install, the first screen has **Restore from Google Drive**.
+Google**: a code and a QR code for google.com/device. Devices on the same account use one shared backup file; pressing **Back up now** merges this device's changes with the shared backup and uploads it. **Restore** lets you choose a backup from the account. Signing in does not upload anything by itself, and nothing is uploaded automatically in the background. Older per-device backups can be selected or deleted from the restore list.
 
 Users can delete the backups like any other file (the *Stream Goat backups* folder in My Drive), and remove Stream
 Goat's access in their Google account → *Security → Third-party apps*.
