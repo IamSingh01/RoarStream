@@ -96,6 +96,7 @@ object Engine {
             SiteOverrides.apply(api)
             WebExtensions.applyDisplayName(api)
         }
+        .distinctBy { it.name.trim().lowercase() }
         .sortedBy { it.name.lowercase() }
 
     fun provider(name: String): MainAPI? = providers().firstOrNull { it.name.equals(name, ignoreCase = true) }
