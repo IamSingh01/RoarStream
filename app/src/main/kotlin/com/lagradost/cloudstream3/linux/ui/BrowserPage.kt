@@ -30,7 +30,6 @@ import org.cef.network.CefCookie
 import org.cef.network.CefCookieManager
 import org.cef.misc.BoolRef
 import org.cef.handler.CefDisplayHandlerAdapter
-import org.cef.handler.CefCookieAccessFilterAdapter
 import org.cef.handler.CefDownloadHandlerAdapter
 import org.cef.handler.CefLifeSpanHandlerAdapter
 import org.cef.handler.CefLoadHandlerAdapter
@@ -193,36 +192,9 @@ class BrowserPage(
                     mediaCandidates.addLast(requestUrl)
                     while (mediaCandidates.size > 60) mediaCandidates.pollFirst()
                 }
-                // Return a handler for allowed requests too: its cookie filter is what
-                // enforces third-party cookie blocking at the network layer.
+                // Keep request interception for ad blocking, but leave normal browser
+                // cookie policy untouched: many streaming sites require third-party cookies.
                 return object : CefResourceRequestHandlerAdapter() {
-                    override fun getCookieAccessFilter(
-                        browser: CefBrowser,
-                        frame: CefFrame?,
-                        request: org.cef.network.CefRequest,
-                    ): org.cef.handler.CefCookieAccessFilter? {
-                        val initiator = requestInitiator.orEmpty()
-                        val isThirdParty = initiator.isNotBlank() &&
-                            BrowserAdBlock.isThirdPartyRequest(request.getURL(), initiator)
-                        if (!isThirdParty) return null
-                        return object : CefCookieAccessFilterAdapter() {
-                            override fun canSendCookie(
-                                browser: CefBrowser,
-                                frame: CefFrame?,
-                                request: org.cef.network.CefRequest,
-                                cookie: org.cef.network.CefCookie,
-                            ): Boolean = false
-
-                            override fun canSaveCookie(
-                                browser: CefBrowser,
-                                frame: CefFrame?,
-                                request: org.cef.network.CefRequest,
-                                response: org.cef.network.CefResponse,
-                                cookie: org.cef.network.CefCookie,
-                            ): Boolean = false
-                        }
-                    }
-
                     override fun onBeforeResourceLoad(
                         browser: CefBrowser,
                         frame: CefFrame?,
@@ -234,15 +206,15 @@ class BrowserPage(
 
         cefClient.addLifeSpanHandler(object : CefLifeSpanHandlerAdapter() {
             override fun onAfterCreated(browser: CefBrowser) {
-                // Chromium CookieControlsMode.kBlockThirdParty = 1.
-                // Apply on the CEF UI thread (this callback is invoked there).
+                // Preserve Chromium's default cookie policy. Blocking third-party cookies
+                // breaks sign-in, player bootstrapping and embedded video on many sites.
                 val error = browser.getRequestContext()
-                    .setPreference("profile.cookie_controls_mode", 1)
+                    .setPreference("profile.cookie_controls_mode", 0)
                 Platform.runLater {
                     status.text = if (error == null) {
-                        "Third-party cookies blocked · Ad blocking active"
+                        "Browser ready · Ad and tracker filtering active"
                     } else {
-                        "Cookie restriction could not be applied: $error"
+                        "Browser ready · Cookie policy unchanged ($error)"
                     }
                 }
             }
@@ -298,7 +270,9 @@ class BrowserPage(
                 errorText: String,
                 failedUrl: String,
             ) {
-                if (frame.isMain) Platform.runLater { status.text = "Page load failed: $errorText" }
+                if (frame.isMain) Platform.runLater {
+                    status.text = "Page load failed ($errorCode): $errorText · $failedUrl"
+                }
             }
         })
 
