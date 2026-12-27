@@ -160,7 +160,7 @@ internal object BrowserVideoDownloader {
         val expectedHash = try {
             checksumsConnection.getInputStream().bufferedReader(Charsets.UTF_8).useLines { lines ->
                 lines.map { it.trim().split(Regex("\\s+"), limit = 2) }
-                    .firstOrNull { it.size == 2 && it[1].trimStart('*') == asset }?.first
+                    .firstOrNull { it.size == 2 && it[1].trimStart('*') == asset }?.first()
             }
         } finally {
             checksumsConnection.disconnect()
@@ -194,11 +194,13 @@ internal object BrowserVideoDownloader {
             val appLibDir = if (codeSource.isFile) codeSource.parentFile else codeSource
             appLibDir.resolve(name).resolve(executableName)
         }.getOrNull()
-        return sequenceOfNotNull(bundled)
-            .plus((System.getenv("PATH").orEmpty().split(File.pathSeparator) +
+        val candidates = listOfNotNull(bundled) +
+            (System.getenv("PATH").orEmpty().split(File.pathSeparator) +
                 listOf("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"))
-                .asSequence().map { File(it, executableName) })
-            .firstOrNull { it.isFile && Files.isExecutable(it.toPath()) }
+                .map { File(it, executableName) }
+        return candidates.firstOrNull { candidate ->
+            candidate.isFile && Files.isExecutable(candidate.toPath())
+        }
     }
 
     private fun isWindows() = System.getProperty("os.name").startsWith("Windows", true)
