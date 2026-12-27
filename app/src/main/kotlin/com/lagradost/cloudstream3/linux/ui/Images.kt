@@ -44,7 +44,7 @@ object Images {
     private val permits = Semaphore(8)
     // Keep simultaneous image decodes bounded so poster bursts cannot saturate CPU during scroll.
     private val decodePermits = Semaphore(2)
-    private val imageIoPluginsReady by lazy { ImageIO.scanForPlugins(); true }
+    private val imageIoPluginsReady by lazy { runCatching { ImageIO.scanForPlugins() }; true }
     // Concurrent cards often request the same poster before its first download finishes.
     // Entries are reference-counted so a lock is removed only after its owner and all waiters
     // have left. This keeps single-flight behaviour without retaining every URL forever.
