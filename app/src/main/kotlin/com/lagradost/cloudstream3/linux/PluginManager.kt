@@ -11,11 +11,14 @@ import com.lagradost.cloudstream3.utils.DataStore.getSharedPrefs
 import com.lagradost.cloudstream3.utils.extractorApis
 import android.content.res.Resources
 import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -86,6 +89,8 @@ object PluginManager {
     /** register* calls in Plugin.load mutate global lists; translation and class loading stay parallel. */
     private val registerLock = Any()
     private val loadLocks = ConcurrentHashMap<String, Mutex>()
+    // Plugin registration uses a JVM monitor; cap background loaders and keep them off Engine's provider workers.
+    private val extensionLoadSemaphore = Semaphore(3)
 
     fun installed(): List<PluginData> =
         prefs.getString(PLUGINS_KEY, null)?.let { mapper.readValue<List<PluginData>>(it) } ?: emptyList()
@@ -197,7 +202,7 @@ object PluginManager {
             System.err.println("I/startup-home: selected Home provider registered; loading remaining extensions in parallel with Home")
         }
 
-        pending.map { data -> async(Engine.dispatcher) { loadOne(data) } }.awaitAll()
+        pending.map { data -> async(Dispatchers.Default) { extensionLoadSemaphore.withPermit { loadOne(data) } } }.awaitAll()
 
         _progress.value = LoadProgress(all.size, all.size)
         changed()
