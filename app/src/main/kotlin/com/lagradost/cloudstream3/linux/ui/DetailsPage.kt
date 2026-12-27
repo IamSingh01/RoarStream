@@ -209,14 +209,9 @@ class DetailsPage(
         }
         val trailer = extra?.trailer?.takeIf { Metadata.extras }?.let { t -> button("Trailer", Icons.PLAY_CIRCLE, "btn-ghost") { openUrl(t) }.tooltip("Opens on YouTube") }
         val download = playables.singleOrNull()?.takeIf { api !is com.lagradost.cloudstream3.linux.OfflineApi }?.let { DownloadsUi.button(api, r, it) }
-        // Only manually added web extensions expose a website-view action.
-        // Regular extensions keep their existing native actions and never show this button.
-        val viewWebsite = if (isCustomWebsite) button("View website", Icons.OPEN, "btn-ghost") {
-            Nav.window.push(BrowserPage(r.url, r.name))
-        }.tooltip("Open this title inside RoarStream with its saved website preferences") else null
         val actions = FlowPane(10.0, 10.0, *listOfNotNull(playSlot, button("Sources", Icons.MOVIE, "btn-ghost") {
             target()?.let { Playback.open(api, r, it, chooseManually = true) }
-        }.apply { isDisable = playables.isEmpty() }, viewWebsite, trailer, download, watchedButton, bookmarkButton).toTypedArray()).apply { alignment = Pos.CENTER_LEFT; maxWidth = 900.0 }
+        }.apply { isDisable = playables.isEmpty() }, trailer, download, watchedButton, bookmarkButton).toTypedArray()).apply { alignment = Pos.CENTER_LEFT; maxWidth = 900.0 }
 
         val logo = (r.logoUrl ?: extra?.logo?.takeIf { Metadata.artwork })?.let { url ->
             ImageView(javafx.scene.image.Image(url, 880.0, 280.0, true, true, true)).apply { isPreserveRatio = true; fitWidth = 440.0; fitHeight = 140.0 }
@@ -255,10 +250,9 @@ class DetailsPage(
                 }
             }
         }
-        if (playables.isEmpty()) nodes += if (isCustomWebsite) vbox(12.0,
-            emptyState(Icons.INFO, "No native stream found", "${api.name} didn't expose a playable media link. You can still open the original page and use its own player."),
-            button("Open website in RoarStream", Icons.OPEN, "btn-primary") { Nav.window.push(BrowserPage(r.url, r.name)) },
-        ) else emptyState(Icons.INFO, "Nothing to play", "${api.name} didn't list any playable items for this title.")
+        if (playables.isEmpty()) nodes += if (isCustomWebsite)
+            emptyState(Icons.INFO, "No native stream found", "${api.name} didn't expose a playable media link.")
+        else emptyState(Icons.INFO, "Nothing to play", "${api.name} didn't list any playable items for this title.")
         content.children.setAll(nodes)
     }
 
@@ -302,11 +296,10 @@ class DetailsPage(
             playables.size > 1 -> "Play ${shortCode(target)}"
             else -> "Play"
         }
-        return button(if (target == null && isCustomWebsite) "Open website" else text, if (target == null && isCustomWebsite) Icons.OPEN else Icons.PLAY, "btn-primary") {
+        return button(text, Icons.PLAY, "btn-primary") {
             if (target != null) Playback.open(api, response!!, target)
-            else if (isCustomWebsite) Nav.window.push(BrowserPage(response!!.url, name))
         }.apply {
-            isDisable = target == null && !isCustomWebsite
+            isDisable = target == null
             minWidth = 220.0
             style = "-fx-font-size: 14px; -fx-padding: 12 26 12 22;"
         }
