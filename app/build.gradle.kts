@@ -66,6 +66,7 @@ application {
             "--enable-native-access=ALL-UNNAMED",
             // JavaFX Controls uses this internal JavaFX package when loaded from the classpath.
             "--add-exports=javafx.graphics/com.sun.javafx.application=ALL-UNNAMED",
+            "--add-exports=javafx.graphics/com.sun.javafx.tk=ALL-UNNAMED",
         ))
         addAll(listOf(
             "-Dstdout.encoding=UTF-8",
