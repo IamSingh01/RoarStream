@@ -11,7 +11,6 @@ import com.lagradost.cloudstream3.HomePageResponse
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TorrentSearchResponse
 import com.lagradost.cloudstream3.TvSeriesSearchResponse
-import com.lagradost.cloudstream3.mapper
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
