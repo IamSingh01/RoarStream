@@ -1,7 +1,9 @@
 package com.lagradost.cloudstream3.linux
 
+import com.fasterxml.jackson.annotation.JsonTypeInfo
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.lagradost.cloudstream3.HomePageResponse
+import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.mapper
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +25,16 @@ object HomeCache {
     private const val MAX_RESPONSE_BYTES = 1_500_000L
     private const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
     private const val REFRESH_AFTER_MS = 15L * 60 * 1000
+
+    // SearchResponse is an interface. The normal application mapper deliberately does not
+    // enable global polymorphic typing, so a HomePageResponse cannot be read back from JSON.
+    // Keep the type metadata scoped to this local cache rather than changing app-wide JSON.
+    @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.PROPERTY, property = "@homeCacheType")
+    private abstract class SearchResponseCacheType
+
+    private val cacheMapper by lazy {
+        mapper.copy().addMixIn(SearchResponse::class.java, SearchResponseCacheType::class.java)
+    }
 
     private val prefs get() = Platform.context.getSharedPreferences(Profiles.file("home_cache"), 0)
 
@@ -54,7 +66,7 @@ object HomeCache {
             return null
         }
         val raw = prefs.getString(cacheKey, null) ?: return null
-        return runCatching { mapper.readValue<HomePageResponse>(raw) }
+        return runCatching { cacheMapper.readValue<HomePageResponse>(raw) }
             .onFailure {
                 System.err.println("W/home-cache: discarding incompatible cache for $provider / $section: ${it.javaClass.simpleName}")
                 // Remove corrupt/old-format entries so they are not retried and logged
@@ -84,7 +96,7 @@ object HomeCache {
     /** Store a successful provider response; never replace a good cache with an empty result. */
     fun put(provider: String, section: String, order: Int, response: HomePageResponse) {
         runCatching {
-            val raw = mapper.writeValueAsString(response)
+            val raw = cacheMapper.writeValueAsString(response)
             if (raw.toByteArray(Charsets.UTF_8).size > MAX_RESPONSE_BYTES) return
             // SearchResponse is an abstract provider model. Only persist a response when
             // this mapper can deserialize it again; otherwise it becomes a broken cache
