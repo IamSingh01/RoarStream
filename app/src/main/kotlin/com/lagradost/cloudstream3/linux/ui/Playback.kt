@@ -175,16 +175,12 @@ class LoadingScreen(
             armed = false
             val pageUrl = runCatching { URI(response.url) }.getOrNull()
             val canOpenPage = pageUrl?.scheme in setOf("http", "https") && !pageUrl?.host.isNullOrBlank()
-            actions.children.setAll(*buildList<Node> {
-                if (canOpenPage) add(button("Play on website", Icons.OPEN, "btn-primary") {
-                    Nav.window.closeOverlay()
-                    Nav.window.push(BrowserPage(response.url, response.name))
-                })
-                add(button("Retry", Icons.REFRESH, if (canOpenPage) "btn-ghost" else "btn-primary") {
+            actions.children.setAll(
+                button("Retry", Icons.REFRESH, "btn-primary") {
                     sweep.play(); bar.setMinSize(220.0, 4.0); sources.start()
-                })
-                add(button("Close", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() })
-            }.toTypedArray())
+                },
+                button("Close", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() },
+            )
             return
         }
         if (!armed) return
