@@ -599,7 +599,7 @@ class BrowserPage(
         }
         address.text = normalized
         mediaCandidates.clear()
-        status.text = Settings.browserAdBlocking ? "Loading with ad blocking…" : "Loading with ad blocking disabled…"
+        status.text = if (Settings.browserAdBlocking) "Loading with ad blocking…" else "Loading with ad blocking disabled…"
         onBrowser { it.loadURL(normalized) }
     }
 
