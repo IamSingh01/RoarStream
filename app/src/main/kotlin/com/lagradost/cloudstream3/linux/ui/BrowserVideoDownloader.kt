@@ -198,7 +198,7 @@ internal object BrowserVideoDownloader {
             .plus((System.getenv("PATH").orEmpty().split(File.pathSeparator) +
                 listOf("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"))
                 .asSequence().map { File(it, executableName) })
-            .firstOrNull { it.isFile && it.canExecute() }
+            .firstOrNull { it.isFile && Files.isExecutable(it.toPath()) }
     }
 
     private fun isWindows() = System.getProperty("os.name").startsWith("Windows", true)
