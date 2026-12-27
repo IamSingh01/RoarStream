@@ -22,6 +22,10 @@ dependencies {
     implementation("com.github.weisj:jsvg:1.6.1")
     implementation("org.ow2.asm:asm-tree:9.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-javafx:1.11.0")
+    // Resolve the host platform before selecting platform-specific native runtimes.
+    val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+    val mac = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
+    val arm = System.getProperty("os.arch") == "aarch64"
     // Chromium Embedded Framework: request interception, pop-up control and native browser downloads.
     implementation("me.friwi:jcefmaven:152.0.6")
     // Bundle the matching Chromium native runtime in each platform build. This adds roughly
@@ -42,9 +46,6 @@ dependencies {
     implementation("xmlpull:xmlpull:1.1.3.1")
     // JavaFX 21 LTS (runs on the Java 21 Ubuntu ships); GPU-accelerated, CSS-styled UI.
     // JavaFX ships per-system native code: build on Windows for the Windows version.
-    val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-    val mac = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
-    val arm = System.getProperty("os.arch") == "aarch64"
     val fxPlatform = when {
         windows -> "win"
         mac -> if (arm) "mac-aarch64" else "mac"
