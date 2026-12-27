@@ -157,7 +157,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     init {
-        PluginManager.registerHomePage()
         children += scroll
         // Keep Home's scroll position when navigation temporarily detaches this page.
         sceneProperty().addListener { _, _, newScene ->
@@ -1331,17 +1330,14 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     render()
                 }
                 homeTrace("catalog flow completed source=${source.key} rows=$receivedRows shelves=${sections.size}")
-                PluginManager.completeHomeFirstLoad()
                 loading = false
                 offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 homeTrace("catalog load cancelled source=${source.key}")
-                PluginManager.completeHomeFirstLoad()
                 throw cancelled
             } catch (failure: Throwable) {
                 homeTrace("catalog load failed source=${source.key}: ${failure.javaClass.simpleName}: ${failure.message}")
-                PluginManager.completeHomeFirstLoad()
                 loading = false
                 offline = sections.isEmpty() && !com.lagradost.cloudstream3.linux.Network.online()
                 render()
