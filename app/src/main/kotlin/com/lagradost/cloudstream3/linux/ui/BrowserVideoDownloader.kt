@@ -74,7 +74,7 @@ internal object BrowserVideoDownloader {
                     ))
                     command += target
 
-                    onStatus(if (index == 0) "Extracting video from website…" else "Trying detected video stream \${index}…")
+                    onStatus(if (index == 0) "Extracting video from website…" else "Trying detected video stream ${index}…")
                     val runningProcess = ProcessBuilder(command).directory(outputDir).redirectErrorStream(true).start()
                     process = runningProcess
                     activeProcess = runningProcess
@@ -108,13 +108,13 @@ internal object BrowserVideoDownloader {
 
                 onStatus(when {
                     cancelRequested.get() -> "Video download cancelled."
-                    completed -> "Video download completed · \${outputDir.absolutePath}"
+                    completed -> "Video download completed · ${outputDir.absolutePath}"
                     targets.isEmpty() -> "No video or stream requests were detected on this page."
                     else -> "Video extraction failed: $lastFailure"
                 })
             } catch (error: Throwable) {
                 onStatus(if (cancelRequested.get()) "Video download cancelled."
-                    else "Video download failed: \${error.message ?: error.javaClass.simpleName}")
+                    else "Video download failed: ${error.message ?: error.javaClass.simpleName}")
             } finally {
                 process?.destroy()
                 if (activeProcess === process) activeProcess = null
