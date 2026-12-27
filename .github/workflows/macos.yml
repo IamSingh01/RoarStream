@@ -123,6 +123,8 @@ jobs:
           }
           verify_dylibs "$VLC_DIR"
           verify_dylibs "$MPV_DIR"
+          verify_dylibs "$FFMPEG_DIR"
+          lipo -verify_arch "$MACOS_ARCH" "$FFMPEG_DIR/ffmpeg"
 
       - name: Update signing certificate
         # Built into the app, so it can check the signature of small updates (packaging/update/ci.sh).
@@ -156,7 +158,7 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
         run: |
-          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PmpvDir="$MPV_DIR"
+          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PmpvDir="$MPV_DIR" -PffmpegDir="$FFMPEG_DIR"
           app="app/build/jpackage-mac/RoarStream.app"
           icon="app/build/generated/branding/RoarStream.icns"
           test -s "$icon"
