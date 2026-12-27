@@ -209,15 +209,15 @@ object PluginManager {
             }
         }
 
-        if (homePageAvailable && homeOwnerFound) {
-            System.err.println("I/startup-home: waiting for selected Home feed to finish before loading remaining extensions")
-            homeFirstLoad.await()
-            System.err.println("I/startup-home: selected Home feed completed; starting remaining extensions")
-        } else {
-            // No installed extension owns the saved Home provider (or this is CLI mode).
-            // Avoid deadlocking startup; the remaining extensions are now the fallback.
+        // The selected Home extension is registered before this point. Do not wait for
+        // its network catalogue requests to finish before loading the rest: a slow or
+        // unavailable Home endpoint must not hold the entire provider registry hostage.
+        // Home renders progressively while the remaining extensions initialise.
+        if (!homeOwnerFound) {
             homeFirstLoad.complete(Unit)
             System.err.println("I/startup-home: no matching Home provider available; continuing with remaining extensions")
+        } else {
+            System.err.println("I/startup-home: selected Home provider registered; loading remaining extensions in parallel with Home")
         }
 
         pending.map { data -> async(Engine.dispatcher) { loadOne(data) } }.awaitAll()
