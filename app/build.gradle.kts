@@ -196,7 +196,7 @@ val packageMac by tasks.registering(Exec::class) {
     val runtime = layout.buildDirectory.dir("jpackage-mac-runtime")
     val javaHome = File(System.getProperty("java.home"))
     val runtimeModules = listOf(
-        "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing", "javafx.web",
+        "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing",
         "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
         "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
     )
