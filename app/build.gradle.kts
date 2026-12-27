@@ -352,4 +352,4 @@ val updateConfig = tasks.register("updateConfig") {
         cert.get().takeIf { it.isNotBlank() }?.let(::file)?.takeIf { it.isFile }?.copyTo(dir.resolve("roarstream-update.pem"))
     }
 }
-sourceSets.main { resources.srcDir(cloudConfig); resources.srcDir(updateConfig) }
+sourceSets.main { resources.srcDir(updateConfig) }
