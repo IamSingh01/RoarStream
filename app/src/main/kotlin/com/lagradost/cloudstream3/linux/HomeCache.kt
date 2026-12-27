@@ -39,15 +39,16 @@ object HomeCache {
     private abstract class SearchResponseCacheType
 
     private val cacheMapper: ObjectMapper by lazy {
-        jacksonObjectMapper()
-            .addMixIn(SearchResponse::class.java, SearchResponseCacheType::class.java)
-            .registerSubtypes(
+        jacksonObjectMapper().apply {
+            addMixIn(SearchResponse::class.java, SearchResponseCacheType::class.java)
+            registerSubtypes(
                 AnimeSearchResponse::class.java,
                 MovieSearchResponse::class.java,
                 TvSeriesSearchResponse::class.java,
                 LiveSearchResponse::class.java,
                 TorrentSearchResponse::class.java,
             )
+        }
     }
 
     private val prefs get() = Platform.context.getSharedPreferences(Profiles.file("home_cache"), 0)
