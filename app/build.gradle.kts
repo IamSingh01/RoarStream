@@ -27,20 +27,6 @@ dependencies {
     val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
     val mac = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
     val arm = System.getProperty("os.arch") == "aarch64"
-    // Chromium Embedded Framework: request interception, pop-up control and native browser downloads.
-    implementation("me.friwi:jcefmaven:152.0.6")
-    // Bundle the matching Chromium native runtime in each platform build. This adds roughly
-    // 100 MB to the installer but removes the first-launch network download of JCEF.
-    val jcefNativesVersion = "jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83"
-    val jcefNativesArtifact = when {
-        mac && arm -> "jcef-natives-macosx-arm64"
-        mac -> "jcef-natives-macosx-amd64"
-        windows && arm -> "jcef-natives-windows-arm64"
-        windows -> "jcef-natives-windows-amd64"
-        arm -> "jcef-natives-linux-arm64"
-        else -> "jcef-natives-linux-amd64"
-    }
-    runtimeOnly("me.friwi:$jcefNativesArtifact:$jcefNativesVersion")
     // NewPipe Extractor, which the official app ships: extensions such as YoutubeProvider (official repository) use it.
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
     // org.xmlpull.v1 is part of Android; extensions' settings screens reference it (42 of 587 scanned).
@@ -53,7 +39,7 @@ dependencies {
         arm -> "linux-aarch64"
         else -> "linux"
     }
-    for (module in listOf("base", "graphics", "controls", "media", "web", "swing")) {
+    for (module in listOf("base", "graphics", "controls", "media", "swing")) {
         implementation("org.openjfx:javafx-$module:21.0.8:$fxPlatform")
     }
     // Many streaming sites serve WebP posters, which JavaFX cannot decode itself.
@@ -149,7 +135,7 @@ val packageDeb by tasks.registering(Exec::class) {
         addAll(listOf("--jlink-options", "--strip-debug --no-man-pages --no-header-files --strip-native-commands"))
         // Android gives extensions roughly java.base; the rest is for Swing, TLS, Jackson, Rhino and okhttp.
         addAll(listOf("--add-modules", listOf(
-            "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing", "javafx.web",
+            "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing",
             "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
             "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
         ).joinToString(",")))
@@ -234,35 +220,6 @@ val packageMac by tasks.registering(Exec::class) {
     doFirst {
         val inDir = input.get().asFile.apply { deleteRecursively(); mkdirs() }
         lib.get().asFile.copyRecursively(inDir)
-        // Pre-extract the matching JCEF native bundle into the app image. JCEF otherwise
-        // expands this ~100 MB archive on the user's first browser launch.
-        val jcefNativeJar = configurations.runtimeClasspath.get().files.firstOrNull {
-            it.name.startsWith("jcef-natives-macosx-") && it.extension == "jar"
-        } ?: error("The macOS JCEF native runtime was not resolved")
-        val jcefArchive = layout.buildDirectory.file("tmp/jcef-macos-natives.tar.gz").get().asFile
-        jcefArchive.parentFile.mkdirs()
-        ZipFile(jcefNativeJar).use { jar ->
-            val entry = jar.entries().asSequence().firstOrNull { it.name.endsWith(".tar.gz") }
-                ?: error("The JCEF native artifact contains no .tar.gz bundle")
-            jar.getInputStream(entry).use { inputStream ->
-                jcefArchive.outputStream().use { outputStream -> inputStream.copyTo(outputStream) }
-            }
-        }
-        val bundledJcefDir = inDir.resolve("jcef-runtime")
-        bundledJcefDir.deleteRecursively()
-        copy {
-            from(tarTree(resources.gzip(jcefArchive)))
-            into(bundledJcefDir)
-        }
-        check(bundledJcefDir.resolve("build_meta.json").isFile) {
-            "The bundled JCEF runtime is missing build_meta.json"
-        }
-        bundledJcefDir.resolve("install.lock").writeText("bundled by RoarStream\\n")
-        // The extracted runtime is now the launch-time copy; don't ship the compressed
-        // native archive a second time inside Contents/app/lib.
-        inDir.listFiles()?.filter { it.name.startsWith("jcef-natives-macosx-") && it.extension == "jar" }
-            ?.forEach { check(it.delete()) { "Could not remove duplicate JCEF native archive: $it" } }
-        jcefArchive.delete()
         // Build the runtime explicitly: MacPorts jpackage can omit libjawt.dylib when it invokes jlink internally.
         val runtimeDir = runtime.get().asFile.apply { deleteRecursively() }
         val jlink = javaHome.resolve("bin/jlink")
