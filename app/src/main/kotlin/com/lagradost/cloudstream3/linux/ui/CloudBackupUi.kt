@@ -111,8 +111,8 @@ fun cloudBackupRows(row: (String, String?, Node) -> Node, refresh: () -> Unit): 
             hbox(8.0,
                 button("Back up now", Icons.CLOUD_UPLOAD, "btn-ghost", "btn-small") {
                     ui.launch {
-                        runCatching { CloudBackup.backupNow() }.onSuccess { Toasts.show("Synced with Google Drive") }
-                            .onFailure { Toasts.show("Couldn't sync: ${it.message}") }
+                        runCatching { CloudBackup.backupNow() }.onSuccess { Toasts.show("Backup saved to Google Drive") }
+                            .onFailure { Toasts.show("Couldn't back up: ${it.message}") }
                         refresh()
                     }
                 },
