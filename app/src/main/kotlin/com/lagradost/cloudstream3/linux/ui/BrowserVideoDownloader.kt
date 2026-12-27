@@ -187,10 +187,19 @@ internal object BrowserVideoDownloader {
         }.onFailure { file.setExecutable(true, false) }
     }
 
-    private fun findExecutable(name: String): File? =
-        (System.getenv("PATH").orEmpty().split(File.pathSeparator) + listOf("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"))
-            .asSequence().map { File(it, if (isWindows()) "$name.exe" else name) }
+    private fun findExecutable(name: String): File? {
+        val executableName = if (isWindows()) "$name.exe" else name
+        val bundled = runCatching {
+            val codeSource = File(BrowserVideoDownloader::class.java.protectionDomain.codeSource.location.toURI())
+            val appLibDir = if (codeSource.isFile) codeSource.parentFile else codeSource
+            appLibDir.resolve(name).resolve(executableName)
+        }.getOrNull()
+        return sequenceOfNotNull(bundled)
+            .plus((System.getenv("PATH").orEmpty().split(File.pathSeparator) +
+                listOf("/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin"))
+                .asSequence().map { File(it, executableName) })
             .firstOrNull { it.isFile && it.canExecute() }
+    }
 
     private fun isWindows() = System.getProperty("os.name").startsWith("Windows", true)
     private fun isMac() = System.getProperty("os.name").startsWith("Mac", true)
