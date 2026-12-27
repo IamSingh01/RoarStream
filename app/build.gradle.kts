@@ -1,4 +1,5 @@
 import java.nio.file.Files
+import java.util.zip.ZipFile
 import java.nio.file.StandardCopyOption
 
 plugins {
@@ -240,7 +241,7 @@ val packageMac by tasks.registering(Exec::class) {
         } ?: error("The macOS JCEF native runtime was not resolved")
         val jcefArchive = layout.buildDirectory.file("tmp/jcef-macos-natives.tar.gz").get().asFile
         jcefArchive.parentFile.mkdirs()
-        java.util.zip.ZipFile(jcefNativeJar).use { jar ->
+        ZipFile(jcefNativeJar).use { jar ->
             val entry = jar.entries().asSequence().firstOrNull { it.name.endsWith(".tar.gz") }
                 ?: error("The JCEF native artifact contains no .tar.gz bundle")
             jar.getInputStream(entry).use { inputStream ->
