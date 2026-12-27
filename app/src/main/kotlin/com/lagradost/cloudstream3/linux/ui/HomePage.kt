@@ -106,22 +106,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         StackPane.setAlignment(clear, Pos.CENTER_RIGHT)
         StackPane.setMargin(clear, javafx.geometry.Insets(0.0, 13.0, 2.0, 0.0))
     }
-    private val websiteModeHolder = HBox().apply {
-        alignment = Pos.CENTER_LEFT
-        minWidth = 0.0
-        pad(TopBar.HEIGHT + 14.0, 40.0, 18.0, 40.0)
-    }
     private val body = VBox(34.0).apply { pad(0.0, 40.0, 48.0, 40.0) }
-    private val scroll = pageScroll(VBox(websiteModeHolder, heroHolder, body))
+    private val scroll = pageScroll(VBox(heroHolder, body))
     private var savedScrollValue = 0.0
     private val sections = TreeMap<Int, Node>()
     private var providers: List<MainAPI> = emptyList()
     private var sources: List<Source> = emptyList()
     private var current: Source? = null
-    // A manually added webpage can be viewed through its normal catalogue or its website.
-    private var websiteMode = false
-    private var websiteBrowser: BrowserPage? = null
-    private var websiteBrowserUrl: String? = null
     // Keep the source picker overlay alive so provider changes can update its rows in place.
     private var sourceMenuLayer: Pane? = null
     private var sourceMenuFilterText = ""
@@ -1242,15 +1233,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     private fun select(source: Source, force: Boolean = false, preserveSnapshot: Boolean = false, preserveHero: Boolean = false) {
         if (source == current && !force) return
-        val nextWebsiteUrl = source.apis.singleOrNull()?.let { api ->
-            WebExtensions.sites().firstOrNull { it.url.trimEnd('/').equals(api.mainUrl.trimEnd('/'), true) }?.url
-        }
-        if (nextWebsiteUrl != websiteBrowserUrl) {
-            websiteBrowser?.dispose()
-            websiteBrowser = null
-            websiteBrowserUrl = null
-            websiteMode = false
-        }
         homeTrace("select source=${source.key} apis=${source.apis.joinToString { it.name }} catalogs=${source.apis.sumOf { Catalogs.enabled(it).size }} force=$force preserveSnapshot=$preserveSnapshot")
         current = source
         updateHomeSearchPlaceholder()
@@ -1466,54 +1448,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             style = "-fx-background-color: rgba(128, 128, 128, 0.075); -fx-background-radius: 12; -fx-border-color: rgba(128, 128, 128, 0.14); -fx-border-radius: 12;"
         }
 
-    private fun selectedWebExtension(): com.lagradost.cloudstream3.linux.WebExtensionSite? {
-        val api = current?.apis?.singleOrNull() ?: return null
-        return WebExtensions.sites().firstOrNull { site ->
-            site.url.trimEnd('/').equals(api.mainUrl.trimEnd('/'), ignoreCase = true)
-        }
-    }
-
-    private fun websiteViewModeBar(): Node {
-        val normal = button("Normal", null, if (!websiteMode) "btn-accent" else "btn-ghost") {
-            websiteMode = false
-            render()
-        }
-        val webview = button("WebView", null, if (websiteMode) "btn-accent" else "btn-ghost") {
-            websiteMode = true
-            render()
-        }
-        return hbox(8.0, label("View:", "muted"), normal, webview).apply {
-            alignment = Pos.CENTER_LEFT
-            styleClass += "home-webview-toggle"
-        }
-    }
-
     private fun render() {
         val nodes = mutableListOf<Node>()
-        val webExtension = selectedWebExtension()
-        websiteModeHolder.isVisible = webExtension != null
-        websiteModeHolder.isManaged = webExtension != null
-        websiteModeHolder.children.setAll(if (webExtension != null) listOf(websiteViewModeBar()) else emptyList())
-        if (webExtension != null && websiteMode) {
-            // The mode switch owns the space below the top bar; keep the hero out of WebView mode.
-            heroHolder.children.clear()
-            VBox.setMargin(body, javafx.geometry.Insets.EMPTY)
-            val browser = if (websiteBrowserUrl == webExtension.url) {
-                websiteBrowser
-            } else {
-                websiteBrowser?.dispose()
-                BrowserPage(webExtension.url, webExtension.name).also {
-                    it.minHeight = 480.0
-                    it.prefHeight = 720.0
-                    websiteBrowser = it
-                    websiteBrowserUrl = webExtension.url
-                }
-            }
-            if (browser != null) nodes += browser
-            updateBodyChildren(nodes)
-            javafx.application.Platform.runLater { updateTopBar() }
-            return
-        }
         val ready = PluginManager.initialLoadComplete.value
         val noProviders = providers.isEmpty() && ready && !PluginManager.progress.value.running
         when {
