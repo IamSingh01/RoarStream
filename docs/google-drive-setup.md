@@ -73,7 +73,7 @@ Settings → *Updates and backup* (Android) or *Storage* (Windows/Linux) → **G
 Google**: a code and a QR code for google.com/device. Each device keeps its own backup file
 (`stream-goat-backup-<device>.json`), so a phone and a TV on one account don't overwrite each other. After signing
 in, the other devices' backups are offered for restoring (pick the phone's on the TV); otherwise this device's backup
-is saved there. Google Drive backup is manual: use **Sync now** to upload the current backup, or **Restore** to choose a backup from any device. Nothing is uploaded automatically in the background. Old backups can be deleted from the restore list. On a fresh install, the first screen has **Restore from Google Drive**.
+is saved there. Google Drive backup is manual: use **Back up now** to upload the current backup, or **Restore** to choose a backup from any device. Nothing is uploaded automatically in the background. Old backups can be deleted from the restore list. On a fresh install, the first screen has **Restore from Google Drive**.
 
 Users can delete the backups like any other file (the *Stream Goat backups* folder in My Drive), and remove Stream
 Goat's access in their Google account → *Security → Third-party apps*.
