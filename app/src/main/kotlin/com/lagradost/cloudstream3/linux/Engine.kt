@@ -92,6 +92,7 @@ object Engine {
 
     /** Every loaded extension and add-on, whatever the profile. */
     fun allProviders(): List<MainAPI> = (APIHolder.allProviders.withLock { APIHolder.allProviders.toList() } + StremioAddons.apis() + WebExtensions.providers())
+        .distinctBy { it.name.trim().lowercase() }
         .onEach { api ->
             SiteOverrides.apply(api)
             WebExtensions.applyDisplayName(api)
