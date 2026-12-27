@@ -1,9 +1,14 @@
 package com.lagradost.cloudstream3.linux
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo
+import com.lagradost.cloudstream3.AnimeSearchResponse
+import com.lagradost.cloudstream3.LiveSearchResponse
+import com.lagradost.cloudstream3.MovieSearchResponse
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.lagradost.cloudstream3.HomePageResponse
 import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.TorrentSearchResponse
+import com.lagradost.cloudstream3.TvSeriesSearchResponse
 import com.lagradost.cloudstream3.mapper
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,11 +34,19 @@ object HomeCache {
     // SearchResponse is an interface. The normal application mapper deliberately does not
     // enable global polymorphic typing, so a HomePageResponse cannot be read back from JSON.
     // Keep the type metadata scoped to this local cache rather than changing app-wide JSON.
-    @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.PROPERTY, property = "@homeCacheType")
+    @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "@homeCacheType")
     private abstract class SearchResponseCacheType
 
     private val cacheMapper by lazy {
-        mapper.copy().addMixIn(SearchResponse::class.java, SearchResponseCacheType::class.java)
+        mapper.copy()
+            .addMixIn(SearchResponse::class.java, SearchResponseCacheType::class.java)
+            .registerSubtypes(
+                AnimeSearchResponse::class.java,
+                MovieSearchResponse::class.java,
+                TvSeriesSearchResponse::class.java,
+                LiveSearchResponse::class.java,
+                TorrentSearchResponse::class.java,
+            )
     }
 
     private val prefs get() = Platform.context.getSharedPreferences(Profiles.file("home_cache"), 0)
