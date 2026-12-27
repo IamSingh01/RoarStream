@@ -1,9 +1,11 @@
 package com.lagradost.cloudstream3.linux
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.lagradost.cloudstream3.AnimeSearchResponse
 import com.lagradost.cloudstream3.LiveSearchResponse
 import com.lagradost.cloudstream3.MovieSearchResponse
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.lagradost.cloudstream3.HomePageResponse
 import com.lagradost.cloudstream3.SearchResponse
@@ -37,8 +39,8 @@ object HomeCache {
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "@homeCacheType")
     private abstract class SearchResponseCacheType
 
-    private val cacheMapper by lazy {
-        mapper.copy()
+    private val cacheMapper: ObjectMapper by lazy {
+        jacksonObjectMapper()
             .addMixIn(SearchResponse::class.java, SearchResponseCacheType::class.java)
             .registerSubtypes(
                 AnimeSearchResponse::class.java,
