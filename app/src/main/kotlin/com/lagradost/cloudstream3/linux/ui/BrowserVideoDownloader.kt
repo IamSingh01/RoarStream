@@ -23,7 +23,14 @@ internal object BrowserVideoDownloader {
 
     fun cancel() { cancelRequested.set(true); activeProcess?.destroy() }
 
-    fun download(pageUrl: String, referer: String, profileDir: File, outputDir: File, onStatus: (String) -> Unit) {
+    fun download(
+        pageUrl: String,
+        candidateUrls: List<String>,
+        referer: String,
+        cookiesFile: File?,
+        outputDir: File,
+        onStatus: (String) -> Unit,
+    ) {
         executor.execute {
             var process: Process? = null
             try {
@@ -31,58 +38,87 @@ internal object BrowserVideoDownloader {
                 outputDir.mkdirs()
                 val executable = ensureYtDlp()
                 val ffmpeg = findExecutable("ffmpeg")
-                val profile = profileDir.absolutePath
                 val output = File(outputDir, "%(title).180B [%(id)s].%(ext)s").absolutePath
-                val command = mutableListOf(
-                    executable.absolutePath,
-                    "--newline", "--no-playlist", "--continue", "--no-overwrites",
-                    "--socket-timeout", "20", "--retries", "10", "--fragment-retries", "10", "--concurrent-fragments", "4",
-                    "--progress", "--progress-template",
-                    "download:ROAR_PROGRESS:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes_estimate)s",
-                    "--format", if (ffmpeg != null) "bv*+ba/b" else "best",
-                    "--output", output,
-                    "--referer", referer,
-                    "--cookies-from-browser", "chromium:$profile",
-                )
-                if (ffmpeg != null) command.addAll(listOf(
-                    "--merge-output-format", "mp4", "--embed-metadata",
-                    "--ffmpeg-location", ffmpeg.absolutePath,
-                ))
-                command += pageUrl
+                val targets = (listOf(pageUrl) + candidateUrls)
+                    .filter { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                    .distinct()
+                    .take(12)
+                var completed = false
+                var lastFailure = "No supported media stream was found."
 
                 onStatus(if (ffmpeg == null)
-                    "Extracting video · FFmpeg not found (separate streams may not merge)"
-                else "Extracting best available video and audio…")
+                    "Video extractor ready · FFmpeg not installed; selecting a single-file stream where possible"
+                else "Detecting video and audio streams…")
 
-                val runningProcess = ProcessBuilder(command).directory(outputDir).redirectErrorStream(true).start()
-                process = runningProcess
-                activeProcess = runningProcess
-                runningProcess.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
-                    lines.forEach { line ->
-                        when {
-                            line.startsWith("ROAR_PROGRESS:") ->
-                                onStatus("Downloading · " + line.removePrefix("ROAR_PROGRESS:").substringBefore('|').trim())
-                            line.startsWith("[Merger]") || line.contains("Merging formats") ->
-                                onStatus("Merging video and audio…")
-                            line.startsWith("[ExtractAudio]") -> onStatus("Processing downloaded media…")
-                            line.contains("ERROR:", true) || line.startsWith("WARNING:", true) -> onStatus(line.take(240))
-                            line.startsWith("[download] Destination:") ->
-                                onStatus("Saving " + File(line.substringAfter(": ").trim()).name + "…")
+                for ((index, target) in targets.withIndex()) {
+                    if (cancelRequested.get()) break
+                    val command = mutableListOf(
+                        executable.absolutePath,
+                        "--newline", "--no-playlist", "--continue", "--no-overwrites",
+                        "--socket-timeout", "25", "--retries", "10", "--fragment-retries", "20",
+                        "--concurrent-fragments", "4",
+                        "--progress", "--progress-template",
+                        "download:ROAR_PROGRESS:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes_estimate)s",
+                        "--format", if (ffmpeg != null) "bv*+ba/b" else "best",
+                        "--output", output,
+                        "--referer", referer,
+                        "--add-header", "Referer: $referer",
+                    )
+                    cookiesFile?.takeIf { it.isFile && it.length() > 32L }?.let {
+                        command.addAll(listOf("--cookies", it.absolutePath))
+                    }
+                    if (ffmpeg != null) command.addAll(listOf(
+                        "--merge-output-format", "mp4",
+                        "--embed-metadata",
+                        "--ffmpeg-location", ffmpeg.absolutePath,
+                    ))
+                    command += target
+
+                    onStatus(if (index == 0) "Extracting video from website…" else "Trying detected video stream \${index}…")
+                    val runningProcess = ProcessBuilder(command).directory(outputDir).redirectErrorStream(true).start()
+                    process = runningProcess
+                    activeProcess = runningProcess
+                    runningProcess.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                        lines.forEach { line ->
+                            when {
+                                line.startsWith("ROAR_PROGRESS:") ->
+                                    onStatus("Downloading · " + line.removePrefix("ROAR_PROGRESS:").substringBefore('|').trim())
+                                line.startsWith("[Merger]") || line.contains("Merging formats") ->
+                                    onStatus("Merging video and audio…")
+                                line.startsWith("[ExtractAudio]") -> onStatus("Processing downloaded media…")
+                                line.contains("ERROR:", true) -> lastFailure = line.take(300)
+                                line.startsWith("WARNING:", true) -> onStatus(line.take(220))
+                                line.startsWith("[download] Destination:") ->
+                                    onStatus("Saving " + File(line.substringAfter(": ").trim()).name + "…")
+                            }
                         }
                     }
+                    val exit = runningProcess.waitFor()
+                    process = null
+                    if (exit == 0) {
+                        completed = true
+                        break
+                    }
+                    if (index < targets.lastIndex && !cancelRequested.get()) {
+                        onStatus("Page extraction did not work; trying a detected media URL…")
+                    } else {
+                        lastFailure = "yt-dlp exited with code $exit."
+                    }
                 }
-                val exit = runningProcess.waitFor()
+
                 onStatus(when {
                     cancelRequested.get() -> "Video download cancelled."
-                    exit == 0 -> "Video download completed · ${outputDir.absolutePath}"
-                    else -> "Video download failed (yt-dlp exit $exit). Check site access, cookies or extractor support."
+                    completed -> "Video download completed · \${outputDir.absolutePath}"
+                    targets.isEmpty() -> "No video or stream requests were detected on this page."
+                    else -> "Video extraction failed: $lastFailure"
                 })
             } catch (error: Throwable) {
                 onStatus(if (cancelRequested.get()) "Video download cancelled."
-                    else "Video download failed: ${error.message ?: error.javaClass.simpleName}")
+                    else "Video download failed: \${error.message ?: error.javaClass.simpleName}")
             } finally {
                 process?.destroy()
                 if (activeProcess === process) activeProcess = null
+                cookiesFile?.delete()
             }
         }
     }
