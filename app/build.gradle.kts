@@ -1,5 +1,4 @@
 import java.nio.file.Files
-import java.util.zip.ZipFile
 import java.nio.file.StandardCopyOption
 
 plugins {
@@ -66,19 +65,7 @@ application {
             "-XX:-BytecodeVerificationRemote",
             "--enable-native-access=ALL-UNNAMED",
         ))
-        if (System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
-            // JCEF's macOS app handler and off-screen AWT rendering require these opens.
-            addAll(listOf(
-                "--add-opens=java.desktop/sun.awt=ALL-UNNAMED",
-                "--add-opens=java.desktop/sun.lwawt=ALL-UNNAMED",
-                "--add-opens=java.desktop/sun.lwawt.macosx=ALL-UNNAMED",
-            ))
-        }
-        // JCEF's off-screen renderer uses these desktop internals on all platforms.
         addAll(listOf(
-            "--add-exports=java.base/java.lang=ALL-UNNAMED",
-            "--add-exports=java.desktop/sun.awt=ALL-UNNAMED",
-            "--add-exports=java.desktop/sun.java2d=ALL-UNNAMED",
             "-Dstdout.encoding=UTF-8",
             "-Dstderr.encoding=UTF-8",
         ))
@@ -180,7 +167,7 @@ val packageWindows by tasks.registering(Exec::class) {
             addAll(listOf("--add-launcher", "roarstream-cli=" + rootProject.file("packaging/windows/cli-launcher.properties").path))
             addAll(listOf("--jlink-options", "--strip-debug --no-man-pages --no-header-files --strip-native-commands"))
             addAll(listOf("--add-modules", listOf(
-                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing", "javafx.web",
+                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing",
                 "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
                 "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
             ).joinToString(",")))
