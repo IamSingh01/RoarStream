@@ -114,7 +114,7 @@ object HomeCache {
             // SearchResponse is an abstract provider model. Only persist a response when
             // this mapper can deserialize it again; otherwise it becomes a broken cache
             // entry that is discarded on every subsequent startup.
-            runCatching { mapper.readValue<HomePageResponse>(raw) }.onFailure {
+            runCatching { cacheMapper.readValue<HomePageResponse>(raw) }.onFailure {
                 System.err.println("W/home-cache: skipping non-round-trippable response for $provider / $section: ${it.javaClass.simpleName}: ${it.message?.take(240)}")
             }.getOrElse { return }
             if (response.items.isEmpty() || response.items.all { it.list.isEmpty() }) return
