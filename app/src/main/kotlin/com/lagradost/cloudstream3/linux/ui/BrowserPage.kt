@@ -186,7 +186,9 @@ class BrowserPage(
                 val blocked = BrowserAdBlock.shouldBlock(requestUrl, requestInitiator.orEmpty(), resourceType)
                 val mediaLike = resourceType == "media" ||
                     Regex("""\.(m3u8|mpd|mp4|m4v|webm|mov)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(requestUrl)
-                if (!blocked && mediaLike && requestUrl.startsWith("http", true)) {
+                val mediaSegment = Regex("""\.(ts|m4s|aac|m4a|mp3|ogg|wav|vtt|key)(?:$|[?#])""", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(requestUrl)
+                if (!blocked && mediaLike && !mediaSegment && requestUrl.startsWith("http", true)) {
                     mediaCandidates.remove(requestUrl)
                     mediaCandidates.addLast(requestUrl)
                     while (mediaCandidates.size > 60) mediaCandidates.pollFirst()
