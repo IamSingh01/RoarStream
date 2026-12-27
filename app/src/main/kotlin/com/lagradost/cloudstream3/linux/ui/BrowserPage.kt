@@ -2,6 +2,7 @@ package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.AppDirs
 import com.lagradost.cloudstream3.linux.Os
+import com.lagradost.cloudstream3.linux.Settings
 import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
@@ -66,6 +67,7 @@ class BrowserPage(
 
     private val address = TextField(initialUrl)
     private val status = Label("Starting secure browser…")
+    private val adBlockButton = browserButton(if (Settings.browserAdBlocking) "Ads: Blocked" else "Ads: Allowed") { toggleAdBlocking() }
     private val progress = ProgressIndicator()
     private val browserSurface = SwingNode()
     private val downloadDir = File(Os.downloadsDir(), "RoarStream").apply { mkdirs() }
@@ -91,6 +93,7 @@ class BrowserPage(
             browserButton("Download video") { requestVideoDownload() },
             browserButton("Cancel download") { BrowserVideoDownloader.cancel(); status.text = "Cancelling video download…" },
             browserButton("Downloads") { openDownloads() },
+            adBlockButton,
             progress,
         ).apply {
             alignment = Pos.CENTER_LEFT
@@ -144,7 +147,7 @@ class BrowserPage(
                         } else {
                             browserSurface.content = panel
                             navigate(initialUrl)
-                            status.text = "Ad and tracker filtering active · ${BrowserAdBlock.ruleCount()} rules"
+                            status.text = browserStatus()
                         }
                     }
                 }.onFailure { failure ->
@@ -212,7 +215,7 @@ class BrowserPage(
                     .setPreference("profile.cookie_controls_mode", 0)
                 Platform.runLater {
                     status.text = if (error == null) {
-                        "Browser ready · Ad and tracker filtering active"
+                        "Browser ready · ${if (Settings.browserAdBlocking) "ad blocking on" else "ad blocking off"}"
                     } else {
                         "Browser ready · Cookie policy unchanged ($error)"
                     }
@@ -242,7 +245,7 @@ class BrowserPage(
 
             override fun onTitleChange(browser: CefBrowser, title: String) {
                 if (title.isNotBlank()) Platform.runLater {
-                    status.text = "$title · Ad blocking active"
+                    status.text = "$title · ${if (Settings.browserAdBlocking) "ad blocking on" else "ad blocking off"}"
                 }
             }
         })
@@ -355,6 +358,13 @@ class BrowserPage(
     }
 
     private fun installPageProtections(cefBrowser: CefBrowser) {
+        if (!Settings.browserAdBlocking) {
+            cefBrowser.executeJavaScript(
+                "if(window.__roarBrowserProtections){window.__roarBrowserProtections.adObserver?.disconnect();window.__roarBrowserProtections.adStyle?.remove();window.__roarBrowserProtections={};}",
+                cefBrowser.getURL(), 0
+            )
+            return
+        }
         val cosmeticCss = BrowserAdBlock.cosmeticCssFor(cefBrowser.getURL())
             .replace("\\", "\\\\")
             .replace("'", "\\'")
@@ -362,8 +372,9 @@ class BrowserPage(
             .replace("\n", "")
         val script = """
             (function() {
-                if (window.__roarBrowserProtections) return;
-                window.__roarBrowserProtections = true;
+                window.__roarBrowserProtections = window.__roarBrowserProtections || {};
+                window.__roarBrowserProtections.adObserver?.disconnect();
+                window.__roarBrowserProtections.adStyle?.remove();
                 var css = [
                     '.adsbygoogle',
                     'iframe[src*="doubleclick.net"]',
@@ -377,14 +388,17 @@ class BrowserPage(
                     '[data-ad-client]'
                 ].join(',');
                 var style = document.createElement('style');
+                style.id = 'roarstream-adblock-style';
                 var cosmetic = '$cosmeticCss';
                 style.textContent = css + '{display:none!important;visibility:hidden!important;pointer-events:none!important}' + (cosmetic ? ',' + cosmetic + '{display:none!important;visibility:hidden!important;pointer-events:none!important}' : '');
                 (document.head || document.documentElement).appendChild(style);
+                window.__roarBrowserProtections.adStyle = style;
                 try {
                     var observer = new MutationObserver(function() {
                         document.querySelectorAll(css).forEach(function(node) { node.remove(); });
                     });
                     observer.observe(document.documentElement, {childList:true,subtree:true});
+                    window.__roarBrowserProtections.adObserver = observer;
                 } catch (e) {}
                 function exposeVideos(root) {
                     try {
@@ -546,6 +560,24 @@ class BrowserPage(
         }.onFailure { status.text = "Couldn't open Downloads: ${it.message}" }
     }
 
+    private fun browserStatus(): String =
+        if (Settings.browserAdBlocking) "Ad and tracker filtering active · ${BrowserAdBlock.ruleCount()} rules"
+        else "Ad and tracker filtering disabled · all page requests allowed"
+
+    private fun toggleAdBlocking() {
+        Settings.browserAdBlocking = !Settings.browserAdBlocking
+        val enabled = Settings.browserAdBlocking
+        adBlockButton.text = if (enabled) "Ads: Blocked" else "Ads: Allowed"
+        onBrowser { cefBrowser ->
+            if (enabled) installPageProtections(cefBrowser)
+            else cefBrowser.executeJavaScript(
+                "if(window.__roarBrowserProtections){window.__roarBrowserProtections.adObserver?.disconnect();window.__roarBrowserProtections.adStyle?.remove();window.__roarBrowserProtections={};}",
+                cefBrowser.getURL(), 0
+            )
+        }
+        status.text = if (enabled) "Ad and tracker blocking enabled" else "Ad and tracker blocking disabled — reload the page if it was blocked"
+    }
+
     private fun browserButton(text: String, action: () -> Unit) = Button(text).apply {
         styleClass += "btn-ghost"
         setOnAction { action() }
@@ -567,7 +599,7 @@ class BrowserPage(
         }
         address.text = normalized
         mediaCandidates.clear()
-        status.text = "Loading with ad blocking…"
+        status.text = Settings.browserAdBlocking ? "Loading with ad blocking…" : "Loading with ad blocking disabled…"
         onBrowser { it.loadURL(normalized) }
     }
 
