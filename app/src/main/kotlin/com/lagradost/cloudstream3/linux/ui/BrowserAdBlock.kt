@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.AppDirs
+import com.lagradost.cloudstream3.linux.Settings
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
@@ -77,6 +78,7 @@ internal object BrowserAdBlock {
     fun ruleCount(): Int = blockedDomains.get().size + networkRules.get().size
 
     fun cosmeticCssFor(pageUrl: String): String {
+        if (!Settings.browserAdBlocking) return ""
         val pageHost = host(pageUrl) ?: return ""
         val rules = cosmeticRules.get()
         val exceptions = rules.filter { it.exception && (it.domains.isEmpty() || it.domains.any { d -> domainMatches(pageHost, d) }) }
@@ -93,6 +95,7 @@ internal object BrowserAdBlock {
      * xmlhttprequest, subdocument, media, font, websocket or other.
      */
     fun shouldBlock(resourceUrl: String, initiatorUrl: String, resourceType: String = "other"): Boolean {
+        if (!Settings.browserAdBlocking) return false
         val requestHost = host(resourceUrl) ?: return false
         val initiatorHost = host(initiatorUrl)
         val type = resourceType.lowercase()
