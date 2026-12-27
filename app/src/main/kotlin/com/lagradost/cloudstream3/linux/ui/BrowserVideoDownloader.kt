@@ -94,6 +94,7 @@ internal object BrowserVideoDownloader {
                         }
                     }
                     val exit = runningProcess.waitFor()
+                    if (activeProcess === runningProcess) activeProcess = null
                     process = null
                     if (exit == 0) {
                         completed = true
@@ -101,7 +102,7 @@ internal object BrowserVideoDownloader {
                     }
                     if (index < targets.lastIndex && !cancelRequested.get()) {
                         onStatus("Page extraction did not work; trying a detected media URL…")
-                    } else {
+                    } else if (lastFailure == "No supported media stream was found.") {
                         lastFailure = "yt-dlp exited with code $exit."
                     }
                 }
