@@ -629,7 +629,15 @@ private object CefRuntime {
             val future = CompletableFuture.supplyAsync({
                 BrowserAdBlock.ruleCount() // Load cached rules off the JavaFX thread before the first page request.
                 val builder = CefAppBuilder()
-                builder.setInstallDir(File(AppDirs.data, "jcef-runtime"))
+                val codeSource = runCatching {
+                    File(CefRuntime::class.java.protectionDomain.codeSource.location.toURI())
+                }.getOrNull()
+                val appLibDir = codeSource?.let { if (it.isFile) it.parentFile else it }
+                val packagedRuntime = appLibDir?.resolve("jcef-runtime")
+                    ?.takeIf { it.isDirectory && File(it, "install.lock").isFile }
+                // Packaged builds use the pre-extracted runtime beside app.jar; developer
+                // runs fall back to the per-user cache and extract the classpath bundle once.
+                builder.setInstallDir(packagedRuntime ?: File(AppDirs.data, "jcef-runtime"))
                 builder.getCefSettings().cache_path = File(AppDirs.data, "jcef-profile").absolutePath
                 builder.setProgressHandler(object : IProgressHandler {
                     override fun handleProgress(state: EnumProgress, percent: Float) {
