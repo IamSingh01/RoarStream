@@ -335,6 +335,8 @@ val packageMac by tasks.registering(Exec::class) {
         (findProperty("vlcDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("vlc")) }
         // libmpv (the main player, see ui/Mpv.kt) goes into <app>/mpv.
         (findProperty("mpvDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("mpv")) }
+        // FFmpeg CLI is used by yt-dlp to merge separate audio/video tracks and process HLS/DASH.
+        (findProperty("ffmpegDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("ffmpeg")) }
         if (type == "app-image") {
             out.get().asFile.deleteRecursively()
         } else if (type == "dmg") {
