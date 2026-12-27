@@ -33,6 +33,7 @@ import javafx.scene.layout.VBox
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -203,11 +204,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             ui.launch { refreshWebExtensionSources() }
         }
         ui.launch {
-            PluginManager.version.collect { version ->
+            PluginManager.version.debounce(300).collect { version ->
                 // Extension registration can bump this version several times in a burst.
-                // StateFlow conflates intermediate versions while we wait, so rebuild once
-                // after the registry has settled instead of repeatedly rebuilding Home.
-                delay(300)
+                // True debounce waits until registration settles before rebuilding Home.
                 homeTrace("provider registry settled version=$version")
                 refreshProviders()
                 refreshOpenSourceMenu()
