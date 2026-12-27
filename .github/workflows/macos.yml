@@ -88,15 +88,22 @@ jobs:
       - name: mpv for ${{ matrix.arch }}
         # libmpv (FFmpeg inside), the main player: Homebrew's, with the libraries it needs copied beside it.
         run: |
-          brew install mpv dylibbundler > /dev/null
-          mkdir -p mpv
+          brew install mpv ffmpeg dylibbundler > /dev/null
+          mkdir -p mpv ffmpeg
           cp "$(brew --prefix mpv)/lib/libmpv.2.dylib" mpv/
           chmod u+w mpv/libmpv.2.dylib
           dylibbundler -of -b -x mpv/libmpv.2.dylib -d mpv/ -p @loader_path/ > /dev/null
           codesign --force --sign - mpv/*.dylib > /dev/null
+          # Bundle FFmpeg CLI as the downloader's HLS/DASH merger; keep all linked dylibs beside it.
+          cp "$(brew --prefix ffmpeg)/bin/ffmpeg" ffmpeg/
+          chmod u+w ffmpeg/ffmpeg
+          dylibbundler -of -b -x ffmpeg/ffmpeg -d ffmpeg/ -p @loader_path/ > /dev/null
+          codesign --force --sign - ffmpeg/* > /dev/null
+          lipo -verify_arch "$MACOS_ARCH" ffmpeg/ffmpeg
           ls mpv | head -40
-          du -sh mpv
+          du -sh mpv ffmpeg
           echo "MPV_DIR=$PWD/mpv" >> "$GITHUB_ENV"
+          echo "FFMPEG_DIR=$PWD/ffmpeg" >> "$GITHUB_ENV"
 
       - name: Verify bundled VLC and mpv architectures
         run: |
