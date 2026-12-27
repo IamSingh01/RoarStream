@@ -87,6 +87,11 @@ object Settings {
         get() = string("preferred_quality", "1080").toInt()
         set(v) = put("preferred_quality", v)
 
+    /** Enable network and cosmetic ad filtering in the built-in Chromium browser. */
+    var browserAdBlocking: Boolean
+        get() = string("browser_ad_blocking", "true").toBoolean()
+        set(v) = put("browser_ad_blocking", v)
+
     var dns: DnsProvider
         get() = runCatching { DnsProvider.valueOf(string("dns", "SYSTEM")) }.getOrDefault(DnsProvider.SYSTEM)
         set(v) = put("dns", v.name)
