@@ -64,9 +64,6 @@ application {
             "-XX:+UnlockDiagnosticVMOptions",
             "-XX:-BytecodeVerificationRemote",
             "--enable-native-access=ALL-UNNAMED",
-            // JavaFX Controls uses this internal JavaFX package when loaded from the classpath.
-            "--add-exports=javafx.graphics/com.sun.javafx.application=ALL-UNNAMED",
-            "--add-exports=javafx.graphics/com.sun.javafx.tk=ALL-UNNAMED",
         ))
         addAll(listOf(
             "-Dstdout.encoding=UTF-8",
@@ -125,7 +122,7 @@ val packageDeb by tasks.registering(Exec::class) {
         addAll(listOf("--jlink-options", "--strip-debug --no-man-pages --no-header-files --strip-native-commands"))
         // Android gives extensions roughly java.base; the rest is for Swing, TLS, Jackson, Rhino and okhttp.
         addAll(listOf("--add-modules", listOf(
-            "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing",
+            "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
             "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
             "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
         ).joinToString(",")))
@@ -170,7 +167,7 @@ val packageWindows by tasks.registering(Exec::class) {
             addAll(listOf("--add-launcher", "roarstream-cli=" + rootProject.file("packaging/windows/cli-launcher.properties").path))
             addAll(listOf("--jlink-options", "--strip-debug --no-man-pages --no-header-files --strip-native-commands"))
             addAll(listOf("--add-modules", listOf(
-                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing",
+                "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
                 "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
                 "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
             ).joinToString(",")))
@@ -199,7 +196,7 @@ val packageMac by tasks.registering(Exec::class) {
     val runtime = layout.buildDirectory.dir("jpackage-mac-runtime")
     val javaHome = File(System.getProperty("java.home"))
     val runtimeModules = listOf(
-        "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http", "javafx.media", "javafx.swing",
+        "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
         "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
         "jdk.localedata", "jdk.unsupported", "jdk.zipfs", "jdk.httpserver",
     )
