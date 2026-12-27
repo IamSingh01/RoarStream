@@ -79,7 +79,7 @@ object HomeCache {
             return null
         }
         val raw = prefs.getString(cacheKey, null) ?: return null
-        return runCatching { cacheMapper.readValue<HomePageResponse>(raw) }
+        return runCatching<HomePageResponse> { cacheMapper.readValue<HomePageResponse>(raw) }
             .onFailure {
                 System.err.println("W/home-cache: discarding incompatible cache for $provider / $section: ${it.javaClass.simpleName}: ${it.message?.take(240)}")
                 // Remove corrupt/old-format entries so they are not retried and logged
@@ -114,7 +114,7 @@ object HomeCache {
             // SearchResponse is an abstract provider model. Only persist a response when
             // this mapper can deserialize it again; otherwise it becomes a broken cache
             // entry that is discarded on every subsequent startup.
-            runCatching { cacheMapper.readValue<HomePageResponse>(raw) }.onFailure {
+            runCatching<HomePageResponse> { cacheMapper.readValue<HomePageResponse>(raw) }.onFailure {
                 System.err.println("W/home-cache: skipping non-round-trippable response for $provider / $section: ${it.javaClass.simpleName}: ${it.message?.take(240)}")
             }.getOrElse { return }
             if (response.items.isEmpty() || response.items.all { it.list.isEmpty() }) return
