@@ -2,15 +2,10 @@ package com.lagradost.cloudstream3.linux
 
 import android.content.SharedPreferences
 import com.lagradost.cloudstream3.app
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -39,8 +34,8 @@ import java.security.MessageDigest
  * doesn't allow the hidden app folder, drive.appdata). Every device (phone, TV, Windows, Mac, Linux) shares one
  * backup file and keeps it in sync: each merges its changes with the file instead of overwriting it (BackupMerge),
  * so My list, history, progress, watched marks, extensions and the rest are the same everywhere; each device's own
- * settings stay on it. With automatic backup on, it syncs when the app starts and comes back, when it goes to the
- * background, and every 5 minutes. (Older versions kept one file per device: they're merged in and moved to trash.)
+ * settings stay on it. Google Drive uploads and restores are started manually from Settings. (Older versions kept
+ * one file per device: they're merged in and moved to trash.)
  *
  * The Google client id comes from the build (GitHub secrets GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET, see
  * docs/google-drive-setup.md). Builds without it show that Google sign-in isn't set up.
@@ -49,8 +44,6 @@ object CloudBackup {
     const val FILE_PREFIX = "stream-goat-backup"
     /** The one backup every device shares and keeps in sync (older versions kept one file per device). */
     const val SHARED = "$FILE_PREFIX.json"
-    /** Automatic backup: checked this often, uploaded only when something changed. */
-    const val AUTO_INTERVAL_MS = 5 * 60_000L
     const val SCOPE = "https://www.googleapis.com/auth/drive.file"
     /** The folder in My Drive the backups go to (created with the first backup). */
     const val FOLDER = "Stream Goat backups"
@@ -89,10 +82,6 @@ object CloudBackup {
         prefs.getString("refresh", null) != null, prefs.getString("email", null), prefs.getLong("last_backup", 0), busy, error,
     )
     private fun publish(busy: String? = null, error: String? = null) { _state.value = readState(busy, error) }
-
-    var auto: Boolean
-        get() = prefs.getBoolean("auto", false)
-        set(v) { prefs.edit().putBoolean("auto", v).apply() }
 
     /** This installation's own backup file in Drive (never part of a backup, so a restore keeps it). */
     val deviceId: String
@@ -460,37 +449,5 @@ object CloudBackup {
         }
     }
 
-    // ------------------------------------------------------------------ automatic backup
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var loop: Job? = null
-
-    /** Starts the automatic backup (every 5 minutes, only when something changed). */
-    fun startAuto(firstDelayMs: Long = 60_000) {
-        if (loop?.isActive == true) return
-        loop = scope.launch {
-            delay(firstDelayMs)
-            while (isActive) {
-                soonNow()
-                delay(AUTO_INTERVAL_MS)
-            }
-        }
-    }
-
-    /**
-     * Syncs now if automatic backup is on and something changed here or on another device. Coming back to the app
-     * calls it (at most once a minute); going to the background calls it with [always], so nothing is left behind.
-     */
-    fun soon(always: Boolean = false) {
-        val now = System.currentTimeMillis()
-        if (!always && now - lastSoon < 60_000) return
-        lastSoon = now
-        scope.launch { soonNow() }
-    }
-    @Volatile private var lastSoon = 0L
-
-    private suspend fun soonNow() {
-        if (!configured || !auto || prefs.getString("refresh", null) == null) return
-        runCatching { backupNow(onlyIfChanged = true) }
-    }
 }
