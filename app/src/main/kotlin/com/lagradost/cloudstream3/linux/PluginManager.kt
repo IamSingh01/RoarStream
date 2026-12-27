@@ -198,16 +198,9 @@ object PluginManager {
             homeOwnerFound = ownsHome(loadOne(selected))
         }
 
-        if (homePageAvailable && !homeOwnerFound) {
-            // This also handles legacy settings where lastHomePlugin was never saved.
-            // Do not start unrelated extensions concurrently while searching for the
-            // provider the user actually selected.
-            while (pending.isNotEmpty() && !homeOwnerFound) {
-                val data = pending.removeAt(0)
-                System.err.println("I/startup-home: checking extension for Home provider: ${data.internalName}")
-                homeOwnerFound = ownsHome(loadOne(data))
-            }
-        }
+        // If a legacy profile has no saved plugin ID, don't probe installed extensions
+        // serially. The remaining extensions are loaded concurrently below; each registry
+        // change lets Home resolve the saved provider as soon as its owner registers.
 
         // The selected Home extension is registered before this point. Do not wait for
         // its network catalogue requests to finish before loading the rest: a slow or
