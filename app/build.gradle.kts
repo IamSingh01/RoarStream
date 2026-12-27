@@ -257,6 +257,10 @@ val packageMac by tasks.registering(Exec::class) {
             "The bundled JCEF runtime is missing build_meta.json"
         }
         bundledJcefDir.resolve("install.lock").writeText("bundled by RoarStream\\n")
+        // The extracted runtime is now the launch-time copy; don't ship the compressed
+        // native archive a second time inside Contents/app/lib.
+        inDir.listFiles()?.filter { it.name.startsWith("jcef-natives-macosx-") && it.extension == "jar" }
+            ?.forEach { check(it.delete()) { "Could not remove duplicate JCEF native archive: $it" } }
         jcefArchive.delete()
         // Build the runtime explicitly: MacPorts jpackage can omit libjawt.dylib when it invokes jlink internally.
         val runtimeDir = runtime.get().asFile.apply { deleteRecursively() }
