@@ -25,6 +25,10 @@ import org.cef.callback.CefBeforeDownloadCallback
 import org.cef.callback.CefDownloadItem
 import org.cef.callback.CefDownloadItemCallback
 import org.cef.callback.CefQueryCallback
+import org.cef.callback.CefCookieVisitor
+import org.cef.network.CefCookie
+import org.cef.network.CefCookieManager
+import org.cef.misc.BoolRef
 import org.cef.handler.CefDisplayHandlerAdapter
 import org.cef.handler.CefCookieAccessFilterAdapter
 import org.cef.handler.CefDownloadHandlerAdapter
@@ -180,10 +184,12 @@ class BrowserPage(
                 }
                 val requestUrl = request.getURL()
                 val blocked = BrowserAdBlock.shouldBlock(requestUrl, requestInitiator.orEmpty(), resourceType)
-                if (!blocked && Regex("""\.(m3u8|mpd|mp4|m4v|webm|mov)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(requestUrl)) {
+                val mediaLike = resourceType == "media" ||
+                    Regex("""\.(m3u8|mpd|mp4|m4v|webm|mov)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(requestUrl)
+                if (!blocked && mediaLike && requestUrl.startsWith("http", true)) {
                     mediaCandidates.remove(requestUrl)
                     mediaCandidates.addLast(requestUrl)
-                    while (mediaCandidates.size > 30) mediaCandidates.pollFirst()
+                    while (mediaCandidates.size > 60) mediaCandidates.pollFirst()
                 }
                 // Return a handler for allowed requests too: its cookie filter is what
                 // enforces third-party cookie blocking at the network layer.
@@ -437,19 +443,104 @@ class BrowserPage(
                 Platform.runLater { status.text = "Open a website before starting a video download." }
                 return@onBrowser
             }
-            // Prefer a manifest/media URL observed in Chromium's real network requests;
-            // otherwise let yt-dlp extract the stream from the current page.
-            val mediaUrl = mediaCandidates.lastOrNull() ?: pageUrl
-            Platform.runLater { status.text = "Preparing video extractor…" }
-            BrowserVideoDownloader.download(
-                pageUrl = mediaUrl,
-                referer = pageUrl,
-                profileDir = File(AppDirs.data, "jcef-profile"),
-                outputDir = downloadDir,
-            ) { message ->
-                Platform.runLater { if (!disposed) status.text = message }
+            // First let yt-dlp inspect the actual page. If its site extractor cannot
+            // resolve the player, it will retry media/manifest URLs observed by CEF.
+            val observedMedia = mediaCandidates.toList().asReversed()
+            Platform.runLater { status.text = "Reading browser session and detecting video streams…" }
+            exportBrowserCookies(pageUrl).whenComplete { cookiesFile, cookieError ->
+                if (cookieError != null) {
+                    Platform.runLater {
+                        if (!disposed) status.text = "Browser cookies unavailable; trying public stream extraction…"
+                    }
+                }
+                BrowserVideoDownloader.download(
+                    pageUrl = pageUrl,
+                    candidateUrls = observedMedia,
+                    referer = pageUrl,
+                    cookiesFile = cookiesFile,
+                    outputDir = downloadDir,
+                ) { message ->
+                    Platform.runLater { if (!disposed) status.text = message }
+                }
             }
         }
+    }
+
+    /**
+     * Export only cookies applicable to the active page (including HttpOnly cookies)
+     * through CEF's cookie API. This avoids decrypting Chromium's profile database
+     * externally and gives yt-dlp the embedded browser's current session.
+     */
+    private fun exportBrowserCookies(pageUrl: String): CompletableFuture<File> {
+        val result = CompletableFuture<File>()
+        val cookieFile = File.createTempFile("roarstream-session-", ".cookies", downloadDir)
+        val rows = StringBuilder("# Netscape HTTP Cookie File\n")
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        fun finish() {
+            if (!completed.compareAndSet(false, true)) return
+            runCatching {
+                cookieFile.writeText(rows.toString(), Charsets.UTF_8)
+                runCatching {
+                    java.nio.file.Files.setPosixFilePermissions(
+                        cookieFile.toPath(),
+                        setOf(
+                            java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE,
+                        ),
+                    )
+                }
+                result.complete(cookieFile)
+            }.onFailure {
+                cookieFile.delete()
+                result.completeExceptionally(it)
+            }
+        }
+
+        val accepted = runCatching {
+            CefCookieManager.getGlobalManager().visitUrlCookies(pageUrl, true, object : CefCookieVisitor {
+                override fun visit(cookie: CefCookie, count: Int, total: Int, delete: BoolRef): Boolean {
+                    val fields = listOf(cookie.name, cookie.value, cookie.path)
+                    if (fields.any { it.contains('\t') || it.contains('\r') || it.contains('\n') }) {
+                        if (count == total - 1) finish()
+                        return true
+                    }
+                    val domain = cookie.domain.ifBlank {
+                        runCatching { URI(pageUrl).host.orEmpty() }.getOrDefault("")
+                    }
+                    if (domain.isBlank()) {
+                        if (count == total - 1) finish()
+                        return true
+                    }
+                    val expiry = if (cookie.hasExpires) cookie.expires.time / 1000L else 0L
+                    val httpOnlyDomain = if (cookie.httponly) "#HttpOnly_$domain" else domain
+                    synchronized(rows) {
+                        rows.append(httpOnlyDomain).append('\t')
+                            .append(domain.startsWith(".")).append('\t')
+                            .append(cookie.path.ifBlank { "/" }).append('\t')
+                            .append(cookie.secure).append('\t')
+                            .append(expiry).append('\t')
+                            .append(cookie.name).append('\t')
+                            .append(cookie.value).append('\n')
+                    }
+                    if (count == total - 1) finish()
+                    return true
+                }
+            })
+        }.getOrElse {
+            cookieFile.delete()
+            result.completeExceptionally(it)
+            false
+        }
+
+        if (!accepted && !result.isDone) {
+            cookieFile.delete()
+            result.completeExceptionally(IllegalStateException("CEF could not read browser cookies"))
+        } else {
+            // CEF does not invoke the visitor when the page has no cookies.
+            CompletableFuture.delayedExecutor(2, java.util.concurrent.TimeUnit.SECONDS).execute { finish() }
+        }
+        return result
     }
 
     private fun isDirectVideoUrl(value: String): Boolean {
