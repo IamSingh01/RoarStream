@@ -204,7 +204,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         ui.launch {
             PluginManager.version.collect { version ->
-                homeTrace("provider registry changed version=$version")
+                // Extension registration can bump this version several times in a burst.
+                // StateFlow conflates intermediate versions while we wait, so rebuild once
+                // after the registry has settled instead of repeatedly rebuilding Home.
+                delay(300)
+                homeTrace("provider registry settled version=$version")
                 refreshProviders()
                 refreshOpenSourceMenu()
             }
