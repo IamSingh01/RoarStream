@@ -133,6 +133,33 @@ object Images {
         return view.scene == null && view.properties[SHOWN] == true
     }
 
+    /** True only when the image intersects the scene and every ancestor's visible bounds. */
+    private fun visibleInViewport(view: ImageView): Boolean {
+        val scene = view.scene ?: return false
+        if (scene.width <= 0.0 || scene.height <= 0.0) return false
+        val imageBounds = runCatching { view.localToScene(view.boundsInLocal) }.getOrNull() ?: return false
+        if (imageBounds.width <= 0.0 || imageBounds.height <= 0.0) return false
+
+        var left = 0.0
+        var top = 0.0
+        var right = scene.width
+        var bottom = scene.height
+        var parent = view.parent
+        while (parent != null) {
+            val bounds = runCatching { parent.localToScene(parent.boundsInLocal) }.getOrNull()
+            if (bounds != null && bounds.width > 0.0 && bounds.height > 0.0) {
+                left = maxOf(left, bounds.minX)
+                top = maxOf(top, bounds.minY)
+                right = minOf(right, bounds.maxX)
+                bottom = minOf(bottom, bounds.maxY)
+                if (right <= left || bottom <= top) return false
+            }
+            parent = parent.parent
+        }
+        return imageBounds.maxX > left && imageBounds.minX < right &&
+            imageBounds.maxY > top && imageBounds.minY < bottom
+    }
+
     /**
      * [url] decoded to cover [w]×[h] without cropping (show it with preserveRatio), e.g. a
      * channel logo. Null when it can't be downloaded or decoded (SVG, broken links).
