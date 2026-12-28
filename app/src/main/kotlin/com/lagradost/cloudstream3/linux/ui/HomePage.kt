@@ -1129,7 +1129,15 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     /** Update only custom-website source labels/inventory; do not reload Home shelves. */
     private fun refreshWebExtensionSources() {
-        val all = Engine.allProviders()
+        val generation = ++webSourceRefreshGeneration
+        ui.launch {
+            val all = withContext(Dispatchers.Default) { Engine.allProviders() }
+            if (generation != webSourceRefreshGeneration) return@launch
+            applyWebExtensionSources(all)
+        }
+    }
+
+    private fun applyWebExtensionSources(all: List<MainAPI>) {
         providers = all.filter { it.hasMainPage }
         val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
         fun sourceLabel(api: MainAPI): String =
