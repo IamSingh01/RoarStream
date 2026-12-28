@@ -99,6 +99,7 @@ class LoadingScreen(
     private val sources = SourceCollector(api, playable, refreshed)
     private var armed = Settings.autoPlay && !chooseManually
     private var handedOver = false
+    private var graceStarted = false
     private val status = label("Looking for sources…", "loading-status")
     private val count = label("0 SOURCES", "loading-count")
     private val playNow = button("Play now", Icons.PLAY, "btn-primary") { sources.ranked().firstOrNull()?.let { play(it) } }
@@ -154,6 +155,13 @@ class LoadingScreen(
 
     private fun onUpdate() {
         val n = sources.links.size
+        // Start the short auto-play grace period as soon as the first source arrives.
+        // This lets slower extractors continue searching briefly without leaving the
+        // player waiting indefinitely for every extractor to finish.
+        if (armed && n > 0 && !graceStarted) {
+            graceStarted = true
+            grace.playFromStart()
+        }
         count.text = "$n SOURCE${if (n == 1) "" else "S"}"
         playNow.isDisable = n == 0
         sources.ranked().firstOrNull()?.let { best ->
