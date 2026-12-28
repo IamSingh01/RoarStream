@@ -173,7 +173,11 @@ jobs:
           # No Apple developer certificate: sign it ad hoc for CI installation and execution.
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app" && echo "signature OK"
-          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PmpvDir="$MPV_DIR" -PjpackageType=dmg
+          # Re-pass every native bundle: packageMac rebuilds its input directory for the DMG pass.
+          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PmpvDir="$MPV_DIR" -PffmpegDir="$FFMPEG_DIR" -PjpackageType=dmg
+          test -f "$app/Contents/app/mpv/libmpv.2.dylib"
+          test -x "$app/Contents/app/ffmpeg/ffmpeg"
+          du -sh "$app/Contents/app/vlc" "$app/Contents/app/mpv" "$app/Contents/app/ffmpeg" "$app/Contents/runtime"
           VERSION=$(grep -o 'VERSION = "[^"]*"' app/src/main/kotlin/com/lagradost/cloudstream3/linux/ui/AppWindow.kt | cut -d'"' -f2)
           mkdir -p build/macos
           cp app/build/jpackage-mac/RoarStream-*.dmg "build/macos/roarstream-macos-$MACOS_ARCH-$VERSION.dmg"
