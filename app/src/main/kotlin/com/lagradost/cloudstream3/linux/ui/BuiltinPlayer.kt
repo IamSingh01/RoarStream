@@ -401,6 +401,7 @@ class BuiltinPlayer(
             play()
         }
         current = link
+        sources.markAttempt(link)
         findQualities(link)
         com.lagradost.cloudstream3.linux.Glitch.screen = "Player: $title (${api.name})"
         com.lagradost.cloudstream3.linux.Glitch.playing = "$title (${api.name}), source ${link.name} [${link.type}] from " +
@@ -539,6 +540,7 @@ class BuiltinPlayer(
     private inner class Events : EngineEvents {
         override fun playing() = fx {
             com.lagradost.cloudstream3.linux.KeepAwake.on()
+            sources.markWorking(current.url)
             // Next time (Continue Watching, Resume) this title starts with the same source.
             if (api !is com.lagradost.cloudstream3.linux.LiveApi) com.lagradost.cloudstream3.linux.LastSource.remember(api.name, response.url, current)
             channelKey?.let { com.lagradost.cloudstream3.linux.LiveTv.markWorking(it) }
@@ -602,7 +604,8 @@ class BuiltinPlayer(
         }
 
         override fun finished() = fx {
-            com.lagradost.cloudstream3.linux.KeepAwake.off()
+            // A late finish event from the previous source must not release the wake lock
+            // while the replacement source is opening. finish() releases it on a real end.
             // VLC also says "finished" when a source fails to open or drops mid-way: only a real end
             // (close to the length) ends the episode; anything else is a failed source.
             // A late event from the source that was just replaced: the player is already opening the new one.
@@ -615,7 +618,7 @@ class BuiltinPlayer(
             } else onError()
         }
 
-        override fun error() = fx { com.lagradost.cloudstream3.linux.KeepAwake.off(); onError() }
+        override fun error() = fx { onError() }
     }
 
     private fun fx(block: () -> Unit) = Platform.runLater { if (!finished) block() }
@@ -711,6 +714,7 @@ class BuiltinPlayer(
             return
         }
         forcedEngine = null
+        sources.markFailed(current.url)
         // Keep downloaded playback inside RoarStream. IINA remains available as an explicit
         // user action in the player menu, but must never replace the embedded-player fallback.
         failed += current.url
