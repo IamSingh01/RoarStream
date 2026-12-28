@@ -118,7 +118,7 @@ object Images {
             if (scene == null) return@addListener
             view.properties[SHOWN] = true
             // Back on screen (e.g. after Back) with a download that was skipped meanwhile: try again.
-            if (view.image == null && (view.properties[JOB] as? Job)?.isActive != true) (view.properties[RETRY] as? () -> Unit)?.invoke()
+            if (view.image == null && visibleInViewport(view) && (view.properties[JOB] as? Job)?.isActive != true) (view.properties[RETRY] as? () -> Unit)?.invoke()
         }
     }
 
