@@ -1175,8 +1175,25 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // A newly registered extension changes the source menu, not the user's active
         // source. Keep already-rendered cards visible instead of restarting its request.
         if (activeKey != null) {
-            val active = sources.firstOrNull { it.key == activeKey }
+            // A custom webpage can be renamed without changing its URL. Preserve the
+            // active source by URL if its display-name-derived key changed.
+            val previousSource = current
+            val active = sources.firstOrNull { it.key == activeKey } ?: previousSource?.let { previous ->
+                sources.firstOrNull { candidate ->
+                    candidate.apis.any { nextApi ->
+                        previous.apis.any { oldApi ->
+                            nextApi.mainUrl.trimEnd('/').equals(oldApi.mainUrl.trimEnd('/'), true)
+                        }
+                    }
+                }
+            }
             if (active != null) {
+                if (activeKey != active.key) {
+                    if (Settings.lastHomeProvider == activeKey) Settings.lastHomeProvider = active.key
+                    Settings.homeSourceOrder = Settings.homeSourceOrder.map {
+                        if (it == activeKey) active.key else it
+                    }.distinct()
+                }
                 val activeChanged = active != current
                 current = active
                 updateHomeSearchPlaceholder()
