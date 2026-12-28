@@ -11,6 +11,9 @@ import com.lagradost.cloudstream3.linux.Profiles
 import com.lagradost.cloudstream3.linux.Settings
 import com.lagradost.cloudstream3.linux.Updates
 import javafx.animation.FadeTransition
+import javafx.animation.TranslateTransition
+import javafx.animation.ParallelTransition
+import javafx.animation.Interpolator
 import javafx.application.Application
 import javafx.application.Platform
 import javafx.geometry.Insets
@@ -141,6 +144,33 @@ class AppWindow(val stage: Stage) : StackPane() {
     private val backStacks = mutableMapOf<Tab, ArrayDeque<Node>>()
     private var splash: Node? = null
     private val pageFocus = java.util.WeakHashMap<Node, Node>()
+
+    // A single cancellable transition prevents overlapping animations when users switch
+    // tabs rapidly. Layout bounds are never animated, so page scrolling stays independent.
+    private var pageTransition: ParallelTransition? = null
+
+    private fun transitionPage(node: Node, offset: Double, millis: Double = 160.0) {
+        pageTransition?.stop()
+        node.opacity = 0.0
+        node.translateX = offset
+        val fade = FadeTransition(Duration.millis(millis), node).apply {
+            fromValue = 0.0
+            toValue = 1.0
+        }
+        val slide = TranslateTransition(Duration.millis(millis), node).apply {
+            fromX = offset
+            toX = 0.0
+            interpolator = Interpolator.EASE_OUT
+        }
+        pageTransition = ParallelTransition(fade, slide).apply {
+            setOnFinished {
+                node.opacity = 1.0
+                node.translateX = 0.0
+                if (pageTransition === this) pageTransition = null
+            }
+            play()
+        }
+    }
 
     private fun savePageFocus(page: Node?) {
         val owner = scene?.focusOwner ?: return
@@ -474,10 +504,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         // Main-tab changes use the same lightweight motion as detail-page navigation.
         // Skip the initial attach; animate only a real switch between different pages.
         if (previous != null && previous !== node) {
-            node.opacity = 0.0
-            node.translateX = 12.0
-            animate(node.opacityProperty(), 1.0, 150.0)
-            animate(node.translateXProperty(), 0.0, 150.0)
+            transitionPage(node, 12.0, 150.0)
         }
 
         // Root pages still need their visibility hook (notably Home's initial/revisit render).
@@ -562,10 +589,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         }
         // A short fade plus a subtle horizontal movement makes sub-page navigation
         // feel continuous without animating layout bounds or disturbing scroll state.
-        node.opacity = 0.0
-        node.translateX = 18.0
-        animate(node.opacityProperty(), 1.0, 180.0)
-        animate(node.translateXProperty(), 0.0, 180.0)
+        transitionPage(node, 18.0, 180.0)
     }
 
     fun back(): Boolean {
@@ -576,10 +600,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         if (node !== pages[currentTab]) (node as? Refreshable)?.onShow()
         restorePageFocus(node)
         // Mirror the push transition when returning to the previous page.
-        node.opacity = 0.0
-        node.translateX = -18.0
-        animate(node.opacityProperty(), 1.0, 180.0)
-        animate(node.translateXProperty(), 0.0, 180.0)
+        transitionPage(node, -18.0, 180.0)
         return true
     }
 
