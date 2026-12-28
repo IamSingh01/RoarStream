@@ -53,7 +53,7 @@ object KeepAwake {
             else -> Unit
         }
     }.onFailure {
-        if (awake && held) held = false
+        // Keep the requested state: the next playing event can retry a failed process start.
         System.err.println("W/keep-awake: ${it.message}")
     }
 }
