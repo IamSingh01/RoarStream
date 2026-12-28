@@ -583,44 +583,45 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 minWidth = 24.0
                 alignment = Pos.CENTER
             }
-            val controls = javafx.scene.layout.HBox(2.0).apply {
-                alignment = Pos.CENTER_RIGHT
-                minWidth = 174.0
-                prefWidth = 174.0
-                maxWidth = 174.0
-                fun control(symbol: String, description: String, destination: (Int) -> Int) {
-                    children += reorderArrowButton(symbol, description) {
-                        val position = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
-                        if (position >= 0) movePendingRegular(data, destination(position))
-                    }
-                }
-                control("↑↑", "Move to top") { 0 }
-                control("↑", "Move up") { it - 1 }
-                control("↓", "Move down") { it + 1 }
-                control("↓↓", "Move to bottom") { orderedPendingRegular.lastIndex }
-                val position = TextField().apply {
-                    promptText = "No."
-                    prefWidth = 42.0
-                    minWidth = 42.0
-                    maxWidth = 42.0
-                    alignment = Pos.CENTER
-                    tooltip("Enter a position (1–" + orderedPendingRegular.size + ") and press Enter")
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked { it.consume() }
-                    setOnAction {
-                        val requested = text.trim().toIntOrNull()
-                        if (requested == null || requested !in 1..orderedPendingRegular.size) {
-                            Toasts.show("Enter a position from 1 to " + orderedPendingRegular.size)
-                        } else {
-                            movePendingRegular(data, requested - 1)
-                            clear()
+            pendingRow.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+            addLazyReorderControls(pendingRow) {
+                javafx.scene.layout.HBox(2.0).apply {
+                    alignment = Pos.CENTER_RIGHT
+                    minWidth = 174.0
+                    prefWidth = 174.0
+                    maxWidth = 174.0
+                    fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                        children += reorderArrowButton(symbol, description) {
+                            val position = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
+                            if (position >= 0) movePendingRegular(data, destination(position))
                         }
                     }
+                    control("↑↑", "Move to top") { 0 }
+                    control("↑", "Move up") { it - 1 }
+                    control("↓", "Move down") { it + 1 }
+                    control("↓↓", "Move to bottom") { orderedPendingRegular.lastIndex }
+                    val position = TextField().apply {
+                        promptText = "No."
+                        prefWidth = 42.0
+                        minWidth = 42.0
+                        maxWidth = 42.0
+                        alignment = Pos.CENTER
+                        tooltip("Enter a position (1–" + orderedPendingRegular.size + ") and press Enter")
+                        setOnMousePressed { it.consume() }
+                        setOnMouseClicked { it.consume() }
+                        setOnAction {
+                            val requested = text.trim().toIntOrNull()
+                            if (requested == null || requested !in 1..orderedPendingRegular.size) {
+                                Toasts.show("Enter a position from 1 to " + orderedPendingRegular.size)
+                            } else {
+                                movePendingRegular(data, requested - 1)
+                                clear()
+                            }
+                        }
+                    }
+                    children += position
                 }
-                children += position
             }
-            pendingRow.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            pendingRow.children += controls
         }
 
         val nsfwHeader = javafx.scene.layout.HBox(
@@ -813,40 +814,41 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 minWidth = 24.0
                 alignment = Pos.CENTER
             }
-            val controls = javafx.scene.layout.HBox(2.0).apply {
-                alignment = Pos.CENTER_RIGHT
-                minWidth = 174.0
-                prefWidth = 174.0
-                maxWidth = 174.0
-                fun control(symbol: String, description: String, destination: (Int) -> Int) {
-                    children += reorderArrowButton(symbol, description) {
-                        val position = orderedNsfwPlugins.indexOfFirst { it.first.internalName == data.internalName }
-                        if (position >= 0) movePendingNsfw(data, destination(position))
-                    }
-                }
-                control("↑↑", "Move to top") { 0 }
-                control("↑", "Move up") { it - 1 }
-                control("↓", "Move down") { it + 1 }
-                control("↓↓", "Move to bottom") { orderedNsfwPlugins.lastIndex }
-                val position = TextField().apply {
-                    promptText = "No."
-                    prefWidth = 42.0
-                    minWidth = 42.0
-                    maxWidth = 42.0
-                    alignment = Pos.CENTER
-                    tooltip("Enter a position (1–" + orderedNsfwPlugins.size + ") and press Enter")
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked { it.consume() }
-                    setOnAction {
-                        val requested = text.trim().toIntOrNull()
-                        if (requested == null || requested !in 1..orderedNsfwPlugins.size) Toasts.show("Enter a position from 1 to " + orderedNsfwPlugins.size)
-                        else { movePendingNsfw(data, requested - 1); clear() }
-                    }
-                }
-                children += position
-            }
             pendingRow.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            pendingRow.children += controls
+            addLazyReorderControls(pendingRow) {
+                javafx.scene.layout.HBox(2.0).apply {
+                    alignment = Pos.CENTER_RIGHT
+                    minWidth = 174.0
+                    prefWidth = 174.0
+                    maxWidth = 174.0
+                    fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                        children += reorderArrowButton(symbol, description) {
+                            val position = orderedNsfwPlugins.indexOfFirst { it.first.internalName == data.internalName }
+                            if (position >= 0) movePendingNsfw(data, destination(position))
+                        }
+                    }
+                    control("↑↑", "Move to top") { 0 }
+                    control("↑", "Move up") { it - 1 }
+                    control("↓", "Move down") { it + 1 }
+                    control("↓↓", "Move to bottom") { orderedNsfwPlugins.lastIndex }
+                    val position = TextField().apply {
+                        promptText = "No."
+                        prefWidth = 42.0
+                        minWidth = 42.0
+                        maxWidth = 42.0
+                        alignment = Pos.CENTER
+                        tooltip("Enter a position (1–" + orderedNsfwPlugins.size + ") and press Enter")
+                        setOnMousePressed { it.consume() }
+                        setOnMouseClicked { it.consume() }
+                        setOnAction {
+                            val requested = text.trim().toIntOrNull()
+                            if (requested == null || requested !in 1..orderedNsfwPlugins.size) Toasts.show("Enter a position from 1 to " + orderedNsfwPlugins.size)
+                            else { movePendingNsfw(data, requested - 1); clear() }
+                        }
+                    }
+                    children += position
+                }
+            }
             nsfwSection.children += pendingRow
         }
         fun moveSource(key: String, destination: Int) {
