@@ -46,7 +46,7 @@ import kotlin.system.exitProcess
 
 object AppInfo {
     const val NAME = com.lagradost.cloudstream3.linux.BrandIdentity.APP_NAME
-    const val VERSION = "12.0.1"
+    const val VERSION = "14.1"
     const val CREDIT = com.lagradost.cloudstream3.linux.BrandIdentity.DEVELOPER_NAME
 }
 
@@ -69,14 +69,12 @@ class DesktopApp : Application() {
         stage.scene = scene
         stage.fullScreenExitHint = ""
         stage.setOnCloseRequest {
-            com.lagradost.cloudstream3.linux.CloudBackup.soon(always = true)
             Playback.active?.quitForExit()
             Platform.exit()
             exitProcess(0)
         }
         stage.show()
         stage.focusedProperty().addListener { _, _, focused ->
-            com.lagradost.cloudstream3.linux.CloudBackup.soon(always = !focused)
         }
         // The window is up: an installed update works (Boot drops one that never gets here).
         com.lagradost.cloudstream3.linux.Boot.started()
@@ -161,7 +159,13 @@ class AppWindow(val stage: Stage) : StackPane() {
      * Keep every visible scroll position across that rebuild so a click never
      * throws the user back to the beginning of a long page.
      */
-    private data class ScrollPosition(val pane: ScrollPane, val horizontal: Double, val vertical: Double)
+    private data class ScrollPosition(
+        val pane: ScrollPane,
+        val horizontal: Double,
+        val vertical: Double,
+        val horizontalOffset: Double,
+        val verticalOffset: Double,
+    )
     private data class ScrollSnapshot(val page: Node?, val positions: List<ScrollPosition>)
     private var pressedScrollPositions: ScrollSnapshot? = null
     private var playerScrollPositions: ScrollSnapshot? = null
@@ -170,7 +174,18 @@ class AppWindow(val stage: Stage) : StackPane() {
         val page = content.children.firstOrNull() ?: return ScrollSnapshot(null, emptyList())
         val found = mutableListOf<ScrollPosition>()
         fun visit(node: Node) {
-            if (node is ScrollPane) found += ScrollPosition(node, node.hvalue, node.vvalue)
+            if (node is ScrollPane) {
+                val contentNode = node.content
+                val maxX = (contentNode?.boundsInLocal?.width ?: 0.0) - node.viewportBounds.width
+                val maxY = (contentNode?.boundsInLocal?.height ?: 0.0) - node.viewportBounds.height
+                val xRange = (node.hmax - node.hmin).takeIf { it > 0.0 } ?: 1.0
+                val yRange = (node.vmax - node.vmin).takeIf { it > 0.0 } ?: 1.0
+                found += ScrollPosition(
+                    node, node.hvalue, node.vvalue,
+                    ((node.hvalue - node.hmin) / xRange) * maxX.coerceAtLeast(0.0),
+                    ((node.vvalue - node.vmin) / yRange) * maxY.coerceAtLeast(0.0),
+                )
+            }
             if (node is Parent) node.childrenUnmodifiable.forEach(::visit)
         }
         visit(page)
@@ -190,8 +205,17 @@ class AppWindow(val stage: Stage) : StackPane() {
             // restore the corresponding pane in this same page, never another tab.
             val pane = position.pane.takeIf { it.scene === scene } ?: current.getOrNull(index)
             if (pane != null && pane.scene === scene) {
-                pane.hvalue = position.horizontal
-                pane.vvalue = position.vertical
+                val contentNode = pane.content
+                val maxX = ((contentNode?.boundsInLocal?.width ?: 0.0) - pane.viewportBounds.width).coerceAtLeast(0.0)
+                val maxY = ((contentNode?.boundsInLocal?.height ?: 0.0) - pane.viewportBounds.height).coerceAtLeast(0.0)
+                val xRange = pane.hmax - pane.hmin
+                val yRange = pane.vmax - pane.vmin
+                pane.hvalue = if (maxX > 0.0 && xRange > 0.0)
+                    pane.hmin + (position.horizontalOffset / maxX).coerceIn(0.0, 1.0) * xRange
+                else position.horizontal.coerceIn(pane.hmin, pane.hmax)
+                pane.vvalue = if (maxY > 0.0 && yRange > 0.0)
+                    pane.vmin + (position.verticalOffset / maxY).coerceIn(0.0, 1.0) * yRange
+                else position.vertical.coerceIn(pane.vmin, pane.vmax)
             }
         }
     }
@@ -234,16 +258,28 @@ class AppWindow(val stage: Stage) : StackPane() {
         applyTheme()
         Theme.onChange { applyTheme() }
 
-        // Buttons often trigger a list/page refresh. Snapshot the scroll panes on
-        // press and restore after the action and JavaFX layout have both completed.
-        // Dragging a scrollbar is intentionally excluded.
+        // Buttons can rebuild parts of a page. Snapshot scroll positions before the
+        // action and restore after layout, even if the pointer moved a few pixels while
+        // clicking. Real drags and scrollbar manipulation are left untouched.
+        var pressSceneX = 0.0
+        var pressSceneY = 0.0
+        var pressWasScrollbar = false
         addEventFilter(MouseEvent.MOUSE_PRESSED) { e ->
-            if (e.button == MouseButton.PRIMARY) pressedScrollPositions = captureScrollPositions()
+            if (e.button == MouseButton.PRIMARY) {
+                pressSceneX = e.sceneX
+                pressSceneY = e.sceneY
+                pressWasScrollbar = generateSequence(e.target as? Node) { it.parent }
+                    .any { it is javafx.scene.control.ScrollBar }
+                pressedScrollPositions = if (pressWasScrollbar) null else captureScrollPositions()
+            }
         }
         addEventFilter(MouseEvent.MOUSE_RELEASED) { e ->
-            if (e.button == MouseButton.PRIMARY && e.isStillSincePress) {
+            if (e.button == MouseButton.PRIMARY) {
+                val moved = kotlin.math.hypot(e.sceneX - pressSceneX, e.sceneY - pressSceneY)
                 val saved = pressedScrollPositions
-                restoreScrollPositionsAfterLayout(saved)
+                if (!pressWasScrollbar && moved <= 8.0) restoreScrollPositionsAfterLayout(saved)
+                pressedScrollPositions = null
+                pressWasScrollbar = false
             }
         }
 
@@ -519,8 +555,12 @@ class AppWindow(val stage: Stage) : StackPane() {
             node.applyCss()
             focusables(node).firstOrNull()?.requestFocus()
         }
+        // A short fade plus a subtle horizontal movement makes sub-page navigation
+        // feel continuous without animating layout bounds or disturbing scroll state.
         node.opacity = 0.0
-        animate(node.opacityProperty(), 1.0, 160.0)
+        node.translateX = 18.0
+        animate(node.opacityProperty(), 1.0, 180.0)
+        animate(node.translateXProperty(), 0.0, 180.0)
     }
 
     fun back(): Boolean {
@@ -530,6 +570,11 @@ class AppWindow(val stage: Stage) : StackPane() {
         setContent(node)
         if (node !== pages[currentTab]) (node as? Refreshable)?.onShow()
         restorePageFocus(node)
+        // Mirror the push transition when returning to the previous page.
+        node.opacity = 0.0
+        node.translateX = -18.0
+        animate(node.opacityProperty(), 1.0, 180.0)
+        animate(node.translateXProperty(), 0.0, 180.0)
         return true
     }
 
@@ -700,8 +745,6 @@ class AppWindow(val stage: Stage) : StackPane() {
                 // Home uses this flag to decide when it is safe to show the final empty state.
                 // Set it only after both extension and built-in Stremio restoration have finished.
                 PluginManager.completeInitialLoad()
-                com.lagradost.cloudstream3.linux.CloudBackup.startAuto()
-                com.lagradost.cloudstream3.linux.CloudBackup.soon()
                 System.err.println("I/startup: all initial providers ready; providers=${Engine.providers().size}")
                 PluginManager.bumpVersion()
                 if (failures.isNotEmpty()) {

@@ -19,6 +19,7 @@ import javafx.geometry.Insets
 import javafx.scene.Node
 import javafx.scene.control.Alert
 import javafx.scene.control.Button
+import javafx.scene.control.CheckBox
 import javafx.scene.control.ButtonType
 import javafx.scene.control.ComboBox
 import javafx.scene.control.ProgressIndicator
@@ -71,12 +72,30 @@ private fun typeName(type: String) = when (type) {
     else -> type
 }
 
+private fun reconcileNodes(container: VBox, nodes: List<Node>) {
+    nodes.forEachIndexed { index, node ->
+        val currentIndex = container.children.indexOf(node)
+        when {
+            currentIndex == index -> Unit
+            currentIndex >= 0 -> {
+                container.children.removeAt(currentIndex)
+                container.children.add(index.coerceAtMost(container.children.size), node)
+            }
+            index >= container.children.size -> container.children.add(node)
+            else -> container.children.add(index, node)
+        }
+    }
+    while (container.children.size > nodes.size) container.children.removeAt(container.children.lastIndex)
+}
+
 class ExtensionsPage : StackPane(), Refreshable {
     private val repoField = TextField().apply { promptText = "Repository URL or shortcode (the same ones the Android app uses)" }
     private val repoList = VBox()
+    private val repoRowCache = mutableMapOf<String, Pair<String, Node>>()
     private val webpageField = TextField().apply { promptText = "https://example.com" }
     private val webpageStatus = label("Add a site URL and RoarStream will discover its catalogue pages.", "muted")
     private val webpageRows = VBox(6.0)
+    private val webpageRowCache = mutableMapOf<String, Pair<String, Node>>()
     private lateinit var addWebpageButton: Button
     private val filterField = TextField().apply { promptText = "Filter extensions" }
     private val language = ComboBox<String>().apply { items.setAll("All languages"); selectionModel.select(0) }
@@ -124,6 +143,8 @@ class ExtensionsPage : StackPane(), Refreshable {
     private var changingRepoFilter = false
     private var resettingFilters = false
     private var refreshGeneration = 0L
+    private var repositorySignature = RepositoryManager.getRepositories()
+        .map { "${it.url.trimEnd('/')}|${it.name}" }.sorted()
 
     private fun resetFiltersForRepositoryChange() {
         if (resettingFilters) return
@@ -173,7 +194,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         growWide(webpageField)
         addWebpageButton = button("Add webpage", Icons.ADD, "btn-accent") { addWebpage() }
         webpageField.setOnAction { addWebpage() }
-        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Discover catalogue links and open titles in RoarStream, not a browser.", "muted"), hbox(10.0, webpageField, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
+        val webpageCard = vbox(10.0, label("YOUR WEBPAGE EXTENSIONS", "section-label"), label("Custom websites are marked WEB in source dropdowns. Edit the display name and optional tagline below; dropdown labels update as you type.", "muted"), hbox(10.0, webpageField, addWebpageButton), webpageStatus, webpageRows).apply { styleClass += "card" }
         renderWebpages()
 
         view.setItems(listOf("All", "Installed", "Not installed", "Updates"))
@@ -233,9 +254,14 @@ class ExtensionsPage : StackPane(), Refreshable {
         // recovery and provider registration are reflected immediately, even while this page
         // remains open. renderGrid reuses cached cards whose state did not change.
         com.lagradost.cloudstream3.linux.RepositoryManager.onChange {
-            // Repository add/remove/replace actions can originate in Settings or an extension.
-            // Reload this page's catalogue immediately; onShow remains a fallback for missed events.
-            ui.launch { refresh(force = true) }
+            // Plugin install/uninstall can also emit repository notifications. Only reload
+            // manifests when the repository list itself actually changed.
+            val nextSignature = RepositoryManager.getRepositories()
+                .map { "${it.url.trimEnd('/')}|${it.name}" }.sorted()
+            if (nextSignature != repositorySignature) {
+                repositorySignature = nextSignature
+                ui.launch { refresh(force = true) }
+            }
         }
         ui.launch {
             var lastInstalledState: List<Triple<String, Int, String>>? = null
@@ -279,13 +305,45 @@ class ExtensionsPage : StackPane(), Refreshable {
     }
 
     private fun renderWebpages() {
-        webpageRows.children.setAll(WebExtensions.sites().map { site ->
-            hbox(8.0, vbox(2.0, label(site.name), label(site.url, "muted")), spacer(), button("Remove", null, "btn-ghost", "btn-small") {
-                WebExtensions.remove(site.url)
-                webpageStatus.text = "Removed " + site.name + "."
-                renderWebpages()
-            }).apply { alignment = Pos.CENTER_LEFT }
-        })
+        val sites = WebExtensions.sites()
+        val nodes = sites.map { site ->
+            val signature = "${site.name}|${site.tagline}|${site.url}|${site.pages.size}|${site.isNsfw}"
+            webpageRowCache[site.url]?.takeIf { it.first == signature }?.second
+                ?: run {
+                    val nameField = TextField(site.name).apply { promptText = "Website name"; prefColumnCount = 15 }
+                    val taglineField = TextField(site.tagline).apply { promptText = "Tagline (optional)"; prefColumnCount = 15 }
+                    fun persistDetails() {
+                        val updated = WebExtensions.updateDetails(site.url, nameField.text, taglineField.text)
+                        if (updated != null) webpageStatus.text = "Updated source label: ${updated.dropdownName}"
+                    }
+                    // Save on every edit so provider names and all source dropdowns update live.
+                    nameField.textProperty().addListener { _, _, _ -> persistDetails() }
+                    taglineField.textProperty().addListener { _, _, _ -> persistDetails() }
+                    hbox(8.0,
+                        label("WEB", "chip"),
+                        vbox(4.0, hbox(6.0, nameField, taglineField), label(site.url, "muted")),
+                        spacer(),
+                        CheckBox("NSFW").apply {
+                            isSelected = site.isNsfw
+                            setOnAction {
+                                val updated = WebExtensions.setNsfw(site.url, isSelected)
+                                webpageStatus.text = if (updated?.isNsfw == true) {
+                                    "Moved " + site.name + " to the NSFW source list."
+                                } else {
+                                    "Moved " + site.name + " to the normal source list."
+                                }
+                                renderWebpages()
+                            }
+                        },
+                        button("Remove", null, "btn-ghost", "btn-small") {
+                            WebExtensions.remove(site.url)
+                            webpageStatus.text = "Removed " + site.name + "."
+                            renderWebpages()
+                        }).apply { alignment = Pos.CENTER_LEFT }
+                }.also { webpageRowCache[site.url] = signature to it }
+        }
+        webpageRowCache.keys.retainAll(sites.map { it.url }.toSet())
+        reconcileNodes(webpageRows, nodes)
     }
 
     private fun addWebpage() {
@@ -336,17 +394,15 @@ class ExtensionsPage : StackPane(), Refreshable {
         }
         val generation = ++refreshGeneration
         val repos = RepositoryManager.getRepositories()
-        // A forced refresh starts a new catalogue generation. Never let cards from the
-        // previously selected repository bleed into the new "All repositories" view.
-        available = emptyList()
-        cardCache.clear()
-        repoFilterUrls = emptyMap()
+        repositorySignature = repos.map { "${it.url.trimEnd('/')}|${it.name}" }.sorted()
+        val currentRepoUrls = repos.map { it.url.trimEnd('/') }.toSet()
+        // Drop only entries belonging to repositories that were actually removed. Keep the
+        // remaining catalogue and card nodes visible while the new repository data loads.
+        available = available.filter { it.repositoryData.url.trimEnd('/') in currentRepoUrls }
         renderRepos(repos, emptyMap())
         loadingRepos = true
-        stats.text = "Reading ${repos.size} repositories…"
-        // Installed extension records are local and available immediately. Do not leave
-        // the grid showing a stale "No extensions match" message while repo metadata loads.
-        applyFilter()
+        stats.text = if (repositoriesLoaded) "Refreshing ${repos.size} repositories…" else "Reading ${repos.size} repositories…"
+        applyFilter(resetPage = false, preserveScroll = repositoriesLoaded)
         ui.launch {
             val duplicateNames = repos.groupBy { it.name }.filterValues { it.size > 1 }.keys
             val labelsByUrl = repos.associate { repo ->
@@ -411,7 +467,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                         // whole cache here would cancel icon downloads for every earlier result.
                         plugins.orEmpty().forEach { invalidateCards(it.plugin.internalName) }
                         stats.text = "Loaded ${perRepo.size} of ${repos.size} repositories · ${available.size} available"
-                        applyFilter()
+                        applyFilter(resetPage = false, preserveScroll = true)
                     }
                     completed.close()
                 }
@@ -419,7 +475,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                 if (generation == refreshGeneration) {
                     loadingRepos = false
                     repositoriesLoaded = true
-                    applyFilter(resetPage = false)
+                    applyFilter(resetPage = false, preserveScroll = true)
                 }
             }
         }
@@ -427,24 +483,41 @@ class ExtensionsPage : StackPane(), Refreshable {
 
     private fun renderRepos(repos: List<RepositoryData>, plugins: Map<RepositoryData, List<PluginWrapper>?>) {
         if (repos.isEmpty()) {
+            repoRowCache.clear()
             repoList.children.setAll(label("No repositories yet. Paste a repository link above — any CloudStream repository works.", "muted").apply { isWrapText = true })
             return
         }
-        repoList.children.setAll(repos.map { repo ->
+        val nodes = repos.map { repo ->
             val list = plugins[repo]
             val count = when {
                 repo !in plugins -> "loading…"
                 list == null -> "unreachable"
                 else -> "${list.size} extensions"
             }
-            hbox(12.0,
+            val pluginSignature = list.orEmpty().joinToString(",") { "${it.plugin.internalName}:${it.plugin.version}" }
+            val signature = "${repo.name}|${repo.url}|$count|$pluginSignature"
+            repoRowCache[repo.url]?.takeIf { it.first == signature }?.second ?: hbox(12.0,
                 vbox(2.0, label(repo.name, "bold"), label(repo.url, "faint", "small")),
                 spacer(),
                 label(count, if (list == null && repo in plugins) "error-text" else "muted", "small"),
                 button("Install all", Icons.DOWNLOAD, "btn-ghost", "btn-small") { installAll(list.orEmpty()) }.apply { isDisable = list.isNullOrEmpty() },
                 button(null, Icons.DELETE, "btn-danger", "btn-small") { removeRepository(repo) }.tooltip("Remove repository and its extensions"),
-            ).apply { styleClass += "card-row" }
-        })
+            ).apply { styleClass += "card-row" }.also { repoRowCache[repo.url] = signature to it }
+        }
+        repoRowCache.keys.retainAll(repos.map { it.url }.toSet())
+        nodes.forEachIndexed { index, node ->
+            val currentIndex = repoList.children.indexOf(node)
+            when {
+                currentIndex == index -> Unit
+                currentIndex >= 0 -> {
+                    repoList.children.removeAt(currentIndex)
+                    repoList.children.add(index.coerceAtMost(repoList.children.size), node)
+                }
+                index >= repoList.children.size -> repoList.children.add(node)
+                else -> repoList.children.add(index, node)
+            }
+        }
+        while (repoList.children.size > nodes.size) repoList.children.removeAt(repoList.children.lastIndex)
     }
 
     /**
@@ -1195,6 +1268,7 @@ class StremioPane : VBox(18.0) {
     private val field = TextField().apply { promptText = "Add-on address: https://…/manifest.json or stremio://…" }
     private val list = VBox(12.0)
     private val status = label("", "muted")
+    private val cardCache = mutableMapOf<String, Pair<String, Node>>()
 
     init {
         javafx.scene.layout.HBox.setHgrow(field, Priority.ALWAYS)
@@ -1227,14 +1301,26 @@ class StremioPane : VBox(18.0) {
 
     fun render() {
         val addons = StremioAddons.all()
-        val nodes = addons.map { card(it) }.toMutableList<Node>()
+        val nodes = addons.map { addon ->
+            val manifest = addon.manifest
+            val signature = listOf(manifest.name, manifest.version, manifest.description, manifest.logo,
+                manifest.catalogs, manifest.types, manifest.resources, addon.enabled).joinToString("|")
+            cardCache[addon.url]?.takeIf { it.first == signature }?.second
+                ?: card(addon).also { cardCache[addon.url] = signature to it }
+        }.toMutableList<Node>()
         if (addons.none { it.url == StremioAddons.CINEMETA }) {
-            nodes += hbox(12.0, vbox(2.0, label("Cinemeta", "bold"),
-                label("Stremio's official catalog of films and series: popular, new and featured lists with rich details. Add a streaming add-on to play them.", "faint", "small").apply { isWrapText = true }).apply { HBox.setHgrow(this, Priority.ALWAYS) },
-                button("Add", Icons.ADD, "btn-ghost") { install(StremioAddons.CINEMETA) }).apply { styleClass += "card" }
+            val signature = "default-cinemeta"
+            nodes += cardCache[StremioAddons.CINEMETA]?.takeIf { it.first == signature }?.second
+                ?: hbox(12.0, vbox(2.0, label("Cinemeta", "bold"),
+                    label("Stremio's official catalog of films and series: popular, new and featured lists with rich details. Add a streaming add-on to play them.", "faint", "small").apply { isWrapText = true }).apply { HBox.setHgrow(this, Priority.ALWAYS) },
+                    button("Add", Icons.ADD, "btn-ghost") { install(StremioAddons.CINEMETA) }).apply { styleClass += "card" }
+                    .also { cardCache[StremioAddons.CINEMETA] = signature to it }
         }
         if (addons.isEmpty()) nodes.add(0, label("No add-ons yet. Paste an add-on's manifest address above, or start with Cinemeta below.", "muted"))
-        list.children.setAll(nodes)
+        val activeKeys = addons.map { it.url }.toMutableSet()
+        if (addons.none { it.url == StremioAddons.CINEMETA }) activeKeys += StremioAddons.CINEMETA
+        cardCache.keys.retainAll(activeKeys)
+        reconcileNodes(list, nodes)
     }
 
     private fun card(a: StremioAddons.Addon): Node {

@@ -22,22 +22,23 @@ dependencies {
     implementation("com.github.weisj:jsvg:1.6.1")
     implementation("org.ow2.asm:asm-tree:9.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-javafx:1.11.0")
+    // Resolve the host platform before selecting platform-specific native runtimes.
+    val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+    val mac = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
+    val arm = System.getProperty("os.arch") == "aarch64"
     // NewPipe Extractor, which the official app ships: extensions such as YoutubeProvider (official repository) use it.
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
     // org.xmlpull.v1 is part of Android; extensions' settings screens reference it (42 of 587 scanned).
     implementation("xmlpull:xmlpull:1.1.3.1")
     // JavaFX 21 LTS (runs on the Java 21 Ubuntu ships); GPU-accelerated, CSS-styled UI.
     // JavaFX ships per-system native code: build on Windows for the Windows version.
-    val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-    val mac = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
-    val arm = System.getProperty("os.arch") == "aarch64"
     val fxPlatform = when {
         windows -> "win"
         mac -> if (arm) "mac-aarch64" else "mac"
         arm -> "linux-aarch64"
         else -> "linux"
     }
-    for (module in listOf("base", "graphics", "controls")) {
+    for (module in listOf("base", "graphics", "controls", "media", "swing")) {
         implementation("org.openjfx:javafx-$module:21.0.8:$fxPlatform")
     }
     // Many streaming sites serve WebP posters, which JavaFX cannot decode itself.
@@ -57,14 +58,18 @@ application {
     applicationName = "RoarStream"
     // Boot starts MainKt, with an installed update patch when there is one (Boot.java).
     mainClass.set("com.lagradost.cloudstream3.linux.Boot")
-    applicationDefaultJvmArgs = listOf(
-        // Plugin bytecode comes from dex2jar and may reference Android classes we only stub.
-        "-XX:+UnlockDiagnosticVMOptions",
-        "-XX:-BytecodeVerificationRemote",
-        "--enable-native-access=ALL-UNNAMED",
-        "-Dstdout.encoding=UTF-8",
-        "-Dstderr.encoding=UTF-8",
-    )
+    applicationDefaultJvmArgs = buildList {
+        addAll(listOf(
+            // Plugin bytecode comes from dex2jar and may reference Android classes we only stub.
+            "-XX:+UnlockDiagnosticVMOptions",
+            "-XX:-BytecodeVerificationRemote",
+            "--enable-native-access=ALL-UNNAMED",
+        ))
+        addAll(listOf(
+            "-Dstdout.encoding=UTF-8",
+            "-Dstderr.encoding=UTF-8",
+        ))
+    }
 }
 
 tasks.test {
@@ -206,16 +211,34 @@ val packageMac by tasks.registering(Exec::class) {
         val runtimeDir = runtime.get().asFile.apply { deleteRecursively() }
         val jlink = javaHome.resolve("bin/jlink")
         check(jlink.isFile) { "jlink not found in the active JDK: $jlink" }
+        // JavaFX modules are supplied by the platform-specific OpenJFX dependencies,
+        // not by the JDK's jmods directory. Include those modular JARs for jlink resolution.
+        val javafxModuleJars = configurations.runtimeClasspath.get().files
+            .filter { it.name.startsWith("javafx-") && it.extension == "jar" }
+        check(javafxModuleJars.isNotEmpty()) {
+            "JavaFX runtime modules were not resolved for this macOS architecture"
+        }
+        val modulePath = (listOf(javaHome.resolve("jmods")) + javafxModuleJars)
+            .joinToString(File.pathSeparator) { it.absolutePath }
         val jlinkResult = ProcessBuilder(buildList {
             add(jlink.path)
-            addAll(listOf("--module-path", javaHome.resolve("jmods").path))
+            addAll(listOf("--module-path", modulePath))
             addAll(listOf("--add-modules", runtimeModules.joinToString(",")))
             addAll(listOf("--output", runtimeDir.path))
-            addAll(listOf("--strip-debug", "--no-man-pages", "--no-header-files", "--strip-native-commands"))
+            addAll(listOf("--strip-debug", "--no-man-pages", "--no-header-files", "--strip-native-commands", "--compress=2"))
         }).inheritIO().start().waitFor()
-        check(jlinkResult == 0 && runtimeDir.resolve("lib/libjawt.dylib").isFile) {
-            "Could not create a complete macOS runtime (libjawt.dylib is missing)"
+        check(jlinkResult == 0) { "jlink failed while creating the macOS runtime" }
+        // Some JDK distributions keep libjawt in the full JDK but omit it from jlink output.
+        // Restore it from the same JDK so the packaged runtime remains self-contained.
+        val runtimeJawt = runtimeDir.resolve("lib/libjawt.dylib")
+        if (!runtimeJawt.isFile) {
+            val sourceJawt = javaHome.resolve("lib/libjawt.dylib")
+            check(sourceJawt.isFile) {
+                "The active JDK does not provide libjawt.dylib: $sourceJawt. Use a complete macOS JDK."
+            }
+            Files.copy(sourceJawt.toPath(), runtimeJawt.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
+        check(runtimeJawt.isFile) { "Could not create a complete macOS runtime (libjawt.dylib is missing)" }
         // jlink can omit the JDK's CA bundle (or fail to preserve a vendor-managed link).
         // Ship the build JDK's trust store inside the app runtime so HTTPS works without
         // depending on a separate Java installation on the user's Mac.
@@ -257,6 +280,8 @@ val packageMac by tasks.registering(Exec::class) {
         (findProperty("vlcDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("vlc")) }
         // libmpv (the main player, see ui/Mpv.kt) goes into <app>/mpv.
         (findProperty("mpvDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("mpv")) }
+        // FFmpeg CLI is used by yt-dlp to merge separate audio/video tracks and process HLS/DASH.
+        (findProperty("ffmpegDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("ffmpeg")) }
         if (type == "app-image") {
             out.get().asFile.deleteRecursively()
         } else if (type == "dmg") {

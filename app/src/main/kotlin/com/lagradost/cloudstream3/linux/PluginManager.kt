@@ -11,12 +11,14 @@ import com.lagradost.cloudstream3.utils.DataStore.getSharedPrefs
 import com.lagradost.cloudstream3.utils.extractorApis
 import android.content.res.Resources
 import kotlinx.coroutines.async
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -72,22 +74,10 @@ object PluginManager {
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version
 
-    // Startup loads the saved Home extension first and waits for its Home feed before
-    // spending time initialising the rest of the installed extensions.
-    @Volatile private var homeFirstLoad = CompletableDeferred<Unit>()
-    @Volatile private var homePageAvailable = false
+    // Provider registration is independent from Home network requests. A slow Home feed
+    // must not delay loading the remaining installed extensions.
     private val _initialLoadComplete = MutableStateFlow(false)
     val initialLoadComplete: StateFlow<Boolean> = _initialLoadComplete
-
-    /** Desktop HomePage registers before startup begins; CLI loads must not wait for UI work. */
-    fun registerHomePage() {
-        homePageAvailable = true
-    }
-
-    /** Called by HomePage after the saved source has emitted its initial shelves. */
-    fun completeHomeFirstLoad() {
-        homeFirstLoad.complete(Unit)
-    }
 
     private fun changed() {
         _version.value++
@@ -99,6 +89,8 @@ object PluginManager {
     /** register* calls in Plugin.load mutate global lists; translation and class loading stay parallel. */
     private val registerLock = Any()
     private val loadLocks = ConcurrentHashMap<String, Mutex>()
+    // Plugin registration uses a JVM monitor; cap background loaders and keep them off Engine's provider workers.
+    private val extensionLoadSemaphore = Semaphore(3)
 
     fun installed(): List<PluginData> =
         prefs.getString(PLUGINS_KEY, null)?.let { mapper.readValue<List<PluginData>>(it) } ?: emptyList()
@@ -136,15 +128,14 @@ object PluginManager {
 
     /**
      * Restore the previously selected Home extension first, then initialise the
-     * remaining installed extensions in parallel. This keeps the full provider
-     * inventory available to Home and Global Search, including the all-NSFW scope.
+     * remaining installed extensions in parallel. Home requests continue progressively
+     * while provider registration completes.
      */
     suspend fun loadAll(): Map<String, Throwable> = coroutineScope {
         Platform.init()
         _initialLoadComplete.value = false
 
         val all = installed()
-        homeFirstLoad = CompletableDeferred()
         _progress.value = LoadProgress(0, all.size)
 
         var completed = 0
@@ -160,10 +151,9 @@ object PluginManager {
             return plugin
         }
 
-        // Home is a hard startup dependency: load only the extension which owns the
-        // saved Home provider, wait for its Home flow to finish, and only then fan out
-        // the rest. Older profiles may have a saved provider name but no plugin ID, so
-        // resolve that owner by registering extensions one at a time until it appears.
+        // Load the saved Home extension first when its plugin ID is known. If an older
+        // profile has no plugin ID, the remaining extensions are loaded concurrently and
+        // Home selects the saved provider as soon as it registers.
         val wantedProvider = Settings.lastHomeProvider
         val wantedFeedProviders = if (wantedProvider == "__feed__" && Catalogs.multiFeed) {
             Catalogs.feed.map { it.lowercase() }.toSet()
@@ -171,7 +161,16 @@ object PluginManager {
         val selected = all.firstOrNull {
             it.internalName.equals(Settings.lastHomePlugin, ignoreCase = true)
         }
+        val preferredProviderNames = buildSet {
+            wantedProvider?.takeIf { it.isNotBlank() && it != "__feed__" }
+                ?.let { add(it.lowercase()) }
+            addAll(wantedFeedProviders)
+        }
         val pending = all.filterNot { it === selected || it.internalName == selected?.internalName }
+            .sortedBy { data ->
+                val names = listOfNotNull(data.name, data.internalName).map { it.lowercase() }
+                if (names.any { it in preferredProviderNames }) 0 else 1
+            }
             .toMutableList()
 
         fun savedHomeIsAvailable(): Boolean {
@@ -198,29 +197,21 @@ object PluginManager {
             homeOwnerFound = ownsHome(loadOne(selected))
         }
 
-        if (homePageAvailable && !homeOwnerFound) {
-            // This also handles legacy settings where lastHomePlugin was never saved.
-            // Do not start unrelated extensions concurrently while searching for the
-            // provider the user actually selected.
-            while (pending.isNotEmpty() && !homeOwnerFound) {
-                val data = pending.removeAt(0)
-                System.err.println("I/startup-home: checking extension for Home provider: ${data.internalName}")
-                homeOwnerFound = ownsHome(loadOne(data))
-            }
-        }
+        // If a legacy profile has no saved plugin ID, don't probe installed extensions
+        // serially. The remaining extensions are loaded concurrently below; each registry
+        // change lets Home resolve the saved provider as soon as its owner registers.
 
-        if (homePageAvailable && homeOwnerFound) {
-            System.err.println("I/startup-home: waiting for selected Home feed to finish before loading remaining extensions")
-            homeFirstLoad.await()
-            System.err.println("I/startup-home: selected Home feed completed; starting remaining extensions")
+        // The selected Home extension is registered before this point. Do not wait for
+        // its network catalogue requests to finish before loading the rest: a slow or
+        // unavailable Home endpoint must not hold the entire provider registry hostage.
+        // Home renders progressively while the remaining extensions initialise.
+        if (!homeOwnerFound) {
+            System.err.println("I/startup-home: saved Home provider not registered yet; remaining extensions will load in parallel")
         } else {
-            // No installed extension owns the saved Home provider (or this is CLI mode).
-            // Avoid deadlocking startup; the remaining extensions are now the fallback.
-            homeFirstLoad.complete(Unit)
-            System.err.println("I/startup-home: no matching Home provider available; continuing with remaining extensions")
+            System.err.println("I/startup-home: selected Home provider registered; loading remaining extensions in parallel with Home")
         }
 
-        pending.map { data -> async(Engine.dispatcher) { loadOne(data) } }.awaitAll()
+        pending.map { data -> async(Dispatchers.Default) { extensionLoadSemaphore.withPermit { loadOne(data) } } }.awaitAll()
 
         _progress.value = LoadProgress(all.size, all.size)
         changed()

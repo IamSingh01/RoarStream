@@ -99,6 +99,7 @@ class LoadingScreen(
     private val sources = SourceCollector(api, playable, refreshed)
     private var armed = Settings.autoPlay && !chooseManually
     private var handedOver = false
+    private var graceStarted = false
     private val status = label("Looking for sources…", "loading-status")
     private val count = label("0 SOURCES", "loading-count")
     private val playNow = button("Play now", Icons.PLAY, "btn-primary") { sources.ranked().firstOrNull()?.let { play(it) } }
@@ -154,6 +155,13 @@ class LoadingScreen(
 
     private fun onUpdate() {
         val n = sources.links.size
+        // Start the short auto-play grace period as soon as the first source arrives.
+        // This lets slower extractors continue searching briefly without leaving the
+        // player waiting indefinitely for every extractor to finish.
+        if (armed && n > 0 && !graceStarted) {
+            graceStarted = true
+            grace.playFromStart()
+        }
         count.text = "$n SOURCE${if (n == 1) "" else "S"}"
         playNow.isDisable = n == 0
         sources.ranked().firstOrNull()?.let { best ->
@@ -173,8 +181,12 @@ class LoadingScreen(
         }
         if (sources.finished && n == 0) {
             armed = false
+            val pageUrl = runCatching { URI(response.url) }.getOrNull()
+            val canOpenPage = pageUrl?.scheme in setOf("http", "https") && !pageUrl?.host.isNullOrBlank()
             actions.children.setAll(
-                button("Retry", Icons.REFRESH, "btn-primary") { sweep.play(); bar.setMinSize(220.0, 4.0); sources.start() },
+                button("Retry", Icons.REFRESH, "btn-primary") {
+                    sweep.play(); bar.setMinSize(220.0, 4.0); sources.start()
+                },
                 button("Close", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() },
             )
             return

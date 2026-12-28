@@ -32,8 +32,10 @@ class DetailsPage(
     private val posterHeaders: Map<String, String>?,
 ) : StackPane(), Disposable, Refreshable, GlitchNamed {
     override val glitchName get() = "Details: $name (${api.name})"
+    private val isCustomWebsite get() = com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(api.name) ||
+        com.lagradost.cloudstream3.linux.WebExtensions.isCustomSiteUrl(api.mainUrl)
     private val backdropLayer = StackPane()
-    private val content = VBox(30.0).apply { pad(18.0, 40.0, 48.0, 40.0) }
+    private val content = VBox(22.0).apply { pad(16.0, 32.0, 36.0, 32.0) }
     private var response: LoadResponse? = null
     /** Extra details from TMDB / Cinemeta / AniList (Settings → Metadata & integrations). */
     private var info: Metadata.Info? = null
@@ -98,8 +100,11 @@ class DetailsPage(
                 enrich(r)
                 loadSuggestions(r)
             } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                content.children.setAll(topBar(), emptyState(Icons.INFO, "Couldn't open this title", t.message ?: t.toString(),
+                // A provider timeout is a CancellationException too; show Retry instead of leaving the page loading.
+                if (t is kotlinx.coroutines.CancellationException && t !is kotlinx.coroutines.TimeoutCancellationException) throw t
+                val message = if (t is kotlinx.coroutines.TimeoutCancellationException) "${api.name} took too long to answer. Try again in a moment."
+                    else t.message ?: t.toString()
+                content.children.setAll(topBar(), emptyState(Icons.INFO, "Couldn't open this title", message,
                     button("Retry", Icons.REFRESH, "btn-accent") { renderLoading(); load() }))
             }
         }
@@ -109,10 +114,10 @@ class DetailsPage(
 
     private fun posterNode(url: String?, headers: Map<String, String>?): Node {
         val view = ImageView()
-        Images.load(view, url, 240.0, 360.0, headers)
+        Images.load(view, url, 210.0, 315.0, headers)
         return StackPane(view).apply {
             styleClass += "poster-frame"
-            setMinSize(240.0, 360.0); setMaxSize(240.0, 360.0)
+            setMinSize(210.0, 315.0); setMaxSize(210.0, 315.0)
             roundedClip(this, 14.0)
             style = "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.75), 30, 0.2, 0, 10);"
         }
@@ -204,12 +209,9 @@ class DetailsPage(
         }
         val trailer = extra?.trailer?.takeIf { Metadata.extras }?.let { t -> button("Trailer", Icons.PLAY_CIRCLE, "btn-ghost") { openUrl(t) }.tooltip("Opens on YouTube") }
         val download = playables.singleOrNull()?.takeIf { api !is com.lagradost.cloudstream3.linux.OfflineApi }?.let { DownloadsUi.button(api, r, it) }
-        val visitSource = button("Visit source", Icons.OPEN, "btn-ghost") {
-            openUrl(r.url)
-        }.tooltip("Open this title's webpage in your browser")
         val actions = FlowPane(10.0, 10.0, *listOfNotNull(playSlot, button("Sources", Icons.MOVIE, "btn-ghost") {
             target()?.let { Playback.open(api, r, it, chooseManually = true) }
-        }.apply { isDisable = playables.isEmpty() }, visitSource, trailer, download, watchedButton, bookmarkButton).toTypedArray()).apply { alignment = Pos.CENTER_LEFT; maxWidth = 900.0 }
+        }.apply { isDisable = playables.isEmpty() }, trailer, download, watchedButton, bookmarkButton).toTypedArray()).apply { alignment = Pos.CENTER_LEFT; maxWidth = 900.0 }
 
         val logo = (r.logoUrl ?: extra?.logo?.takeIf { Metadata.artwork })?.let { url ->
             ImageView(javafx.scene.image.Image(url, 880.0, 280.0, true, true, true)).apply { isPreserveRatio = true; fitWidth = 440.0; fitHeight = 140.0 }
@@ -218,7 +220,7 @@ class DetailsPage(
             logo?.let { StackPane(it).apply { alignment = Pos.BOTTOM_LEFT; maxWidth = 440.0 } } ?: label(r.name, "h1").apply { isWrapText = true; maxWidth = 820.0 },
             tags, plot, genres, actions.pad(6.0, 0.0, 0.0, 0.0),
         ).apply { alignment = Pos.BOTTOM_LEFT }
-        val header = hbox(36.0, posterNode(r.posterUrl ?: poster, r.posterHeaders ?: posterHeaders), info).apply { alignment = Pos.BOTTOM_LEFT }
+        val header = hbox(28.0, posterNode(r.posterUrl ?: poster, r.posterHeaders ?: posterHeaders), info).apply { alignment = Pos.BOTTOM_LEFT }
 
         val nodes = mutableListOf(topBar(), header)
         val cast = extra?.cast?.takeIf { it.isNotEmpty() && Metadata.extras }
@@ -248,7 +250,9 @@ class DetailsPage(
                 }
             }
         }
-        if (playables.isEmpty()) nodes += emptyState(Icons.INFO, "Nothing to play", "${api.name} didn't list any playable items for this title.")
+        if (playables.isEmpty()) nodes += if (isCustomWebsite)
+            emptyState(Icons.INFO, "No native stream found", "${api.name} didn't expose a playable media link.")
+        else emptyState(Icons.INFO, "Nothing to play", "${api.name} didn't list any playable items for this title.")
         content.children.setAll(nodes)
     }
 
@@ -292,7 +296,9 @@ class DetailsPage(
             playables.size > 1 -> "Play ${shortCode(target)}"
             else -> "Play"
         }
-        return button(text, Icons.PLAY, "btn-primary") { target?.let { Playback.open(api, response!!, it) } }.apply {
+        return button(text, Icons.PLAY, "btn-primary") {
+            if (target != null) Playback.open(api, response!!, target)
+        }.apply {
             isDisable = target == null
             minWidth = 220.0
             style = "-fx-font-size: 14px; -fx-padding: 12 26 12 22;"

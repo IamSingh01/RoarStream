@@ -44,13 +44,12 @@ class CloudSignInSheet(private val onDone: () -> Unit) : StackPane(), Disposable
                         Clipboard.getSystemClipboard().setContent(ClipboardContent().apply { putString(s.userCode) })
                         Toasts.show("Code copied")
                     }),
-                label("Then choose your Google account and allow Stream Goat to keep its backup in your Drive. " +
-                    "Stream Goat only sees the files it made there. This moves on by itself.", "muted").apply { isWrapText = true },
+                label("Then choose your Google account and allow Stream Goat to save and restore backups in your Drive. " +
+                    "Stream Goat only sees the files it made there. You can upload or restore a backup manually from Settings.", "muted").apply { isWrapText = true },
             )
             runCatching { CloudBackup.finishSignIn(s) }.onFailure { show("Couldn't sign in: ${it.message}"); return@launch }
             Toasts.show("Signed in as ${CloudBackup.state.value.email ?: "your Google account"}")
             close()
-            afterSignIn(onDone)
         }
     }
 
@@ -67,15 +66,6 @@ class CloudSignInSheet(private val onDone: () -> Unit) : StackPane(), Disposable
     }
 
     companion object {
-        /** This computer joins the shared backup: what the other devices have comes here, what's here goes there. */
-        fun afterSignIn(onDone: () -> Unit) {
-            ui.launch {
-                runCatching { CloudBackup.backupNow() }.onSuccess { Toasts.show("Synced with your other devices") }
-                    .onFailure { Toasts.show("Couldn't sync: ${it.message}") }
-                onDone()
-            }
-        }
-
         private fun label(r: CloudBackup.Remote): String =
             (if (r.shared) "All your devices" + (r.device?.let { " (last from $it)" } ?: "") else (r.device ?: "A device") + (if (r.mine) " (this computer, old)" else " (old)")) + " · saved " +
                 (if (r.time > 0) java.time.Instant.ofEpochMilli(r.time).atZone(java.time.ZoneId.systemDefault())
@@ -87,7 +77,7 @@ class CloudSignInSheet(private val onDone: () -> Unit) : StackPane(), Disposable
             val labels = list.map(::label)
             val pick = javafx.scene.control.ChoiceDialog(labels.first(), labels).apply {
                 headerText = "Restore a backup"
-                contentText = "Every signed-in device shares one backup and stays in sync with it. Restore:"
+                contentText = "Choose a Google Drive backup to restore on this computer:"
             }.showAndWait().orElse(null) ?: return
             val remote = list[labels.indexOf(pick)]
             val alert = javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION,
@@ -111,8 +101,7 @@ fun cloudBackupRows(row: (String, String?, Node) -> Node, refresh: () -> Unit): 
     if (!CloudBackup.configured) return listOf(row("Google Drive backup", "Google sign-in isn't set up in this build of the app.", javafx.scene.layout.Region()))
     val s = CloudBackup.state.value
     if (!s.signedIn) return listOf(row("Google Drive backup",
-        "Sign in with the same Google account on every device (phone, TV, computer) and they stay in sync: My list, history, where you " +
-            "stopped, watched marks, extensions, Live TV and playlists. One backup in a \"Stream Goat backups\" folder in your Google Drive: " +
+        "Sign in with Google to upload or restore a backup manually. Your backup is stored in a \"Stream Goat backups\" folder in your Google Drive: " +
             "Stream Goat only sees the files it made, never your other files.",
         button("Sign in with Google", Icons.CLOUD_UPLOAD, "btn-accent", "btn-small") { Nav.window.showOverlay(CloudSignInSheet(refresh)) }))
     val last = if (s.lastBackup <= 0) "not yet" else java.time.Instant.ofEpochMilli(s.lastBackup).atZone(java.time.ZoneId.systemDefault())
@@ -120,10 +109,10 @@ fun cloudBackupRows(row: (String, String?, Node) -> Node, refresh: () -> Unit): 
     return listOf(
         row("Google Drive: ${s.email ?: "signed in"}", "Last sync: $last" + (s.error?.let { ". Problem: $it" } ?: ""),
             hbox(8.0,
-                button("Sync now", Icons.CLOUD_UPLOAD, "btn-ghost", "btn-small") {
+                button("Back up now", Icons.CLOUD_UPLOAD, "btn-ghost", "btn-small") {
                     ui.launch {
-                        runCatching { CloudBackup.backupNow() }.onSuccess { Toasts.show("Synced with Google Drive") }
-                            .onFailure { Toasts.show("Couldn't sync: ${it.message}") }
+                        runCatching { CloudBackup.backupNow() }.onSuccess { Toasts.show("Backup saved to Google Drive") }
+                            .onFailure { Toasts.show("Couldn't back up: ${it.message}") }
                         refresh()
                     }
                 },
@@ -137,8 +126,6 @@ fun cloudBackupRows(row: (String, String?, Node) -> Node, refresh: () -> Unit): 
                 button("Sign out", null, "btn-ghost", "btn-small") {
                     ui.launch { CloudBackup.signOut(); Toasts.show("Signed out. The backup stays in your Google Drive."); refresh() }
                 },
-            )),
-        row("Keep in sync automatically", "Every device signed in to this account shares one backup: changes from each are merged, when " +
-            "the app starts or comes back, every 5 minutes and when you leave it. Each device keeps its own settings.", Switch(CloudBackup.auto) { CloudBackup.auto = it }),
+            ))
     )
 }

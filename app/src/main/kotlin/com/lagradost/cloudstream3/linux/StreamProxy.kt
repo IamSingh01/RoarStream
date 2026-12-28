@@ -33,6 +33,65 @@ object StreamProxy {
     }
 
     private val keys = ConcurrentHashMap<String, ByteArray>()
+    private val diagnosed = ConcurrentHashMap.newKeySet<String>()
+    private val diagnosticExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "stream-diagnostic").apply { isDaemon = true }
+    }
+
+    /**
+     * Probe a failed media URL with the same headers the player was given.
+     * Only safe response metadata is logged: query strings and token-bearing paths are never written.
+     */
+    fun diagnose(url: String, headers: Map<String, String>) {
+        val key = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).take(12)
+            .joinToString("") { "%02x".format(it) }
+        if (!diagnosed.add(key)) return
+        diagnosticExecutor.execute {
+            fun endpoint(value: String): String = runCatching {
+                val uri = URI(value)
+                val ext = uri.path.substringAfterLast('.', "none").take(8)
+                "${uri.host ?: "?"}/….$ext"
+            }.getOrDefault("unknown")
+            val refererHost = headers.entries.firstOrNull { it.key.equals("Referer", true) }
+                ?.value?.let { runCatching { URI(it).host }.getOrNull() } ?: "none"
+            Glitch.step("HTTP probe started: ${endpoint(url)}")
+            try {
+                val request = Request.Builder().url(url).headers(headers.toHeaders())
+                    .header("Range", "bytes=0-1").get().build()
+                // Keep the diagnostic bounded: a stalled host must not occupy the only probe thread.
+                val probeClient = app.baseClient.newBuilder()
+                    .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                    .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                probeClient.newCall(request).execute().use { response ->
+                    val type = response.header("Content-Type").orEmpty().take(100)
+                    val length = response.header("Content-Length") ?: "unknown"
+                    val contentRange = response.header("Content-Range") ?: "none"
+                    val redirects = generateSequence(response) { it.priorResponse }.count() - 1
+                    val details = "probe endpoint=${endpoint(url)} final=${endpoint(response.request.url.toString())} " +
+                        "status=${response.code} type=${type.ifBlank { "none" }} length=$length " +
+                        "contentRange=$contentRange acceptRanges=${response.header("Accept-Ranges") ?: "none"} " +
+                        "redirects=$redirects refererHost=$refererHost"
+                    val bodyHint = if (response.code >= 400 || type.contains("text/html", true)) {
+                        val body = response.peekBody(512).string().lowercase()
+                        when {
+                            "cloudflare" in body && ("challenge" in body || "just a moment" in body) -> "cloudflare-challenge"
+                            "access denied" in body || "request blocked" in body -> "access-denied"
+                            type.contains("text/html", true) -> "html-response"
+                            else -> "error-response"
+                        }
+                    } else "not-inspected"
+                    android.util.Log.w("custom-stream", details + " bodyHint=$bodyHint")
+                    Glitch.step("HTTP probe result: ${endpoint(url)} status=${response.code} type=${type.ifBlank { "none" }} range=${contentRange} redirects=$redirects body=$bodyHint")
+                }
+            } catch (t: Throwable) {
+                val reason = t.javaClass.simpleName
+                android.util.Log.w("custom-stream", "probe endpoint=${endpoint(url)} failed=$reason refererHost=$refererHost")
+                Glitch.step("HTTP probe failed: ${endpoint(url)} reason=$reason")
+            }
+        }
+    }
 
     private val targets = ConcurrentHashMap<String, Target>()
     @Volatile private var server: HttpServer? = null
