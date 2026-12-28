@@ -109,6 +109,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private val body = VBox(34.0).apply { pad(0.0, 40.0, 48.0, 40.0) }
     private val scroll = pageScroll(VBox(heroHolder, body))
     private var savedScrollValue = 0.0
+    private var topBarUpdateQueued = false
+    private val emptyHeroSpacer = Region().apply { minHeight = TopBar.HEIGHT + 12 }
     private val sections = TreeMap<Int, Node>()
     private var providers: List<MainAPI> = emptyList()
     private var sources: List<Source> = emptyList()
@@ -187,7 +189,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         homeTrace("constructed sceneAttached=${scene != null} cachedShelves=${sections.size} savedSource=${Settings.lastHomeProvider ?: "<default>"}")
         // The top bar turns solid once the banner has scrolled away beneath it.
-        scroll.vvalueProperty().addListener { _, _, _ -> updateTopBar() }
+        scroll.vvalueProperty().addListener { _, _, value ->
+            savedScrollValue = value.toDouble()
+            updateTopBar()
+        }
         // Refresh as each extension registers. Waiting for initialLoadComplete made
         // the entire Home screen blank until every installed extension had finished.
         com.lagradost.cloudstream3.linux.WebExtensions.onChange {
@@ -279,6 +284,16 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         if (scene == null) return
         val offset = scroll.vvalue * ((scroll.content as Region).height - scroll.viewportBounds.height).coerceAtLeast(0.0)
         Nav.window.setTopBarSolid(hero == null || offset > heroHolder.height - TopBar.HEIGHT - 40)
+    }
+
+    /** Coalesce rapid catalog emissions into one top-bar update per JavaFX pulse. */
+    private fun queueTopBarUpdate() {
+        if (topBarUpdateQueued) return
+        topBarUpdateQueued = true
+        javafx.application.Platform.runLater {
+            topBarUpdateQueued = false
+            updateTopBar()
+        }
     }
 
     override fun onShow() {
@@ -1467,11 +1482,17 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         val h = hero
         if (h != null) {
-            heroHolder.children.setAll(h)
+            // Do not detach/re-attach the same hero on every catalog emission: its
+            // controls, focus and visual state should remain stable while Home updates.
+            if (heroHolder.children.size != 1 || heroHolder.children.firstOrNull() !== h) {
+                heroHolder.children.setAll(h)
+            }
             // The first row tucks up into the banner's fade, as on streaming sites.
             VBox.setMargin(body, javafx.geometry.Insets(-86.0, 0.0, 0.0, 0.0))
         } else {
-            heroHolder.children.setAll(Region().apply { minHeight = TopBar.HEIGHT + 12 })
+            if (heroHolder.children.size != 1 || heroHolder.children.firstOrNull() !== emptyHeroSpacer) {
+                heroHolder.children.setAll(emptyHeroSpacer)
+            }
             VBox.setMargin(body, javafx.geometry.Insets.EMPTY)
         }
         historyShelf?.let { nodes += it }
@@ -1511,7 +1532,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             )
         }
         updateBodyChildren(nodes)
-        javafx.application.Platform.runLater { updateTopBar() }
+        queueTopBarUpdate()
     }
 
     /**
