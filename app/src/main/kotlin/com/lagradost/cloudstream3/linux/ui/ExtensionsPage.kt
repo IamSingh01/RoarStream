@@ -124,8 +124,11 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val pageSize = 30
     private var currentPage = 0
     private var showAllExtensions = false
-    // Reuse card nodes across provider-state updates instead of rebuilding dozens of controls.
-    private val cardCache = mutableMapOf<String, VBox>()
+    // Reuse recent card nodes across provider-state updates, but bound retained JavaFX
+    // controls so browsing many pages/filters cannot grow this cache for the whole session.
+    private val cardCache = object : LinkedHashMap<String, VBox>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, VBox>) = size > 180
+    }
     // Keep the diagnostic summary from stealing width from the action buttons.
     // The full report remains available in the diagnostics window; this is a one-line header summary.
     private val stats = label("", "muted").apply {
