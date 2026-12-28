@@ -121,6 +121,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var sourceMenuScrollValue = 0.0
     private var sourceMenuFilterFocused = false
     private var sourceMenuRefreshInProgress = false
+    // Provider registry changes can arrive in bursts while dozens of extensions initialise.
+    // Prepare the expensive provider snapshot off the JavaFX thread and discard stale passes.
+    private var providerRefreshGeneration = 0L
+    private var providerRefreshJob: Job? = null
 
     /** Home search follows the individually selected extension. */
     val searchProvider: String? get() = current?.apis?.singleOrNull()?.name
@@ -1124,52 +1128,31 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
 
     /** Update only custom-website source labels/inventory; do not reload Home shelves. */
-    private fun refreshWebExtensionSources() {
-        val all = Engine.allProviders()
-        providers = all.filter { it.hasMainPage }
-        val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
-        fun sourceLabel(api: MainAPI): String =
-            webSites.firstOrNull { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') }?.dropdownName ?: api.name
-
-        val previousCurrent = current
-        val feed = sources.firstOrNull { it.key == FEED }
-        val updated = listOfNotNull(feed) + all.map { api ->
-            Source(api.name, sourceLabel(api), listOf(api), api.hasMainPage)
-        }
-        sources = updated
-        current = previousCurrent?.let { active ->
-            updated.firstOrNull { candidate ->
-                candidate.apis.any { nextApi ->
-                    active.apis.any { oldApi ->
-                        nextApi.mainUrl.trimEnd('/').equals(oldApi.mainUrl.trimEnd('/'), true)
-                    }
-                }
-            } ?: updated.firstOrNull { it.key == active.key }
-        }
-        if (previousCurrent != null && current != null && previousCurrent.key != current?.key) {
-            if (Settings.lastHomeProvider == previousCurrent.key) Settings.lastHomeProvider = current!!.key
-            Settings.homeSourceOrder = Settings.homeSourceOrder.map {
-                if (it == previousCurrent.key) current!!.key else it
-            }.distinct()
-        }
-        current?.let {
-            sourceButton.text = it.label
-            updateHomeSearchPlaceholder()
-        }
-        sourceButton.isVisible = sources.size > 1 || current?.key == FEED
-        // Rebuild an open picker in place, preserving its filter, scroll and focus.
-        refreshOpenSourceMenu()
-    }
+    private fun refreshWebExtensionSources() = refreshProviders()
 
     private fun refreshProviders(force: Boolean = false, reloadActive: Boolean = false) {
+        val generation = ++providerRefreshGeneration
+        providerRefreshJob?.cancel()
+        providerRefreshJob = ui.launch {
+            // Registration emits several version changes in a burst. Wait briefly so one
+            // provider snapshot serves the whole burst instead of repeatedly sorting 177+ APIs.
+            delay(60)
+            // Engine.allProviders applies overrides, merges add-ons and custom sites, removes
+            // duplicates and sorts the complete registry. Never do that work on JavaFX.
+            val all = withContext(Dispatchers.Default) { Engine.allProviders() }
+            if (generation != providerRefreshGeneration) return@launch
+            applyProviderRefresh(all, force, reloadActive)
+        }
+    }
+
+    private fun applyProviderRefresh(all: List<MainAPI>, force: Boolean, reloadActive: Boolean) {
         // Provider registration is incremental: resolve the saved source as soon as it
         // appears instead of waiting for every installed extension to finish loading.
         // The source picker is an installed-provider inventory, not the current profile's
         // content-filtered provider list. Keep restricted providers visible; content itself
         // remains filtered by ContentFilter in Engine.home/search.
-        val all = Engine.allProviders()
         val fresh = all.filter { it.hasMainPage }
-        homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); names=${all.joinToString { it.name + if (it.hasMainPage) "" else " [LIVE ONLY]" }} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
+        homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); sample=${all.take(8).joinToString { it.name }}${if (all.size > 8) " +${all.size - 8} more" else ""} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
         // Don't expose a partially restored combined feed as the saved Home source.
         // PluginManager loads its configured providers first and only releases startup
         // after this complete feed has emitted its initial shelves.
@@ -1192,8 +1175,25 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // A newly registered extension changes the source menu, not the user's active
         // source. Keep already-rendered cards visible instead of restarting its request.
         if (activeKey != null) {
-            val active = sources.firstOrNull { it.key == activeKey }
+            // A custom webpage can be renamed without changing its URL. Preserve the
+            // active source by URL if its display-name-derived key changed.
+            val previousSource = current
+            val active = sources.firstOrNull { it.key == activeKey } ?: previousSource?.let { previous ->
+                sources.firstOrNull { candidate ->
+                    candidate.apis.any { nextApi ->
+                        previous.apis.any { oldApi ->
+                            nextApi.mainUrl.trimEnd('/').equals(oldApi.mainUrl.trimEnd('/'), true)
+                        }
+                    }
+                }
+            }
             if (active != null) {
+                if (activeKey != active.key) {
+                    if (Settings.lastHomeProvider == activeKey) Settings.lastHomeProvider = active.key
+                    Settings.homeSourceOrder = Settings.homeSourceOrder.map {
+                        if (it == activeKey) active.key else it
+                    }.distinct()
+                }
                 val activeChanged = active != current
                 current = active
                 updateHomeSearchPlaceholder()
