@@ -14,6 +14,7 @@ import com.lagradost.cloudstream3.linux.statusName
 import javafx.animation.Animation
 import javafx.animation.Interpolator
 import javafx.animation.RotateTransition
+import javafx.animation.PauseTransition
 import javafx.geometry.Pos
 import javafx.geometry.Insets
 import javafx.scene.Node
@@ -98,6 +99,10 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val webpageRowCache = mutableMapOf<String, Pair<String, Node>>()
     private lateinit var addWebpageButton: Button
     private val filterField = TextField().apply { promptText = "Filter extensions" }
+    // Filtering rebuilds the visible catalogue; coalesce rapid keystrokes instead of doing that work per character.
+    private val filterDebounce = PauseTransition(Duration.millis(120.0)).apply {
+        setOnFinished { applyFilter(resetPage = false) }
+    }
     private val language = ComboBox<String>().apply { items.setAll("All languages"); selectionModel.select(0) }
     private val repoFilter = ComboBox<String>().apply { items.setAll("All repositories"); selectionModel.select(0) }
     private val view = ChipGroup { selected ->
@@ -152,6 +157,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         if (resettingFilters) return
         resettingFilters = true
         try {
+            filterDebounce.stop()
             filterField.clear()
             language.value = "All languages"
             language.selectionModel.select("All languages")
@@ -203,7 +209,8 @@ class ExtensionsPage : StackPane(), Refreshable {
         view.select(1, notify = false)
         types.setItems(TYPE_FILTERS.map { it.first })
         // Keep the current scroll position while filtering as the user types.
-        filterField.textProperty().addListener { _, _, _ -> applyFilter(resetPage = false) }
+        filterField.textProperty().addListener { _, _, _ -> filterDebounce.playFromStart() }
+        filterField.setOnAction { filterDebounce.stop(); applyFilter(resetPage = false) }
         language.valueProperty().addListener { _, _, _ -> applyFilter(resetPage = false) }
         repoFilter.valueProperty().addListener { _, old, selected ->
             if (!changingRepoFilter && old != selected) resetFiltersForRepositoryChange()
