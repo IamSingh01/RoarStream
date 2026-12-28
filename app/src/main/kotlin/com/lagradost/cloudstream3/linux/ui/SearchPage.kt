@@ -47,11 +47,14 @@ class SearchPage : StackPane(), Refreshable {
                         graphic = null
                         style = ""
                         isDisable = false
+                    } else if (item != NSFW_SCOPE && com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(item)) {
+                        text = null
+                        graphic = hbox(7.0, label(item, "popover-text"), label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" })
+                        style = ""
+                        isDisable = false
                     } else {
                         text = if (item == NSFW_SCOPE) "🔞 NSFW providers" else item
                         graphic = if (item != NSFW_SCOPE && isNsfwProvider(item)) {
-                            // Use a real spacer instead of leading spaces, which JavaFX cells
-                            // render inconsistently across platforms and display scaling.
                             javafx.scene.layout.Region().apply {
                                 minWidth = 18.0
                                 prefWidth = 18.0
@@ -61,6 +64,24 @@ class SearchPage : StackPane(), Refreshable {
                         isDisable = false
                         style = if (item == NSFW_SCOPE) "-fx-font-weight: bold; -fx-text-fill: #f472b6;" else ""
                     }
+                }
+            }
+        }
+        buttonCell = object : javafx.scene.control.ListCell<String>() {
+            override fun updateItem(item: String?, empty: Boolean) {
+                super.updateItem(item, empty)
+                if (empty || item == null) {
+                    text = null
+                    graphic = null
+                    style = ""
+                } else if (item != NSFW_SCOPE && com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(item)) {
+                    text = null
+                    graphic = hbox(7.0, label(item, "popover-text"), label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" })
+                    style = ""
+                } else {
+                    text = if (item == NSFW_SCOPE) "🔞 NSFW providers" else item
+                    graphic = null
+                    style = if (item == NSFW_SCOPE) "-fx-font-weight: bold; -fx-text-fill: #f472b6;" else ""
                 }
             }
         }
@@ -205,6 +226,9 @@ class SearchPage : StackPane(), Refreshable {
             }
         }
         children += searchScroll
+        com.lagradost.cloudstream3.linux.WebExtensions.onChange {
+            ui.launch { refreshProviders() }
+        }
         ui.launch { PluginManager.version.collect { refreshProviders() } }
     }
 
@@ -587,15 +611,28 @@ internal class SearchResultsPage private constructor(
         scroll = pageScroll(vbox(24.0, header, grid, footer).pad(22.0, 36.0, 40.0, 36.0))
         children += scroll
         idle()
-        if (session.hasNext) javafx.application.Platform.runLater { loadMore() }
+        // Fetch only when the user approaches the end. If the first page does not
+        // fill the viewport, keep loading until there is something to scroll.
+        scroll.vvalueProperty().addListener { _, _, _ -> loadMoreIfNearEnd() }
+        scroll.viewportBoundsProperty().addListener { _, _, _ -> loadMoreIfNearEnd() }
+        scroll.content.layoutBoundsProperty().addListener { _, _, _ -> loadMoreIfNearEnd() }
+        javafx.application.Platform.runLater { loadMoreIfNearEnd() }
     }
 
     private fun add(item: com.lagradost.cloudstream3.SearchResponse) {
         if (renderedUrls.add(item.url)) grid.children += PosterCard.of(item, api) { api?.let { Nav.open(it, item) } }
     }
 
+    private fun loadMoreIfNearEnd() {
+        if (!session.hasNext || job?.isActive == true) return
+        val contentHeight = scroll.content.layoutBounds.height
+        val viewportHeight = scroll.viewportBounds.height
+        val viewportIsFilled = contentHeight > viewportHeight + 24.0
+        if (!viewportIsFilled || scroll.vvalue >= 0.88) loadMore()
+    }
+
     internal fun loadMore() {
-        if (!session.hasNext) return
+        if (!session.hasNext || job?.isActive == true) return
         retry.isVisible = false
         retry.isManaged = false
         spinner.isVisible = true
@@ -619,7 +656,6 @@ internal class SearchResultsPage private constructor(
             }
             session.items.forEach { add(it) }
             idle()
-            if (session.hasNext) loadMore()
         }
     }
 

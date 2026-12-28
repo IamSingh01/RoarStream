@@ -88,15 +88,22 @@ jobs:
       - name: mpv for ${{ matrix.arch }}
         # libmpv (FFmpeg inside), the main player: Homebrew's, with the libraries it needs copied beside it.
         run: |
-          brew install mpv dylibbundler > /dev/null
-          mkdir -p mpv
+          brew install mpv ffmpeg dylibbundler > /dev/null
+          mkdir -p mpv ffmpeg
           cp "$(brew --prefix mpv)/lib/libmpv.2.dylib" mpv/
           chmod u+w mpv/libmpv.2.dylib
           dylibbundler -of -b -x mpv/libmpv.2.dylib -d mpv/ -p @loader_path/ > /dev/null
           codesign --force --sign - mpv/*.dylib > /dev/null
+          # Bundle FFmpeg CLI as the downloader's HLS/DASH merger; keep all linked dylibs beside it.
+          cp "$(brew --prefix ffmpeg)/bin/ffmpeg" ffmpeg/
+          chmod u+w ffmpeg/ffmpeg
+          dylibbundler -of -b -x ffmpeg/ffmpeg -d ffmpeg/ -p @loader_path/ > /dev/null
+          codesign --force --sign - ffmpeg/* > /dev/null
+          lipo -verify_arch "$MACOS_ARCH" ffmpeg/ffmpeg
           ls mpv | head -40
-          du -sh mpv
+          du -sh mpv ffmpeg
           echo "MPV_DIR=$PWD/mpv" >> "$GITHUB_ENV"
+          echo "FFMPEG_DIR=$PWD/ffmpeg" >> "$GITHUB_ENV"
 
       - name: Verify bundled VLC and mpv architectures
         run: |
@@ -116,6 +123,8 @@ jobs:
           }
           verify_dylibs "$VLC_DIR"
           verify_dylibs "$MPV_DIR"
+          verify_dylibs "$FFMPEG_DIR"
+          lipo -verify_arch "$MACOS_ARCH" "$FFMPEG_DIR/ffmpeg"
 
       - name: Update signing certificate
         # Built into the app, so it can check the signature of small updates (packaging/update/ci.sh).
@@ -149,7 +158,7 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
         run: |
-          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PmpvDir="$MPV_DIR"
+          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PmpvDir="$MPV_DIR" -PffmpegDir="$FFMPEG_DIR"
           app="app/build/jpackage-mac/RoarStream.app"
           icon="app/build/generated/branding/RoarStream.icns"
           test -s "$icon"
@@ -201,8 +210,8 @@ jobs:
           done < <(find "$runtime" -type f -name '*.dylib' -print0)
           fx_dir="$app/Contents/app"
           fx_count=$(find "$fx_dir" -maxdepth 1 -type f -name "javafx-*-21.0.8-$FX_CLASSIFIER.jar" | wc -l | tr -d ' ')
-          [ "$fx_count" = "3" ] || {
-            echo "::error::Expected three JavaFX 21.0.8 $FX_CLASSIFIER jars; found $fx_count"
+          [ "$fx_count" -ge "4" ] || {
+            echo "::error::Expected at least four JavaFX 21.0.8 $FX_CLASSIFIER jars; found $fx_count"
             ls "$fx_dir"/javafx-*.jar || true
             exit 1
           }

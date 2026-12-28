@@ -44,6 +44,7 @@ object Images {
     private val permits = Semaphore(8)
     // Keep simultaneous image decodes bounded so poster bursts cannot saturate CPU during scroll.
     private val decodePermits = Semaphore(2)
+    private val imageIoPluginsReady by lazy { runCatching { ImageIO.scanForPlugins() }; true }
     // Concurrent cards often request the same poster before its first download finishes.
     // Entries are reference-counted so a lock is removed only after its owner and all waiters
     // have left. This keeps single-flight behaviour without retaining every URL forever.
@@ -192,13 +193,15 @@ object Images {
     }
 
     private fun decode(bytes: ByteArray, w: Double, h: Double): Image? {
+        // Ensure third-party ImageIO readers (notably WebP) are registered in packaged builds.
+        imageIoPluginsReady
         // Decode once, directly at the size needed to cover the box (dimensions come from the header).
         val (iw, ih) = dimensions(bytes) ?: return null
         val (rw, rh) = coverSize(iw.toDouble(), ih.toDouble(), w, h)
-        val fx = Image(ByteArrayInputStream(bytes), rw, rh, true, true)
-        if (!fx.isError && fx.width > 0) return fx
-        // JavaFX lacks WebP/AVIF; ImageIO has WebP through webp-imageio.
-        val buffered = ImageIO.read(ByteArrayInputStream(bytes)) ?: return null
+        val fx = runCatching { Image(ByteArrayInputStream(bytes), rw, rh, true, true) }.getOrNull()
+        if (fx != null && !fx.isError && fx.width > 0) return fx
+        // JavaFX lacks WebP/AVIF; use the registered ImageIO reader when available.
+        val buffered = runCatching { ImageIO.read(ByteArrayInputStream(bytes)) }.getOrNull() ?: return null
         val (sw, sh) = coverSize(buffered.width.toDouble(), buffered.height.toDouble(), w, h)
         val scaled = java.awt.image.BufferedImage(sw.toInt().coerceAtLeast(1), sh.toInt().coerceAtLeast(1), java.awt.image.BufferedImage.TYPE_INT_ARGB)
         scaled.createGraphics().apply {
@@ -213,16 +216,28 @@ object Images {
         }
     }
 
-    private fun dimensions(bytes: ByteArray): Pair<Int, Int>? =
-        ImageIO.createImageInputStream(ByteArrayInputStream(bytes))?.use { input ->
-            val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull() ?: return null
-            try {
-                reader.input = input
-                reader.getWidth(0) to reader.getHeight(0)
-            } finally {
-                reader.dispose()
+    private fun dimensions(bytes: ByteArray): Pair<Int, Int>? {
+        imageIoPluginsReady
+        return runCatching {
+            ImageIO.createImageInputStream(ByteArrayInputStream(bytes))?.use { input ->
+                val readers = ImageIO.getImageReaders(input)
+                while (readers.hasNext()) {
+                    val reader = readers.next()
+                    try {
+                        reader.input = input
+                        val width = reader.getWidth(0)
+                        val height = reader.getHeight(0)
+                        if (width > 0 && height > 0) return@use width to height
+                    } catch (_: Exception) {
+                        // A reader may recognize the container but not its codec/features.
+                    } finally {
+                        reader.dispose()
+                    }
+                }
+                null
             }
-        }
+        }.getOrNull()
+    }
 
     private fun coverSize(iw: Double, ih: Double, w: Double, h: Double): Pair<Double, Double> {
         if (iw <= 0 || ih <= 0) return w to h
@@ -250,7 +265,14 @@ object Images {
     private fun readCached(url: String): ByteArray? = synchronized(diskCacheLock) {
         val file = cacheFile(url)
         if (!file.isFile || file.length() == 0L) return@synchronized null
-        runCatching { file.readBytes() }.getOrNull()
+        runCatching {
+            // Pruning uses lastModified as its recency signal. Refresh it on cache
+            // hits (at most once per minute) so frequently viewed posters survive
+            // while genuinely cold files are reclaimed first.
+            val now = System.currentTimeMillis()
+            if (now - file.lastModified() > 60_000L) file.setLastModified(now)
+            file.readBytes()
+        }.getOrNull()
     }
 
     private fun writeCached(url: String, bytes: ByteArray) {

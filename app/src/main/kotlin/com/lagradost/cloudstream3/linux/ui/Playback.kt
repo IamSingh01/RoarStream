@@ -181,8 +181,12 @@ class LoadingScreen(
         }
         if (sources.finished && n == 0) {
             armed = false
+            val pageUrl = runCatching { URI(response.url) }.getOrNull()
+            val canOpenPage = pageUrl?.scheme in setOf("http", "https") && !pageUrl?.host.isNullOrBlank()
             actions.children.setAll(
-                button("Retry", Icons.REFRESH, "btn-primary") { sweep.play(); bar.setMinSize(220.0, 4.0); sources.start() },
+                button("Retry", Icons.REFRESH, "btn-primary") {
+                    sweep.play(); bar.setMinSize(220.0, 4.0); sources.start()
+                },
                 button("Close", Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() },
             )
             return
