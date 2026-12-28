@@ -310,9 +310,19 @@ class SourcesSheet(
         val quality = Qualities.getStringByInt(link.quality).ifEmpty { "AUTO" }
         val host = runCatching { URI(link.url).host }.getOrNull()?.removePrefix("www.") ?: ""
         val pill = label(quality, "quality-pill").apply { if (link.quality in 1..479) styleClass += "low" }
+        val healthText = sources.health(link)?.let { health ->
+            val seconds = (health.elapsedMs + 500L) / 1000L
+            when (health.state) {
+                SourceHealthState.TRYING -> "TRYING"
+                SourceHealthState.WORKING -> "WORKING · ${seconds}s"
+                SourceHealthState.FAILED -> "FAILED · ${seconds}s"
+            }
+        }
+        val metadata = (listOf(link.type.name, host, link.source) + listOfNotNull(healthText))
+            .filter { it.isNotBlank() }.distinct().joinToString("  ·  ")
         val text = vbox(3.0,
             hbox(8.0, label(link.name, "bold"), if (best) label("BEST", "badge", "accent") else Region()),
-            label(listOf(link.type.name, host, link.source).filter { it.isNotBlank() }.distinct().joinToString("  ·  "), "faint", "small"),
+            label(metadata, "faint", "small"),
         )
         val copy = button(null, Icons.COPY, "btn-ghost", "btn-small") {
             Clipboard.getSystemClipboard().setContent(ClipboardContent().apply { putString(link.url) })
