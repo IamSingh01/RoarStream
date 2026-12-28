@@ -13,6 +13,7 @@ import com.lagradost.cloudstream3.linux.PluginData
 import com.lagradost.cloudstream3.linux.Settings
 import com.lagradost.cloudstream3.linux.WebExtensions
 import javafx.animation.AnimationTimer
+import javafx.animation.PauseTransition
 import javafx.animation.TranslateTransition
 import javafx.geometry.Pos
 import javafx.scene.Node
@@ -528,6 +529,27 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             Settings.homeSourceOrder = merged.distinct()
         }
 
+        // Reorder controls are expensive (five JavaFX controls per row). Keep the
+        // layout width reserved, but create the controls only when a row is hovered
+        // or keyboard-focused. This keeps opening a large provider dropdown lightweight.
+        fun addLazyReorderControls(row: HBox, create: () -> Node) {
+            val placeholder = Region().apply {
+                minWidth = 174.0
+                prefWidth = 174.0
+                maxWidth = 174.0
+            }
+            row.children += placeholder
+            var created = false
+            fun materialize() {
+                if (created) return
+                created = true
+                val index = row.children.indexOf(placeholder)
+                if (index >= 0) row.children[index] = create()
+            }
+            row.hoverProperty().addListener { _, _, hovered -> if (hovered) materialize() }
+            row.focusedProperty().addListener { _, _, focused -> if (focused) materialize() }
+        }
+
         fun reorderArrowButton(symbol: String, description: String, action: () -> Unit): Node =
             javafx.scene.layout.StackPane().apply {
                 val upward = symbol.startsWith("↑")
@@ -765,7 +787,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
             }
             row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            row.children += nsfwReorderControls(child.key)
+            addLazyReorderControls(row) { nsfwReorderControls(child.key) }
             nsfwRows += row
         }
         nsfwSection.children.addAll(nsfwRows)
@@ -962,11 +984,13 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
             }
             row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            row.children += reorderControls(src.key)
+            addLazyReorderControls(row) { reorderControls(src.key) }
             rows += row
         }
 
+        var listScroll: ScrollPane? = null
         fun applyFilter() {
+            val previousScroll = listScroll?.vvalue ?: sourceMenuScrollValue
             val query = filter.text.trim()
             rows.forEachIndexed { index, row ->
                 val matches = orderedSources[index].label.contains(query, ignoreCase = true)
@@ -992,11 +1016,16 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 orderedNsfwPlugins.any { it.second.isVisible && it.second.isManaged }
             nsfwSection.isManaged = nsfwSection.isVisible
             renderRows()
+            javafx.application.Platform.runLater { listScroll?.vvalue = previousScroll }
         }
-        filter.textProperty().addListener { _, _, _ -> applyFilter() }
+        val filterDebounce = PauseTransition(Duration.millis(110.0)).apply {
+            setOnFinished { applyFilter() }
+        }
+        filter.textProperty().addListener { _, _, _ -> filterDebounce.playFromStart() }
+        filter.setOnAction { filterDebounce.stop(); applyFilter() }
         applyFilter()
 
-        val listScroll = ScrollPane(list).apply {
+        listScroll = ScrollPane(list).apply {
             isFitToWidth = true
             isPannable = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
@@ -1005,8 +1034,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             maxHeight = prefViewportHeight
             styleClass += "popover-source-scroll"
         }
-        listScroll.vvalueProperty().addListener { _, _, value -> sourceMenuScrollValue = value.toDouble() }
-        val menuRows = mutableListOf<Node>(filter, listScroll)
+        listScroll!!.vvalueProperty().addListener { _, _, value -> sourceMenuScrollValue = value.toDouble() }
+        val menuRows = mutableListOf<Node>(filter, listScroll!!)
         if (!Profiles.isKids) menuRows += Popover.row(icon(Icons.TUNE, 18.0), "Customize home…") { Nav.window.showOverlay(HomeManager(providers, null)) }
         menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Refresh extension list") {
             Nav.window.closeOverlay()
@@ -1037,22 +1066,22 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             else -> null
         }
         javafx.application.Platform.runLater {
-            listScroll.applyCss()
-            listScroll.layout()
+            listScroll!!.applyCss()
+            listScroll!!.layout()
             list.applyCss()
             list.layout()
             if (updateExisting) {
-                listScroll.vvalue = preservedScroll
+                listScroll!!.vvalue = preservedScroll
                 if (preserveFilterFocus) filter.requestFocus()
                 else selectedRow?.takeIf { it.isVisible && it.isManaged }?.requestFocus()
             } else if (selectedRow != null && selectedRow.isVisible && selectedRow.isManaged) {
-                val scrollableHeight = (list.height - listScroll.viewportBounds.height).coerceAtLeast(0.0)
+                val scrollableHeight = (list.height - listScroll!!.viewportBounds.height).coerceAtLeast(0.0)
                 if (scrollableHeight > 0.0) {
                     val contentTop = list.localToScene(0.0, 0.0).y
                     val selectedCenter = selectedRow.localToScene(selectedRow.boundsInLocal).centerY - contentTop
-                    val targetTop = (selectedCenter - listScroll.viewportBounds.height / 2.0)
+                    val targetTop = (selectedCenter - listScroll!!.viewportBounds.height / 2.0)
                         .coerceIn(0.0, scrollableHeight)
-                    listScroll.vvalue = targetTop / scrollableHeight
+                    listScroll!!.vvalue = targetTop / scrollableHeight
                 }
                 // Override the overlay's default first-control focus so keyboard focus
                 // and the visible selection both start on the currently active extension.
