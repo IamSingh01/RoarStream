@@ -228,6 +228,9 @@ class LoadingScreen(
         if (handedOver) return
         handedOver = true
         armed = false
+        removeSourceListener?.invoke()
+        removeSourceListener = null
+        children.filterIsInstance<SourcesSheet>().forEach { it.dispose() }
         grace.stop()
         sweep.stop()
         Playback.start(api, response, playable, sources, link)
