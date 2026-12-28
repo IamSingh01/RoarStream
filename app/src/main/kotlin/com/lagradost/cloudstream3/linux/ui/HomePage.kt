@@ -121,6 +121,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var sourceMenuScrollValue = 0.0
     private var sourceMenuFilterFocused = false
     private var sourceMenuRefreshInProgress = false
+    // Provider registry changes can arrive in bursts while dozens of extensions initialise.
+    // Prepare the expensive provider snapshot off the JavaFX thread and discard stale passes.
+    private var providerRefreshGeneration = 0L
+    private var webSourceRefreshGeneration = 0L
 
     /** Home search follows the individually selected extension. */
     val searchProvider: String? get() = current?.apis?.singleOrNull()?.name
@@ -1162,14 +1166,24 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     private fun refreshProviders(force: Boolean = false, reloadActive: Boolean = false) {
+        val generation = ++providerRefreshGeneration
+        ui.launch {
+            // Engine.allProviders applies overrides, merges add-ons and custom sites, removes
+            // duplicates and sorts the complete registry. Never do that work on JavaFX.
+            val all = withContext(Dispatchers.Default) { Engine.allProviders() }
+            if (generation != providerRefreshGeneration) return@launch
+            applyProviderRefresh(all, force, reloadActive)
+        }
+    }
+
+    private fun applyProviderRefresh(all: List<MainAPI>, force: Boolean, reloadActive: Boolean) {
         // Provider registration is incremental: resolve the saved source as soon as it
         // appears instead of waiting for every installed extension to finish loading.
         // The source picker is an installed-provider inventory, not the current profile's
         // content-filtered provider list. Keep restricted providers visible; content itself
         // remains filtered by ContentFilter in Engine.home/search.
-        val all = Engine.allProviders()
         val fresh = all.filter { it.hasMainPage }
-        homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); names=${all.joinToString { it.name + if (it.hasMainPage) "" else " [LIVE ONLY]" }} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
+        homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); sample=${all.take(8).joinToString { it.name }}${if (all.size > 8) " +${all.size - 8} more" else ""} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
         // Don't expose a partially restored combined feed as the saved Home source.
         // PluginManager loads its configured providers first and only releases startup
         // after this complete feed has emitted its initial shelves.
