@@ -329,9 +329,15 @@ class ExtensionsPage : StackPane(), Refreshable {
                         val updated = WebExtensions.updateDetails(site.url, nameField.text, taglineField.text)
                         if (updated != null) webpageStatus.text = "Updated source label: ${updated.dropdownName}"
                     }
-                    // Save on every edit so provider names and all source dropdowns update live.
-                    nameField.textProperty().addListener { _, _, _ -> persistDetails() }
-                    taglineField.textProperty().addListener { _, _, _ -> persistDetails() }
+                    // Coalesce typing bursts: rebuilding provider/source menus on every character
+                    // caused avoidable work while the user was editing a custom site label.
+                    val detailsSave = PauseTransition(Duration.millis(250.0)).apply {
+                        setOnFinished { persistDetails() }
+                    }
+                    nameField.textProperty().addListener { _, _, _ -> detailsSave.playFromStart() }
+                    taglineField.textProperty().addListener { _, _, _ -> detailsSave.playFromStart() }
+                    nameField.setOnAction { detailsSave.stop(); persistDetails() }
+                    taglineField.setOnAction { detailsSave.stop(); persistDetails() }
                     hbox(8.0,
                         label("WEB", "chip"),
                         vbox(4.0, hbox(6.0, nameField, taglineField), label(site.url, "muted")),
