@@ -273,7 +273,7 @@ class AppWindow(val stage: Stage) : StackPane() {
             if (e.button == MouseButton.PRIMARY) {
                 val moved = kotlin.math.hypot(e.sceneX - pressSceneX, e.sceneY - pressSceneY)
                 val saved = pressedScrollPositions
-                if (!pressWasScrollbar && moved <= 8.0) restoreScrollPositionsAfterLayout(saved)
+                if (!pressWasScrollbar && moved <= 8.0 && saved?.positions?.isNotEmpty() == true) restoreScrollPositionsAfterLayout(saved)
                 pressedScrollPositions = null
                 pressWasScrollbar = false
             }
