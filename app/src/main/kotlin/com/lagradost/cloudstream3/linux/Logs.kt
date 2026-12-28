@@ -36,7 +36,7 @@ object Logs {
             }
         }
         System.setErr(PrintStream(tee, true, Charsets.UTF_8))
-        System.err.println("---- cloudstream-linux started ${java.time.LocalDateTime.now()} (java ${System.getProperty("java.version")})")
+        System.err.println("---- RoarStream started ${java.time.LocalDateTime.now()} (os ${System.getProperty("os.name")} ${System.getProperty("os.version")} ${System.getProperty("os.arch")}; java ${System.getProperty("java.version")})")
     }
 
     fun tail(maxLines: Int = 400): List<String> =
