@@ -571,19 +571,22 @@ class ExtensionsPage : StackPane(), Refreshable {
         // "All repositories" is a deliberate aggregate view, never the previously selected URL.
         val repoUrl = selectedRepoUrl
         val typeSet = TYPE_FILTERS.getOrNull(types.selected)?.second
-        // Repository entries expose their manifest types directly. For installed-only
-        // extensions, use the types of their currently loaded providers; PluginData itself
-        // stores no tvTypes field.
-        fun ExtRow.extensionTypes(): Set<String> =
-            wrapper?.plugin?.tvTypes?.toSet()
-                ?: PluginManager.loaded[internalName]?.providers
+        // Resolve provider types once per extension for this filter pass. Previously
+        // each row re-scanned its loaded providers several times (adult count + filtering),
+        // multiplying work on every keystroke and every repository refresh.
+        val loadedPlugins = PluginManager.loaded
+        val typesByExtension = rows.associate { row ->
+            val types = row.wrapper?.plugin?.tvTypes?.toSet()
+                ?: loadedPlugins[row.internalName]?.providers
                     ?.flatMap { provider -> provider.supportedTypes.map { it.name } }
                     ?.toSet()
                 .orEmpty()
+            row.internalName to types
+        }
         val nsfw = com.lagradost.cloudstream3.linux.ContentFilter.nsfwAllowed
-        val hiddenAdult = rows.count { !nsfw && "NSFW" in it.extensionTypes() }
+        val hiddenAdult = rows.count { !nsfw && "NSFW" in typesByExtension[it.internalName].orEmpty() }
         this.rows = rows.filter { row ->
-            (nsfw || "NSFW" !in row.extensionTypes()) &&
+            (nsfw || "NSFW" !in typesByExtension[row.internalName].orEmpty()) &&
             (query.isEmpty() || row.name.lowercase().contains(query) || row.wrapper?.plugin?.description.orEmpty().lowercase().contains(query)) &&
                 (lang == null || row.wrapper?.plugin?.language == lang) &&
                 (repoUrl == null || (row.wrapper?.repositoryData?.url ?: row.installed?.repositoryUrl) == repoUrl) &&
