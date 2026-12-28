@@ -124,7 +124,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     // Provider registry changes can arrive in bursts while dozens of extensions initialise.
     // Prepare the expensive provider snapshot off the JavaFX thread and discard stale passes.
     private var providerRefreshGeneration = 0L
-    private var webSourceRefreshGeneration = 0L
+    private var providerRefreshJob: Job? = null
 
     /** Home search follows the individually selected extension. */
     val searchProvider: String? get() = current?.apis?.singleOrNull()?.name
@@ -1128,54 +1128,15 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
 
     /** Update only custom-website source labels/inventory; do not reload Home shelves. */
-    private fun refreshWebExtensionSources() {
-        val generation = ++webSourceRefreshGeneration
-        ui.launch {
-            val all = withContext(Dispatchers.Default) { Engine.allProviders() }
-            if (generation != webSourceRefreshGeneration) return@launch
-            applyWebExtensionSources(all)
-        }
-    }
-
-    private fun applyWebExtensionSources(all: List<MainAPI>) {
-        providers = all.filter { it.hasMainPage }
-        val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
-        fun sourceLabel(api: MainAPI): String =
-            webSites.firstOrNull { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') }?.dropdownName ?: api.name
-
-        val previousCurrent = current
-        val feed = sources.firstOrNull { it.key == FEED }
-        val updated = listOfNotNull(feed) + all.map { api ->
-            Source(api.name, sourceLabel(api), listOf(api), api.hasMainPage)
-        }
-        sources = updated
-        current = previousCurrent?.let { active ->
-            updated.firstOrNull { candidate ->
-                candidate.apis.any { nextApi ->
-                    active.apis.any { oldApi ->
-                        nextApi.mainUrl.trimEnd('/').equals(oldApi.mainUrl.trimEnd('/'), true)
-                    }
-                }
-            } ?: updated.firstOrNull { it.key == active.key }
-        }
-        if (previousCurrent != null && current != null && previousCurrent.key != current?.key) {
-            if (Settings.lastHomeProvider == previousCurrent.key) Settings.lastHomeProvider = current!!.key
-            Settings.homeSourceOrder = Settings.homeSourceOrder.map {
-                if (it == previousCurrent.key) current!!.key else it
-            }.distinct()
-        }
-        current?.let {
-            sourceButton.text = it.label
-            updateHomeSearchPlaceholder()
-        }
-        sourceButton.isVisible = sources.size > 1 || current?.key == FEED
-        // Rebuild an open picker in place, preserving its filter, scroll and focus.
-        refreshOpenSourceMenu()
-    }
+    private fun refreshWebExtensionSources() = refreshProviders()
 
     private fun refreshProviders(force: Boolean = false, reloadActive: Boolean = false) {
         val generation = ++providerRefreshGeneration
-        ui.launch {
+        providerRefreshJob?.cancel()
+        providerRefreshJob = ui.launch {
+            // Registration emits several version changes in a burst. Wait briefly so one
+            // provider snapshot serves the whole burst instead of repeatedly sorting 177+ APIs.
+            delay(60)
             // Engine.allProviders applies overrides, merges add-ons and custom sites, removes
             // duplicates and sorts the complete registry. Never do that work on JavaFX.
             val all = withContext(Dispatchers.Default) { Engine.allProviders() }
