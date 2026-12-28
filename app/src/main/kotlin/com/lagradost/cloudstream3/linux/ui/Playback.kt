@@ -266,6 +266,7 @@ class SourcesSheet(
 ) : StackPane() {
     private val list = VBox(8.0)
     private val status = hbox(10.0)
+    private val rowCache = mutableMapOf<String, Pair<String, Node>>()
     private var removeSourceListener: (() -> Unit)? = null
 
     init {
@@ -313,13 +314,35 @@ class SourcesSheet(
             ),
         ))
         if (links.isEmpty()) {
+            rowCache.clear()
             list.children.setAll(VBox(8.0).apply {
                 repeat(3) { children += Region().apply { styleClass += "skeleton"; minHeight = 58.0 } }
                 opacity = 0.6
             })
             return
         }
-        list.children.setAll(links.mapIndexed { i, link -> row(link, best = i == 0) })
+        // Keep unchanged source rows attached as extractors report more links. Rebuilding
+        // every row on each event caused avoidable layout churn in long source lists.
+        val nodes = links.mapIndexed { i, link ->
+            val health = sources.health(link)
+            val signature = "${link.name}|${link.quality}|${link.type}|${link.source}|${health?.state}|${health?.elapsedMs}|${i == 0}"
+            rowCache[link.url]?.takeIf { it.first == signature }?.second
+                ?: row(link, best = i == 0).also { rowCache[link.url] = signature to it }
+        }
+        rowCache.keys.retainAll(links.map { it.url }.toSet())
+        nodes.forEachIndexed { index, node ->
+            val currentIndex = list.children.indexOf(node)
+            when {
+                currentIndex == index -> Unit
+                currentIndex >= 0 -> {
+                    list.children.removeAt(currentIndex)
+                    list.children.add(index.coerceAtMost(list.children.size), node)
+                }
+                index >= list.children.size -> list.children.add(node)
+                else -> list.children.add(index, node)
+            }
+        }
+        while (list.children.size > nodes.size) list.children.removeAt(list.children.lastIndex)
     }
 
     private fun row(link: ExtractorLink, best: Boolean): Node {
