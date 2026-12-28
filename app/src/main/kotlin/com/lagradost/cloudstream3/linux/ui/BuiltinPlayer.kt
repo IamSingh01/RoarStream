@@ -1410,7 +1410,16 @@ class BuiltinPlayer(
         val items = links.map { link ->
             val quality = Qualities.getStringByInt(link.quality).ifEmpty { "Auto" }
             val host = runCatching { URI(link.url).host?.removePrefix("www.") }.getOrNull().orEmpty()
-            PlayerMenu.Item(link.name, hint = listOf(quality, link.type.name, host).filter { it.isNotBlank() }.joinToString(" · "),
+            val health = sources.health(link)?.let {
+                val seconds = (it.elapsedMs + 500L) / 1000L
+                when (it.state) {
+                    SourceHealthState.TRYING -> "Trying"
+                    SourceHealthState.WORKING -> "Working · ${seconds}s"
+                    SourceHealthState.FAILED -> "Failed · ${seconds}s"
+                }
+            }
+            PlayerMenu.Item(link.name, hint = (listOf(quality, link.type.name, host) + listOfNotNull(health))
+                .filter { it.isNotBlank() }.joinToString(" · "),
                 active = link.url == current.url, enabled = true, muted = link.url in failed) {
                 menu.close()
                 if (link.url != current.url) switchTo(link)
