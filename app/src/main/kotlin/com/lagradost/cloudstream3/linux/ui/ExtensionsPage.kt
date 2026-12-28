@@ -109,6 +109,8 @@ class ExtensionsPage : StackPane(), Refreshable {
     }
     private val types = ChipGroup { applyFilter(resetPage = false) }
     private var rows: List<ExtRow> = emptyList()
+    // Provider count changes on extension/add-on mutations, not on every search keystroke.
+    private var loadedProviderCount = 0
     private val grid = FlowPane(14.0, 14.0)
     private lateinit var scroll: ScrollPane
     private var scrollRestoreGeneration = 0L
@@ -294,7 +296,8 @@ class ExtensionsPage : StackPane(), Refreshable {
                 lastProviderState = providerState
 
                 val installedCount = installedNow.size
-                val loadedCount = Engine.allProviders().size
+                loadedProviderCount = withContext(kotlinx.coroutines.Dispatchers.Default) { Engine.allProviders().size }
+                val loadedCount = loadedProviderCount
                 val failures = PluginManager.failures.size
                 if (!loadingRepos) {
                     stats.text = "${available.size} available · ${installedCount} installed · ${loadedCount} providers loaded" +
@@ -571,19 +574,22 @@ class ExtensionsPage : StackPane(), Refreshable {
         // "All repositories" is a deliberate aggregate view, never the previously selected URL.
         val repoUrl = selectedRepoUrl
         val typeSet = TYPE_FILTERS.getOrNull(types.selected)?.second
-        // Repository entries expose their manifest types directly. For installed-only
-        // extensions, use the types of their currently loaded providers; PluginData itself
-        // stores no tvTypes field.
-        fun ExtRow.extensionTypes(): Set<String> =
-            wrapper?.plugin?.tvTypes?.toSet()
-                ?: PluginManager.loaded[internalName]?.providers
+        // Resolve provider types once per extension for this filter pass. Previously
+        // each row re-scanned its loaded providers several times (adult count + filtering),
+        // multiplying work on every keystroke and every repository refresh.
+        val loadedPlugins = PluginManager.loaded
+        val typesByExtension = rows.associate { row ->
+            val types = row.wrapper?.plugin?.tvTypes?.toSet()
+                ?: loadedPlugins[row.internalName]?.providers
                     ?.flatMap { provider -> provider.supportedTypes.map { it.name } }
                     ?.toSet()
                 .orEmpty()
+            row.internalName to types
+        }
         val nsfw = com.lagradost.cloudstream3.linux.ContentFilter.nsfwAllowed
-        val hiddenAdult = rows.count { !nsfw && "NSFW" in it.extensionTypes() }
+        val hiddenAdult = rows.count { !nsfw && "NSFW" in typesByExtension[it.internalName].orEmpty() }
         this.rows = rows.filter { row ->
-            (nsfw || "NSFW" !in row.extensionTypes()) &&
+            (nsfw || "NSFW" !in typesByExtension[row.internalName].orEmpty()) &&
             (query.isEmpty() || row.name.lowercase().contains(query) || row.wrapper?.plugin?.description.orEmpty().lowercase().contains(query)) &&
                 (lang == null || row.wrapper?.plugin?.language == lang) &&
                 (repoUrl == null || (row.wrapper?.repositoryData?.url ?: row.installed?.repositoryUrl) == repoUrl) &&
@@ -605,7 +611,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         renderGrid()
         renderPageControls()
         if (previousValue != null) restoreScrollAfterGridUpdate(previousValue, restoreGeneration)
-        val loaded = Engine.allProviders().size
+        val loaded = loadedProviderCount
         if (!loadingRepos) stats.text = "${available.size} available · ${installed.size} installed · $loaded providers loaded" +
             (PluginManager.failures.size.takeIf { it > 0 }?.let { " · $it failed" } ?: "") +
             (if (hiddenAdult > 0) " · $hiddenAdult adult (NSFW) hidden, see Settings → Profiles" else "")

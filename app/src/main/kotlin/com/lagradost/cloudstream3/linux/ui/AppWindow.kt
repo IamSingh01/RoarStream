@@ -11,6 +11,9 @@ import com.lagradost.cloudstream3.linux.Profiles
 import com.lagradost.cloudstream3.linux.Settings
 import com.lagradost.cloudstream3.linux.Updates
 import javafx.animation.FadeTransition
+import javafx.animation.TranslateTransition
+import javafx.animation.ParallelTransition
+import javafx.animation.Interpolator
 import javafx.application.Application
 import javafx.application.Platform
 import javafx.geometry.Insets
@@ -142,6 +145,42 @@ class AppWindow(val stage: Stage) : StackPane() {
     private var splash: Node? = null
     private val pageFocus = java.util.WeakHashMap<Node, Node>()
 
+    // A single cancellable transition prevents overlapping animations when users switch
+    // tabs rapidly. Layout bounds are never animated, so page scrolling stays independent.
+    private var pageTransition: ParallelTransition? = null
+    private var pageTransitionNode: Node? = null
+
+    private fun transitionPage(node: Node, offset: Double, millis: Double = 160.0) {
+        pageTransition?.stop()
+        pageTransitionNode?.let { previous ->
+            previous.opacity = 1.0
+            previous.translateX = 0.0
+        }
+        pageTransitionNode = node
+        node.opacity = 0.0
+        node.translateX = offset
+        val fade = FadeTransition(Duration.millis(millis), node).apply {
+            fromValue = 0.0
+            toValue = 1.0
+        }
+        val slide = TranslateTransition(Duration.millis(millis), node).apply {
+            fromX = offset
+            toX = 0.0
+            interpolator = Interpolator.EASE_OUT
+        }
+        pageTransition = ParallelTransition(fade, slide).apply {
+            setOnFinished {
+                node.opacity = 1.0
+                node.translateX = 0.0
+                if (pageTransition === this) {
+                    pageTransition = null
+                    pageTransitionNode = null
+                }
+            }
+            play()
+        }
+    }
+
     private fun savePageFocus(page: Node?) {
         val owner = scene?.focusOwner ?: return
         if (page != null && isInside(owner, page)) pageFocus[page] = owner
@@ -170,41 +209,37 @@ class AppWindow(val stage: Stage) : StackPane() {
     private var pressedScrollPositions: ScrollSnapshot? = null
     private var playerScrollPositions: ScrollSnapshot? = null
 
-    private fun captureScrollPositions(): ScrollSnapshot {
+    private fun captureScrollPositions(target: Node?): ScrollSnapshot {
         val page = content.children.firstOrNull() ?: return ScrollSnapshot(null, emptyList())
-        val found = mutableListOf<ScrollPosition>()
-        fun visit(node: Node) {
-            if (node is ScrollPane) {
-                val contentNode = node.content
-                val maxX = (contentNode?.boundsInLocal?.width ?: 0.0) - node.viewportBounds.width
-                val maxY = (contentNode?.boundsInLocal?.height ?: 0.0) - node.viewportBounds.height
-                val xRange = (node.hmax - node.hmin).takeIf { it > 0.0 } ?: 1.0
-                val yRange = (node.vmax - node.vmin).takeIf { it > 0.0 } ?: 1.0
-                found += ScrollPosition(
-                    node, node.hvalue, node.vvalue,
-                    ((node.hvalue - node.hmin) / xRange) * maxX.coerceAtLeast(0.0),
-                    ((node.vvalue - node.vmin) / yRange) * maxY.coerceAtLeast(0.0),
-                )
-            }
-            if (node is Parent) node.childrenUnmodifiable.forEach(::visit)
+        // Only capture scroll panes containing the clicked control. Walking every card and
+        // child in a long page before every click made navigation feel unresponsive.
+        val panes = generateSequence(target) { it.parent }
+            .takeWhile { it !== page.parent }
+            .filterIsInstance<ScrollPane>()
+            .toList()
+        val found = panes.map { pane ->
+            val contentNode = pane.content
+            val maxX = (contentNode?.boundsInLocal?.width ?: 0.0) - pane.viewportBounds.width
+            val maxY = (contentNode?.boundsInLocal?.height ?: 0.0) - pane.viewportBounds.height
+            val xRange = (pane.hmax - pane.hmin).takeIf { it > 0.0 } ?: 1.0
+            val yRange = (pane.vmax - pane.vmin).takeIf { it > 0.0 } ?: 1.0
+            ScrollPosition(
+                pane, pane.hvalue, pane.vvalue,
+                ((pane.hvalue - pane.hmin) / xRange) * maxX.coerceAtLeast(0.0),
+                ((pane.vvalue - pane.vmin) / yRange) * maxY.coerceAtLeast(0.0),
+            )
         }
-        visit(page)
         return ScrollSnapshot(page, found)
     }
 
     private fun restoreScrollPositions(saved: ScrollSnapshot?) {
         if (saved == null || saved.page == null || content.children.firstOrNull() !== saved.page) return
-        val current = mutableListOf<ScrollPane>()
-        fun visit(node: Node) {
-            if (node is ScrollPane) current += node
-            if (node is Parent) node.childrenUnmodifiable.forEach(::visit)
-        }
-        visit(saved.page)
-        saved.positions.forEachIndexed { index, position ->
-            // Prefer the original control. If this page recreated its ScrollPane,
-            // restore the corresponding pane in this same page, never another tab.
-            val pane = position.pane.takeIf { it.scene === scene } ?: current.getOrNull(index)
-            if (pane != null && pane.scene === scene) {
+        saved.positions.forEach { position ->
+            // Restore only the pane that contained the clicked control. If the action
+            // replaced that pane entirely, leave the new layout alone rather than scanning
+            // the whole page tree on the interaction path.
+            val pane = position.pane
+            if (pane.scene === scene) {
                 val contentNode = pane.content
                 val maxX = ((contentNode?.boundsInLocal?.width ?: 0.0) - pane.viewportBounds.width).coerceAtLeast(0.0)
                 val maxY = ((contentNode?.boundsInLocal?.height ?: 0.0) - pane.viewportBounds.height).coerceAtLeast(0.0)
@@ -270,14 +305,14 @@ class AppWindow(val stage: Stage) : StackPane() {
                 pressSceneY = e.sceneY
                 pressWasScrollbar = generateSequence(e.target as? Node) { it.parent }
                     .any { it is javafx.scene.control.ScrollBar }
-                pressedScrollPositions = if (pressWasScrollbar) null else captureScrollPositions()
+                pressedScrollPositions = if (pressWasScrollbar) null else captureScrollPositions(e.target as? Node)
             }
         }
         addEventFilter(MouseEvent.MOUSE_RELEASED) { e ->
             if (e.button == MouseButton.PRIMARY) {
                 val moved = kotlin.math.hypot(e.sceneX - pressSceneX, e.sceneY - pressSceneY)
                 val saved = pressedScrollPositions
-                if (!pressWasScrollbar && moved <= 8.0) restoreScrollPositionsAfterLayout(saved)
+                if (!pressWasScrollbar && moved <= 8.0 && saved?.positions?.isNotEmpty() == true) restoreScrollPositionsAfterLayout(saved)
                 pressedScrollPositions = null
                 pressWasScrollbar = false
             }
@@ -470,10 +505,16 @@ class AppWindow(val stage: Stage) : StackPane() {
         val node = targetStack.lastOrNull() ?: page(tab)
         if (tab == currentTab && content.children.firstOrNull() === node) return
 
-        savePageFocus(content.children.firstOrNull())
+        val previous = content.children.firstOrNull()
+        savePageFocus(previous)
         currentTab = tab
         setContent(node)
         restorePageFocus(node)
+        // Main-tab changes use the same lightweight motion as detail-page navigation.
+        // Skip the initial attach; animate only a real switch between different pages.
+        if (previous != null && previous !== node) {
+            transitionPage(node, 12.0, 150.0)
+        }
 
         // Root pages still need their visibility hook (notably Home's initial/revisit render).
         // Retained sub-pages are already alive; calling onShow on DetailsPage would rebuild
@@ -557,10 +598,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         }
         // A short fade plus a subtle horizontal movement makes sub-page navigation
         // feel continuous without animating layout bounds or disturbing scroll state.
-        node.opacity = 0.0
-        node.translateX = 18.0
-        animate(node.opacityProperty(), 1.0, 180.0)
-        animate(node.translateXProperty(), 0.0, 180.0)
+        transitionPage(node, 18.0, 180.0)
     }
 
     fun back(): Boolean {
@@ -571,10 +609,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         if (node !== pages[currentTab]) (node as? Refreshable)?.onShow()
         restorePageFocus(node)
         // Mirror the push transition when returning to the previous page.
-        node.opacity = 0.0
-        node.translateX = -18.0
-        animate(node.opacityProperty(), 1.0, 180.0)
-        animate(node.translateXProperty(), 0.0, 180.0)
+        transitionPage(node, -18.0, 180.0)
         return true
     }
 
