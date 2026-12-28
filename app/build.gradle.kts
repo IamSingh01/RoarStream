@@ -225,7 +225,7 @@ val packageMac by tasks.registering(Exec::class) {
             addAll(listOf("--module-path", modulePath))
             addAll(listOf("--add-modules", runtimeModules.joinToString(",")))
             addAll(listOf("--output", runtimeDir.path))
-            addAll(listOf("--strip-debug", "--no-man-pages", "--no-header-files", "--strip-native-commands"))
+            addAll(listOf("--strip-debug", "--no-man-pages", "--no-header-files", "--strip-native-commands", "--compress=2"))
         }).inheritIO().start().waitFor()
         check(jlinkResult == 0) { "jlink failed while creating the macOS runtime" }
         // Some JDK distributions keep libjawt in the full JDK but omit it from jlink output.
