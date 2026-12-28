@@ -315,7 +315,7 @@
 .settings-nav { -fx-spacing: 4; -fx-padding: 4 18 4 0; -fx-border-color: transparent -cs-line transparent transparent; }
 .settings-nav-item {
     -fx-background-radius: 10;
-    -fx-padding: 10 14 10 12;
+    -fx-padding: 10 14 10 8;
     -fx-cursor: hand;
     -fx-graphic-text-gap: 12;
     -fx-text-fill: -cs-muted;
