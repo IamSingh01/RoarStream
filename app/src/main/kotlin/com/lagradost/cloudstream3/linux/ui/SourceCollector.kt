@@ -65,8 +65,9 @@ class SourceCollector(private val api: MainAPI, private val playable: Playable, 
         listeners.toList().forEach { it() }
     }
 
-    fun onUpdate(listener: () -> Unit) {
+    fun onUpdate(listener: () -> Unit): () -> Unit {
         listeners += listener
+        return { listeners.remove(listener) }
     }
 
     fun start() {
