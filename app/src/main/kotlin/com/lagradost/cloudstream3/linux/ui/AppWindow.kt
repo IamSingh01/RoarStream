@@ -258,16 +258,28 @@ class AppWindow(val stage: Stage) : StackPane() {
         applyTheme()
         Theme.onChange { applyTheme() }
 
-        // Buttons often trigger a list/page refresh. Snapshot the scroll panes on
-        // press and restore after the action and JavaFX layout have both completed.
-        // Dragging a scrollbar is intentionally excluded.
+        // Buttons can rebuild parts of a page. Snapshot scroll positions before the
+        // action and restore after layout, even if the pointer moved a few pixels while
+        // clicking. Real drags and scrollbar manipulation are left untouched.
+        var pressSceneX = 0.0
+        var pressSceneY = 0.0
+        var pressWasScrollbar = false
         addEventFilter(MouseEvent.MOUSE_PRESSED) { e ->
-            if (e.button == MouseButton.PRIMARY) pressedScrollPositions = captureScrollPositions()
+            if (e.button == MouseButton.PRIMARY) {
+                pressSceneX = e.sceneX
+                pressSceneY = e.sceneY
+                pressWasScrollbar = generateSequence(e.target as? Node) { it.parent }
+                    .any { it is javafx.scene.control.ScrollBar }
+                pressedScrollPositions = if (pressWasScrollbar) null else captureScrollPositions()
+            }
         }
         addEventFilter(MouseEvent.MOUSE_RELEASED) { e ->
-            if (e.button == MouseButton.PRIMARY && e.isStillSincePress) {
+            if (e.button == MouseButton.PRIMARY) {
+                val moved = kotlin.math.hypot(e.sceneX - pressSceneX, e.sceneY - pressSceneY)
                 val saved = pressedScrollPositions
-                restoreScrollPositionsAfterLayout(saved)
+                if (!pressWasScrollbar && moved <= 8.0) restoreScrollPositionsAfterLayout(saved)
+                pressedScrollPositions = null
+                pressWasScrollbar = false
             }
         }
 
