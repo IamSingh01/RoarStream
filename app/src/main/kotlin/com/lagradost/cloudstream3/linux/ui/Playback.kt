@@ -100,6 +100,7 @@ class LoadingScreen(
     private var armed = Settings.autoPlay && !chooseManually
     private var handedOver = false
     private var graceStarted = false
+    private var removeSourceListener: (() -> Unit)? = null
     private val status = label("Looking for sources…", "loading-status")
     private val count = label("0 SOURCES", "loading-count")
     private val playNow = button("Play now", Icons.PLAY, "btn-primary") { sources.ranked().firstOrNull()?.let { play(it) } }
@@ -148,7 +149,7 @@ class LoadingScreen(
             maxWidth = 920.0
         }
         children.addAll(art, shade, center)
-        sources.onUpdate { onUpdate() }
+        removeSourceListener = sources.onUpdate { onUpdate() }
         sources.start()
         if (chooseManually) javafx.application.Platform.runLater { showList() }
     }
@@ -235,10 +236,16 @@ class LoadingScreen(
     private fun showList() {
         armed = false
         grace.stop()
-        children += SourcesSheet(api, response, playable, sources, onPick = ::play, onClose = { children.removeIf { it is SourcesSheet } })
+        children += SourcesSheet(api, response, playable, sources, onPick = ::play, onClose = {
+            children.filterIsInstance<SourcesSheet>().forEach { it.dispose() }
+            children.removeIf { it is SourcesSheet }
+        })
     }
 
     override fun dispose() {
+        removeSourceListener?.invoke()
+        removeSourceListener = null
+        children.filterIsInstance<SourcesSheet>().forEach { it.dispose() }
         grace.stop()
         sweep.stop()
         if (!handedOver) sources.cancel()
@@ -256,6 +263,7 @@ class SourcesSheet(
 ) : StackPane() {
     private val list = VBox(8.0)
     private val status = hbox(10.0)
+    private var removeSourceListener: (() -> Unit)? = null
 
     init {
         val scrim = Region().apply { styleClass += "scrim"; onClick(onClose) }
@@ -278,8 +286,13 @@ class SourcesSheet(
         }
         children.addAll(scrim, sheet)
         StackPane.setAlignment(sheet, Pos.CENTER)
-        sources.onUpdate { render() }
+        removeSourceListener = sources.onUpdate { render() }
         render()
+    }
+
+    fun dispose() {
+        removeSourceListener?.invoke()
+        removeSourceListener = null
     }
 
     private fun render() {
