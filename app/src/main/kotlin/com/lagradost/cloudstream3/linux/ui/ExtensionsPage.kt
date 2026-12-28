@@ -110,7 +110,7 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val types = ChipGroup { applyFilter(resetPage = false) }
     private var rows: List<ExtRow> = emptyList()
     // Provider count changes on extension/add-on mutations, not on every search keystroke.
-    private var loadedProviderCount = Engine.allProviders().size
+    private var loadedProviderCount = 0
     private val grid = FlowPane(14.0, 14.0)
     private lateinit var scroll: ScrollPane
     private var scrollRestoreGeneration = 0L
@@ -296,7 +296,7 @@ class ExtensionsPage : StackPane(), Refreshable {
                 lastProviderState = providerState
 
                 val installedCount = installedNow.size
-                loadedProviderCount = Engine.allProviders().size
+                loadedProviderCount = withContext(kotlinx.coroutines.Dispatchers.Default) { Engine.allProviders().size }
                 val loadedCount = loadedProviderCount
                 val failures = PluginManager.failures.size
                 if (!loadingRepos) {
