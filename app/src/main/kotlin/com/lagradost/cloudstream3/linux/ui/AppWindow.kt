@@ -703,7 +703,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         savePageFocus(backStack.lastOrNull() ?: pages[currentTab])
         // Playback hides the page but must not lose its scroll position when the
         // player closes, even if watch-progress callbacks refresh the page meanwhile.
-        playerScrollPositions = captureScrollPositions()
+        playerScrollPositions = captureScrollPositions(scene.focusOwner)
         layout.isVisible = false
         overlay.isVisible = false
         wallpaper.isVisible = false
