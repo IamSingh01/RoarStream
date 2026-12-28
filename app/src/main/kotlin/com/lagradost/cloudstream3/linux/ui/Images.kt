@@ -90,21 +90,35 @@ object Images {
         (view.properties.remove(JOB) as? Job)?.cancel()
         synchronized(memory) { memory[key] }?.let { show(view, it, w, h); return }
         view.image = null
-        val job = ui.launch {
-            val image = withContext(Dispatchers.IO) { fetch(url, headers, w * scale, h * scale) { view.userData == key && !left(view) } }
-                ?: return@launch
-            synchronized(memory) { memory[key] = image }
-            if (view.userData == key) {
-                show(view, image, w, h)
+
+        // Home builds complete catalogue shelves up front. Loading every poster as soon
+        // as its card joins the scene creates a burst of downloads/decodes, including
+        // cards far below the fold and outside a horizontal shelf's clipped viewport.
+        // Start a poster only when its ImageView intersects the actual visible ancestor
+        // bounds. Transform listeners wake it as the user scrolls either direction.
+        var started = false
+        fun startWhenVisible() {
+            if (started || view.userData != key || view.scene == null || !visibleInViewport(view)) return
+            started = true
+            val job = ui.launch {
+                val image = withContext(Dispatchers.IO) {
+                    fetch(url, headers, w * scale, h * scale) { view.userData == key && !left(view) }
+                } ?: return@launch
+                synchronized(memory) { memory[key] = image }
+                if (view.userData == key) show(view, image, w, h)
             }
+            view.properties[JOB] = job
         }
-        view.properties[JOB] = job
+        view.sceneProperty().addListener { _, _, _ -> startWhenVisible() }
+        view.localToSceneTransformProperty().addListener { _, _, _ -> startWhenVisible() }
+        view.boundsInLocalProperty().addListener { _, _, _ -> startWhenVisible() }
+        javafx.application.Platform.runLater { startWhenVisible() }
         view.properties[RETRY] = { load(view, url, w, h, headers) }
         if (view.properties.put(WATCHED, true) == null) view.sceneProperty().addListener { _, _, scene ->
             if (scene == null) return@addListener
             view.properties[SHOWN] = true
             // Back on screen (e.g. after Back) with a download that was skipped meanwhile: try again.
-            if (view.image == null && (view.properties[JOB] as? Job)?.isActive != true) (view.properties[RETRY] as? () -> Unit)?.invoke()
+            if (view.image == null && visibleInViewport(view) && (view.properties[JOB] as? Job)?.isActive != true) (view.properties[RETRY] as? () -> Unit)?.invoke()
         }
     }
 
@@ -117,6 +131,33 @@ object Images {
     private fun left(view: ImageView): Boolean {
         if (view.scene != null) view.properties[SHOWN] = true
         return view.scene == null && view.properties[SHOWN] == true
+    }
+
+    /** True only when the image intersects the scene and every ancestor's visible bounds. */
+    private fun visibleInViewport(view: ImageView): Boolean {
+        val scene = view.scene ?: return false
+        if (scene.width <= 0.0 || scene.height <= 0.0) return false
+        val imageBounds = runCatching { view.localToScene(view.boundsInLocal) }.getOrNull() ?: return false
+        if (imageBounds.width <= 0.0 || imageBounds.height <= 0.0) return false
+
+        var left = 0.0
+        var top = 0.0
+        var right = scene.width
+        var bottom = scene.height
+        var parent = view.parent
+        while (parent != null) {
+            val bounds = runCatching { parent.localToScene(parent.boundsInLocal) }.getOrNull()
+            if (bounds != null && bounds.width > 0.0 && bounds.height > 0.0) {
+                left = maxOf(left, bounds.minX)
+                top = maxOf(top, bounds.minY)
+                right = minOf(right, bounds.maxX)
+                bottom = minOf(bottom, bounds.maxY)
+                if (right <= left || bottom <= top) return false
+            }
+            parent = parent.parent
+        }
+        return imageBounds.maxX > left && imageBounds.minX < right &&
+            imageBounds.maxY > top && imageBounds.minY < bottom
     }
 
     /**
