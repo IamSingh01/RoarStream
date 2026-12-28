@@ -563,6 +563,9 @@ class BuiltinPlayer(
         }
 
         override fun paused() = fx {
+            // Releasing the previous engine during a source/player switch can emit a late
+            // pause callback. Ignore it if the replacement engine is already playing.
+            if (engine.isPlaying) return@fx
             com.lagradost.cloudstream3.linux.KeepAwake.off()
             playing = false
             playButton.graphic = icon(Icons.PLAY, 22.0)
@@ -608,7 +611,8 @@ class BuiltinPlayer(
             // while the replacement source is opening. finish() releases it on a real end.
             // VLC also says "finished" when a source fails to open or drops mid-way: only a real end
             // (close to the length) ends the episode; anything else is a failed source.
-            // A late event from the source that was just replaced: the player is already opening the new one.
+            // Ignore callbacks emitted by a previous engine after a replacement has started.
+            if (engine.isPlaying) return@fx
             if (!engine.ended() && System.currentTimeMillis() - openedAt < 5000) return@fx
             val t = engine.time().takeIf { it > 0 } ?: position
             // Some hosts send a short "error" clip instead of failing; a real episode is longer than 3 minutes.
