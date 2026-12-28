@@ -9,6 +9,10 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+enum class SourceHealthState { TRYING, WORKING, FAILED }
+
+data class SourceHealth(val state: SourceHealthState, val elapsedMs: Long = 0L)
+
 /**
  * Collects an extension's sources and subtitles. It starts on the loading screen and
  * keeps running during playback, so the player's Sources menu fills up over time.
@@ -27,6 +31,39 @@ class SourceCollector(private val api: MainAPI, private val playable: Playable, 
         private set
     private var job: Job? = null
     private val listeners = mutableListOf<() -> Unit>()
+    private val healthByUrl = mutableMapOf<String, SourceHealth>()
+    private val attemptStartedAt = mutableMapOf<String, Long>()
+
+    fun health(link: ExtractorLink): SourceHealth? = healthByUrl[link.url]
+
+    /** Record a real player attempt; extraction alone does not prove a stream works. */
+    fun markAttempt(link: ExtractorLink) {
+        attemptStartedAt[link.url] = System.nanoTime()
+        healthByUrl[link.url] = SourceHealth(SourceHealthState.TRYING)
+        val host = runCatching { java.net.URI(link.url).host?.removePrefix("www.") }.getOrNull() ?: "unknown"
+        System.err.println("I/source-health: trying name=${link.name} host=$host")
+        notifyListeners()
+    }
+
+    fun markWorking(url: String) {
+        val elapsed = attemptStartedAt.remove(url)?.let { ((System.nanoTime() - it) / 1_000_000L).coerceAtLeast(0L) } ?: 0L
+        healthByUrl[url] = SourceHealth(SourceHealthState.WORKING, elapsed)
+        val host = runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull() ?: "unknown"
+        System.err.println("I/source-health: working host=$host startupMs=$elapsed")
+        notifyListeners()
+    }
+
+    fun markFailed(url: String) {
+        val elapsed = attemptStartedAt.remove(url)?.let { ((System.nanoTime() - it) / 1_000_000L).coerceAtLeast(0L) } ?: 0L
+        healthByUrl[url] = SourceHealth(SourceHealthState.FAILED, elapsed)
+        val host = runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull() ?: "unknown"
+        System.err.println("W/source-health: failed host=$host attemptMs=$elapsed")
+        notifyListeners()
+    }
+
+    private fun notifyListeners() {
+        listeners.toList().forEach { it() }
+    }
 
     fun onUpdate(listener: () -> Unit) {
         listeners += listener
@@ -35,6 +72,7 @@ class SourceCollector(private val api: MainAPI, private val playable: Playable, 
     fun start() {
         job?.cancel()
         links.clear(); subtitles.clear(); finished = false; error = null
+        healthByUrl.clear(); attemptStartedAt.clear()
         fromCache = Engine.cached(api, playable.data)
         job = ui.launch {
             Engine.links(api, playable.data).collect { event ->
@@ -49,7 +87,7 @@ class SourceCollector(private val api: MainAPI, private val playable: Playable, 
                         error = event.error
                     }
                 }
-                listeners.toList().forEach { it() }
+                notifyListeners()
             }
         }
     }
