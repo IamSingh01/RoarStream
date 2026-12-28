@@ -725,6 +725,9 @@ class BuiltinPlayer(
                 switchTo(alternative)
             }
             !sources.finished -> {
+                // No stream is active while the extractor finishes searching. Release the
+                // wake lock here; the next successful playing event will reacquire it.
+                com.lagradost.cloudstream3.linux.KeepAwake.off()
                 flash("Source failed — waiting for another source…")
                 retryWhenAvailable = true
             }
