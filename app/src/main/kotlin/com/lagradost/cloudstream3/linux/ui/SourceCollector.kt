@@ -49,7 +49,7 @@ class SourceCollector(private val api: MainAPI, private val playable: Playable, 
         // Resume/buffering callbacks can emit more than one "playing" event; retain
         // the first successful startup measurement instead of replacing it with 0 ms.
         if (healthByUrl[url]?.state == SourceHealthState.WORKING) return
-        val elapsed = attemptStartedAt.remove(url)?.let { ((System.nanoTime() - it) / 1_000_000L).coerceAtLeast(0L) } ?: 0L
+        val elapsed = attemptStartedAt[url]?.let { ((System.nanoTime() - it) / 1_000_000L).coerceAtLeast(0L) } ?: 0L
         healthByUrl[url] = SourceHealth(SourceHealthState.WORKING, elapsed)
         val host = runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull() ?: "unknown"
         System.err.println("I/source-health: working host=$host startupMs=$elapsed")
