@@ -529,25 +529,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             Settings.homeSourceOrder = merged.distinct()
         }
 
-        // Reorder controls are expensive (five JavaFX controls per row). Keep the
-        // layout width reserved, but create the controls only when a row is hovered
-        // or keyboard-focused. This keeps opening a large provider dropdown lightweight.
-        fun addLazyReorderControls(row: HBox, create: () -> Node) {
-            val placeholder = Region().apply {
-                minWidth = 174.0
-                prefWidth = 174.0
-                maxWidth = 174.0
-            }
-            row.children += placeholder
-            var created = false
-            fun materialize() {
-                if (created) return
-                created = true
-                val index = row.children.indexOf(placeholder)
-                if (index >= 0) row.children[index] = create()
-            }
-            row.hoverProperty().addListener { _, _, hovered -> if (hovered) materialize() }
-            row.focusedProperty().addListener { _, _, focused -> if (focused) materialize() }
+        // Keep reorder controls mounted on every row so they are immediately available.
+        fun addReorderControls(row: HBox, create: () -> Node) {
+            row.children += create()
         }
 
         fun reorderArrowButton(symbol: String, description: String, action: () -> Unit): Node =
@@ -584,7 +568,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 alignment = Pos.CENTER
             }
             pendingRow.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            addLazyReorderControls(pendingRow) {
+            addReorderControls(pendingRow) {
                 javafx.scene.layout.HBox(2.0).apply {
                     alignment = Pos.CENTER_RIGHT
                     minWidth = 174.0
@@ -788,7 +772,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
             }
             row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            addLazyReorderControls(row) { nsfwReorderControls(child.key) }
+            addReorderControls(row) { nsfwReorderControls(child.key) }
             nsfwRows += row
         }
         nsfwSection.children.addAll(nsfwRows)
@@ -815,7 +799,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 alignment = Pos.CENTER
             }
             pendingRow.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            addLazyReorderControls(pendingRow) {
+            addReorderControls(pendingRow) {
                 javafx.scene.layout.HBox(2.0).apply {
                     alignment = Pos.CENTER_RIGHT
                     minWidth = 174.0
@@ -986,7 +970,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
             }
             row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            addLazyReorderControls(row) { reorderControls(src.key) }
+            addReorderControls(row) { reorderControls(src.key) }
             rows += row
         }
 
