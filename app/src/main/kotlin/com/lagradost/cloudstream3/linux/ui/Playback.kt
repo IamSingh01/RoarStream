@@ -45,18 +45,15 @@ object Playback {
             openInIina(link)
             return
         }
-        // MPV is a supported built-in engine and does not depend on libVLC.
-        // Only stop playback when neither MPV nor VLC is available; BuiltinPlayer
-        // chooses MPV automatically when VLC is missing, including stale "VLC" prefs.
-        if (Vlc.factory == null && !Mpv.available) {
+        if (Vlc.factory == null) {
             sources.cancel()
-            Toasts.show("No supported playback engine found. Install MPV or VLC and restart RoarStream.", seconds = 12.0)
+            Toasts.show("The built-in VLC player is unavailable. Reinstall RoarStream and try again.", seconds = 12.0)
             return
         }
         active = BuiltinPlayer(api, response, playable, sources, link).also { it.start() }
     }
 
-    /** Launch the standalone IINA app; all stream headers and HLS requests go through StreamProxy. */
+    /** Launch the standalone IINA app; stream headers and HLS requests go through StreamProxy. */
     private fun openInIina(link: ExtractorLink) {
         val raw = ((link as? ExtractorLinkPlayList)?.playlist?.firstOrNull()?.url ?: link.url)
             .removeSuffix(com.lagradost.cloudstream3.linux.LiveApi.EXPIRED_MARK)
