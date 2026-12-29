@@ -9,7 +9,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.system.exitProcess
 
-private const val USAGE = """cloudstream-linux — run CloudStream extensions on Linux
+private const val USAGE = """roarstream — RoarStream desktop application
 
   cloudstream-linux                       open the desktop app
   repo add <url|shortcode>                add an extension repository
