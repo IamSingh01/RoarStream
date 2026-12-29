@@ -165,7 +165,7 @@ class MusicPage : StackPane(), Disposable {
         ).apply { alignment = Pos.CENTER_LEFT }
 
         val emptyState = VBox(10.0,
-            icon(Icons.MUSIC, 34.0).apply { styleClass += "music-empty-icon" },
+            icon(Icons.SEARCH, 34.0).apply { styleClass += "music-empty-icon" },
             Label("Your music starts here").apply { styleClass += "music-empty-title" },
             Label("Search for a song, artist or album to build your listening queue.")
                 .apply { styleClass += "music-empty-copy"; isWrapText = true },
