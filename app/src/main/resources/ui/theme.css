@@ -2901,3 +2901,8 @@
 .music-nav-rail .music-tab-active:hover {
     -fx-background-color: -cs-accent-soft;
 }
+
+.music-mode-active {
+    -fx-background-color: -cs-accent-soft;
+    -fx-text-fill: -cs-accent;
+}
