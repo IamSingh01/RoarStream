@@ -409,6 +409,42 @@ class MusicPage : StackPane(), Disposable {
             ).apply { alignment = Pos.CENTER_LEFT },
             recentTracks,
         )
+        fun exploreSearch(query: String) {
+            searchField.text = query
+            search()
+        }
+        fun exploreChip(label: String, query: String) =
+            button(label, null, "music-mode-button") { exploreSearch(query) }
+        val exploreView = VBox(20.0,
+            VBox(7.0,
+                Label("EXPLORE MUSIC").apply { styleClass += "music-eyebrow" },
+                Label("Find your next favourite.").apply { styleClass += "music-hero-title" },
+                Label("Browse sounds, moods and genres — tap any style to discover tracks.").apply { styleClass += "music-hero-subtitle" },
+            ),
+            VBox(12.0,
+                Label("Browse genres").apply { styleClass += "music-section-title" },
+                HBox(9.0, exploreChip("Pop", "pop hits"), exploreChip("Hip-Hop", "hip hop hits"),
+                    exploreChip("Rock", "rock classics"), exploreChip("Electronic", "electronic dance music"),
+                    exploreChip("R&B", "R&B soul hits"), exploreChip("Indie", "indie music")).apply { alignment = Pos.CENTER_LEFT },
+            ),
+            VBox(12.0,
+                Label("Browse by mood").apply { styleClass += "music-section-title" },
+                HBox(9.0, exploreChip("Chill", "chill relaxing music"), exploreChip("Feel good", "feel good songs"),
+                    exploreChip("Focus", "focus instrumental music"), exploreChip("Workout", "workout energy music"),
+                    exploreChip("Throwbacks", "2000s throwback hits")).apply { alignment = Pos.CENTER_LEFT },
+            ),
+            VBox(10.0,
+                HBox(12.0,
+                    Label("Picked for you").apply { styleClass += "music-section-title" },
+                    Label("A mix based on your listening and popular tracks").apply { styleClass += "music-result-count" },
+                ).apply { alignment = Pos.CENTER_LEFT },
+                recommendationShelf,
+            ),
+            VBox(10.0,
+                Label("Recently played").apply { styleClass += "music-section-title" },
+                recentTracks,
+            ),
+        ).apply { styleClass += "music-explore-view" }
         val searchView = VBox(16.0, resultsHeading, results)
         val historyHeading = HBox(12.0,
             Label("Listening history").apply { styleClass += "music-section-title" },
@@ -535,6 +571,7 @@ class MusicPage : StackPane(), Disposable {
             scroll.vbarPolicy = if (section == "now-playing") ScrollPane.ScrollBarPolicy.NEVER else ScrollPane.ScrollBarPolicy.AS_NEEDED
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
+                "explore" -> exploreView
                 "library" -> libraryView.also { renderLibrary() }
                 "history" -> historyView
                 "queue" -> queueView.also { renderQueue() }
@@ -551,7 +588,7 @@ class MusicPage : StackPane(), Disposable {
         }
         sectionSelector = ::selectSection
         discoverTab.setOnAction { selectSection("discover") }
-        searchTab.setOnAction { selectSection("search") }
+        searchTab.setOnAction { selectSection("explore") }
         libraryTab.setOnAction { selectSection("library") }
         historyTab.setOnAction { selectSection("history") }
         nowPlayingTab.setOnAction { selectSection("now-playing") }
