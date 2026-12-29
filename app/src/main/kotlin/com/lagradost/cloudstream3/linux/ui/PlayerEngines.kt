@@ -32,7 +32,7 @@ interface EngineEvents {
     fun error()
 }
 
-/** mpv or VLC behind the same calls. Delays are in microseconds, as in VLC. */
+/** Built-in VLC player behind the common playback interface. */
 interface PlayerEngine {
     val kind: EngineKind
     /** Opens [url] (VLC: with its options), starting at [startAt] ms. False when it can't even start. */
