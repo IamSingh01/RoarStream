@@ -8,7 +8,7 @@ import uk.co.caprica.vlcj.player.base.State
 import uk.co.caprica.vlcj.player.embedded.EmbeddedMediaPlayer
 import java.io.File
 
-/** Which player plays a source on Windows, Mac and Linux. */
+/** Built-in playback engine available in the macOS desktop app. */
 enum class EngineKind(val label: String) {
     VLC("VLC"),
 }
