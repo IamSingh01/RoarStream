@@ -117,7 +117,9 @@ val packageMac by tasks.registering(Exec::class) {
         // Build the runtime explicitly: MacPorts jpackage can omit libjawt.dylib when it invokes jlink internally.
         val runtimeDir = runtime.get().asFile.apply { deleteRecursively() }
         val jlink = javaHome.resolve("bin/jlink")
+        val jpackage = javaHome.resolve("bin/jpackage")
         check(jlink.isFile) { "jlink not found in the active JDK: $jlink" }
+        check(jpackage.isFile) { "jpackage not found in the active JDK: $jpackage" }
         // JavaFX modules are supplied by the platform-specific OpenJFX dependencies,
         // not by the JDK's jmods directory. Include those modular JARs for jlink resolution.
         val javafxModuleJars = configurations.runtimeClasspath.get().files
@@ -194,7 +196,7 @@ val packageMac by tasks.registering(Exec::class) {
             destination.deleteRecursively()
             destination.mkdirs()
             val imageArgs = buildList {
-                addAll(listOf("jpackage", "--type", "app-image", "--name", "RoarStream", "--app-version", version))
+                addAll(listOf(jpackage.path, "--type", "app-image", "--name", "RoarStream", "--app-version", version))
                 addAll(listOf("--vendor", "Aman Singh", "--dest", destination.path))
                 addAll(listOf("--description", "RoarStream: movies, series, anime and live TV"))
                 addAll(listOf("--input", input.get().asFile.path, "--main-jar", "app.jar", "--main-class", application.mainClass.get()))
@@ -211,7 +213,7 @@ val packageMac by tasks.registering(Exec::class) {
         }
     }
     commandLine(buildList {
-        addAll(listOf("jpackage", "--type", type, "--name", "RoarStream", "--app-version", version))
+        addAll(listOf(jpackage.path, "--type", type, "--name", "RoarStream", "--app-version", version))
         addAll(listOf("--vendor", "Aman Singh", "--dest", out.get().asFile.path))
         addAll(listOf("--description", "RoarStream: movies, series, anime and live TV"))
         if (type == "app-image") {
