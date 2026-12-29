@@ -901,7 +901,7 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun createPlaylistDialog() {
+    private fun createPlaylistDialog(initialTrack: MusicExtractor.SearchItem? = null) {
         val name = TextInputDialog().apply {
             title = "New playlist"
             headerText = "Create a music playlist"
@@ -914,8 +914,9 @@ class MusicPage : StackPane(), Disposable {
             return
         }
         selectedPlaylistId = playlist.id
+        initialTrack?.let { MusicLibrary.addToPlaylist(playlist.id, it) }
         renderPlaylists()
-        Toasts.show("Playlist created · ${playlist.name}")
+        Toasts.show(if (initialTrack == null) "Playlist created · ${playlist.name}" else "Created playlist and added song")
     }
 
     private fun renameSelectedPlaylistDialog() {
@@ -1274,7 +1275,7 @@ class MusicPage : StackPane(), Disposable {
         rows += Popover.row(icon(Icons.DELETE, 18.0), "Hide song") { hideTrack(item) }
         val playlists = MusicLibrary.playlists()
         if (playlists.isEmpty()) {
-            rows += Popover.row(icon(Icons.ADD, 18.0), "Create playlist") { createPlaylistDialog() }
+            rows += Popover.row(icon(Icons.ADD, 18.0), "Create playlist") { createPlaylistDialog(item) }
         } else {
             playlists.forEach { playlist ->
                 rows += Popover.row(icon(Icons.ADD, 18.0), "Add to ${playlist.name}") {
