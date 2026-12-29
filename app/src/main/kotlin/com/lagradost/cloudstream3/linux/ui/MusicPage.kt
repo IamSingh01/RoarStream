@@ -526,11 +526,13 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = 164.0
             padding = Insets(10.0, 8.0, 10.0, 0.0)
         }
+        lateinit var scroll: ScrollPane
         fun selectSection(section: String) {
             activeSection = section
             // The expanded player is designed to occupy the available viewport, not a
             // vertically scrolling document. Other Music sections retain normal scrolling.
             scroll.isFitToHeight = section == "now-playing"
+            scroll.vbarPolicy = if (section == "now-playing") ScrollPane.ScrollBarPolicy.NEVER else ScrollPane.ScrollBarPolicy.AS_NEEDED
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
                 "library" -> libraryView.also { renderLibrary() }
@@ -557,6 +559,7 @@ class MusicPage : StackPane(), Disposable {
         tabContent.children.setAll(discoverView)
         val contentColumn = VBox(20.0, statusLine, tabContent).apply {
             minWidth = 0.0
+            VBox.setVgrow(tabContent, Priority.ALWAYS)
             maxWidth = Double.MAX_VALUE
             HBox.setHgrow(this, Priority.ALWAYS)
         }
@@ -565,7 +568,7 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = Double.MAX_VALUE
             alignment = Pos.TOP_LEFT
         }
-        val scroll = ScrollPane(pageContent).apply {
+        scroll = ScrollPane(pageContent).apply {
             isFitToWidth = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             styleClass += "music-scroll"
