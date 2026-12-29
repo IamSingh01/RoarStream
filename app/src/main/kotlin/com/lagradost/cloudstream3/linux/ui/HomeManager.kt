@@ -11,9 +11,8 @@ import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 
 /**
- * Home manager: pick which extension Home shows, or combine several into one feed, and
- * per extension turn catalogs (its home sections) on/off and put them in any order.
- * Edits stay in this dialog until "Save & close", then apply in one go.
+ * Per-extension Home catalog editor. Edits stay in this dialog until "Save & close",
+ * then apply in one go.
  */
 class HomeManager(private val focus: MainAPI) : StackPane(), Disposable {
     private val edits = LinkedHashMap<MainAPI, MutableList<Catalogs.Entry>>()
