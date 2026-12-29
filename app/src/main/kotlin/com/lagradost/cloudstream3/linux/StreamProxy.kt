@@ -330,7 +330,17 @@ object StreamProxy {
         val relative = exchange.requestURI.rawPath.removePrefix(prefix)
         val base = URI(target.url)
         val resolved = base.resolve(relative).toString().substringBefore('?')
-        val query = exchange.requestURI.rawQuery ?: base.rawQuery
+        val segmentQuery = exchange.requestURI.rawQuery
+        val inheritedQuery = base.rawQuery
+        val query = when {
+            inheritedQuery.isNullOrBlank() -> segmentQuery
+            segmentQuery.isNullOrBlank() -> inheritedQuery
+            else -> {
+                val segmentKeys = segmentQuery.split('&').map { it.substringBefore('=') }.toSet()
+                val inherited = inheritedQuery.split('&').filter { it.substringBefore('=') !in segmentKeys }
+                (inherited + segmentQuery.split('&')).joinToString("&")
+            }
+        }
         return resolved + (query?.let { "?$it" } ?: "")
     }
 
