@@ -66,16 +66,33 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                     val response = Engine.load(api, entry.url) ?: return@async
                     if (response is MovieLoadResponse && entry.episodeLabel == null && entry.finished) {
                         val info = Metadata.details(response)
+                        // Franchise tracking must not depend on poster/artwork/rating settings:
+                        // details() intentionally skips TMDB when those display features are off.
                         val movieId = info?.takeIf { it.mediaType == "movie" }?.tmdbId
+                            ?: Metadata.searchCandidates(
+                                response.name + (response.year?.let { " $it" } ?: "")
+                            ).firstOrNull { candidate ->
+                                candidate.mediaType == "movie" &&
+                                    (response.year == null || candidate.year == null || kotlin.math.abs(candidate.year - response.year) <= 1)
+                            }?.id
                         if (movieId != null) {
                             val next = Metadata.nextMovieInCollection(movieId)
                             if (next != null) {
                                 val found = Engine.search(next.title).toList().asSequence().flatMap { it.results.asSequence() }
                                     .filterIsInstance<MovieSearchResponse>()
-                                    .firstOrNull { it.name.equals(next.title, true) }
+                                    .firstOrNull { result ->
+                                        result.name.equals(next.title, true) ||
+                                            result.name.replace(Regex("[^A-Za-z0-9]"), "").equals(
+                                                next.title.replace(Regex("[^A-Za-z0-9]"), ""), true
+                                            )
+                                    }
                                 synchronized(franchiseNext) { franchiseNext[entry.apiName + "|" + entry.url] = next to found }
                                 javafx.application.Platform.runLater { if (scene != null) render() }
+                            } else {
+                                System.err.println("I/What'sNew: no next TMDB collection movie for ${response.name} (TMDB ${movieId})")
                             }
+                        } else {
+                            System.err.println("I/What'sNew: could not identify TMDB movie for ${response.name}; check TMDB is enabled and an API key is configured")
                         }
                     }
                     val episodes = when (response) {
