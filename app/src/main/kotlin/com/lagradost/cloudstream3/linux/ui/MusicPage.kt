@@ -38,6 +38,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
+import uk.co.caprica.vlcj.player.base.Equalizer
 
 /** Native desktop music experience with NewPipe search and VLC audio playback. */
 class MusicPage : StackPane(), Disposable {
@@ -94,6 +95,7 @@ class MusicPage : StackPane(), Disposable {
     private var sleepTimer: Timeline? = null
     private var stopAfterCurrent = false
     private var volumePercent = 75
+    private var activeEqualizer: Equalizer? = null
     private var fullLikeButton: Button? = null
     private var fullShuffleButton: Button? = null
     private var fullRepeatButton: Button? = null
@@ -641,6 +643,7 @@ class MusicPage : StackPane(), Disposable {
                     button("Shuffle: Off", null, "music-mode-button") { toggleShuffle() }.also { fullShuffleButton = it },
                     button("Repeat: Off", null, "music-mode-button") { cycleRepeat() }.also { fullRepeatButton = it },
                     button("Sleep timer", null, "music-mode-button") { showSleepTimerDialog() },
+                    button("Sound", null, "music-mode-button") { showEqualizerDialog() },
                 ).apply { alignment = Pos.CENTER },
                 HBox(8.0,
                     fullElapsed,
@@ -1576,6 +1579,7 @@ class MusicPage : StackPane(), Disposable {
                     val next = VlcEngine(video, engineEventsFor(generation))
                     player = next
                     runCatching { next.setVolume(volumePercent) }
+                    runCatching { next.setEqualizer(activeEqualizer) }
                     val options = buildList {
                         if (prefetched == null && offline == null) {
                             add(":network-caching=2500")
@@ -1793,6 +1797,30 @@ class MusicPage : StackPane(), Disposable {
         Toasts.show(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
     }
 
+    private fun showEqualizerDialog() {
+        val presets = runCatching { Vlc.factory?.equalizer()?.presets().orEmpty() }.getOrDefault(emptyList())
+        val options = listOf("Off") + presets
+        val current = MusicLibrary.equalizerPreset().takeIf { it in options } ?: "Off"
+        val selected = ChoiceDialog(current, options).apply {
+            title = "Sound"
+            headerText = "Shape the sound to your taste"
+            contentText = "Equalizer preset:"
+        }.showAndWait().orElse(null) ?: return
+        applyEqualizerPreset(selected)
+    }
+
+    private fun applyEqualizerPreset(preset: String) {
+        val equalizer = if (preset == "Off") null else
+            runCatching { Vlc.factory?.equalizer()?.newEqualizer(preset) }.getOrNull()
+        if (preset != "Off" && equalizer == null) {
+            Toasts.show("This equalizer preset is unavailable")
+            return
+        }
+        activeEqualizer = equalizer
+        runCatching { player?.setEqualizer(equalizer) }
+        MusicLibrary.saveEqualizerPreset(preset)
+        Toasts.show(if (preset == "Off") "Equalizer off" else "Sound · " + preset)
+    }
     private fun showSleepTimerDialog() {
         val options = listOf("15 minutes", "30 minutes", "45 minutes", "60 minutes", "End of current track", "Cancel timer")
         val choice = ChoiceDialog(options.first(), options).apply {
