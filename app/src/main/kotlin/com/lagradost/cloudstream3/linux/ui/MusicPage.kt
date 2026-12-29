@@ -100,7 +100,7 @@ class MusicPage : StackPane(), Disposable {
         setOnMouseReleased { seekToSlider() }
         valueChangingProperty().addListener { _, was, changing -> if (was && !changing) seekToSlider() }
     }
-    private val progressTimer = Timeline(KeyFrame(Duration.millis(500.0)) { updateProgress() }).apply {
+    private val progressTimer = Timeline(KeyFrame(Duration.millis(500.0), { updateProgress() })).apply {
         cycleCount = Timeline.INDEFINITE
     }
 
