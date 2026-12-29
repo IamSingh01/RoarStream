@@ -1,0 +1,1533 @@
+package com.lagradost.cloudstream3.linux.ui
+
+import com.lagradost.cloudstream3.linux.KeepAwake
+import com.lagradost.cloudstream3.linux.MusicExtractor
+import com.lagradost.cloudstream3.linux.MusicHistory
+import com.lagradost.cloudstream3.linux.MusicLibrary
+import javafx.application.Platform
+import javafx.geometry.Insets
+import javafx.geometry.Pos
+import javafx.scene.Cursor
+import javafx.scene.Node
+import javafx.scene.input.KeyCode
+import javafx.scene.input.MouseButton
+import javafx.scene.control.Label
+import javafx.scene.control.Button
+import javafx.scene.control.ContentDisplay
+import javafx.scene.control.ProgressIndicator
+import javafx.scene.control.ScrollPane
+import javafx.scene.control.Slider
+import javafx.scene.control.TextField
+import javafx.scene.image.ImageView
+import javafx.scene.layout.HBox
+import javafx.scene.layout.Priority
+import javafx.scene.layout.Region
+import javafx.scene.layout.StackPane
+import javafx.scene.layout.VBox
+import javafx.scene.shape.Rectangle
+import javafx.animation.KeyFrame
+import javafx.animation.KeyValue
+import javafx.animation.Timeline
+import javafx.util.Duration
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Native desktop music experience with NewPipe search and VLC audio playback. */
+class MusicPage : StackPane(), Disposable {
+    private val searchWorker = Executors.newFixedThreadPool(2) { task ->
+        Thread(task, "music-search").apply { isDaemon = true }
+    }
+    private val playbackWorker = Executors.newFixedThreadPool(3) { task ->
+        Thread(task, "music-playback").apply { isDaemon = true }
+    }
+    private val prefetchWorker = Executors.newFixedThreadPool(3) { task ->
+        Thread(task, "music-audio-prefetch").apply { isDaemon = true }
+    }
+    private val recommendationWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-recommendations").apply { isDaemon = true }
+    }
+    private val searchGeneration = AtomicInteger()
+    private val playGeneration = AtomicInteger()
+    private val recommendationGeneration = AtomicInteger()
+    private val queueGeneration = AtomicInteger()
+    private val queue = mutableListOf<MusicExtractor.SearchItem>()
+    private val shuffleHistory = mutableListOf<Int>()
+    private var queueIndex = -1
+    private var currentItem: MusicExtractor.SearchItem? = null
+    private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val exploreRecommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val exploreRecentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val libraryTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
+    private lateinit var queueTabButton: Button
+    private var dockQueueButton: Button? = null
+    private val tabContent = StackPane()
+    private var activeSection = "discover"
+    private var historySortMode = "Recently played"
+    private var shuffleEnabled = false
+    private var repeatMode = 0 // 0 = off, 1 = all, 2 = one
+    private var volumePercent = 75
+    private var fullLikeButton: Button? = null
+    private var fullShuffleButton: Button? = null
+    private var fullRepeatButton: Button? = null
+    private var sectionSelector: ((String) -> Unit)? = null
+    private var disposed = false
+
+    private val searchField = TextField().apply {
+        promptText = "What do you want to listen to?"
+        styleClass += "music-search-field"
+        prefColumnCount = 34
+        maxWidth = Double.MAX_VALUE
+        setOnAction { search() }
+    }
+    private val status = Label("Ready when you are").apply {
+        styleClass += "music-status"
+        isWrapText = true
+    }
+    private val loadingIndicator = ProgressIndicator().apply {
+        styleClass += "music-loading-indicator"
+        setMinSize(17.0, 17.0)
+        setPrefSize(17.0, 17.0)
+        setMaxSize(17.0, 17.0)
+        isVisible = false
+        isManaged = false
+    }
+    private val statusLine = HBox(9.0, loadingIndicator, status).apply {
+        alignment = Pos.CENTER_LEFT
+        padding = Insets(5.0, 34.0, 5.0, 34.0)
+        isVisible = false
+        isManaged = false
+    }
+    private val resultCount = Label().apply { styleClass += "music-result-count" }
+    private val playerStatus = Label().apply { styleClass += "music-player-status" }
+    private val playerQuality = Label("Audio · — kbps").apply { styleClass += "music-player-quality" }
+    private val playerLoading = ProgressIndicator().apply {
+        styleClass += "music-player-loading"
+        setMinSize(15.0, 15.0); setPrefSize(15.0, 15.0); setMaxSize(15.0, 15.0)
+        isVisible = false; isManaged = false
+    }
+    private val playerStatusLine = HBox(playerStatus).apply {
+        alignment = Pos.CENTER
+        isVisible = false; isManaged = false
+    }
+    private val results = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val video = VideoView()
+    private val playPause = button(null, Icons.PLAY, "music-control-main") { togglePlayback() }.apply {
+        tooltip("Play / pause")
+        isDisable = true
+        setMinSize(40.0, 40.0)
+        setPrefSize(40.0, 40.0)
+        setMaxSize(40.0, 40.0)
+        alignment = Pos.CENTER
+        padding = Insets(0.0)
+        contentDisplay = ContentDisplay.GRAPHIC_ONLY
+        graphicTextGap = 0.0
+        graphic = playerButtonGraphic(Icons.PLAY)
+    }
+    private val previousButton = button("⏮", null, "music-control-secondary") { previousTrack() }.apply {
+        tooltip("Previous track")
+        isDisable = true
+        setMinSize(36.0, 36.0)
+        setPrefSize(36.0, 36.0)
+        setMaxSize(36.0, 36.0)
+        alignment = Pos.CENTER
+        padding = Insets(0.0)
+    }
+    private val nextButton = button("⏭", null, "music-control-secondary") { nextTrack() }.apply {
+        tooltip("Next track")
+        isDisable = true
+        setMinSize(36.0, 36.0)
+        setPrefSize(36.0, 36.0)
+        setMaxSize(36.0, 36.0)
+        alignment = Pos.CENTER
+        padding = Insets(0.0)
+    }
+    /**
+     * Bind callbacks to the playback request that created the VLC engine.
+     * VLC can deliver delayed events after stop/release; stale events must never
+     * advance or overwrite the newly selected track.
+     */
+    private fun engineEventsFor(generation: Int) = object : EngineEvents {
+        private fun isCurrent() = !disposed && generation == playGeneration.get() && player != null
+
+        override fun playing() {
+            if (!isCurrent()) return
+            KeepAwake.on()
+            updatePlaybackState("Playing", playing = true)
+        }
+        override fun paused() {
+            if (!isCurrent()) return
+            KeepAwake.off()
+            updatePlaybackState("Paused", playing = false)
+        }
+        override fun buffering(cache: Float) {
+            if (isCurrent()) updateStatus("Buffering ${cache.toInt()}%")
+        }
+        override fun timeChanged(ms: Long) {
+            if (!isCurrent()) return
+            positionMs = ms.coerceAtLeast(0L)
+            Platform.runLater {
+                if (isCurrent()) renderProgress()
+            }
+        }
+        override fun lengthChanged(ms: Long) {
+            if (!isCurrent()) return
+            durationMs = ms.coerceAtLeast(0L)
+            Platform.runLater {
+                if (isCurrent()) renderProgress()
+            }
+        }
+        override fun seekableChanged(seekable: Boolean) {
+            if (!isCurrent()) return
+            Platform.runLater {
+                if (isCurrent()) seek.isDisable = !seekable || durationMs <= 0L
+            }
+        }
+        override fun streamAdded(audio: Boolean) = Unit
+        override fun finished() {
+            if (!isCurrent()) return
+            KeepAwake.off()
+            progressTimer.stop()
+            updatePlaybackState("Finished", playing = false)
+            Platform.runLater {
+                if (isCurrent()) advanceQueue()
+            }
+        }
+        override fun error() {
+            if (!isCurrent()) return
+            System.err.println("E/music-playback: VLC reported a media error for '${currentItem?.title ?: "unknown track"}'")
+            KeepAwake.off()
+            progressTimer.stop()
+            Platform.runLater {
+                if (!isCurrent()) return@runLater
+                hidePlayerLoading("VLC could not play this audio stream. See logs for details.")
+                playPause.isDisable = true
+                fullPlayPause.isDisable = true
+                previousButton.isDisable = false
+                nextButton.isDisable = false
+                setPlayerButtonLoading(false, false)
+            }
+        }
+    }
+
+    @Volatile private var player: PlayerEngine? = null
+    private var durationMs = 0L
+    private var positionMs = 0L
+
+    private val fullElapsed = Label("0:00").apply { styleClass += "music-time" }
+    private val fullRemaining = Label("0:00").apply { styleClass += "music-time" }
+    private val fullSeek = Slider(0.0, 1000.0, 0.0).apply {
+        styleClass += "music-seek"
+        isDisable = true
+        setOnMouseReleased { seekToSlider(this) }
+        valueChangingProperty().addListener { _, was, changing -> if (was && !changing) seekToSlider(this) }
+    }
+    private val fullPlayPause = button(null, Icons.PLAY, "music-control-main") { togglePlayback() }.apply {
+        tooltip("Play / pause")
+        isDisable = true
+        setMinSize(48.0, 48.0); setPrefSize(48.0, 48.0); setMaxSize(48.0, 48.0)
+        graphic = playerButtonGraphic(Icons.PLAY)
+    }
+    private var shuffleControl: Button? = null
+    private var repeatControl: Button? = null
+    private val fullArtwork = ImageView().apply {
+        fitWidth = 220.0
+        fitHeight = 220.0
+        isPreserveRatio = false
+        isSmooth = true
+    }
+    private val artwork = ImageView().apply {
+        fitWidth = 62.0
+        fitHeight = 62.0
+        isPreserveRatio = false
+        isSmooth = true
+    }
+    private val nowTitle = Label("Nothing playing").apply {
+        styleClass += "music-now-title"
+        maxWidth = 220.0
+    }
+    private val nowArtist = Label("Choose a track to start").apply {
+        styleClass += "music-now-artist"
+        maxWidth = 220.0
+    }
+    private val elapsed = Label("0:00").apply { styleClass += "music-time" }
+    private val remaining = Label("0:00").apply { styleClass += "music-time" }
+    private val seek = Slider(0.0, 1000.0, 0.0).apply {
+        styleClass += "music-seek"
+        isDisable = true
+        setOnMouseReleased { seekToSlider() }
+        valueChangingProperty().addListener { _, was, changing -> if (was && !changing) seekToSlider() }
+    }
+    private val progressTimer = Timeline(KeyFrame(Duration.millis(500.0), { updateProgress() })).apply {
+        cycleCount = Timeline.INDEFINITE
+    }
+    private val visualizerBars = List(4) {
+        Region().apply {
+            styleClass += "music-visualizer-bar"
+            minWidth = 3.0
+            prefWidth = 3.0
+            maxWidth = 3.0
+            minHeight = 4.0
+            prefHeight = 15.0
+            maxHeight = 15.0
+            scaleY = 0.22
+        }
+    }
+    private val visualizer = HBox(3.0, *visualizerBars.toTypedArray()).apply {
+        alignment = Pos.CENTER
+        minWidth = 21.0
+        prefWidth = 21.0
+        maxWidth = 21.0
+    }
+    private var ambientTimeline: Timeline? = null
+    private val visualizerTimeline = Timeline(
+        KeyFrame(Duration.ZERO, *visualizerBars.mapIndexed { i, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.25, 0.75, 0.4, 0.9)[i])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(260.0), *visualizerBars.mapIndexed { i, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.95, 0.35, 0.8, 0.3)[i])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(520.0), *visualizerBars.mapIndexed { i, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.4, 0.9, 0.25, 0.7)[i])
+        }.toTypedArray()),
+    ).apply {
+        cycleCount = Timeline.INDEFINITE
+        setAutoReverse(true)
+    }
+
+    init {
+        styleClass += "music-page"
+        video.isVisible = false
+        video.isManaged = false
+        video.minHeight = 0.0
+        video.prefHeight = 0.0
+
+        val searchButton = button(null, Icons.SEARCH, "music-search-button") { search() }.apply {
+            tooltip("Search music")
+            setMinSize(88.0, 38.0)
+            setPrefSize(88.0, 38.0)
+            setMaxSize(88.0, 38.0)
+            alignment = Pos.CENTER
+            padding = Insets(0.0)
+        }
+        searchButton.text = "Search"
+        searchButton.graphicTextGap = 8.0
+        val searchGlyph = icon(Icons.SEARCH, 17.0).apply {
+            styleClass += "music-search-leading-icon"
+        }
+        val searchBox = HBox(12.0, searchGlyph, searchField, searchButton).apply {
+            styleClass += "music-search-box"
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(searchField, Priority.ALWAYS)
+            maxWidth = 690.0
+            minHeight = 44.0
+            prefHeight = 44.0
+        }
+        val topBar = HBox(22.0,
+            VBox(2.0,
+                Label("ROAR MUSIC").apply { styleClass += "music-brand" },
+                Label("Your soundtrack").apply { styleClass += "music-brand-sub" },
+            ),
+            Region(),
+            searchBox,
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(10.0, 24.0, 8.0, 24.0)
+            HBox.setHgrow(children[1], Priority.ALWAYS)
+        }
+
+        val heroCopy = VBox(8.0,
+            Label("YOUR MUSIC, ALL IN ONE PLACE").apply { styleClass += "music-eyebrow" },
+            Label("Find the sound you love.").apply { styleClass += "music-hero-title" },
+            Label("Search a song, artist or mood and press play.").apply { styleClass += "music-hero-subtitle" },
+        ).apply { alignment = Pos.CENTER_LEFT }
+        val ambientBars = HBox(6.0, *List(7) { index ->
+            Region().apply {
+                styleClass += "music-ambient-bar"
+                minWidth = 5.0
+                prefWidth = 5.0
+                maxWidth = 5.0
+                minHeight = listOf(18.0, 34.0, 52.0, 72.0, 46.0, 29.0, 14.0)[index]
+                prefHeight = minHeight
+                maxHeight = minHeight
+            }
+        }.toTypedArray()).apply {
+            alignment = Pos.CENTER
+        }
+        ambientBars.children.forEachIndexed { index, node ->
+            node.scaleY = listOf(0.35, 0.62, 0.88, 0.48, 0.76, 0.42, 0.28)[index]
+        }
+        ambientTimeline = Timeline(
+            KeyFrame(Duration.ZERO, *ambientBars.children.mapIndexed { index, node ->
+                KeyValue(node.scaleYProperty(), listOf(0.35, 0.62, 0.88, 0.48, 0.76, 0.42, 0.28)[index])
+            }.toTypedArray()),
+            KeyFrame(Duration.millis(520.0), *ambientBars.children.mapIndexed { index, node ->
+                KeyValue(node.scaleYProperty(), listOf(0.82, 0.38, 0.52, 0.94, 0.34, 0.72, 0.46)[index])
+            }.toTypedArray()),
+            KeyFrame(Duration.millis(1040.0), *ambientBars.children.mapIndexed { index, node ->
+                KeyValue(node.scaleYProperty(), listOf(0.48, 0.90, 0.32, 0.68, 0.50, 0.94, 0.36)[index])
+            }.toTypedArray()),
+        ).apply {
+            cycleCount = Timeline.INDEFINITE
+            setAutoReverse(true)
+            play()
+        }
+        val heroMark = VBox(10.0,
+            Label("♫").apply { styleClass += "music-hero-mark" },
+            ambientBars,
+            Label("LET THE MUSIC TAKE OVER").apply { styleClass += "music-ambient-caption" },
+        ).apply {
+            alignment = Pos.CENTER
+            styleClass += "music-ambient-visual"
+        }
+        val hero = StackPane().apply {
+            styleClass += "music-hero"
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(34.0, 42.0, 36.0, 36.0)
+            minHeight = 190.0
+            maxWidth = Double.MAX_VALUE
+            children.addAll(heroCopy, heroMark)
+            StackPane.setAlignment(heroMark, Pos.CENTER_RIGHT)
+        }
+
+        val resultsHeading = HBox(12.0,
+            Label("Search results").apply { styleClass += "music-section-title" },
+            resultCount,
+        ).apply { alignment = Pos.CENTER_LEFT }
+
+        val recommendationShelf = ScrollPane(recommendationTracks).apply {
+            isFitToHeight = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            styleClass += "music-discover-shelf"
+            prefViewportHeight = 258.0
+            maxHeight = 258.0
+        }
+        val exploreRecommendationShelf = ScrollPane(exploreRecommendationTracks).apply {
+            isFitToHeight = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            styleClass += "music-discover-shelf"
+            prefViewportHeight = 258.0
+            maxHeight = 258.0
+        }
+        val discoverView = VBox(22.0,
+            hero,
+            HBox(12.0,
+                Label("Picked for you").apply { styleClass += "music-section-title" },
+                Label("Fresh picks and artists you enjoy").apply { styleClass += "music-result-count" },
+            ).apply { alignment = Pos.CENTER_LEFT },
+            recommendationShelf,
+            HBox(12.0,
+                Label("Recently played").apply { styleClass += "music-section-title" },
+                Label("Your latest tracks").apply { styleClass += "music-result-count" },
+            ).apply { alignment = Pos.CENTER_LEFT },
+            recentTracks,
+        )
+        fun exploreSearch(query: String) {
+            searchField.text = query
+            search()
+        }
+        fun exploreChip(label: String, query: String) =
+            button(label, null, "music-mode-button") { exploreSearch(query) }
+        val exploreView = VBox(20.0,
+            VBox(7.0,
+                Label("EXPLORE MUSIC").apply { styleClass += "music-eyebrow" },
+                Label("Find your next favourite.").apply { styleClass += "music-hero-title" },
+                Label("Browse sounds, moods and genres — tap any style to discover tracks.").apply { styleClass += "music-hero-subtitle" },
+            ),
+            VBox(12.0,
+                Label("Browse genres").apply { styleClass += "music-section-title" },
+                HBox(9.0, exploreChip("Pop", "pop hits"), exploreChip("Hip-Hop", "hip hop hits"),
+                    exploreChip("Rock", "rock classics"), exploreChip("Electronic", "electronic dance music"),
+                    exploreChip("R&B", "R&B soul hits"), exploreChip("Indie", "indie music")).apply { alignment = Pos.CENTER_LEFT },
+            ),
+            VBox(12.0,
+                Label("Browse by mood").apply { styleClass += "music-section-title" },
+                HBox(9.0, exploreChip("Chill", "chill relaxing music"), exploreChip("Feel good", "feel good songs"),
+                    exploreChip("Focus", "focus instrumental music"), exploreChip("Workout", "workout energy music"),
+                    exploreChip("Throwbacks", "2000s throwback hits")).apply { alignment = Pos.CENTER_LEFT },
+            ),
+            VBox(10.0,
+                HBox(12.0,
+                    Label("Picked for you").apply { styleClass += "music-section-title" },
+                    Label("A mix based on your listening and popular tracks").apply { styleClass += "music-result-count" },
+                ).apply { alignment = Pos.CENTER_LEFT },
+                exploreRecommendationShelf,
+            ),
+            VBox(10.0,
+                Label("Recently played").apply { styleClass += "music-section-title" },
+                exploreRecentTracks,
+            ),
+        ).apply { styleClass += "music-explore-view" }
+        val searchView = VBox(16.0, resultsHeading, results)
+        val historyHeading = HBox(12.0,
+            Label("Listening history").apply { styleClass += "music-section-title" },
+            Region(),
+            button("Clear history", null, "music-clear-history") {
+                MusicHistory.clear()
+                renderHistory()
+                renderRecent()
+                loadRecommendations()
+            },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(children[1], Priority.ALWAYS)
+        }
+        val recentSort = button("Recently played", null, "music-tab-active") { }
+        val mostPlayedSort = button("Most played", null, "music-tab") { }
+        val alphabeticalSort = button("A–Z", null, "music-tab") { }
+        fun sortHistory(mode: String) {
+            historySortMode = mode
+            listOf(recentSort, mostPlayedSort, alphabeticalSort).forEach {
+                it.styleClass.remove("music-tab-active")
+                if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
+            }
+            val selected = when (mode) {
+                "Most played" -> mostPlayedSort
+                "A–Z" -> alphabeticalSort
+                else -> recentSort
+            }
+            selected.styleClass.remove("music-tab")
+            if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
+            renderHistory()
+        }
+        recentSort.setOnAction { sortHistory("Recently played") }
+        mostPlayedSort.setOnAction { sortHistory("Most played") }
+        alphabeticalSort.setOnAction { sortHistory("A–Z") }
+        val sortBar = HBox(7.0, recentSort, mostPlayedSort, alphabeticalSort).apply {
+            alignment = Pos.CENTER_LEFT
+        }
+        val historyView = VBox(16.0,
+            historyHeading,
+            Label("Only music played in Roar Music appears here.").apply { styleClass += "music-brand-sub" },
+            sortBar,
+            historyTracks,
+        )
+        val libraryHeading = HBox(12.0,
+            Label("Your library").apply { styleClass += "music-section-title" },
+            Label("Songs you have saved").apply { styleClass += "music-result-count" },
+        ).apply { alignment = Pos.CENTER_LEFT }
+        val libraryView = VBox(16.0,
+            libraryHeading,
+            Label("Liked songs").apply { styleClass += "music-library-heading" },
+            libraryTracks,
+        )
+        val queueHeading = HBox(12.0,
+            Label("Up next").apply { styleClass += "music-section-title" },
+            Label("Songs in your listening queue").apply { styleClass += "music-result-count" },
+            Region(),
+            button("Clear queue", null, "music-clear-history") { clearQueue() },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(children[2], Priority.ALWAYS)
+        }
+        val queueView = VBox(16.0, queueHeading, queueTracks)
+        val nowPlayingView = VBox(10.0).apply {
+            styleClass += "music-now-playing-view"
+            alignment = Pos.TOP_CENTER
+            padding = Insets(8.0, 12.0, 10.0, 12.0)
+            children.addAll(
+                Label("NOW PLAYING").apply { styleClass += "music-eyebrow" },
+                StackPane(fullArtwork).apply {
+                    styleClass += "music-full-art"
+                    minWidth = 220.0; prefWidth = 220.0; maxWidth = 220.0
+                    minHeight = 220.0; prefHeight = 220.0; maxHeight = 220.0
+                    clip = Rectangle(220.0, 220.0).apply { arcWidth = 22.0; arcHeight = 22.0 }
+                },
+                VBox(7.0,
+                    Label("").apply { styleClass += "music-full-title"; textProperty().bind(nowTitle.textProperty()) },
+                    Label("").apply { styleClass += "music-full-artist"; textProperty().bind(nowArtist.textProperty()) },
+                ).apply { alignment = Pos.CENTER },
+                HBox(12.0,
+                    button("♡", null, "music-like-button music-full-like") { currentItem?.let { toggleLiked(it) } }.also { fullLikeButton = it },
+                    button("Shuffle: Off", null, "music-mode-button") { toggleShuffle() }.also { fullShuffleButton = it },
+                    button("Repeat: Off", null, "music-mode-button") { cycleRepeat() }.also { fullRepeatButton = it },
+                ).apply { alignment = Pos.CENTER },
+                HBox(8.0,
+                    fullElapsed,
+                    fullSeek,
+                    fullRemaining,
+                ).apply {
+                    alignment = Pos.CENTER
+                    maxWidth = 620.0
+                    HBox.setHgrow(fullSeek, Priority.ALWAYS)
+                },
+                HBox(10.0,
+                    button("⏮", null, "music-control-secondary") { previousTrack() },
+                    fullPlayPause,
+                    button("⏭", null, "music-control-secondary") { nextTrack() },
+                ).apply { alignment = Pos.CENTER },
+                Label("").apply { styleClass += "music-player-status"; textProperty().bind(playerStatus.textProperty()) },
+            )
+        }
+
+        val discoverTab = button("Home", null, "music-tab-active") { }
+        val searchTab = button("Explore", null, "music-tab") { }
+        val libraryTab = button("Library", null, "music-tab") { }
+        val historyTab = button("History", null, "music-tab") { }
+        val nowPlayingTab = button("Now Playing", null, "music-tab") { }
+        queueTabButton = button("Queue (0)", null, "music-tab") { }
+        val navBar = VBox(8.0,
+            discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton,
+        ).apply {
+            styleClass += "music-nav-rail"
+            minWidth = 164.0
+            prefWidth = 164.0
+            maxWidth = 164.0
+            padding = Insets(10.0, 8.0, 10.0, 0.0)
+        }
+        lateinit var scroll: ScrollPane
+        lateinit var pageContent: HBox
+        fun selectSection(section: String) {
+            activeSection = section
+            // The expanded player is designed to occupy the available viewport, not a
+            // vertically scrolling document. Other Music sections retain normal scrolling.
+            // Keep the content at its natural size. The expanded player must not be
+            // squeezed to fit a short viewport; allow scrolling when the window is small.
+            scroll.isFitToHeight = false
+            scroll.vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+            pageContent.padding = Insets(18.0, 34.0, 42.0, 34.0)
+            topBar.padding = Insets(10.0, 24.0, 8.0, 24.0)
+            tabContent.children.setAll(when (section) {
+                "search" -> searchView
+                "explore" -> exploreView
+                "library" -> libraryView.also { renderLibrary() }
+                "history" -> historyView
+                "queue" -> queueView.also { renderQueue() }
+                "now-playing" -> nowPlayingView
+                else -> discoverView
+            })
+            listOf(discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton).forEach {
+                it.styleClass.remove("music-tab-active")
+                if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
+            }
+            val selected = when (section) { "search", "explore" -> searchTab; "library" -> libraryTab; "history" -> historyTab; "now-playing" -> nowPlayingTab; "queue" -> queueTabButton; else -> discoverTab }
+            selected.styleClass.remove("music-tab")
+            if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
+        }
+        sectionSelector = ::selectSection
+        discoverTab.setOnAction { selectSection("discover") }
+        searchTab.setOnAction { selectSection("explore") }
+        libraryTab.setOnAction { selectSection("library") }
+        historyTab.setOnAction { selectSection("history") }
+        nowPlayingTab.setOnAction { selectSection("now-playing") }
+        queueTabButton.setOnAction { selectSection("queue") }
+        tabContent.children.setAll(discoverView)
+        val contentColumn = VBox(20.0, statusLine, tabContent).apply {
+            minWidth = 0.0
+            VBox.setVgrow(tabContent, Priority.ALWAYS)
+            maxWidth = Double.MAX_VALUE
+        }
+        // Keep Home / Explore / Library navigation stationary. Only the active
+        // section's content scrolls, so the rail never disappears while browsing.
+        scroll = ScrollPane(contentColumn).apply {
+            isFitToWidth = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            styleClass += "music-scroll"
+            HBox.setHgrow(this, Priority.ALWAYS)
+        }
+        pageContent = HBox(26.0, navBar, scroll).apply {
+            padding = Insets(18.0, 34.0, 42.0, 34.0)
+            maxWidth = Double.MAX_VALUE
+            alignment = Pos.TOP_LEFT
+            HBox.setHgrow(scroll, Priority.ALWAYS)
+        }
+        renderHistory()
+        renderRecent()
+        renderLibrary()
+        renderQueue()
+        loadRecommendations()
+
+        val artistLine = HBox(9.0, nowArtist, playerQuality, visualizer).apply {
+            alignment = Pos.CENTER_LEFT
+        }
+        val playerInfo = HBox(12.0,
+            StackPane(artwork).apply {
+                styleClass += "music-now-art"
+                setMinSize(54.0, 54.0)
+                setPrefSize(54.0, 54.0)
+                setMaxSize(54.0, 54.0)
+            },
+            VBox(5.0, nowTitle, artistLine).apply { alignment = Pos.CENTER_LEFT },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            minWidth = 220.0
+            maxWidth = 280.0
+        }
+
+        val shuffleButton = button("⤨", null, "music-mode-icon") { toggleShuffle() }.apply {
+            tooltip("Shuffle queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        }
+        val repeatButton = button("↻", null, "music-mode-icon") { cycleRepeat() }.apply {
+            tooltip("Repeat: off"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        }
+        shuffleControl = shuffleButton
+        repeatControl = repeatButton
+        val controls = HBox(10.0, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
+            alignment = Pos.CENTER
+            minHeight = 42.0
+        }
+        val volumeSlider = Slider(0.0, 100.0, volumePercent.toDouble()).apply {
+            styleClass += "music-volume"
+            minWidth = 78.0; prefWidth = 92.0; maxWidth = 105.0
+            tooltip("Volume")
+            valueProperty().addListener { _, _, value ->
+                volumePercent = value.toInt()
+                player?.setVolume(volumePercent)
+            }
+        }
+        val timeline = HBox(12.0, elapsed, seek, remaining).apply {
+            alignment = Pos.CENTER
+            HBox.setHgrow(seek, Priority.ALWAYS)
+        }
+        val playerCenter = VBox(5.0, controls, playerStatusLine, timeline).apply {
+            alignment = Pos.CENTER
+            maxWidth = Double.MAX_VALUE
+            HBox.setHgrow(this, Priority.ALWAYS)
+        }
+        val queueButton = button("Queue (0)", null, "music-queue-dock-button") {
+            sectionSelector?.invoke("queue")
+        }.apply {
+            tooltip("Open listening queue")
+            setMinSize(112.0, 38.0)
+            setPrefSize(112.0, 38.0)
+            setMaxSize(112.0, 38.0)
+        }
+        dockQueueButton = queueButton
+        val playerBalance = HBox(12.0, volumeSlider, queueButton).apply {
+            minWidth = 245.0
+            maxWidth = 290.0
+            alignment = Pos.CENTER_RIGHT
+        }
+        val playerDock = HBox(26.0, playerInfo, playerCenter, playerBalance).apply {
+            styleClass += "music-player-dock"
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(8.0, 22.0, 8.0, 22.0)
+            minHeight = 88.0
+            HBox.setHgrow(playerCenter, Priority.ALWAYS)
+        }
+
+        playerInfo.setOnMouseClicked { selectSection("now-playing") }
+        playerInfo.cursor = Cursor.HAND
+        val layout = VBox(topBar, pageContent, playerDock).apply {
+            VBox.setVgrow(pageContent, Priority.ALWAYS)
+        }
+        children.setAll(layout)
+    }
+
+    private fun search() {
+        val query = searchField.text?.trim().orEmpty()
+        if (query.length < 2) {
+            status.text = "Type at least two characters to search."
+            return
+        }
+        val generation = searchGeneration.incrementAndGet()
+        sectionSelector?.invoke("search")
+        showLoading("Searching YouTube Music…")
+        results.children.clear()
+        resultCount.text = ""
+        searchWorker.submit {
+            try {
+                if (disposed || generation != searchGeneration.get()) return@submit
+                val found = MusicExtractor.search(query)
+                Platform.runLater {
+                    if (disposed || generation != searchGeneration.get()) return@runLater
+                    if (found.isEmpty()) results.children.setAll(emptySearchState())
+                    else results.children.setAll(found.mapIndexed { index, item -> resultRow(index + 1, item, found) })
+                    resultCount.text = if (found.isEmpty()) "0 tracks" else "${found.size} tracks"
+                    hideLoading(if (found.isEmpty()) "No tracks found. Try another search." else " ")
+                }
+            } catch (error: Throwable) {
+                Platform.runLater {
+                    if (disposed || generation != searchGeneration.get()) return@runLater
+                    hideLoading("Search failed: ${error.message ?: error.javaClass.simpleName}")
+                    results.children.clear()
+                    resultCount.text = ""
+                }
+            }
+        }
+    }
+ 
+    private fun renderHistory() {
+        val entries = MusicHistory.all()
+        val sorted = when (historySortMode) {
+            "Most played" -> entries.sortedWith(compareByDescending<MusicHistory.Entry> { it.playCount }.thenByDescending { it.lastPlayed })
+            "A–Z" -> entries.sortedBy { it.title.lowercase() }
+            else -> entries
+        }
+        historyTracks.children.setAll(
+            if (sorted.isEmpty()) listOf(musicEmpty("No listening history yet", "Songs you play will appear here."))
+            else sorted.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem(), sorted.map { it.asSearchItem() }) },
+        )
+    }
+
+    private fun renderLibrary() {
+        val liked = MusicLibrary.liked()
+        libraryTracks.children.setAll(
+            if (liked.isEmpty()) listOf(musicEmpty("Your library is waiting", "Tap the heart beside a track to save it here."))
+            else liked.mapIndexed { index, item -> resultRow(index + 1, item, liked) },
+        )
+    }
+
+    private fun toggleLiked(item: MusicExtractor.SearchItem) {
+        val added = MusicLibrary.toggle(item)
+        if (currentItem?.url == item.url) fullLikeButton?.text = if (added) "♥" else "♡"
+        renderLibrary()
+        Toasts.show(if (added) "Saved to your library" else "Removed from your library")
+    }
+
+    private fun renderRecent() {
+        val entries = MusicHistory.all().take(6)
+        val items = entries.map { it.asSearchItem() }
+        recentTracks.children.setAll(
+            if (entries.isEmpty()) listOf(musicEmpty("Nothing played yet", "Start a song and your recent tracks will show here."))
+            else items.mapIndexed { index, item -> resultRow(index + 1, item, items) },
+        )
+        // JavaFX nodes can have only one parent. Build separate rows for Explore
+        // instead of reusing the Home container's children.
+        exploreRecentTracks.children.setAll(
+            if (entries.isEmpty()) listOf(musicEmpty("Nothing played yet", "Start a song and your recent tracks will show here."))
+            else items.mapIndexed { index, item -> resultRow(index + 1, item, items) },
+        )
+    }
+
+    private fun musicEmpty(title: String, subtitle: String): VBox = VBox(8.0,
+        Label(title).apply { styleClass += "music-empty-title" },
+        Label(subtitle).apply { styleClass += "music-empty-copy" },
+    ).apply {
+        styleClass += "music-empty-state"
+        alignment = Pos.CENTER_LEFT
+        padding = Insets(20.0, 18.0, 20.0, 18.0)
+    }
+
+    private fun loadRecommendations() {
+        // Personalize from listening history without letting one artist fill the shelf.
+        val artists = MusicHistory.topArtists(2)
+        val queries = (artists.map { "$it songs" } + listOf(
+            "trending songs worldwide",
+            "indie pop hits",
+            "hip hop hits",
+            "rock and alternative hits",
+        )).distinct()
+        val generation = recommendationGeneration.incrementAndGet()
+        recommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
+        exploreRecommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
+        recommendationWorker.submit {
+            try {
+                val played = MusicHistory.all().mapTo(HashSet()) { it.url }
+                val buckets = mutableListOf<List<MusicExtractor.SearchItem>>()
+                for (query in queries) {
+                    if (disposed || generation != recommendationGeneration.get()) return@submit
+                    val found = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
+                    buckets += found.filterNot { it.url in played }.distinctBy { it.url }.take(12)
+                }
+
+                // Round-robin search buckets and limit each uploader to two tracks.
+                val cursors = IntArray(buckets.size)
+                val artistCounts = HashMap<String, Int>()
+                val seen = HashSet<String>()
+                val suggestions = mutableListOf<MusicExtractor.SearchItem>()
+                while (suggestions.size < 8) {
+                    var addedThisRound = false
+                    for (bucketIndex in buckets.indices) {
+                        val bucket = buckets[bucketIndex]
+                        while (cursors[bucketIndex] < bucket.size) {
+                            val item = bucket[cursors[bucketIndex]++]
+                            val artist = item.uploader.trim().lowercase().ifBlank { "unknown" }
+                            if (!seen.add(item.url) || (artistCounts[artist] ?: 0) >= 2) continue
+                            artistCounts[artist] = (artistCounts[artist] ?: 0) + 1
+                            suggestions += item
+                            addedThisRound = true
+                            break
+                        }
+                        if (suggestions.size >= 8) break
+                    }
+                    if (!addedThisRound) break
+                }
+                Platform.runLater {
+                    if (disposed || generation != recommendationGeneration.get()) return@runLater
+                    recommendationTracks.children.setAll(
+                        if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
+                        else suggestions.map { recommendationCard(it, suggestions) },
+                    )
+                    exploreRecommendationTracks.children.setAll(
+                        if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
+                        else suggestions.map { recommendationCard(it, suggestions) },
+                    )
+                }
+            } catch (_: Throwable) {
+                Platform.runLater {
+                    if (!disposed && generation == recommendationGeneration.get()) {
+                        recommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
+                        exploreRecommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun recommendationSkeletonCard(): VBox {
+        val cover = Region().apply {
+            styleClass += "music-card-skeleton"
+            minWidth = 168.0
+            prefWidth = 168.0
+            maxWidth = 168.0
+            minHeight = 168.0
+            prefHeight = 168.0
+            maxHeight = 168.0
+        }
+        val title = Region().apply {
+            styleClass += "music-card-skeleton-line"
+            minWidth = 126.0
+            prefWidth = 126.0
+            minHeight = 10.0
+            maxHeight = 10.0
+        }
+        val artist = Region().apply {
+            styleClass += "music-card-skeleton-line"
+            minWidth = 88.0
+            prefWidth = 88.0
+            minHeight = 8.0
+            maxHeight = 8.0
+        }
+        return VBox(9.0, cover, title, artist).apply {
+            minWidth = 188.0
+            prefWidth = 188.0
+            maxWidth = 188.0
+            styleClass += "music-recommendation-card"
+        }
+    }
+
+    private fun recommendationCard(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>): VBox {
+        val coverImage = ImageView().apply {
+            fitWidth = 168.0
+            fitHeight = 168.0
+            isPreserveRatio = false
+            isSmooth = true
+            clip = Rectangle(168.0, 168.0).apply { arcWidth = 20.0; arcHeight = 20.0 }
+            Images.load(this, item.thumbnailUrl, 168.0, 168.0)
+        }
+        val cover = StackPane(coverImage).apply {
+            styleClass += "music-recommendation-cover"
+            minWidth = 168.0
+            prefWidth = 168.0
+            maxWidth = 168.0
+            minHeight = 168.0
+            prefHeight = 168.0
+            maxHeight = 168.0
+            clip = Rectangle(168.0, 168.0).apply { arcWidth = 24.0; arcHeight = 24.0 }
+        }
+        val playButton = button(null, Icons.PLAY, "music-card-play") { play(item, queueItems) }.apply {
+            tooltip("Play recommended track")
+            setMinSize(34.0, 34.0)
+            setPrefSize(34.0, 34.0)
+            setMaxSize(34.0, 34.0)
+            alignment = Pos.CENTER
+            padding = Insets(0.0)
+            graphic = icon(Icons.PLAY, 15.0)
+        }
+        val addQueueButton = button(null, Icons.ADD, "music-queue-add") { addToQueue(item) }.apply {
+            tooltip("Add to queue")
+            setMinSize(34.0, 34.0)
+            setPrefSize(34.0, 34.0)
+            setMaxSize(34.0, 34.0)
+            alignment = Pos.CENTER
+            padding = Insets(0.0)
+            graphic = icon(Icons.ADD, 16.0)
+        }
+        val coverActions = HBox(7.0, addQueueButton, playButton).apply {
+            alignment = Pos.CENTER_RIGHT
+            maxWidth = 75.0
+            maxHeight = 34.0
+        }
+        cover.children.add(coverActions)
+        StackPane.setAlignment(coverActions, Pos.BOTTOM_RIGHT)
+        val title = Label(item.title).apply {
+            styleClass += "music-card-title"
+            maxWidth = 168.0
+            isWrapText = true
+            maxHeight = 34.0
+        }
+        val artist = Label(item.uploader.ifBlank { "Unknown artist" }).apply {
+            styleClass += "music-card-artist"
+            maxWidth = 168.0
+            isWrapText = false
+        }
+        return VBox(8.0, cover, title, artist).apply {
+            minWidth = 188.0
+            prefWidth = 188.0
+            maxWidth = 188.0
+            styleClass += "music-recommendation-card"
+        }
+    }
+
+    private fun emptySearchState(): VBox = VBox(10.0,
+        icon(Icons.SEARCH, 30.0).apply { styleClass += "music-empty-icon" },
+        Label("No tracks found").apply { styleClass += "music-empty-title" },
+        Label("Try another song or artist.").apply { styleClass += "music-empty-copy" },
+    ).apply {
+        styleClass += "music-empty-state"
+        alignment = Pos.CENTER
+        padding = Insets(44.0, 24.0, 44.0, 24.0)
+    }
+
+    private fun resultRow(number: Int, item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null): HBox {
+        val index = Label(number.toString()).apply { styleClass += "music-track-number" }
+        val cover = ImageView().apply {
+            fitWidth = 48.0
+            fitHeight = 48.0
+            isPreserveRatio = false
+            isSmooth = true
+            Images.load(this, item.thumbnailUrl, 48.0, 48.0)
+        }
+        val title = Label(item.title).apply {
+            styleClass += "music-track-title"
+            isWrapText = false
+            maxWidth = Double.MAX_VALUE
+        }
+        val details = Label(item.uploader.ifBlank { "Unknown artist" }).apply {
+            styleClass += "music-track-artist"
+            isWrapText = false
+        }
+        val text = VBox(5.0, title, details).apply {
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(this, Priority.ALWAYS)
+        }
+        val length = Label(if (item.durationSeconds > 0) duration(item.durationSeconds) else "—")
+            .apply { styleClass += "music-track-duration" }
+        val like = button(if (MusicLibrary.contains(item.url)) "♥" else "♡", null, "music-like-button") { toggleLiked(item) }.apply {
+            tooltip(if (MusicLibrary.contains(item.url)) "Remove from library" else "Save to library")
+            setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        }
+        val addQueue = button(null, Icons.ADD, "music-queue-add") { addToQueue(item) }.apply {
+            tooltip("Add to queue")
+            setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+            alignment = Pos.CENTER; padding = Insets(0.0)
+        }
+        val play = button(null, Icons.PLAY, "music-row-play") { play(item, queueItems) }.apply {
+            tooltip("Play ${item.title}")
+            setMinSize(36.0, 36.0)
+            setPrefSize(36.0, 36.0)
+            setMaxSize(36.0, 36.0)
+            alignment = Pos.CENTER
+            padding = Insets(0.0)
+        }
+        return HBox(12.0, index, cover, text, length, like, addQueue, play).apply {
+            styleClass += "music-track-row"
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(8.0, 14.0, 8.0, 14.0)
+            minHeight = 68.0
+            maxWidth = Double.MAX_VALUE
+            cursor = Cursor.HAND
+            isFocusTraversable = true
+            setOnMouseClicked { event ->
+                if (event.button == MouseButton.PRIMARY) {
+                    var target = event.target as? Node
+                    var clickedActionButton = false
+                    while (target != null && target !== this) {
+                        if (target is Button) {
+                            clickedActionButton = true
+                            break
+                        }
+                        target = target.parent
+                    }
+                    if (!clickedActionButton) play(item, queueItems)
+                }
+            }
+            setOnKeyPressed { event ->
+                if (event.target === this && (event.code == KeyCode.ENTER || event.code == KeyCode.SPACE)) {
+                    play(item, queueItems)
+                    event.consume()
+                }
+            }
+        }
+    }
+
+    private fun play(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null) {
+        queueGeneration.incrementAndGet()
+        if (Vlc.factory == null) {
+            status.text = "The built-in VLC player is unavailable."
+            return
+        }
+        val generation = playGeneration.incrementAndGet()
+        if (queueItems != null) {
+            val nextQueue = queueItems.distinctBy { it.url }
+            if (queue.map { it.url } != nextQueue.map { it.url }) shuffleHistory.clear()
+            queue.clear()
+            queue.addAll(nextQueue)
+            queueIndex = queue.indexOfFirst { it.url == item.url }.takeIf { it >= 0 } ?: 0
+            if (queue.none { it.url == item.url }) queue.add(0, item)
+        } else {
+            queue.clear()
+            queue.add(item)
+            queueIndex = 0
+            shuffleHistory.clear()
+        }
+        currentItem = item
+        renderQueue()
+        durationMs = 0L
+        positionMs = 0L
+        progressTimer.stop()
+        playPause.isDisable = true
+        fullPlayPause.isDisable = true
+        previousButton.isDisable = true
+        nextButton.isDisable = true
+        setPlayerButtonLoading(false, false)
+        playerQuality.text = "Audio · preparing"
+        nowTitle.text = item.title
+        nowArtist.text = item.uploader
+        fullLikeButton?.text = if (MusicLibrary.contains(item.url)) "♥" else "♡"
+        Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
+        Images.load(fullArtwork, item.thumbnailUrl, 340.0, 340.0)
+        seek.value = 0.0
+        seek.isDisable = true
+        val previous = player
+        player = null
+        showPlayerLoading("Preparing ${item.title}…")
+        playbackWorker.submit {
+            try {
+                if (disposed || generation != playGeneration.get()) return@submit
+                previous?.let { old ->
+                    runCatching { old.stop() }
+                    runCatching { old.release() }
+                }
+                System.err.println("I/music-playback: resolving audio for '${item.title}'")
+                val media = MusicExtractor.resolveAudio(item.url)
+                System.err.println("I/music-playback: audio resolved for '${item.title}' (${media.averageBitrateKbps} kbps)")
+                if (disposed || generation != playGeneration.get()) return@submit
+                val directUrl = media.url
+                Platform.runLater {
+                    if (disposed || generation != playGeneration.get()) return@runLater
+                    val next = VlcEngine(video, engineEventsFor(generation))
+                    player = next
+                    runCatching { next.setVolume(volumePercent) }
+                    val options = buildList {
+                        add(":network-caching=1000")
+                        media.proxyAddress?.let { add(":http-proxy=$it") }
+                    }
+                    if (next.open(directUrl, options, null, media.headers)) {
+                        runCatching { next.setVolume(volumePercent) }
+                        MusicHistory.record(item)
+                        renderHistory()
+                        renderRecent()
+                        playPause.isDisable = false
+                        fullPlayPause.isDisable = false
+                        previousButton.isDisable = false
+                        nextButton.isDisable = false
+                        progressTimer.playFromStart()
+                        seek.isDisable = false
+                        playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
+                        showPlayerLoading("Buffering audio · ${media.averageBitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
+                        prefetchUpcomingTracks()
+                    } else {
+                        System.err.println("E/music-playback: VLC rejected the resolved audio stream for '${item.title}'")
+                        next.release()
+                        player = null
+                        hidePlayerLoading("VLC could not start this audio stream.")
+                    }
+                }
+            } catch (error: Throwable) {
+                System.err.println("E/music-playback: failed '${item.title}': ${error.javaClass.name}: ${error.message}")
+                error.printStackTrace(System.err)
+                Platform.runLater {
+                    if (!disposed && generation == playGeneration.get()) {
+                        val detail = error.message ?: error.javaClass.simpleName
+                        val blockedByYoutube = detail.contains("blocked", true) ||
+                            detail.contains("not a bot", true) ||
+                            detail.contains("confirm you're not", true)
+                        val message = if (blockedByYoutube) {
+                            "YouTube blocked this network's IP. Add an HTTP proxy in Settings → Network & DNS → YouTube proxy, or connect a VPN, then retry."
+                        } else "Playback failed: $detail"
+                        hidePlayerLoading(message)
+                        playPause.isDisable = true
+                        previousButton.isDisable = true
+                        nextButton.isDisable = true
+                    }
+                }
+            }
+        }
+    }
+
+    private fun togglePlayback() {
+        val active = player ?: return
+        if (active.isPlaying) active.pause() else active.play()
+    }
+
+    private fun previousTrack() {
+        if (shuffleEnabled && shuffleHistory.isNotEmpty()) {
+            val previousIndex = shuffleHistory.removeAt(shuffleHistory.lastIndex)
+            if (previousIndex in queue.indices) { playQueueIndex(previousIndex, remember = false); return }
+        }
+        if (queueIndex > 0) {
+            playQueueIndex(queueIndex - 1)
+            return
+        }
+        val active = player
+        if (active != null && active.isSeekable) {
+            runCatching { active.setTime(0L) }
+        } else {
+            currentItem?.let { play(it, queue.toList()) }
+        }
+    }
+
+    private fun nextTrack() {
+        advanceQueue()
+    }
+
+    private fun playQueueIndex(index: Int, remember: Boolean = true) {
+        val item = queue.getOrNull(index) ?: return
+        if (remember && shuffleEnabled && queueIndex in queue.indices && queueIndex != index) {
+            shuffleHistory.add(queueIndex)
+        }
+        play(item, queue.toList())
+    }
+
+    private fun advanceQueue() {
+        if (disposed) return
+        if (repeatMode == 2 && queueIndex in queue.indices) {
+            playQueueIndex(queueIndex)
+            return
+        }
+        if (shuffleEnabled && queue.size > 1) {
+            val candidates = queue.indices.filter { it != queueIndex }
+            if (candidates.isNotEmpty()) { playQueueIndex(candidates.random()); return }
+        }
+        if (queueIndex + 1 < queue.size) {
+            playQueueIndex(queueIndex + 1)
+            return
+        }
+        if (repeatMode == 1 && queue.isNotEmpty()) {
+            playQueueIndex(0)
+            return
+        }
+        loadNextRecommendations()
+    }
+
+    private fun toggleShuffle() {
+        shuffleEnabled = !shuffleEnabled
+        shuffleHistory.clear()
+        shuffleControl?.text = "⤨"
+        if (shuffleEnabled) shuffleControl?.styleClass?.add("music-mode-active")
+        else shuffleControl?.styleClass?.remove("music-mode-active")
+        fullShuffleButton?.text = if (shuffleEnabled) "Shuffle: On" else "Shuffle: Off"
+        Toasts.show(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
+    }
+
+    private fun cycleRepeat() {
+        repeatMode = (repeatMode + 1) % 3
+        val label = when (repeatMode) { 1 -> "Repeat all"; 2 -> "Repeat one"; else -> "Repeat off" }
+        repeatControl?.text = if (repeatMode == 2) "↻¹" else "↻"
+        if (repeatMode == 0) repeatControl?.styleClass?.remove("music-mode-active")
+        else repeatControl?.styleClass?.add("music-mode-active")
+        repeatControl?.tooltip(label)
+        fullRepeatButton?.text = "Repeat: " + when (repeatMode) { 1 -> "All"; 2 -> "One"; else -> "Off" }
+        Toasts.show(label)
+    }
+
+    private fun moveQueue(from: Int, to: Int) {
+        if (from !in queue.indices || to !in queue.indices) return
+        val moved = queue.removeAt(from)
+        queue.add(to, moved)
+        shuffleHistory.clear()
+        when {
+            queueIndex == from -> queueIndex = to
+            from < queueIndex && to >= queueIndex -> queueIndex--
+            from > queueIndex && to <= queueIndex -> queueIndex++
+        }
+        renderQueue()
+    }
+
+    private fun loadNextRecommendations() {
+        val item = currentItem ?: return
+        val generation = queueGeneration.incrementAndGet()
+        val alreadyQueued = queue.mapTo(HashSet()) { it.url }
+        showPlayerLoading("Finding your next track…")
+        recommendationWorker.submit {
+            try {
+                val alreadyPlayed = MusicHistory.all().mapTo(HashSet()) { it.url }
+                val artist = item.uploader.ifBlank { MusicHistory.topArtists(1).firstOrNull().orEmpty() }
+                val queries = buildList {
+                    add("songs like ${item.title} ${artist}".trim())
+                    if (artist.isNotBlank()) add("${artist} songs")
+                    MusicHistory.topArtists(3).filterNot { it.equals(artist, true) }.forEach { add("$it songs") }
+                    add("popular songs")
+                }.distinct()
+                val found = mutableListOf<MusicExtractor.SearchItem>()
+                for (query in queries) {
+                    if (disposed || generation != queueGeneration.get()) return@submit
+                    val matches = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
+                    found += matches.filterNot {
+                        it.url in alreadyQueued || it.url in alreadyPlayed || found.any { existing -> existing.url == it.url }
+                    }
+                    if (found.size >= 8) break
+                }
+                val nextTracks = found.take(8)
+                Platform.runLater {
+                    if (disposed || generation != queueGeneration.get()) return@runLater
+                    if (nextTracks.isEmpty()) {
+                        hidePlayerLoading("No more recommendations found. Try another search.")
+                        nextButton.isDisable = true
+                        return@runLater
+                    }
+                    queue.addAll(nextTracks)
+                    playQueueIndex(queueIndex + 1)
+                }
+            } catch (error: Throwable) {
+                Platform.runLater {
+                    if (!disposed && generation == queueGeneration.get()) {
+                        hidePlayerLoading("Couldn't load the next track: ${error.message ?: "connection issue"}")
+                        nextButton.isDisable = true
+                    }
+                }
+            }
+        }
+    }
+
+
+    /**
+     * Resolve several upcoming queue entries while the current track is playing.
+     * NewPipe returns short-lived direct media URLs, so keep this window small and
+     * refresh it as the queue advances instead of resolving only at the last moment.
+     */
+    private fun prefetchUpcomingTracks() {
+        if (disposed) return
+        val upcoming = queue.drop(queueIndex + 1).take(3).distinctBy { it.url }
+        upcoming.forEach { item ->
+            prefetchWorker.submit {
+                if (!disposed) {
+                    runCatching { MusicExtractor.resolveAudio(item.url) }
+                        .onFailure { error ->
+                            System.err.println("W/music-playback: prefetch failed for '${item.title}': ${error.message}")
+                        }
+                }
+            }
+        }
+    }
+
+    private fun addToQueue(item: MusicExtractor.SearchItem) {
+        if (queue.any { it.url == item.url }) {
+            Toasts.show("Already in your queue")
+            return
+        }
+        queueGeneration.incrementAndGet()
+        val insertAt = if (queueIndex >= 0) (queueIndex + 1).coerceAtMost(queue.size) else queue.size
+        queue.add(insertAt, item)
+        renderQueue()
+        prefetchUpcomingTracks()
+        Toasts.show("Added to queue · ${item.title}")
+    }
+
+    private fun removeFromQueue(index: Int) {
+        if (index !in queue.indices) return
+        queueGeneration.incrementAndGet()
+        queue.removeAt(index)
+        shuffleHistory.clear()
+        when {
+            index == queueIndex -> queueIndex = -1
+            index < queueIndex -> queueIndex--
+        }
+        renderQueue()
+    }
+
+    private fun clearQueue() {
+        queueGeneration.incrementAndGet()
+        val playing = currentItem?.takeIf { player != null }
+        queue.clear()
+        shuffleHistory.clear()
+        if (playing != null) {
+            queue += playing
+            queueIndex = 0
+        } else {
+            queueIndex = -1
+        }
+        renderQueue()
+        status.text = if (playing != null) "Queue cleared · current track kept" else "Queue cleared"
+    }
+
+    private fun renderQueue() {
+        queueTabButton.text = "Queue (${queue.size})"
+        dockQueueButton?.text = "Queue (${queue.size})"
+        if (queue.isEmpty()) {
+            queueTracks.children.setAll(musicEmpty("Your queue is empty", "Use the + button on any song to add it here."))
+            return
+        }
+        queueTracks.children.setAll(queue.mapIndexed { index, item ->
+            val cover = ImageView().apply {
+                fitWidth = 44.0; fitHeight = 44.0; isPreserveRatio = false; isSmooth = true
+                Images.load(this, item.thumbnailUrl, 44.0, 44.0)
+            }
+            val details = VBox(4.0,
+                Label(item.title).apply { styleClass += "music-track-title"; isWrapText = false },
+                Label(item.uploader.ifBlank { "Unknown artist" }).apply { styleClass += "music-track-artist" },
+                Label(if (index == queueIndex) "NOW PLAYING" else if (index > queueIndex) "UP NEXT" else "QUEUED").apply {
+                    styleClass += if (index == queueIndex) "music-queue-current" else "music-queue-meta"
+                },
+            ).apply { HBox.setHgrow(this, Priority.ALWAYS); maxWidth = Double.MAX_VALUE }
+            val playItem = button(null, Icons.PLAY, "music-row-play") { playQueueIndex(index) }.apply {
+                tooltip("Play this track"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+            }
+            val moveUp = button("↑", null, "music-queue-move") { moveQueue(index, index - 1) }.apply {
+                tooltip("Move up"); isDisable = index == 0; setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
+            }
+            val moveDown = button("↓", null, "music-queue-move") { moveQueue(index, index + 1) }.apply {
+                tooltip("Move down"); isDisable = index == queue.lastIndex; setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
+            }
+            val remove = button(null, Icons.CLOSE, "music-queue-remove") { removeFromQueue(index) }.apply {
+                tooltip("Remove from queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+            }
+            HBox(10.0, cover, details, moveUp, moveDown, playItem, remove).apply {
+                styleClass += "music-queue-row"; alignment = Pos.CENTER_LEFT
+                padding = Insets(9.0, 13.0, 9.0, 13.0); maxWidth = Double.MAX_VALUE
+            }
+        })
+    }
+
+    private fun seekToSlider(source: Slider = seek) {
+        val active = player ?: return
+        if (durationMs <= 0L || !active.isSeekable) return
+        runCatching { active.setTime((durationMs * source.value / 1000.0).toLong()) }
+    }
+
+    private fun updateProgress() {
+        val active = player ?: return
+        runCatching {
+            val value = active.time()
+            if (value >= 0L) {
+                positionMs = value
+                Platform.runLater { if (!disposed) renderProgress() }
+            }
+        }
+    }
+
+    private fun renderProgress() {
+        val progress = if (durationMs > 0L) (positionMs.toDouble() / durationMs * 1000.0).coerceIn(0.0, 1000.0) else 0.0
+        if (!seek.isValueChanging) seek.value = progress
+        if (!fullSeek.isValueChanging) fullSeek.value = progress
+        fullSeek.isDisable = durationMs <= 0L || player?.isSeekable != true
+        elapsed.text = duration(positionMs / 1000L)
+        remaining.text = if (durationMs > 0L) "−" + duration((durationMs - positionMs).coerceAtLeast(0L) / 1000L) else "0:00"
+        fullElapsed.text = elapsed.text
+        fullRemaining.text = remaining.text
+        seek.isDisable = durationMs <= 0L || player?.isSeekable != true
+    }
+
+    private fun showLoading(message: String) {
+        status.text = message
+        statusLine.isManaged = true
+        statusLine.isVisible = true
+        loadingIndicator.isManaged = true
+        loadingIndicator.isVisible = true
+    }
+
+    private fun hideLoading(message: String = " ") {
+        loadingIndicator.isVisible = false
+        loadingIndicator.isManaged = false
+        status.text = message
+        val keepMessage = message.isNotBlank() && message != " "
+        statusLine.isVisible = keepMessage
+        statusLine.isManaged = keepMessage
+    }
+
+    private fun playerButtonGraphic(iconName: String): StackPane {
+        return StackPane(icon(iconName, 19.0)).apply {
+            alignment = Pos.CENTER
+            setMinSize(24.0, 24.0)
+            setPrefSize(24.0, 24.0)
+            setMaxSize(24.0, 24.0)
+        }
+    }
+
+    private fun setPlayerButtonLoading(loading: Boolean, playing: Boolean = player?.isPlaying == true) {
+        if (loading) {
+            playerLoading.isManaged = true
+            playerLoading.isVisible = true
+            playPause.graphic = StackPane(playerLoading).apply {
+                alignment = Pos.CENTER
+                setMinSize(24.0, 24.0)
+                setPrefSize(24.0, 24.0)
+                setMaxSize(24.0, 24.0)
+            }
+        } else {
+            playerLoading.isVisible = false
+            playerLoading.isManaged = false
+            playPause.graphic = playerButtonGraphic(if (playing) Icons.PAUSE else Icons.PLAY)
+        }
+    }
+
+    private fun showPlayerLoading(message: String) {
+        playerStatus.text = message
+        playerStatusLine.isManaged = true; playerStatusLine.isVisible = true
+        setPlayerButtonLoading(true)
+    }
+
+    private fun hidePlayerLoading(message: String = "") {
+        setPlayerButtonLoading(false)
+        playerStatus.text = message
+        val keep = message.isNotBlank()
+        playerStatusLine.isVisible = keep; playerStatusLine.isManaged = keep
+    }
+
+    private fun updateStatus(value: String) {
+        // VLC emits buffering updates during normal playback too. Keep those in the
+        // status line; the play/pause control should only spin while resolving or
+        // starting a track, not throughout ordinary playback.
+        Platform.runLater {
+            if (!disposed) {
+                playerStatus.text = value
+                playerStatusLine.isManaged = true
+                playerStatusLine.isVisible = true
+            }
+        }
+    }
+
+    private fun updatePlaybackState(value: String, playing: Boolean) {
+        Platform.runLater {
+            if (!disposed) {
+                hidePlayerLoading(if (value == "Playing" || value == "Paused") "" else value)
+                setPlayerButtonLoading(false, playing)
+                fullPlayPause.graphic = playerButtonGraphic(if (playing) Icons.PAUSE else Icons.PLAY)
+                fullPlayPause.isDisable = false
+                if (playing) visualizerTimeline.play()
+                else {
+                    visualizerTimeline.stop()
+                    visualizerBars.forEach { it.scaleY = 0.22 }
+                }
+            }
+        }
+    }
+
+    private fun duration(seconds: Long): String {
+        if (seconds <= 0) return "0:00"
+        val hours = seconds / 3600
+        val minutes = (seconds % 3600) / 60
+        val remainder = seconds % 60
+        return if (hours > 0) "$hours:${minutes.toString().padStart(2, '0')}:${remainder.toString().padStart(2, '0')}"
+        else "$minutes:${remainder.toString().padStart(2, '0')}"
+    }
+
+    override fun dispose() {
+        if (disposed) return
+        disposed = true
+        progressTimer.stop()
+        visualizerTimeline.stop()
+        ambientTimeline?.stop()
+        searchGeneration.incrementAndGet()
+        playGeneration.incrementAndGet()
+        KeepAwake.off()
+        val previous = player
+        player = null
+        searchWorker.shutdownNow()
+        playbackWorker.shutdownNow()
+        recommendationGeneration.incrementAndGet()
+        queueGeneration.incrementAndGet()
+        recommendationWorker.shutdownNow()
+        prefetchWorker.shutdownNow()
+        if (previous != null) Thread({
+            runCatching { previous.stop() }
+            runCatching { previous.release() }
+        }, "music-player-release").apply { isDaemon = true }.start()
+    }
+}

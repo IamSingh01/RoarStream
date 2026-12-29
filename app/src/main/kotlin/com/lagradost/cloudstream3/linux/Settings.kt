@@ -87,6 +87,11 @@ object Settings {
         get() = string("preferred_quality", "1080").toInt()
         set(v) = put("preferred_quality", v)
 
+    /** Optional HTTP proxy for YouTube music when the current public IP is blocked. Blank = direct connection. */
+    var youtubeProxy: String
+        get() = string("youtube_proxy", "").trim()
+        set(v) = put("youtube_proxy", v.trim())
+
     var dns: DnsProvider
         get() = runCatching { DnsProvider.valueOf(string("dns", "SYSTEM")) }.getOrDefault(DnsProvider.SYSTEM)
         set(v) = put("dns", v.name)
@@ -156,7 +161,7 @@ object Settings {
 
     /** Built-in player zoom mode, a [com.lagradost.cloudstream3.linux.ui.Zoom] name. */
     /**
-     * Which player plays a source: "IINA" (external macOS app), "AUTO" (mpv, VLC when mpv isn't there), or "VLC".
+     * Which player plays a source: "IINA" (external macOS app), "AUTO" (built-in VLC), or "VLC".
      */
     var playerEngine: String
         get() = string("player_engine", "VLC")

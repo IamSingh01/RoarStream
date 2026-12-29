@@ -1,76 +1,94 @@
 # Google Drive backup: setting up Google sign-in
 
-Stream Goat backs up to the user's own Google Drive, in a **Stream Goat backups** folder (scope
-`https://www.googleapis.com/auth/drive.file`): the app sees only the files it made itself, never the rest of the
-Drive. (Drive's hidden app folder, `drive.appdata`, can't be used: Google's code sign-in refuses it with
-*"Invalid device flow scope"*.) Sign-in uses Google's code sign-in for TVs and other devices: the app shows a code, the user enters it
-at google.com/device on a phone or computer. That works the same on phones, Android TV and Windows/Linux.
+RoarStream backs up to the user's own Google Drive, in a **RoarStream backups** folder using the
+`https://www.googleapis.com/auth/drive.file` scope. The app can access only the files it creates itself.
+Existing backup files and folders from earlier builds are discovered and migrated to the RoarStream names on the
+next successful sync; their contents are retained.
 
-For this, the project needs its own Google sign-in client. It's free and takes about ten minutes, once.
+Sign-in uses Google's device authorization flow: RoarStream shows a code, and the user enters it at
+<https://google.com/device>.
 
 ## 1. Google Cloud project
 
 1. Open <https://console.cloud.google.com/> and sign in with the Google account that will own the project.
-2. Top bar → project picker → **New project** → name it `Stream Goat` → **Create**, and select it.
-3. **APIs & Services → Library** → search **Google Drive API** → **Enable**.
+2. Create a Google Cloud project named **RoarStream**.
+3. Open **APIs & Services → Library**, find **Google Drive API**, and enable it.
 
-## 2. Consent screen (what users see when they sign in)
+## 2. OAuth consent screen
 
-1. **Google Auth Platform** (in older menus: *APIs & Services → OAuth consent screen*) → **Get started**.
-2. App name `Stream Goat`, your email as support email → **Next**.
-3. Audience: **External** → **Next**. Contact email: yours → **Next** → agree → **Create**.
-4. **Data Access → Add or remove scopes** → filter for `drive.file` → tick
-   `.../auth/drive.file` ("See, edit, create, and delete only the specific Google Drive files you use with this
-   app") → **Update** → **Save**. It's a *non-sensitive* scope, so no review by Google is needed. (If
-   `drive.appdata` is ticked from an earlier version of this guide, it can be removed.)
-5. **Audience → Publish app → Confirm** (status *In production*). In *Testing* only the test users you list can
-   sign in, and their sign-in expires after 7 days.
+1. Open **Google Auth Platform** (or **APIs & Services → OAuth consent screen**) and start setup.
+2. Set the app name to **RoarStream** and provide a support email.
+3. Choose the audience that matches your distribution, then provide a contact email.
+4. Under **Data Access**, add `.../auth/drive.file`. This scope lets the app manage only files it creates.
+5. Publish the app when ready for general use. While in testing mode, only listed test users can sign in.
 
-Don't upload a logo: a logo makes Google ask for a brand review first.
+## 3. OAuth client
 
-## 3. The client
+1. Open **Clients → Create client**.
+2. Choose **TVs and Limited Input devices** and name the client **RoarStream**.
+3. Copy the Client ID and Client secret.
 
-1. **Clients** (older: *Credentials*) → **Create client** (*Create credentials → OAuth client ID*).
-2. Application type: **TVs and Limited Input devices**. Name: `Stream Goat` → **Create**.
-3. Copy the **Client ID** and the **Client secret**.
+The installed app needs these values to complete Google device sign-in. Keep them in GitHub Actions secrets rather than committing them to source.
 
-For an app that is installed on people's devices, Google doesn't treat this client secret as a secret: it is built
-into the app. Still, keep it in GitHub secrets rather than in the code.
+## 4. GitHub Actions secrets
 
-## 3b. The web version's client
+In the repository, open **Settings → Secrets and variables → Actions** and add:
 
-The web version (https://sherazi5110.github.io/stream-goat/app/) signs in inside the browser, which needs a second
-client in the **same project**: Drive lets a project see only the files that project made, so the web version and the
-apps share the backups (the web version can bring the apps' Stremio add-ons over) only within one project.
-
-1. **Clients → Create client**. Application type: **Web application**. Name: `Stream Goat web`.
-2. **Authorized JavaScript origins → Add URI**: `https://sherazi5110.github.io` (to try a preview from a
-   branch, also `https://raw.githack.com`). No redirect URIs. **Create**.
-3. Copy its **Client ID** (a web client needs no secret) into the GitHub secret `GOOGLE_WEB_CLIENT_ID`.
-
-In a browser, Google's access lasts an hour; after that the web version asks to *Connect again* (one tap). Its
-own backups in the browser (IndexedDB, every 5 minutes) don't need an account.
-
-## 4. GitHub secrets
-
-Repository → **Settings → Secrets and variables → Actions → New repository secret**, twice:
-
-| Name | Value |
+| Secret | Value |
 | --- | --- |
-| `GOOGLE_CLIENT_ID` | the Client ID (ends in `.apps.googleusercontent.com`) |
-| `GOOGLE_CLIENT_SECRET` | the Client secret |
-| `GOOGLE_WEB_CLIENT_ID` | the web client's Client ID (step 3b), for the web version |
+| `GOOGLE_CLIENT_ID` | OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | OAuth client secret |
 
-The next build (test build or release) has Google Drive backup. Builds without the secrets show *"Google sign-in
-isn't set up in this build"*.
+The next build includes Google Drive backup. Builds without these secrets show that Google sign-in is not configured.
 
-For a local build, set the same two environment variables before running Gradle. The Windows/Linux app also reads
-`STREAMGOAT_GOOGLE_CLIENT_ID` / `STREAMGOAT_GOOGLE_CLIENT_SECRET` at runtime.
+For local builds, set the same environment variables before running Gradle.
 
-## What users see
+## 5. What users see
 
-Settings → *Updates and backup* (Android) or *Storage* (Windows/Linux) → **Google Drive backup → Sign in with
-Google**: a code and a QR code for google.com/device. Devices on the same account use one shared backup file; pressing **Back up now** merges this device's changes with the shared backup and uploads it. **Restore** lets you choose a backup from the account. Signing in does not upload anything by itself, and nothing is uploaded automatically in the background. Older per-device backups can be selected or deleted from the restore list.
+Open **Settings → Storage → Google Drive backup → Sign in with Google**. Enter the displayed code at
+<https://google.com/device>. Sign-in alone does not upload anything. Use **Back up now** to sync portable app
+settings, profiles, extension configuration, repositories, source order, library and other supported content.
 
-Users can delete the backups like any other file (the *Stream Goat backups* folder in My Drive), and remove Stream
-Goat's access in their Google account → *Security → Third-party apps*.
+Use **Restore** to select a backup from Drive. Restore replaces portable settings and content on this installation;
+credentials, caches and device-specific runtime state remain local. Missing repository extensions are downloaded
+again. Sideloaded extension binaries are not embedded in the backup.
+
+To migrate existing backups, sign in with the same Google account and choose **Back up now**. Existing legacy
+backup files are imported into the shared RoarStream backup, and the old files are moved to Drive trash rather than
+being permanently deleted.
+
+
+## Privacy and network destinations
+
+RoarStream does not need a developer account to use Google Drive backup. OAuth sign-in, token refresh/revocation,
+and Drive file operations are sent to Google endpoints. Backup contents are stored in the signed-in user's Drive.
+The app requests the `drive.file` scope and works with its own backup files, not the user's general Drive contents.
+
+New backup uploads contain only the backup filename, parent folder reference, and backup document. They do not
+publish a computer hostname, stable device identifier, or app version as Drive appProperties. Older backup files
+may still contain those legacy metadata fields; they are read only to identify/migrate older per-device backups.
+
+RoarStream's local diagnostic log stays on the computer unless the user deliberately shares it. Provider and
+extension requests go to the URLs configured by the user or supplied by the selected extension; playback requests
+go to the selected media host. Those services can see the network requests needed to provide their content.
+Google, extension repositories, subtitle services, YouTube/NewPipe, and media hosts are third parties, not RoarStream
+developer servers.
+
+The app's Google OAuth client ID identifies the OAuth application to Google. Google may provide the OAuth project
+owner with aggregate or security-related OAuth usage information under Google's developer-console policies. This
+is separate from RoarStream uploading the user's backup or account details to that owner.
+
+
+## macOS credential protection
+
+On macOS, Google OAuth access and refresh tokens are stored in the user's **macOS Keychain** under the
+`com.aman.roarstream.google-drive` service. Tokens are not written to RoarStream's SharedPreferences after
+migration. The access-token expiry timestamp and the account display email remain in local app preferences;
+neither is a credential.
+
+When upgrading from a build that stored tokens in app preferences, RoarStream migrates each token to Keychain
+and removes its old preference only after Keychain confirms the write. Signing out deletes the Keychain items and
+revokes the refresh token with Google. If Keychain is unavailable or the write fails, the app reports the error
+rather than silently storing the token in plaintext preferences.
+
+Non-macOS development/test runs use the existing preferences backend; the distributed app is the macOS build.

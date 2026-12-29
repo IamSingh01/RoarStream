@@ -154,17 +154,14 @@ object PluginManager {
         // Load the saved Home extension first when its plugin ID is known. If an older
         // profile has no plugin ID, the remaining extensions are loaded concurrently and
         // Home selects the saved provider as soon as it registers.
-        val wantedProvider = Settings.lastHomeProvider
-        val wantedFeedProviders = if (wantedProvider == "__feed__" && Catalogs.multiFeed) {
-            Catalogs.feed.map { it.lowercase() }.toSet()
-        } else emptySet()
+        // The removed combined-feed preference is treated as no preferred provider.
+        val wantedProvider = Settings.lastHomeProvider?.takeUnless { it == "__feed__" }
+
         val selected = all.firstOrNull {
             it.internalName.equals(Settings.lastHomePlugin, ignoreCase = true)
         }
         val preferredProviderNames = buildSet {
-            wantedProvider?.takeIf { it.isNotBlank() && it != "__feed__" }
-                ?.let { add(it.lowercase()) }
-            addAll(wantedFeedProviders)
+            wantedProvider?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) }
         }
         val pending = all.filterNot { it === selected || it.internalName == selected?.internalName }
             .sortedBy { data ->
@@ -177,16 +174,12 @@ object PluginManager {
             if (wantedProvider.isNullOrBlank()) return false
             val available = Engine.allProviders().filter { it.hasMainPage }
                 .map { it.name.lowercase() }.toSet()
-            return if (wantedFeedProviders.isNotEmpty()) {
-                wantedFeedProviders.all { it in available }
-            } else {
-                wantedProvider.lowercase() in available
-            }
+            return wantedProvider.lowercase() in available
         }
 
         fun ownsHome(plugin: LoadedPlugin?): Boolean =
             savedHomeIsAvailable() || plugin?.providers?.any { api ->
-                api.hasMainPage && wantedFeedProviders.isEmpty() &&
+                api.hasMainPage &&
                     (wantedProvider.isNullOrBlank() || api.name.equals(wantedProvider, ignoreCase = true))
             } == true
 

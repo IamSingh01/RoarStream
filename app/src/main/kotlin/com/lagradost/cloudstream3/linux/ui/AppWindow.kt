@@ -103,6 +103,7 @@ class DesktopApp : Application() {
 enum class Tab(val label: String, val icon: String, val forKids: Boolean = true) {
     HOME("Home", Icons.HOME),
     LIVE("Live TV", Icons.TV),
+    MUSIC("Music", Icons.SPARK),
     WHATS_NEW("What's New", Icons.SPARK),
     SEARCH("Search", Icons.SEARCH),
     LIBRARY("My list", Icons.LIBRARY),
@@ -486,6 +487,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         when (tab) {
             Tab.HOME -> HomePage()
             Tab.LIVE -> LiveTvPage()
+            Tab.MUSIC -> MusicPage()
             Tab.WHATS_NEW -> WhatsNewPage()
             Tab.SEARCH -> SearchPage()
             Tab.LIBRARY -> LibraryPage()
@@ -703,7 +705,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         savePageFocus(backStack.lastOrNull() ?: pages[currentTab])
         // Playback hides the page but must not lose its scroll position when the
         // player closes, even if watch-progress callbacks refresh the page meanwhile.
-        playerScrollPositions = captureScrollPositions()
+        playerScrollPositions = captureScrollPositions(scene.focusOwner)
         layout.isVisible = false
         overlay.isVisible = false
         wallpaper.isVisible = false

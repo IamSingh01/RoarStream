@@ -14,6 +14,7 @@ import com.lagradost.cloudstream3.linux.statusName
 import javafx.animation.Animation
 import javafx.animation.Interpolator
 import javafx.animation.RotateTransition
+import javafx.animation.PauseTransition
 import javafx.geometry.Pos
 import javafx.geometry.Insets
 import javafx.scene.Node
@@ -98,6 +99,22 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val webpageRowCache = mutableMapOf<String, Pair<String, Node>>()
     private lateinit var addWebpageButton: Button
     private val filterField = TextField().apply { promptText = "Filter extensions" }
+    // Filtering rebuilds the visible catalogue; coalesce rapid keystrokes instead of doing that work per character.
+    private val filterDebounce = PauseTransition(Duration.millis(120.0)).apply {
+        setOnFinished { applyFilter(resetPage = false) }
+    }
+    // Provider loads can emit many version changes in quick succession. Coalesce UI work.
+    private var providerRefreshPending = false
+    private val providerRefreshDebounce = PauseTransition(Duration.millis(140.0)).apply {
+        setOnFinished {
+            if (isVisible && scene != null) {
+                providerRefreshPending = false
+                applyFilter(resetPage = false, preserveScroll = true)
+            } else {
+                providerRefreshPending = true
+            }
+        }
+    }
     private val language = ComboBox<String>().apply { items.setAll("All languages"); selectionModel.select(0) }
     private val repoFilter = ComboBox<String>().apply { items.setAll("All repositories"); selectionModel.select(0) }
     private val view = ChipGroup { selected ->
@@ -119,8 +136,11 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val pageSize = 30
     private var currentPage = 0
     private var showAllExtensions = false
-    // Reuse card nodes across provider-state updates instead of rebuilding dozens of controls.
-    private val cardCache = mutableMapOf<String, VBox>()
+    // Reuse recent card nodes across provider-state updates, but bound retained JavaFX
+    // controls so browsing many pages/filters cannot grow this cache for the whole session.
+    private val cardCache = object : LinkedHashMap<String, VBox>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, VBox>) = size > 180
+    }
     // Keep the diagnostic summary from stealing width from the action buttons.
     // The full report remains available in the diagnostics window; this is a one-line header summary.
     private val stats = label("", "muted").apply {
@@ -152,6 +172,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         if (resettingFilters) return
         resettingFilters = true
         try {
+            filterDebounce.stop()
             filterField.clear()
             language.value = "All languages"
             language.selectionModel.select("All languages")
@@ -203,7 +224,8 @@ class ExtensionsPage : StackPane(), Refreshable {
         view.select(1, notify = false)
         types.setItems(TYPE_FILTERS.map { it.first })
         // Keep the current scroll position while filtering as the user types.
-        filterField.textProperty().addListener { _, _, _ -> applyFilter(resetPage = false) }
+        filterField.textProperty().addListener { _, _, _ -> filterDebounce.playFromStart() }
+        filterField.setOnAction { filterDebounce.stop(); applyFilter(resetPage = false) }
         language.valueProperty().addListener { _, _, _ -> applyFilter(resetPage = false) }
         repoFilter.valueProperty().addListener { _, old, selected ->
             if (!changingRepoFilter && old != selected) resetFiltersForRepositoryChange()
@@ -269,38 +291,51 @@ class ExtensionsPage : StackPane(), Refreshable {
             var lastInstalledState: List<Triple<String, Int, String>>? = null
             var lastProviderState: Map<String, Pair<List<String>, Boolean>> = emptyMap()
             PluginManager.version.collect {
-                val installedNow = PluginManager.installed()
-                val installedState = installedNow
-                    .map { Triple(it.internalName, it.version, it.filePath) }
-                    .sortedBy { it.first }
-                val providerState = installedNow.associate { data ->
-                    val plugin = PluginManager.loaded.values.firstOrNull {
-                        it.data.internalName.equals(data.internalName, ignoreCase = true)
+                // Parsing preferences and comparing provider registries can be expensive.
+                // Keep it off JavaFX's application thread so native macOS input stays responsive.
+                val snapshot = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val installedNow = PluginManager.installed()
+                    val installedState = installedNow
+                        .map { Triple(it.internalName, it.version, it.filePath) }
+                        .sortedBy { it.first }
+                    val loadedByName = PluginManager.loaded.values.associateBy {
+                        it.data.internalName.lowercase()
                     }
-                    data.internalName to (
-                        plugin?.providers?.map { it.name }?.sorted().orEmpty() to
-                            PluginManager.failures.containsKey(data.internalName)
-                    )
+                    val providerState = installedNow.associate { data ->
+                        val plugin = loadedByName[data.internalName.lowercase()]
+                        data.internalName to (
+                            plugin?.providers?.map { it.name }?.sorted().orEmpty() to
+                                PluginManager.failures.containsKey(data.internalName)
+                        )
+                    }
+                    Triple(installedNow, installedState, providerState)
                 }
+                val installedNow = snapshot.first
+                val installedState = snapshot.second
+                val providerState = snapshot.third
                 val installedChanged = lastInstalledState != null && lastInstalledState != installedState
                 val changedProviders = (lastProviderState.keys + providerState.keys).filter { key ->
                     lastProviderState[key] != providerState[key]
                 }
-                // Invalidate only extensions whose provider/load state changed. Unchanged cards
-                // (and their in-flight icon downloads) remain alive while the list is reconciled.
+                // Cache invalidation is cheap; rebuilding JavaFX cards is not. Do not render
+                // a hidden Extensions page, and batch rapid provider registrations into one pass.
                 changedProviders.forEach(::invalidateCards)
                 if (installedChanged || changedProviders.isNotEmpty()) {
-                    applyFilter(resetPage = false, preserveScroll = true)
+                    if (isVisible && scene != null) {
+                        providerRefreshDebounce.playFromStart()
+                    } else {
+                        providerRefreshPending = true
+                    }
                 }
                 lastInstalledState = installedState
                 lastProviderState = providerState
 
-                val installedCount = installedNow.size
-                loadedProviderCount = withContext(kotlinx.coroutines.Dispatchers.Default) { Engine.allProviders().size }
-                val loadedCount = loadedProviderCount
+                val loadedCount = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    Engine.allProviders().size
+                }
                 val failures = PluginManager.failures.size
                 if (!loadingRepos) {
-                    stats.text = "${available.size} available · ${installedCount} installed · ${loadedCount} providers loaded" +
+                    stats.text = "${available.size} available · ${installedNow.size} installed · ${loadedCount} providers loaded" +
                         (failures.takeIf { it > 0 }?.let { " · ${it} failed" } ?: "")
                 }
             }
@@ -319,9 +354,15 @@ class ExtensionsPage : StackPane(), Refreshable {
                         val updated = WebExtensions.updateDetails(site.url, nameField.text, taglineField.text)
                         if (updated != null) webpageStatus.text = "Updated source label: ${updated.dropdownName}"
                     }
-                    // Save on every edit so provider names and all source dropdowns update live.
-                    nameField.textProperty().addListener { _, _, _ -> persistDetails() }
-                    taglineField.textProperty().addListener { _, _, _ -> persistDetails() }
+                    // Coalesce typing bursts: rebuilding provider/source menus on every character
+                    // caused avoidable work while the user was editing a custom site label.
+                    val detailsSave = PauseTransition(Duration.millis(250.0)).apply {
+                        setOnFinished { persistDetails() }
+                    }
+                    nameField.textProperty().addListener { _, _, _ -> detailsSave.playFromStart() }
+                    taglineField.textProperty().addListener { _, _, _ -> detailsSave.playFromStart() }
+                    nameField.setOnAction { detailsSave.stop(); persistDetails() }
+                    taglineField.setOnAction { detailsSave.stop(); persistDetails() }
                     hbox(8.0,
                         label("WEB", "chip"),
                         vbox(4.0, hbox(6.0, nameField, taglineField), label(site.url, "muted")),
@@ -383,6 +424,10 @@ class ExtensionsPage : StackPane(), Refreshable {
     // add/remove actions already trigger forced refreshes; doing another forced refresh
     // on every tab return clears the card cache and makes the whole page flicker.
     override fun onShow() {
+        if (providerRefreshPending) {
+            providerRefreshPending = false
+            applyFilter(resetPage = false, preserveScroll = true)
+        }
         if (!repositoriesLoaded && !loadingRepos) refresh(force = false)
     }
 
@@ -528,11 +573,17 @@ class ExtensionsPage : StackPane(), Refreshable {
      * Preserve the user's pixel offset and restore it after JavaFX has laid out the new cards.
      */
     private fun restoreScrollAfterGridUpdate(previousValue: Double, generation: Long) {
+        // Let JavaFX complete its normal pulse after the card list changes. Forcing
+        // applyCss()/layout() here performs a synchronous full layout in the middle of
+        // pagination and install/uninstall updates, which is visible as a flash on macOS.
+        // The ScrollPane already preserves its viewport in the common case; only restore
+        // the previous value if the content-height change moved it.
         javafx.application.Platform.runLater {
             if (generation != scrollRestoreGeneration || !::scroll.isInitialized) return@runLater
-            // Preserve the ScrollPane's normalized position. Recomputing from an old
-            // pixel offset is unreliable when installing/uninstalling changes grid height.
-            scroll.vvalue = previousValue.coerceIn(scroll.vmin, scroll.vmax)
+            val target = previousValue.coerceIn(scroll.vmin, scroll.vmax)
+            if (kotlin.math.abs(scroll.vvalue - target) > 0.001) {
+                scroll.vvalue = target
+            }
         }
     }
 
@@ -617,51 +668,62 @@ class ExtensionsPage : StackPane(), Refreshable {
             (if (hiddenAdult > 0) " · $hiddenAdult adult (NSFW) hidden, see Settings → Profiles" else "")
     }
 
+    private fun navigateToPage(page: Int) {
+        val pageCount = (rows.size + pageSize - 1) / pageSize
+        val target = page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        if (target == currentPage) return
+        val previousValue = if (::scroll.isInitialized) scroll.vvalue else 0.0
+        val generation = ++scrollRestoreGeneration
+        currentPage = target
+        renderGrid()
+        renderPageControls()
+        restoreScrollAfterGridUpdate(previousValue, generation)
+    }
+
     private fun renderPageControls() {
         val controls = (grid.parent as? VBox)?.children?.lastOrNull() as? HBox ?: return
-        controls.children.clear()
-        if (rows.isEmpty()) return
+        val pageNodes = mutableListOf<Node>()
+        if (rows.isEmpty()) {
+            controls.children.setAll(pageNodes)
+            return
+        }
 
         val pageCount = (rows.size + pageSize - 1) / pageSize
-        controls.children += label(
+        pageNodes += label(
             if (showAllExtensions) "Showing all ${rows.size} extensions" else
                 "Page ${currentPage + 1} of $pageCount · ${rows.size} extensions",
             "muted", "small"
         )
         if (!showAllExtensions || view.selected != 0) {
-            controls.children += button("‹", null, "btn-ghost", "btn-small") {
-                if (currentPage > 0) {
-                    currentPage--
-                    renderGrid()
-                    renderPageControls()
-                }
+            pageNodes += button("‹", null, "btn-ghost", "btn-small") {
+                if (currentPage > 0) navigateToPage(currentPage - 1)
             }.apply { isDisable = currentPage == 0 }
             val first = (currentPage / 7) * 7
             val last = minOf(first + 7, pageCount)
             for (page in first until last) {
-                controls.children += button((page + 1).toString(), null,
+                pageNodes += button((page + 1).toString(), null,
                     if (page == currentPage) "btn-accent" else "btn-ghost", "btn-small") {
-                    currentPage = page
-                    renderGrid()
-                    renderPageControls()
+                    navigateToPage(page)
                 }
             }
-            controls.children += button("›", null, "btn-ghost", "btn-small") {
-                if (currentPage < pageCount - 1) {
-                    currentPage++
-                    renderGrid()
-                    renderPageControls()
-                }
+            pageNodes += button("›", null, "btn-ghost", "btn-small") {
+                if (currentPage < pageCount - 1) navigateToPage(currentPage + 1)
             }.apply { isDisable = currentPage >= pageCount - 1 }
         }
         if (view.selected == 0) {
-            controls.children += button(if (showAllExtensions) "Show 30" else "Show all", null, "btn-ghost", "btn-small") {
+            pageNodes += button(if (showAllExtensions) "Show 30" else "Show all", null, "btn-ghost", "btn-small") {
+                val previousValue = if (::scroll.isInitialized) scroll.vvalue else 0.0
+                val generation = ++scrollRestoreGeneration
                 showAllExtensions = !showAllExtensions
                 currentPage = 0
                 renderGrid()
                 renderPageControls()
+                restoreScrollAfterGridUpdate(previousValue, generation)
             }
         }
+        // Replace the controls in one list operation rather than clearing and adding
+        // each button separately, which causes a visible footer flicker.
+        controls.children.setAll(pageNodes)
     }
 
     /** Render one page of the catalogue; the All tab can optionally show every result. */
@@ -1354,10 +1416,9 @@ class StremioPane : VBox(18.0) {
             HBox.setHgrow(this, Priority.ALWAYS); minWidth = 0.0
         }
         val api = if (catalogs > 0) Engine.allProviders().firstOrNull { it is StremioApi && it.mainUrl == a.base } else null
-        val tune = api?.let { button(null, Icons.TUNE, "btn-ghost") { Nav.window.showOverlay(HomeManager(Engine.providers().filter { p -> p.hasMainPage }, it)) }.tooltip("Choose its catalogs for Home") }
         val remove = button(null, Icons.DELETE, "btn-ghost") { StremioAddons.remove(a.url); Toasts.show("${m.name} removed") }.tooltip("Remove")
         val toggle = Switch(a.enabled) { StremioAddons.setEnabled(a.url, it) }
-        return hbox(14.0, *listOfNotNull(logo, text, tune, remove, toggle).toTypedArray()).apply {
+        return hbox(14.0, *listOfNotNull(logo, text, remove, toggle).toTypedArray()).apply {
             styleClass += "card"
             if (!a.enabled) opacity = 0.6
         }

@@ -526,6 +526,35 @@ object Downloads {
     private fun text(url: String, headers: Map<String, String>): String =
         get(url, headers).use { r -> if (!r.isSuccessful) throw IOException("HTTP ${r.code} for playlist"); r.body.string() }
 
+    /**
+     * Probe a direct downloadable file's size without downloading it. Prefer HEAD; some hosts only
+     * support byte ranges, so fall back to a one-byte range request. Returns null when unavailable.
+     */
+    suspend fun fileSize(link: ExtractorLink): Long? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val headers = link.getAllHeaders()
+        fun size(response: okhttp3.Response): Long? {
+            response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()?.let { if (it > 0) return it }
+            response.header("Content-Length")?.toLongOrNull()?.let { if (it > 0) return it }
+            return null
+        }
+        runCatching {
+            val head = Request.Builder().url(link.url).apply {
+                headers.forEach { (k, v) -> header(k, v) }
+                if (headers.keys.none { it.equals("user-agent", true) }) header("User-Agent", USER_AGENT)
+                head()
+            }.build()
+            downloadClient.newCall(head).execute().use { response -> if (response.isSuccessful) size(response) else null }
+        }.getOrNull()?.let { return@withContext it } ?: runCatching {
+            val range = Request.Builder().url(link.url).apply {
+                headers.forEach { (k, v) -> header(k, v) }
+                if (headers.keys.none { it.equals("user-agent", true) }) header("User-Agent", USER_AGENT)
+                header("Range", "bytes=0-0")
+            }.build()
+            downloadClient.newCall(range).execute().use { response ->
+                if (response.isSuccessful || response.code == 206) size(response) else null
+            }
+        }.getOrNull()
+    }
     /** The qualities inside a stream source (its HLS master playlist's heights, best first); empty for a single file. */
     suspend fun qualities(link: ExtractorLink): List<Int> = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val hls = link.type == ExtractorLinkType.M3U8 || link.url.substringBefore('?').endsWith(".m3u8")

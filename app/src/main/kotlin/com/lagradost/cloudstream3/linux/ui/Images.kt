@@ -49,8 +49,31 @@ object Images {
     // Entries are reference-counted so a lock is removed only after its owner and all waiters
     // have left. This keeps single-flight behaviour without retaining every URL forever.
     private val downloadLocks = KeyedMutex()
-    private val memory = object : LinkedHashMap<String, Image>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Image>) = size > 240
+    // Bound decoded images by estimated pixel memory, not just entry count: one backdrop
+    // can occupy as much RAM as dozens of small posters.
+    private const val MAX_MEMORY_BYTES = 128L * 1024 * 1024
+    private val memory = LinkedHashMap<String, Image>(128, 0.75f, true)
+    private var memoryBytes = 0L
+
+    private fun rememberMemory(key: String, image: Image) {
+        synchronized(memory) {
+            memory.remove(key)?.let { memoryBytes -= estimatedBytes(it) }
+            val bytes = estimatedBytes(image)
+            if (bytes > MAX_MEMORY_BYTES) return
+            memory[key] = image
+            memoryBytes += bytes
+            val entries = memory.entries.iterator()
+            while (memoryBytes > MAX_MEMORY_BYTES && entries.hasNext()) {
+                val eldest = entries.next()
+                memoryBytes -= estimatedBytes(eldest.value)
+                entries.remove()
+            }
+        }
+    }
+
+    private fun estimatedBytes(image: Image): Long {
+        val pixels = image.width * image.height
+        return if (pixels.isFinite() && pixels > 0.0) (pixels * 4.0).toLong().coerceAtLeast(4L) else 4L
     }
     private val diskDir by lazy { File(Platform.context.getCacheDir(), "images").apply { mkdirs() } }
     // Keep poster downloads from growing the profile cache without bound. Pruning is
@@ -67,7 +90,7 @@ object Images {
             diskDir.listFiles()?.forEach { it.delete() }
             diskCacheChecked = true
         }
-        synchronized(memory) { memory.clear() }
+        synchronized(memory) { memory.clear(); memoryBytes = 0L }
     }
 
     /**
@@ -104,7 +127,7 @@ object Images {
                 val image = withContext(Dispatchers.IO) {
                     fetch(url, headers, w * scale, h * scale) { view.userData == key && !left(view) }
                 } ?: return@launch
-                synchronized(memory) { memory[key] = image }
+                rememberMemory(key, image)
                 if (view.userData == key) show(view, image, w, h)
             }
             view.properties[JOB] = job
@@ -168,7 +191,7 @@ object Images {
         val key = "fit:$url@${w.toInt()}x${h.toInt()}"
         synchronized(memory) { memory[key] }?.let { return it }
         val image = withContext(Dispatchers.IO) { fetch(url, null, w * scale, h * scale) { true } } ?: return null
-        synchronized(memory) { memory[key] = image }
+        rememberMemory(key, image)
         return image
     }
 
@@ -203,7 +226,7 @@ object Images {
         downloadLocks.withLock(decodedKey) {
             // Share the decoded JavaFX image too, not just the downloaded bytes.
             synchronized(memory) { memory[decodedKey] } ?: decodePermits.withPermit { decode(bytes, w, h) }?.also {
-                synchronized(memory) { memory[decodedKey] = it }
+                rememberMemory(decodedKey, it)
             }
         }
     } catch (e: CancellationException) {

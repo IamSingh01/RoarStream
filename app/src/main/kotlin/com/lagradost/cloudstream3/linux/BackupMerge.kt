@@ -14,43 +14,26 @@ import org.json.JSONObject
  *   playlists…) item by item, recognised by their name, address or id;
  * - when both sides changed the same item, the newer one (by its time stamp) wins, else this device's.
  *
- * Only content is synced; each device's own settings, sign-ins and caches ([deviceOnly]) stay on the device.
+ * App settings, profile settings, extension configuration and content are synced across devices. Only credentials,
+ * caches, crash reports and genuinely device-local runtime data ([deviceOnly]) stay on the device.
  * The same code is in the Android app (BackupMerge.kt there), so the shared file means the same on every app.
  */
 object BackupMerge {
     /**
-     * Stores that belong to one device: its settings (layout, player, buffer, DNS, theme…, also per profile), its
-     * sign-ins (Google Drive, WeTrakr), caches, torrents, crash reports. Never synced, never overwritten.
+     * Stores that must remain local: sign-in credentials, caches, crash reports, torrents and device-specific
+     * runtime measurements. App settings, profile settings, extension settings and source order are portable.
      */
     val deviceOnly = Regex(
-        "^(app_settings|linux_settings|cloud_backup|crash|torrents|measured_quality)$" +
-            "|^(profile_settings|wetrakr)(@.*)?$|^(WebView|androidx|com\\.google)|cache",
+        "^(cloud_backup|crash|torrents|measured_quality)$" +
+            "|^wetrakr(@.*)?$|^(WebView|androidx|com\\.google)|cache",
         RegexOption.IGNORE_CASE,
     )
 
-    /**
-     * Settings in a device's own stores that are still shared: your API keys and lists (MDBList) and each profile's
-     * look (theme colours and mode, not the wallpaper file or blur, which suit one device). Metadata (TMDB key and
-     * what it's used for) is a synced store of its own.
-     */
-    private val shared: List<Pair<Regex, Regex>> = listOf(
-        Regex("^(app_settings|linux_settings)$") to Regex("^(mdblist_key|mdblist_links)$"),
-        Regex("^profile_settings(@.*)?$") to Regex("^theme_(?!wallpaper|blur)"),
-    )
-
-    /** The keys of device store [name] that are synced, or null when none are. */
-    fun sharedKeys(name: String): Regex? = shared.firstOrNull { it.first.containsMatchIn(name) }?.second
-
-    /** The stores of a backup file that are synced (content, not this device's own: of those only the shared keys). */
+    /** The stores of a backup file that are synced (all portable stores, including complete settings stores). */
     fun content(stores: JSONObject): JSONObject {
         val out = JSONObject()
         for (name in stores.keys()) {
-            if (!deviceOnly.containsMatchIn(name)) { out.put(name, stores.get(name)); continue }
-            val keys = sharedKeys(name) ?: continue
-            val all = stores.optJSONObject(name) ?: continue
-            val part = JSONObject()
-            for (k in all.keys()) if (keys.containsMatchIn(k)) part.put(k, all.get(k))
-            if (part.length() > 0) out.put(name, part)
+            if (!deviceOnly.containsMatchIn(name)) out.put(name, stores.get(name))
         }
         return out
     }

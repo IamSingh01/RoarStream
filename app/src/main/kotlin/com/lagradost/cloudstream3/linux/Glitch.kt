@@ -100,7 +100,7 @@ object Glitch {
         val jvmCrash = crashLog(pid, started)
         val log = previousRunLog()
         return buildString {
-            appendLine(if (froze != null) "Stream Goat stopped responding and was closed" else "Stream Goat closed unexpectedly")
+            appendLine(if (froze != null) "RoarStream stopped responding and was closed" else "RoarStream closed unexpectedly")
             appendLine(header())
             appendLine("Started: ${Date(started)}")
             froze?.let { appendLine(); append(it) }
@@ -124,7 +124,7 @@ object Glitch {
     /** The previous run's last lines in the app's log file (between the last two start lines). */
     private fun previousRunLog(): String = runCatching {
         val lines = Logs.tail(1500)
-        val starts = lines.indices.filter { lines[it].startsWith("---- cloudstream-linux started") }
+        val starts = lines.indices.filter { lines[it].startsWith(Logs.START_MARKER) || lines[it].startsWith("---- cloudstream-linux started") }
         val from = starts.dropLast(1).lastOrNull() ?: return ""
         val to = starts.last()
         lines.subList(from, to).filter { it.isNotBlank() }.takeLast(30).joinToString("\n") { redact(it).take(300) }
@@ -133,12 +133,12 @@ object Glitch {
     /** This run's last warnings and errors. */
     fun logTail(lines: Int = 30): String = runCatching {
         val all = Logs.tail(800)
-        val start = all.indexOfLast { it.startsWith("---- cloudstream-linux started") }.coerceAtLeast(0)
+        val start = all.indexOfLast { it.startsWith(Logs.START_MARKER) || it.startsWith("---- cloudstream-linux started") }.coerceAtLeast(0)
         all.drop(start).filter { it.startsWith("W/") || it.startsWith("E/") || it.contains("Exception") || it.contains("Error") || it.trimStart().startsWith("at ") }
             .takeLast(lines).joinToString("\n") { redact(it).take(300) }
     }.getOrDefault("")
 
-    fun header(): String = "Stream Goat ${com.lagradost.cloudstream3.linux.ui.AppInfo.VERSION} on ${Os.name} " +
+    fun header(): String = "${com.lagradost.cloudstream3.linux.ui.AppInfo.NAME} ${com.lagradost.cloudstream3.linux.ui.AppInfo.VERSION} on ${Os.name} " +
         "${System.getProperty("os.version")} (${System.getProperty("os.arch")}), Java ${System.getProperty("java.version")}, " +
         "libVLC ${if (com.lagradost.cloudstream3.linux.ui.Vlc.isLoaded) runCatching { com.lagradost.cloudstream3.linux.ui.Vlc.version }.getOrNull() ?: "?" else "not started yet"}"
 
@@ -182,7 +182,7 @@ object Glitch {
             appendLine(what.ifBlank { "(describe what you saw and what you expected)" })
             appendLine()
             if (screenshotCopied) {
-                appendLine("**Screenshot**: it's copied: click here and paste (${if (Os.isMac) "⌘V" else "Ctrl+V"}), or drag in the file from Downloads → Stream Goat.")
+                appendLine("**Screenshot**: it's copied: click here and paste (${if (Os.isMac) "⌘V" else "Ctrl+V"}), or drag in the file from Downloads → RoarStream.")
                 appendLine()
             }
             appendLine("**Details from the app**")
@@ -191,12 +191,12 @@ object Glitch {
             appendLine("```")
         }
         fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
-        return "https://github.com/sherazi5110/stream-goat/issues/new?title=${enc(title)}&body=${enc(body)}"
+        return "https://github.com/IamSingh01/RoarStream/issues/new?title=${enc(title)}&body=${enc(body)}"
     }
 
-    /** Where glitch screenshots go: Downloads/Stream Goat. */
+    /** Where glitch screenshots go: Downloads/RoarStream. */
     fun screenshotFile(): File {
-        val folder = File(Os.downloadsDir(), "Stream Goat").apply { mkdirs() }
+        val folder = File(Os.downloadsDir(), "RoarStream").apply { mkdirs() }
         return File(folder, "glitch-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".png")
     }
 

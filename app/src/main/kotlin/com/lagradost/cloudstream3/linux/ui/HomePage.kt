@@ -13,6 +13,7 @@ import com.lagradost.cloudstream3.linux.PluginData
 import com.lagradost.cloudstream3.linux.Settings
 import com.lagradost.cloudstream3.linux.WebExtensions
 import javafx.animation.AnimationTimer
+import javafx.animation.PauseTransition
 import javafx.animation.TranslateTransition
 import javafx.geometry.Pos
 import javafx.scene.Node
@@ -63,10 +64,10 @@ fun backdrop(url: String?, headers: Map<String, String>? = null, darkness: Doubl
 
 /**
  * Home: a full-width featured banner under the top bar, then Continue Watching and the
- * catalogs. The source picker in the top bar chooses one extension or the combined feed.
+ * catalogs. The source picker in the top bar chooses an individual extension.
  */
 class HomePage : StackPane(), Refreshable, TopBarActions {
-    /** One extension, the combined feed, or the dedicated all-NSFW feed. */
+    /** One extension or the dedicated all-NSFW feed. */
     private data class Source(val key: String, val label: String, val apis: List<MainAPI>, val hasHomePage: Boolean = true)
 
     private val heroHolder = StackPane().apply { minWidth = 0.0 }
@@ -528,6 +529,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             Settings.homeSourceOrder = merged.distinct()
         }
 
+        // Keep reorder controls mounted on every row so they are immediately available.
+        fun addReorderControls(row: HBox, create: () -> Node) {
+            row.children += create()
+        }
+
         fun reorderArrowButton(symbol: String, description: String, action: () -> Unit): Node =
             javafx.scene.layout.StackPane().apply {
                 val upward = symbol.startsWith("↑")
@@ -554,6 +560,27 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 setOnMouseClicked { it.consume(); action() }
             }
 
+        // Reserve one identical slot for catalogue settings in every source row.
+        // Keeping it inside the reorder group prevents the icon drifting with name length.
+        fun catalogTuneSlot(enabled: Boolean, focus: MainAPI?, description: String): Node {
+            if (!enabled) return Region().apply {
+                minWidth = 27.0; prefWidth = 27.0; maxWidth = 27.0
+                minHeight = 28.0; prefHeight = 28.0; maxHeight = 28.0
+            }
+            return javafx.scene.layout.StackPane(icon(Icons.TUNE, 16.0)).apply {
+                minWidth = 27.0; prefWidth = 27.0; maxWidth = 27.0
+                minHeight = 28.0; prefHeight = 28.0; maxHeight = 28.0
+                styleClass += "popover-tune"
+                tooltip(description)
+                setOnMousePressed { it.consume() }
+                setOnMouseClicked {
+                    it.consume()
+                    Nav.window.closeOverlay()
+                    focus?.let { Nav.window.showOverlay(HomeManager(it)) }
+                }
+            }
+        }
+
         orderedPendingRegular.forEachIndexed { index, pair ->
             val (data, row) = pair
             val pendingRow = row as HBox
@@ -561,44 +588,46 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 minWidth = 24.0
                 alignment = Pos.CENTER
             }
-            val controls = javafx.scene.layout.HBox(2.0).apply {
-                alignment = Pos.CENTER_RIGHT
-                minWidth = 174.0
-                prefWidth = 174.0
-                maxWidth = 174.0
-                fun control(symbol: String, description: String, destination: (Int) -> Int) {
-                    children += reorderArrowButton(symbol, description) {
-                        val position = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
-                        if (position >= 0) movePendingRegular(data, destination(position))
-                    }
-                }
-                control("↑↑", "Move to top") { 0 }
-                control("↑", "Move up") { it - 1 }
-                control("↓", "Move down") { it + 1 }
-                control("↓↓", "Move to bottom") { orderedPendingRegular.lastIndex }
-                val position = TextField().apply {
-                    promptText = "No."
-                    prefWidth = 42.0
-                    minWidth = 42.0
-                    maxWidth = 42.0
-                    alignment = Pos.CENTER
-                    tooltip("Enter a position (1–" + orderedPendingRegular.size + ") and press Enter")
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked { it.consume() }
-                    setOnAction {
-                        val requested = text.trim().toIntOrNull()
-                        if (requested == null || requested !in 1..orderedPendingRegular.size) {
-                            Toasts.show("Enter a position from 1 to " + orderedPendingRegular.size)
-                        } else {
-                            movePendingRegular(data, requested - 1)
-                            clear()
+            pendingRow.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+            addReorderControls(pendingRow) {
+                javafx.scene.layout.HBox(2.0).apply {
+                    alignment = Pos.CENTER_RIGHT
+                    children += catalogTuneSlot(false, null, "")
+                    minWidth = 204.0
+                    prefWidth = 204.0
+                    maxWidth = 204.0
+                    fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                        children += reorderArrowButton(symbol, description) {
+                            val position = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
+                            if (position >= 0) movePendingRegular(data, destination(position))
                         }
                     }
+                    control("↑↑", "Move to top") { 0 }
+                    control("↑", "Move up") { it - 1 }
+                    control("↓", "Move down") { it + 1 }
+                    control("↓↓", "Move to bottom") { orderedPendingRegular.lastIndex }
+                    val position = TextField().apply {
+                        promptText = "No."
+                        prefWidth = 42.0
+                        minWidth = 42.0
+                        maxWidth = 42.0
+                        alignment = Pos.CENTER
+                        tooltip("Enter a position (1–" + orderedPendingRegular.size + ") and press Enter")
+                        setOnMousePressed { it.consume() }
+                        setOnMouseClicked { it.consume() }
+                        setOnAction {
+                            val requested = text.trim().toIntOrNull()
+                            if (requested == null || requested !in 1..orderedPendingRegular.size) {
+                                Toasts.show("Enter a position from 1 to " + orderedPendingRegular.size)
+                            } else {
+                                movePendingRegular(data, requested - 1)
+                                clear()
+                            }
+                        }
+                    }
+                    children += position
                 }
-                children += position
             }
-            pendingRow.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            pendingRow.children += controls
         }
 
         val nsfwHeader = javafx.scene.layout.HBox(
@@ -681,9 +710,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun nsfwReorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
             alignment = Pos.CENTER_RIGHT
-            minWidth = 174.0
-            prefWidth = 174.0
-            maxWidth = 174.0
+            children += catalogTuneSlot(!Profiles.isKids && orderedNsfwSources.firstOrNull { it.key == key }?.hasHomePage == true, orderedNsfwSources.firstOrNull { it.key == key }?.apis?.singleOrNull(), "Choose catalogs")
+            minWidth = 204.0
+            prefWidth = 204.0
+            maxWidth = 204.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += reorderArrowButton(symbol, description) {
                     val index = orderedNsfwSources.indexOfFirst { source -> source.key == key }
@@ -752,20 +782,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     select(child)
                 }
             }
-            if (!Profiles.isKids && child.hasHomePage) {
-                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
-                    styleClass += "popover-tune"
-                    tooltip("Choose ${child.label}'s catalogs")
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked {
-                        it.consume()
-                        Nav.window.closeOverlay()
-                        Nav.window.showOverlay(HomeManager(providers, child.apis.singleOrNull()))
-                    }
-                }
-            }
             row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            row.children += nsfwReorderControls(child.key)
+            addReorderControls(row) { nsfwReorderControls(child.key) }
             nsfwRows += row
         }
         nsfwSection.children.addAll(nsfwRows)
@@ -791,40 +809,42 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 minWidth = 24.0
                 alignment = Pos.CENTER
             }
-            val controls = javafx.scene.layout.HBox(2.0).apply {
-                alignment = Pos.CENTER_RIGHT
-                minWidth = 174.0
-                prefWidth = 174.0
-                maxWidth = 174.0
-                fun control(symbol: String, description: String, destination: (Int) -> Int) {
-                    children += reorderArrowButton(symbol, description) {
-                        val position = orderedNsfwPlugins.indexOfFirst { it.first.internalName == data.internalName }
-                        if (position >= 0) movePendingNsfw(data, destination(position))
-                    }
-                }
-                control("↑↑", "Move to top") { 0 }
-                control("↑", "Move up") { it - 1 }
-                control("↓", "Move down") { it + 1 }
-                control("↓↓", "Move to bottom") { orderedNsfwPlugins.lastIndex }
-                val position = TextField().apply {
-                    promptText = "No."
-                    prefWidth = 42.0
-                    minWidth = 42.0
-                    maxWidth = 42.0
-                    alignment = Pos.CENTER
-                    tooltip("Enter a position (1–" + orderedNsfwPlugins.size + ") and press Enter")
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked { it.consume() }
-                    setOnAction {
-                        val requested = text.trim().toIntOrNull()
-                        if (requested == null || requested !in 1..orderedNsfwPlugins.size) Toasts.show("Enter a position from 1 to " + orderedNsfwPlugins.size)
-                        else { movePendingNsfw(data, requested - 1); clear() }
-                    }
-                }
-                children += position
-            }
             pendingRow.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            pendingRow.children += controls
+            addReorderControls(pendingRow) {
+                javafx.scene.layout.HBox(2.0).apply {
+                    alignment = Pos.CENTER_RIGHT
+                    children += catalogTuneSlot(false, null, "")
+                    minWidth = 204.0
+                    prefWidth = 204.0
+                    maxWidth = 204.0
+                    fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                        children += reorderArrowButton(symbol, description) {
+                            val position = orderedNsfwPlugins.indexOfFirst { it.first.internalName == data.internalName }
+                            if (position >= 0) movePendingNsfw(data, destination(position))
+                        }
+                    }
+                    control("↑↑", "Move to top") { 0 }
+                    control("↑", "Move up") { it - 1 }
+                    control("↓", "Move down") { it + 1 }
+                    control("↓↓", "Move to bottom") { orderedNsfwPlugins.lastIndex }
+                    val position = TextField().apply {
+                        promptText = "No."
+                        prefWidth = 42.0
+                        minWidth = 42.0
+                        maxWidth = 42.0
+                        alignment = Pos.CENTER
+                        tooltip("Enter a position (1–" + orderedNsfwPlugins.size + ") and press Enter")
+                        setOnMousePressed { it.consume() }
+                        setOnMouseClicked { it.consume() }
+                        setOnAction {
+                            val requested = text.trim().toIntOrNull()
+                            if (requested == null || requested !in 1..orderedNsfwPlugins.size) Toasts.show("Enter a position from 1 to " + orderedNsfwPlugins.size)
+                            else { movePendingNsfw(data, requested - 1); clear() }
+                        }
+                    }
+                    children += position
+                }
+            }
             nsfwSection.children += pendingRow
         }
         fun moveSource(key: String, destination: Int) {
@@ -847,9 +867,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun reorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
             alignment = Pos.CENTER_RIGHT
-            minWidth = 174.0
-            prefWidth = 174.0
-            maxWidth = 174.0
+            val source = orderedSources.firstOrNull { it.key == key }
+            children += catalogTuneSlot(!Profiles.isKids && source?.hasHomePage == true, source?.apis?.singleOrNull(), "Choose catalogs")
+            minWidth = 204.0
+            prefWidth = 204.0
+            maxWidth = 204.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += reorderArrowButton(symbol, description) {
                     val index = orderedSources.indexOfFirst { source -> source.key == key }
@@ -885,7 +907,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         // Resolve custom webpage entries in this scope for source labels and badges.
         orderedSources.forEachIndexed { sourceIndex, src ->
-            val plugin = if (src.key == FEED) null else PluginManager.loaded.values.firstOrNull { loaded ->
+            val plugin = PluginManager.loaded.values.firstOrNull { loaded ->
                 loaded.providers.any { provider -> src.apis.any { it === provider } }
             }
             val repositoryLabel = plugin?.data?.repositoryUrl?.let { url ->
@@ -908,7 +930,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val sourceTitleRow: Node = if (isWebsiteSource) hbox(7.0, sourceTitle, label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" }) else sourceTitle
             val sourceOrigin = label(
                 when {
-                    src.key == FEED -> "${src.apis.size} extensions"
                     !src.hasHomePage -> "LIVE ONLY · available in Live TV"
                     isWebsiteSource -> "Website"
                     else -> repositoryLabel ?: "Extension"
@@ -926,8 +947,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     minWidth = 24.0
                     alignment = Pos.CENTER
                 },
-                if (src.key == FEED) icon(Icons.APPS, 18.0)
-                else if (isWebsiteSource) sourceBadge(src)
+                if (isWebsiteSource) sourceBadge(src)
                 else if (!src.hasHomePage) label("LIVE", "provider-badge", "small-badge").apply {
                     style = "-fx-background-color: rgba(31, 166, 126, 0.24); -fx-text-fill: #75e0bd; -fx-background-radius: 6; -fx-padding: 4 7 4 7;"
                 }
@@ -949,24 +969,14 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                 }
             }
-            if (!Profiles.isKids && src.hasHomePage) {
-                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
-                    styleClass += "popover-tune"
-                    tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked {
-                        it.consume()
-                        Nav.window.closeOverlay()
-                        Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
-                    }
-                }
-            }
             row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
-            row.children += reorderControls(src.key)
+            addReorderControls(row) { reorderControls(src.key) }
             rows += row
         }
 
+        var listScroll: ScrollPane? = null
         fun applyFilter() {
+            val previousScroll = listScroll?.vvalue ?: sourceMenuScrollValue
             val query = filter.text.trim()
             rows.forEachIndexed { index, row ->
                 val matches = orderedSources[index].label.contains(query, ignoreCase = true)
@@ -992,11 +1002,16 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 orderedNsfwPlugins.any { it.second.isVisible && it.second.isManaged }
             nsfwSection.isManaged = nsfwSection.isVisible
             renderRows()
+            javafx.application.Platform.runLater { listScroll?.vvalue = previousScroll }
         }
-        filter.textProperty().addListener { _, _, _ -> applyFilter() }
+        val filterDebounce = PauseTransition(Duration.millis(110.0)).apply {
+            setOnFinished { applyFilter() }
+        }
+        filter.textProperty().addListener { _, _, _ -> filterDebounce.playFromStart() }
+        filter.setOnAction { filterDebounce.stop(); applyFilter() }
         applyFilter()
 
-        val listScroll = ScrollPane(list).apply {
+        listScroll = ScrollPane(list).apply {
             isFitToWidth = true
             isPannable = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
@@ -1007,7 +1022,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         listScroll.vvalueProperty().addListener { _, _, value -> sourceMenuScrollValue = value.toDouble() }
         val menuRows = mutableListOf<Node>(filter, listScroll)
-        if (!Profiles.isKids) menuRows += Popover.row(icon(Icons.TUNE, 18.0), "Customize home…") { Nav.window.showOverlay(HomeManager(providers, null)) }
         menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Refresh extension list") {
             Nav.window.closeOverlay()
             refreshProviders(force = true)
@@ -1064,8 +1078,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     private fun restoreSnapshot(entries: List<com.lagradost.cloudstream3.linux.HomeCache.SnapshotEntry>) {
-        // The snapshot may contain several providers (especially for the combined
-        // feed). Never mix unrelated providers into the currently selected source.
+        // Never mix unrelated providers into the currently selected source.
         val activeProviders = current?.apis?.mapTo(mutableSetOf()) { it.name } ?: return
         entries.asSequence()
             .filter { it.provider in activeProviders }
@@ -1077,14 +1090,14 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
         if (sections.isNotEmpty()) {
             sourceButton.text = current?.label ?: entrySourceLabel(Settings.lastHomeProvider)
-            sourceButton.isVisible = sources.size > 1 || current?.key == FEED
+            sourceButton.isVisible = sources.size > 1
             render()
         }
     }
 
     private fun entrySourceLabel(provider: String?): String = when (provider) {
         NSFW_HOME -> "NSFW"
-        FEED, null, "" -> "My feed"
+        null, "" -> "Select extension"
         else -> provider
     }
 
@@ -1153,20 +1166,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // remains filtered by ContentFilter in Engine.home/search.
         val fresh = all.filter { it.hasMainPage }
         homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); sample=${all.take(8).joinToString { it.name }}${if (all.size > 8) " +${all.size - 8} more" else ""} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
-        // Don't expose a partially restored combined feed as the saved Home source.
-        // PluginManager loads its configured providers first and only releases startup
-        // after this complete feed has emitted its initial shelves.
-        val configuredFeed = Catalogs.feed
-        val feed = Catalogs.feedProviders(fresh).takeIf {
-            Catalogs.multiFeed && it.isNotEmpty() && it.size == configuredFeed.size
-        }
         val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
         fun sourceLabel(api: MainAPI): String {
             val site = webSites.firstOrNull { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') } ?: return api.name
             return site.dropdownName
         }
-        val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) +
-            all.map { Source(it.name, sourceLabel(it), listOf(it), it.hasMainPage) }
+        val fresher = all.map { Source(it.name, sourceLabel(it), listOf(it), it.hasMainPage) }
         if (!force && fresher == sources && current != null) return
         val activeKey = current?.key
         providers = fresh
@@ -1198,7 +1203,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 current = active
                 updateHomeSearchPlaceholder()
                 sourceButton.text = active.label
-                sourceButton.isVisible = sources.size > 1 || active.key == FEED
+                sourceButton.isVisible = sources.size > 1
                 render()
                 // Incremental provider registration updates the picker without restarting
                 // the active feed. Once startup completes, restart once with the full feed.
@@ -1213,6 +1218,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
         }
 
+        // Migrate users who previously selected the removed combined feed to the
+        // first available extension instead of leaving Home stuck on a missing source.
+        if (Settings.lastHomeProvider == "__feed__") Settings.lastHomeProvider = null
         val wanted = Settings.lastHomeProvider
         val preferred = sources.indexOfFirst { it.key == wanted && it.hasHomePage }
         val legacyNsfwPreferred = if (wanted == NSFW_HOME) sources.indexOfFirst { source ->
@@ -1252,7 +1260,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         current = source
         updateHomeSearchPlaceholder()
         sourceButton.text = source.label
-        sourceButton.isVisible = sources.size > 1 || source.key == FEED
+        sourceButton.isVisible = sources.size > 1
         Settings.lastHomeProvider = source.key
         source.apis.singleOrNull()?.let { api ->
             PluginManager.loaded.values.firstOrNull { plugin -> plugin.providers.any { it === api } }
@@ -1291,7 +1299,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 homeTrace("first JavaFX paint reached for ${source.key}")
 
-                // Load the selected source before other extensions; its complete feed
+                // Load the selected source before other extensions; its complete catalog set
                 // is the first content RoarStream should present on startup.
                 val mixed = source.apis.size > 1
                 var receivedRows = 0
@@ -1510,8 +1518,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             when {
                 all.isNotEmpty() && all.all { Catalogs.enabled(it).isEmpty() } ->
                     nodes += emptyState(Icons.TUNE, "All catalogs are hidden",
-                        "You turned off every catalog for ${current?.label}.",
-                        button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
+                        "You turned off every catalog for ${current?.label}.")
                 offline -> nodes += offlineState { current?.let { select(it, force = true) } }
                 loading -> nodes += homeLoadingPanel(
                     "Loading ${current?.label ?: "selected Home"}",
@@ -1568,7 +1575,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     companion object {
-        const val FEED = "__feed__"
         const val NSFW_HOME = "__nsfw_home__"
 
         /** Full details for featured titles (backdrop, logo, plot…), kept for the session. */

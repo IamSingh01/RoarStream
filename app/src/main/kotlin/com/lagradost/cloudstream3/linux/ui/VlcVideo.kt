@@ -185,6 +185,8 @@ class VideoView : Region() {
         }
 
     init {
+        maxWidth = Double.MAX_VALUE
+        maxHeight = Double.MAX_VALUE
         style = "-fx-background-color: black;"
         children += image
         clip = Rectangle().also { it.widthProperty().bind(widthProperty()); it.heightProperty().bind(heightProperty()) }

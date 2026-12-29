@@ -213,18 +213,6 @@ object Screenshots {
         delay(800)
         capture(window, "$prefix-home-catalogs.png")
         window.closeOverlay()
-        // The result of a customised, combined feed (then restored).
-        val apis = com.lagradost.cloudstream3.linux.Engine.providers().filter { it.hasMainPage }
-        if (apis.size >= 2) {
-            val before = apis.associateWith { com.lagradost.cloudstream3.linux.Catalogs.all(it) }
-            val demo = apis.first { it.name == "Demo" }
-            val edited = before.getValue(demo).reversed().map { if (it.index == 0) it.copy(enabled = false) else it }
-            com.lagradost.cloudstream3.linux.Catalogs.saveAll(mapOf(demo to edited), true, apis.map { it.name })
-            Settings.lastHomeProvider = HomePage.FEED
-            delay(4000)
-            capture(window, "$prefix-home-feed.png")
-            com.lagradost.cloudstream3.linux.Catalogs.saveAll(mapOf(demo to before.getValue(demo).sortedBy { it.index }.map { it.copy(enabled = true) }), false, emptyList())
-        }
         v6Tour(window, prefix)
         // "View all" with infinite scrolling: the Demo's Endless catalog has 4 pages of 24.
         Engine.provider("Demo")?.let { demo ->
