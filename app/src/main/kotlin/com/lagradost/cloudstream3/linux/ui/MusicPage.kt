@@ -497,9 +497,14 @@ class MusicPage : StackPane(), Disposable {
         val historyTab = button("History", null, "music-tab") { }
         val nowPlayingTab = button("Now Playing", null, "music-tab") { }
         queueTabButton = button("Queue (0)", null, "music-tab") { }
-        val tabBar = HBox(8.0, discoverTab, searchTab, historyTab, queueTabButton).apply {
-            alignment = Pos.CENTER_LEFT
-            styleClass += "music-tab-bar"
+        val navBar = VBox(8.0,
+            discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton,
+        ).apply {
+            styleClass += "music-nav-rail"
+            minWidth = 164.0
+            prefWidth = 164.0
+            maxWidth = 164.0
+            padding = Insets(10.0, 8.0, 10.0, 0.0)
         }
         fun selectSection(section: String) {
             activeSection = section
@@ -527,9 +532,15 @@ class MusicPage : StackPane(), Disposable {
         nowPlayingTab.setOnAction { selectSection("now-playing") }
         queueTabButton.setOnAction { selectSection("queue") }
         tabContent.children.setAll(discoverView)
-        val pageContent = VBox(20.0, tabBar, statusLine, tabContent).apply {
+        val contentColumn = VBox(20.0, statusLine, tabContent).apply {
+            minWidth = 0.0
+            maxWidth = Double.MAX_VALUE
+            HBox.setHgrow(this, Priority.ALWAYS)
+        }
+        val pageContent = HBox(26.0, navBar, contentColumn).apply {
             padding = Insets(18.0, 34.0, 42.0, 34.0)
             maxWidth = Double.MAX_VALUE
+            alignment = Pos.TOP_LEFT
         }
         val scroll = ScrollPane(pageContent).apply {
             isFitToWidth = true
