@@ -1020,7 +1020,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             maxHeight = prefViewportHeight
             styleClass += "popover-source-scroll"
         }
-        listScroll!!.vvalueProperty().addListener { _, _, value -> sourceMenuScrollValue = value.toDouble() }
+        listScroll.vvalueProperty().addListener { _, _, value -> sourceMenuScrollValue = value.toDouble() }
         val menuRows = mutableListOf<Node>(filter, listScroll!!)
         menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Refresh extension list") {
             Nav.window.closeOverlay()
@@ -1220,7 +1220,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         // Migrate users who previously selected the removed combined feed to the
         // first available extension instead of leaving Home stuck on a missing source.
-        if (Settings.lastHomeProvider == FEED) Settings.lastHomeProvider = null
+        if (Settings.lastHomeProvider == "__feed__") Settings.lastHomeProvider = null
         val wanted = Settings.lastHomeProvider
         val preferred = sources.indexOfFirst { it.key == wanted && it.hasHomePage }
         val legacyNsfwPreferred = if (wanted == NSFW_HOME) sources.indexOfFirst { source ->
@@ -1575,7 +1575,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     companion object {
-        const val FEED = "__feed__"
         const val NSFW_HOME = "__nsfw_home__"
 
         /** Full details for featured titles (backdrop, logo, plot…), kept for the session. */
