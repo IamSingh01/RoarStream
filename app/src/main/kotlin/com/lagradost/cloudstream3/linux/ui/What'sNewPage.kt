@@ -81,18 +81,16 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                             Metadata.nextMovieWithoutKey(response.name, movieYear, info?.imdbId)
                         }
                         if (next != null) {
-                                val found = Engine.search(next.title).toList().asSequence().flatMap { it.results.asSequence() }
-                                    .filterIsInstance<MovieSearchResponse>()
-                                    .firstOrNull { result ->
-                                        result.name.equals(next.title, true) ||
-                                            result.name.replace(Regex("[^A-Za-z0-9]"), "").equals(
-                                                next.title.replace(Regex("[^A-Za-z0-9]"), ""), true
-                                            )
-                                    }
-                                synchronized(franchiseNext) { franchiseNext[entry.apiName + "|" + entry.url] = next to found }
-                                javafx.application.Platform.runLater { if (scene != null) render() }
-                            } else {
-                            }
+                            val found = Engine.search(next.title).toList().asSequence().flatMap { it.results.asSequence() }
+                                .filterIsInstance<MovieSearchResponse>()
+                                .firstOrNull { result ->
+                                    result.name.equals(next.title, true) ||
+                                        result.name.replace(Regex("[^A-Za-z0-9]"), "").equals(
+                                            next.title.replace(Regex("[^A-Za-z0-9]"), ""), true
+                                        )
+                                }
+                            synchronized(franchiseNext) { franchiseNext[entry.apiName + "|" + entry.url] = next to found }
+                            javafx.application.Platform.runLater { if (scene != null) render() }
                         } else {
                             System.err.println("I/What'sNew: no sequel/series relationship found for ${response.name} using ${if (Metadata.hasTmdb) "TMDB" else "Wikidata"}")
                         }
