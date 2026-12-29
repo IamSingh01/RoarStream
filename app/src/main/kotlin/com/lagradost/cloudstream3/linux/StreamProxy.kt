@@ -29,7 +29,7 @@ object StreamProxy {
     private data class Target(val url: String, val headers: Map<String, String>, val expiredOk: Boolean = false, val inline: String? = null,
                               val key: Aes? = null, val directoryBase: Boolean = false)
 
-    /** An AES-128 encrypted segment: the proxy decrypts it, so every player (the Stream Goat player can't) gets plain video. */
+    /** An AES-128 encrypted segment: the proxy decrypts it, so every player (RoarStream's player can't) gets plain video. */
     internal class Aes(val keyUrl: String, val iv: ByteArray) {
         override fun toString() = keyUrl + "#" + iv.joinToString("") { "%02x".format(it) }
     }
