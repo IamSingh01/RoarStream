@@ -12,6 +12,7 @@ object MusicLibrary {
     private const val KEY_QUEUE = "music_queue"
     private const val KEY_DOWNLOADED = "downloaded_tracks"
     private const val KEY_EQUALIZER = "equalizer_preset"
+    private const val KEY_SPEED = "playback_speed"
 
     private fun prefs() = Platform.context.getSharedPreferences(PREFS, 0)
 
@@ -171,6 +172,12 @@ object MusicLibrary {
     fun contains(url: String): Boolean = liked().any { it.url == url }
 
     fun equalizerPreset(): String = prefs().getString(KEY_EQUALIZER, "Off") ?: "Off"
+
+    fun playbackSpeed(): Float = prefs().getFloat(KEY_SPEED, 1.0f).coerceIn(0.5f, 2.0f)
+
+    fun savePlaybackSpeed(value: Float) {
+        prefs().edit().putFloat(KEY_SPEED, value.coerceIn(0.5f, 2.0f)).apply()
+    }
 
     fun saveEqualizerPreset(value: String) {
         prefs().edit().putString(KEY_EQUALIZER, value.take(48)).apply()
