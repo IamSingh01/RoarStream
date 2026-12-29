@@ -18,6 +18,7 @@ import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import javafx.animation.KeyFrame
+import javafx.animation.KeyValue
 import javafx.animation.Timeline
 import javafx.util.Duration
 import java.util.concurrent.Executors
@@ -67,6 +68,9 @@ class MusicPage : StackPane(), Disposable {
     }
     private val statusLine = HBox(9.0, loadingIndicator, status).apply {
         alignment = Pos.CENTER_LEFT
+        padding = Insets(5.0, 34.0, 5.0, 34.0)
+        isVisible = false
+        isManaged = false
     }
     private val resultCount = Label().apply { styleClass += "music-result-count" }
     private val results = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -74,9 +78,9 @@ class MusicPage : StackPane(), Disposable {
     private val playPause = button(null, Icons.PLAY, "music-control-main") { togglePlayback() }.apply {
         tooltip("Play / pause")
         isDisable = true
-        setMinSize(46.0, 46.0)
-        setPrefSize(46.0, 46.0)
-        setMaxSize(46.0, 46.0)
+        setMinSize(40.0, 40.0)
+        setPrefSize(40.0, 40.0)
+        setMaxSize(40.0, 40.0)
         alignment = Pos.CENTER
         padding = Insets(0.0)
     }
@@ -151,6 +155,38 @@ class MusicPage : StackPane(), Disposable {
     }
     private val progressTimer = Timeline(KeyFrame(Duration.millis(500.0), { updateProgress() })).apply {
         cycleCount = Timeline.INDEFINITE
+    }
+    private val visualizerBars = List(4) {
+        Region().apply {
+            styleClass += "music-visualizer-bar"
+            minWidth = 3.0
+            prefWidth = 3.0
+            maxWidth = 3.0
+            minHeight = 4.0
+            prefHeight = 15.0
+            maxHeight = 15.0
+            scaleY = 0.22
+        }
+    }
+    private val visualizer = HBox(3.0, *visualizerBars.toTypedArray()).apply {
+        alignment = Pos.CENTER
+        minWidth = 21.0
+        prefWidth = 21.0
+        maxWidth = 21.0
+    }
+    private val visualizerTimeline = Timeline(
+        KeyFrame(Duration.ZERO, *visualizerBars.mapIndexed { i, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.25, 0.75, 0.4, 0.9)[i])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(260.0), *visualizerBars.mapIndexed { i, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.95, 0.35, 0.8, 0.3)[i])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(520.0), *visualizerBars.mapIndexed { i, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.4, 0.9, 0.25, 0.7)[i])
+        }.toTypedArray()),
+    ).apply {
+        cycleCount = Timeline.INDEFINITE
+        autoReverse = true
     }
 
     init {
@@ -298,7 +334,7 @@ class MusicPage : StackPane(), Disposable {
         searchTab.setOnAction { selectSection("search") }
         historyTab.setOnAction { selectSection("history") }
         tabContent.children.setAll(discoverView)
-        val pageContent = VBox(20.0, tabBar, tabContent).apply {
+        val pageContent = VBox(20.0, tabBar, statusLine, tabContent).apply {
             padding = Insets(18.0, 34.0, 42.0, 34.0)
             maxWidth = Double.MAX_VALUE
         }
@@ -311,22 +347,26 @@ class MusicPage : StackPane(), Disposable {
         renderRecent()
         loadRecommendations()
 
-        val playerInfo = HBox(13.0,
+        val artistLine = HBox(7.0, nowArtist, visualizer).apply {
+            alignment = Pos.CENTER_LEFT
+        }
+        val playerInfo = HBox(12.0,
             StackPane(artwork).apply {
                 styleClass += "music-now-art"
-                setMinSize(62.0, 62.0)
-                setMaxSize(62.0, 62.0)
+                setMinSize(54.0, 54.0)
+                setPrefSize(54.0, 54.0)
+                setMaxSize(54.0, 54.0)
             },
-            VBox(5.0, nowTitle, nowArtist).apply { alignment = Pos.CENTER_LEFT },
+            VBox(5.0, nowTitle, artistLine).apply { alignment = Pos.CENTER_LEFT },
         ).apply {
             alignment = Pos.CENTER_LEFT
-            minWidth = 245.0
-            maxWidth = 290.0
+            minWidth = 220.0
+            maxWidth = 280.0
         }
 
-        val controls = HBox(14.0, stopButton, playPause).apply {
+        val controls = HBox(10.0, stopButton, playPause).apply {
             alignment = Pos.CENTER
-            minHeight = 48.0
+            minHeight = 42.0
         }
         val timeline = HBox(12.0, elapsed, seek, remaining).apply {
             alignment = Pos.CENTER
@@ -345,7 +385,7 @@ class MusicPage : StackPane(), Disposable {
             styleClass += "music-player-dock"
             alignment = Pos.CENTER_LEFT
             padding = Insets(14.0, 30.0, 14.0, 30.0)
-            minHeight = 126.0
+            minHeight = 108.0
             HBox.setHgrow(playerCenter, Priority.ALWAYS)
         }
 
@@ -516,7 +556,7 @@ class MusicPage : StackPane(), Disposable {
         progressTimer.stop()
         playPause.isDisable = true
         stopButton.isDisable = true
-        playPause.graphic = icon(Icons.PLAY, 19.0)
+        playPause.graphic = icon(Icons.PLAY, 16.0)
         nowTitle.text = item.title
         nowArtist.text = item.uploader
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
@@ -633,6 +673,8 @@ class MusicPage : StackPane(), Disposable {
 
     private fun showLoading(message: String) {
         status.text = message
+        statusLine.isManaged = true
+        statusLine.isVisible = true
         loadingIndicator.isManaged = true
         loadingIndicator.isVisible = true
     }
@@ -641,6 +683,9 @@ class MusicPage : StackPane(), Disposable {
         loadingIndicator.isVisible = false
         loadingIndicator.isManaged = false
         status.text = message
+        val keepMessage = message.isNotBlank() && message != " "
+        statusLine.isVisible = keepMessage
+        statusLine.isManaged = keepMessage
     }
 
     private fun updateStatus(value: String) {
@@ -651,7 +696,12 @@ class MusicPage : StackPane(), Disposable {
         Platform.runLater {
             if (!disposed) {
                 hideLoading(if (value == "Playing" || value == "Paused") " " else value)
-                playPause.graphic = icon(if (playing) Icons.PAUSE else Icons.PLAY, 19.0)
+                playPause.graphic = icon(if (playing) Icons.PAUSE else Icons.PLAY, 16.0)
+                if (playing) visualizerTimeline.play()
+                else {
+                    visualizerTimeline.stop()
+                    visualizerBars.forEach { it.scaleY = 0.22 }
+                }
             }
         }
     }
@@ -669,6 +719,7 @@ class MusicPage : StackPane(), Disposable {
         if (disposed) return
         disposed = true
         progressTimer.stop()
+        visualizerTimeline.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
         KeepAwake.off()
