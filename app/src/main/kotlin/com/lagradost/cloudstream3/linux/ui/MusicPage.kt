@@ -24,10 +24,10 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Native desktop music experience with NewPipe search and VLC audio playback. */
 class MusicPage : StackPane(), Disposable {
-    private val searchWorker = Executors.newSingleThreadExecutor { task ->
+    private val searchWorker = Executors.newFixedThreadPool(2) { task ->
         Thread(task, "music-search").apply { isDaemon = true }
     }
-    private val playbackWorker = Executors.newSingleThreadExecutor { task ->
+    private val playbackWorker = Executors.newFixedThreadPool(3) { task ->
         Thread(task, "music-playback").apply { isDaemon = true }
     }
     private val searchGeneration = AtomicInteger()
@@ -35,7 +35,7 @@ class MusicPage : StackPane(), Disposable {
     private var disposed = false
 
     private val searchField = TextField().apply {
-        promptText = "Search songs, artists and albums"
+        promptText = "What do you want to listen to?"
         styleClass += "music-search-field"
         prefColumnCount = 34
         maxWidth = Double.MAX_VALUE
@@ -156,11 +156,17 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER
             padding = Insets(0.0)
         }
-        val searchBox = HBox(8.0, searchField, searchButton).apply {
+        searchButton.text = "Search"
+        searchButton.graphicTextGap = 8.0
+        val searchGlyph = icon(Icons.SEARCH, 17.0).apply {
+            styleClass += "music-search-leading-icon"
+        }
+        val searchBox = HBox(12.0, searchGlyph, searchField, searchButton).apply {
             styleClass += "music-search-box"
             alignment = Pos.CENTER_LEFT
             HBox.setHgrow(searchField, Priority.ALWAYS)
-            maxWidth = 620.0
+            maxWidth = 690.0
+            minHeight = 58.0
         }
         val topBar = HBox(22.0,
             VBox(2.0,
@@ -176,12 +182,14 @@ class MusicPage : StackPane(), Disposable {
         }
 
         val hero = VBox(8.0,
-            Label("MUSIC, YOUR WAY").apply { styleClass += "music-eyebrow" },
-            Label("Find your next favourite.").apply { styleClass += "music-hero-title" },
-            Label("Search songs and artists, then play instantly.").apply { styleClass += "music-hero-subtitle" },
+            Label("YOUR MUSIC, ALL IN ONE PLACE").apply { styleClass += "music-eyebrow" },
+            Label("Find the sound you love.").apply { styleClass += "music-hero-title" },
+            Label("Search a song, artist or mood and press play.").apply { styleClass += "music-hero-subtitle" },
+            Label("♫").apply { styleClass += "music-hero-mark" },
         ).apply {
             styleClass += "music-hero"
-            padding = Insets(28.0, 30.0, 30.0, 30.0)
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(34.0, 36.0, 36.0, 36.0)
             maxWidth = Double.MAX_VALUE
         }
 
@@ -238,11 +246,16 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = Double.MAX_VALUE
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        val playerDock = HBox(26.0, playerInfo, playerCenter).apply {
+        val playerBalance = Region().apply {
+            minWidth = 245.0
+            maxWidth = 290.0
+        }
+        val playerDock = HBox(26.0, playerInfo, playerCenter, playerBalance).apply {
             styleClass += "music-player-dock"
             alignment = Pos.CENTER_LEFT
             padding = Insets(14.0, 30.0, 14.0, 30.0)
-            minHeight = 118.0
+            minHeight = 126.0
+            HBox.setHgrow(playerCenter, Priority.ALWAYS)
         }
 
         val layout = VBox(topBar, scroll, playerDock).apply {
@@ -263,6 +276,7 @@ class MusicPage : StackPane(), Disposable {
         resultCount.text = ""
         searchWorker.submit {
             try {
+                if (disposed || generation != searchGeneration.get()) return@submit
                 val found = MusicExtractor.search(query)
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
@@ -355,18 +369,22 @@ class MusicPage : StackPane(), Disposable {
         showLoading("Preparing ${item.title}…")
         playbackWorker.submit {
             try {
+                if (disposed || generation != playGeneration.get()) return@submit
                 previous?.let { old ->
-                    runCatching { old.stop() }
-                    runCatching { old.release() }
+                    Thread({
+                        runCatching { old.stop() }
+                        runCatching { old.release() }
+                    }, "music-previous-player-release").apply { isDaemon = true }.start()
                 }
                 val media = MusicExtractor.resolveAudio(item.url)
+                if (disposed || generation != playGeneration.get()) return@submit
                 val directUrl = media.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
                     val next = VlcEngine(video, engineEvents)
                     player = next
                     val options = listOf(
-                        ":network-caching=1000",
+                        ":network-caching=750",
                         ":http-user-agent=${media.headers["User-Agent"].orEmpty()}",
                         ":http-referrer=${media.headers["Referer"].orEmpty()}",
                     )
