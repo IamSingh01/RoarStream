@@ -29,6 +29,7 @@ object MusicExtractor {
     data class ResolvedMedia(
         val url: String,
         val headers: Map<String, String>,
+        val averageBitrateKbps: Int,
     )
 
     private val httpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -99,12 +100,19 @@ object MusicExtractor {
             "Referer" to "https://www.youtube.com/",
         )
         val availableStreams = extractor.audioStreams.filter { it.isUrl }
+        // Prefer a quick-start audio-only rendition. The current VLC pipeline cannot
+        // switch renditions mid-track without interrupting playback, so do not fake
+        // adaptive quality changes in the UI.
         val stream: AudioStream = availableStreams
-            .filter { it.averageBitrate in 1..160_000 }
+            .filter { it.averageBitrate in 1..128_000 }
             .maxByOrNull { it.averageBitrate }
             ?: availableStreams.minByOrNull { it.averageBitrate }
             ?: throw IOException("No audio-only stream was returned by the music service")
-        val resolved = ResolvedMedia(stream.content, headers)
+        val resolved = ResolvedMedia(
+            url = stream.content,
+            headers = headers,
+            averageBitrateKbps = (stream.averageBitrate / 1000).coerceAtLeast(0),
+        )
         audioCache[url] = Cached(resolved, now + 30_000L)
         if (audioCache.size > 80) audioCache.entries.removeIf { it.value.expiresAt <= now }
         return resolved
