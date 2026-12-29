@@ -247,6 +247,8 @@ class CloudBackupTest {
             lib.edit().putString("bookmarks", list("only-here")).commit()
             CloudBackup.restore(CloudBackup.backups().single())
             assertEquals(listOf("pc-film", "pc-new", "tablet-new", "tv-film", "tv-new"), urlsHere())
+            assertEquals("tv", device.getString("layout", null))
+            assertEquals("provider-b|provider-a", linux.getString("home_source_order", null))
 
             CloudBackup.signOut()
             assertEquals("refresh-1", google.revoked)
