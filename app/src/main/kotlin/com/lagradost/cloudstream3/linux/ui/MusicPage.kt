@@ -1004,67 +1004,73 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun loadRecommendations() {
-        // Personalize from listening history without letting one artist fill the shelf.
+        // Start with the listener's current/recent track and YouTube's own related feed.
+        // Broad chart searches are a fallback, not the recommendation engine.
+        val seed = currentItem ?: MusicHistory.all().firstOrNull()?.asSearchItem()
         val artists = MusicHistory.topArtists(2).filterNot { MusicLibrary.isArtistBlocked(it) }
-        val queries = (artists.map { "$it songs" } + listOf(
-            "trending songs worldwide",
-            "indie pop hits",
-            "hip hop hits",
-            "rock and alternative hits",
-        )).distinct()
         val generation = recommendationGeneration.incrementAndGet()
         recommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
         exploreRecommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
         recommendationWorker.submit {
             try {
+                if (disposed || generation != recommendationGeneration.get()) return@submit
                 val played = MusicHistory.all().mapTo(HashSet()) { it.url }
                 val buckets = mutableListOf<List<MusicExtractor.SearchItem>>()
-                for (query in queries) {
+                if (seed != null) {
+                    runCatching { MusicExtractor.relatedTracks(seed.url) }
+                        .getOrDefault(emptyList())
+                        .filter { MusicLibrary.isVisible(it) }
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { buckets += it }
+                }
+                if (buckets.isEmpty()) {
+                    runCatching { MusicExtractor.popularTracks() }
+                        .getOrDefault(emptyList())
+                        .filter { MusicLibrary.isVisible(it) }
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { buckets += it }
+                }
+                for (artist in artists) {
                     if (disposed || generation != recommendationGeneration.get()) return@submit
-                    val found = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList()).filter { MusicLibrary.isVisible(it) }
-                    buckets += found.filterNot { it.url in played }.distinctBy { it.url }.take(12)
+                    val found = runCatching { MusicExtractor.search("$artist songs") }.getOrDefault(emptyList())
+                        .filter { MusicLibrary.isVisible(it) }
+                    if (found.isNotEmpty()) buckets += found.take(12)
+                }
+                if (buckets.isEmpty()) {
+                    val popular = runCatching { MusicExtractor.popularTracks() }.getOrDefault(emptyList())
+                    if (popular.isNotEmpty()) buckets += popular
                 }
 
-                // Round-robin search buckets and limit each uploader to two tracks.
-                val cursors = IntArray(buckets.size)
+                // Preserve relevance order while preventing a single artist from dominating.
                 val artistCounts = HashMap<String, Int>()
                 val seen = HashSet<String>()
                 val suggestions = mutableListOf<MusicExtractor.SearchItem>()
-                while (suggestions.size < 8) {
-                    var addedThisRound = false
-                    for (bucketIndex in buckets.indices) {
-                        val bucket = buckets[bucketIndex]
-                        while (cursors[bucketIndex] < bucket.size) {
-                            val item = bucket[cursors[bucketIndex]++]
-                            val artist = item.uploader.trim().lowercase().ifBlank { "unknown" }
-                            if (!seen.add(item.url) || (artistCounts[artist] ?: 0) >= 2) continue
-                            artistCounts[artist] = (artistCounts[artist] ?: 0) + 1
-                            suggestions += item
-                            addedThisRound = true
-                            break
-                        }
-                        if (suggestions.size >= 8) break
-                    }
-                    if (!addedThisRound) break
+                for (item in buckets.flatten()) {
+                    val artist = item.uploader.trim().lowercase().ifBlank { "unknown" }
+                    if (item.url in played || !seen.add(item.url) || (artistCounts[artist] ?: 0) >= 3) continue
+                    if (!MusicLibrary.isVisible(item)) continue
+                    artistCounts[artist] = (artistCounts[artist] ?: 0) + 1
+                    suggestions += item
+                    if (suggestions.size >= 16) break
                 }
                 Platform.runLater {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
                     recommendationTracks.children.setAll(
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.map { recommendationCard(it) },
+                        else suggestions.take(8).map { recommendationCard(it) },
                     )
                     exploreRecommendationTracks.children.setAll(
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.map { recommendationCard(it) },
+                        else suggestions.drop(8).ifEmpty { suggestions }.take(8).map { recommendationCard(it) },
                     )
-                    // Warm the first recommendations so selecting one can start locally.
-                    prefetchItems(suggestions.take(3))
+                    prefetchItems(suggestions.take(2))
                 }
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == recommendationGeneration.get()) {
-                        recommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        exploreRecommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
+                        val message = error.message?.take(100)?.takeIf { it.isNotBlank() } ?: "Check your connection or search for a song directly."
+                        recommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", message))
+                        exploreRecommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", message))
                     }
                 }
             }
@@ -1817,17 +1823,28 @@ class MusicPage : StackPane(), Disposable {
         excludedUrls: Set<String>,
         limit: Int,
     ): List<MusicExtractor.SearchItem> {
-        val artist = playing.uploader.trim()
-        val query = listOf("songs like", playing.title, artist).filter { it.isNotBlank() }.joinToString(" ")
-        if (query.isBlank() || limit <= 0) return emptyList()
-        return MusicExtractor.search(query)
+        if (limit <= 0) return emptyList()
+        val related = runCatching { MusicExtractor.relatedTracks(playing.url) }.getOrDefault(emptyList())
             .asSequence()
             .filterNot { it.url in excludedUrls }
             .filter { MusicLibrary.isVisible(it) }
-            .filterNot { it.title.trim().equals(playing.title.trim(), ignoreCase = true) }
             .distinctBy { it.url }
             .take(limit)
             .toList()
+        if (related.size >= minOf(limit, 4)) return related
+
+        val artist = playing.uploader.trim()
+        val query = listOf(playing.title, artist, "similar songs").filter { it.isNotBlank() }.joinToString(" ")
+        if (query.isBlank()) return related
+        val fallback = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
+            .asSequence()
+            .filterNot { it.url in excludedUrls || related.any { match -> match.url == it.url } }
+            .filter { MusicLibrary.isVisible(it) }
+            .filterNot { it.title.trim().equals(playing.title.trim(), ignoreCase = true) }
+            .distinctBy { it.url }
+            .take(limit - related.size)
+            .toList()
+        return related + fallback
     }
 
     /**
