@@ -63,6 +63,13 @@ class MusicPage : StackPane(), Disposable {
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val libraryTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
+    private val artistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val hiddenTrackRows = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val blockedArtistRows = VBox(2.0).apply { styleClass += "music-track-list" }
+    private var artistTitleLabel: Label? = null
+    private var artistBlockButton: Button? = null
+    private var activeArtist = ""
+    private val artistGeneration = AtomicInteger()
     private lateinit var queueTabButton: Button
     private var dockQueueButton: Button? = null
     private val tabContent = StackPane()
@@ -535,6 +542,28 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[2], Priority.ALWAYS)
         }
         val queueView = VBox(16.0, queueHeading, queueTracks)
+        val artistTitle = Label("Artist").apply { styleClass += "music-section-title" }
+        artistTitleLabel = artistTitle
+        val artistBlock = button("Blacklist artist", null, "music-mode-button") { toggleArtistBlock(activeArtist) }
+        artistBlockButton = artistBlock
+        val artistView = VBox(16.0,
+            HBox(12.0,
+                button("← Back", null, "music-mode-button") { sectionSelector?.invoke("search") },
+                artistTitle,
+                Region(),
+                artistBlock,
+            ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[2], Priority.ALWAYS) },
+            Label("Songs by this artist").apply { styleClass += "music-library-heading" },
+            artistTracks,
+        )
+        val filtersView = VBox(18.0,
+            Label("Hidden songs & blocked artists").apply { styleClass += "music-section-title" },
+            Label("Restore songs or allow artists again at any time.").apply { styleClass += "music-brand-sub" },
+            Label("Hidden songs").apply { styleClass += "music-library-heading" },
+            hiddenTrackRows,
+            Label("Blocked artists").apply { styleClass += "music-library-heading" },
+            blockedArtistRows,
+        )
         val nowPlayingView = VBox(10.0).apply {
             styleClass += "music-now-playing-view"
             alignment = Pos.TOP_CENTER
@@ -580,8 +609,9 @@ class MusicPage : StackPane(), Disposable {
         val historyTab = button("History", null, "music-tab") { }
         val nowPlayingTab = button("Now Playing", null, "music-tab") { }
         queueTabButton = button("Queue (0)", null, "music-tab") { }
+        val filtersTab = button("Filters", null, "music-tab") { }
         val navBar = VBox(8.0,
-            discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton,
+            discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton, filtersTab,
         ).apply {
             styleClass += "music-nav-rail"
             minWidth = 164.0
@@ -607,14 +637,16 @@ class MusicPage : StackPane(), Disposable {
                 "library" -> libraryView.also { renderLibrary() }
                 "history" -> historyView
                 "queue" -> queueView.also { renderQueue() }
+                "artist" -> artistView
+                "filters" -> filtersView.also { renderFilters() }
                 "now-playing" -> nowPlayingView
                 else -> discoverView
             })
-            listOf(discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton).forEach {
+            listOf(discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton, filtersTab).forEach {
                 it.styleClass.remove("music-tab-active")
                 if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
             }
-            val selected = when (section) { "search", "explore" -> searchTab; "library" -> libraryTab; "history" -> historyTab; "now-playing" -> nowPlayingTab; "queue" -> queueTabButton; else -> discoverTab }
+            val selected = when (section) { "search", "explore", "artist" -> searchTab; "library" -> libraryTab; "history" -> historyTab; "now-playing" -> nowPlayingTab; "queue" -> queueTabButton; "filters" -> filtersTab; else -> discoverTab }
             selected.styleClass.remove("music-tab")
             if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
         }
@@ -625,6 +657,7 @@ class MusicPage : StackPane(), Disposable {
         historyTab.setOnAction { selectSection("history") }
         nowPlayingTab.setOnAction { selectSection("now-playing") }
         queueTabButton.setOnAction { selectSection("queue") }
+        filtersTab.setOnAction { selectSection("filters") }
         tabContent.children.setAll(discoverView)
         val contentColumn = VBox(20.0, statusLine, tabContent).apply {
             minWidth = 0.0
@@ -742,7 +775,7 @@ class MusicPage : StackPane(), Disposable {
         searchWorker.submit {
             try {
                 if (disposed || generation != searchGeneration.get()) return@submit
-                val found = MusicExtractor.search(query)
+                val found = MusicExtractor.search(query).filter { MusicLibrary.isVisible(it) }
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
                     if (found.isEmpty()) results.children.setAll(emptySearchState())
@@ -765,7 +798,7 @@ class MusicPage : StackPane(), Disposable {
     }
  
     private fun renderHistory() {
-        val entries = MusicHistory.all()
+        val entries = MusicHistory.all().filter { MusicLibrary.isVisible(it.asSearchItem()) }
         val sorted = when (historySortMode) {
             "Most played" -> entries.sortedWith(compareByDescending<MusicHistory.Entry> { it.playCount }.thenByDescending { it.lastPlayed })
             "A–Z" -> entries.sortedBy { it.title.lowercase() }
@@ -778,7 +811,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun renderLibrary() {
-        val liked = MusicLibrary.liked()
+        val liked = MusicLibrary.liked().filter { MusicLibrary.isVisible(it) }
         libraryTracks.children.setAll(
             if (liked.isEmpty()) listOf(musicEmpty("Your library is waiting", "Tap the heart beside a track to save it here."))
             else liked.mapIndexed { index, item -> resultRow(index + 1, item, liked) },
@@ -793,7 +826,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun renderRecent() {
-        val entries = MusicHistory.all().take(6)
+        val entries = MusicHistory.all().filter { MusicLibrary.isVisible(it.asSearchItem()) }.take(6)
         val items = entries.map { it.asSearchItem() }
         recentTracks.children.setAll(
             if (entries.isEmpty()) listOf(musicEmpty("Nothing played yet", "Start a song and your recent tracks will show here."))
@@ -834,7 +867,7 @@ class MusicPage : StackPane(), Disposable {
                 val buckets = mutableListOf<List<MusicExtractor.SearchItem>>()
                 for (query in queries) {
                     if (disposed || generation != recommendationGeneration.get()) return@submit
-                    val found = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
+                    val found = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList()).filter { MusicLibrary.isVisible(it) }
                     buckets += found.filterNot { it.url in played }.distinctBy { it.url }.take(12)
                 }
 
@@ -970,7 +1003,13 @@ class MusicPage : StackPane(), Disposable {
             styleClass += "music-card-artist"
             maxWidth = 168.0
             isWrapText = false
+            cursor = Cursor.HAND
+            setOnMouseClicked { event -> event.consume(); openArtist(item.uploader) }
         }
+        val more = cardMenuButton { anchor -> showMusicTrackMenu(anchor, item) }
+        cover.children += more
+        StackPane.setAlignment(more, Pos.TOP_RIGHT)
+        StackPane.setMargin(more, Insets(7.0))
         return VBox(8.0, cover, title, artist).apply {
             minWidth = 188.0
             prefWidth = 188.0
@@ -1006,6 +1045,8 @@ class MusicPage : StackPane(), Disposable {
         val details = Label(item.uploader.ifBlank { "Unknown artist" }).apply {
             styleClass += "music-track-artist"
             isWrapText = false
+            cursor = Cursor.HAND
+            setOnMouseClicked { event -> event.consume(); openArtist(item.uploader) }
         }
         val text = VBox(5.0, title, details).apply {
             alignment = Pos.CENTER_LEFT
@@ -1030,7 +1071,10 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER
             padding = Insets(0.0)
         }
-        return HBox(12.0, index, cover, text, length, like, addQueue, play).apply {
+        val more = cardMenuButton { anchor -> showMusicTrackMenu(anchor, item) }.apply {
+            setMinSize(32.0, 32.0); setPrefSize(32.0, 32.0); setMaxSize(32.0, 32.0)
+        }
+        return HBox(12.0, index, cover, text, length, like, addQueue, play, more).apply {
             styleClass += "music-track-row"
             alignment = Pos.CENTER_LEFT
             padding = Insets(8.0, 14.0, 8.0, 14.0)
@@ -1059,6 +1103,136 @@ class MusicPage : StackPane(), Disposable {
                 }
             }
         }
+    }
+
+
+    private fun showMusicTrackMenu(anchor: Node, item: MusicExtractor.SearchItem) {
+        val artist = item.uploader.trim()
+        val rows = mutableListOf<Node>()
+        rows += Popover.row(icon(Icons.DELETE, 18.0), "Hide song") { hideTrack(item) }
+        if (artist.isNotBlank()) {
+            rows += Popover.row(icon(Icons.PEOPLE, 18.0), "View artist") { openArtist(artist) }
+            val blocked = MusicLibrary.isArtistBlocked(artist)
+            rows += Popover.row(icon(Icons.LOCK, 18.0),
+                if (blocked) "Unblock artist" else "Blacklist artist") { toggleArtistBlock(artist) }
+        }
+        Popover.show(anchor, Popover.panel(*rows.toTypedArray(), minWidth = 190.0))
+    }
+
+    private fun hideTrack(item: MusicExtractor.SearchItem) {
+        MusicLibrary.hide(item)
+        removeFilteredQueueItems { it.url == item.url }
+        refreshMusicViews()
+        Toasts.show("Hidden · ${item.title}")
+    }
+
+    private fun blockArtist(artist: String) {
+        if (artist.isBlank()) return
+        MusicLibrary.blockArtist(artist)
+        removeFilteredQueueItems { it.uploader.equals(artist, ignoreCase = true) }
+        Toasts.show("Blocked artist · $artist")
+    }
+
+    private fun toggleArtistBlock(artist: String) {
+        if (artist.isBlank()) return
+        if (MusicLibrary.isArtistBlocked(artist)) {
+            MusicLibrary.unblockArtist(artist)
+            Toasts.show("Unblocked artist · $artist")
+        } else {
+            blockArtist(artist)
+        }
+        refreshMusicViews()
+        artistBlockButton?.text = if (MusicLibrary.isArtistBlocked(artist)) "Unblock artist" else "Blacklist artist"
+    }
+
+    private fun openArtist(artist: String) {
+        val name = artist.trim()
+        if (name.isBlank()) return
+        activeArtist = name
+        artistTitleLabel?.text = name
+        artistBlockButton?.text = if (MusicLibrary.isArtistBlocked(name)) "Unblock artist" else "Blacklist artist"
+        sectionSelector?.invoke("artist")
+        val generation = artistGeneration.incrementAndGet()
+        if (MusicLibrary.isArtistBlocked(name)) {
+            artistTracks.children.setAll(musicEmpty("Artist is blocked", "Unblock this artist to show their songs again."))
+            return
+        }
+        artistTracks.children.setAll(musicEmpty("Loading songs…", "Finding tracks by $name"))
+        searchWorker.submit {
+            try {
+                val tracks = MusicExtractor.search("$name songs").filter { MusicLibrary.isVisible(it) }
+                Platform.runLater {
+                    if (disposed || generation != artistGeneration.get() || activeArtist != name) return@runLater
+                    artistTracks.children.setAll(
+                        if (tracks.isEmpty()) listOf(musicEmpty("No songs found", "Try opening this artist from another track result."))
+                        else tracks.mapIndexed { index, track -> resultRow(index + 1, track, tracks) },
+                    )
+                }
+            } catch (error: Throwable) {
+                Platform.runLater {
+                    if (!disposed && generation == artistGeneration.get()) {
+                        artistTracks.children.setAll(musicEmpty("Couldn't load artist", error.message ?: "Please try again."))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun removeFilteredQueueItems(matches: (MusicExtractor.SearchItem) -> Boolean) {
+        val playingUrl = currentItem?.url
+        for (index in queue.indices.reversed()) {
+            if (queue[index].url != playingUrl && matches(queue[index])) {
+                queue.removeAt(index)
+                if (index < queueIndex) queueIndex--
+            }
+        }
+        queueIndex = if (queue.isEmpty()) -1 else if (queueIndex >= 0) queueIndex.coerceAtMost(queue.lastIndex) else -1
+        renderQueue()
+    }
+
+    private fun refreshMusicViews() {
+        renderHistory()
+        renderRecent()
+        renderLibrary()
+        renderQueue()
+        renderFilters()
+        loadRecommendations()
+        if (activeSection == "search") search()
+        if (activeSection == "artist") openArtist(activeArtist)
+    }
+
+    private fun renderFilters() {
+        val hidden = MusicLibrary.hiddenTracks()
+        hiddenTrackRows.children.setAll(
+            if (hidden.isEmpty()) listOf(musicEmpty("No hidden songs", "Songs you hide from a three-dot menu appear here."))
+            else hidden.map { item ->
+                HBox(10.0,
+                    VBox(3.0,
+                        Label(item.title).apply { styleClass += "music-track-title" },
+                        Label(item.uploader).apply { styleClass += "music-track-artist" },
+                    ).apply { HBox.setHgrow(this, Priority.ALWAYS) },
+                    button("Restore", null, "music-mode-button") {
+                        MusicLibrary.unhide(item.url)
+                        refreshMusicViews()
+                        Toasts.show("Restored · ${item.title}")
+                    },
+                ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(8.0, 12.0, 8.0, 12.0) }
+            },
+        )
+        val blocked = MusicLibrary.blockedArtists()
+        blockedArtistRows.children.setAll(
+            if (blocked.isEmpty()) listOf(musicEmpty("No blocked artists", "Artists you blacklist appear here."))
+            else blocked.map { artist ->
+                HBox(10.0,
+                    Label(artist).apply { styleClass += "music-track-title"; HBox.setHgrow(this, Priority.ALWAYS) },
+                    button("Unblock", null, "music-mode-button") {
+                        MusicLibrary.unblockArtist(artist)
+                        refreshMusicViews()
+                        Toasts.show("Unblocked artist · $artist")
+                    },
+                ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(8.0, 12.0, 8.0, 12.0) }
+            },
+        )
     }
 
     private fun play(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null) {
@@ -1363,6 +1537,7 @@ class MusicPage : StackPane(), Disposable {
         return MusicExtractor.search(query)
             .asSequence()
             .filterNot { it.url in excludedUrls }
+            .filter { MusicLibrary.isVisible(it) }
             .filterNot { it.title.trim().equals(playing.title.trim(), ignoreCase = true) }
             .distinctBy { it.url }
             .take(limit)
@@ -1376,7 +1551,7 @@ class MusicPage : StackPane(), Disposable {
      */
     private fun prefetchItems(items: List<MusicExtractor.SearchItem>) {
         if (disposed) return
-        items.distinctBy { it.url }.forEach { item ->
+        items.filter { MusicLibrary.isVisible(it) }.distinctBy { it.url }.forEach { item ->
             prefetchWorker.submit {
                 if (!disposed) {
                     runCatching { MusicExtractor.prefetchAudio(item.url) }
@@ -1490,10 +1665,13 @@ class MusicPage : StackPane(), Disposable {
             val moveDown = button("↓", null, "music-queue-move") { moveQueue(index, index + 1) }.apply {
                 tooltip("Move down"); isDisable = index == queue.lastIndex; setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
             }
+            val more = cardMenuButton { anchor -> showMusicTrackMenu(anchor, item) }.apply {
+                setMinSize(32.0, 32.0); setPrefSize(32.0, 32.0); setMaxSize(32.0, 32.0)
+            }
             val remove = button(null, Icons.CLOSE, "music-queue-remove") { removeFromQueue(index) }.apply {
                 tooltip("Remove from queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
             }
-            HBox(10.0, cover, details, moveUp, moveDown, playItem, remove).apply {
+            HBox(10.0, cover, details, moveUp, moveDown, playItem, more, remove).apply {
                 styleClass += "music-queue-row"; alignment = Pos.CENTER_LEFT
                 padding = Insets(9.0, 13.0, 9.0, 13.0); maxWidth = Double.MAX_VALUE
             }
