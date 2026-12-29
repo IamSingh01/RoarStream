@@ -42,6 +42,9 @@ import java.security.MessageDigest
  */
 object CloudBackup {
     const val FILE_PREFIX = "roarstream-backup"
+    /** Existing Drive backups from earlier branded builds remain discoverable and are migrated on next sync. */
+    private const val LEGACY_FILE_PREFIX = "stream-goat-backup"
+    private const val LEGACY_FOLDER = "Stream Goat backups"
     /** The one backup every device shares and keeps in sync (older versions kept one file per device). */
     const val SHARED = "$FILE_PREFIX.json"
     const val SCOPE = "https://www.googleapis.com/auth/drive.file"
@@ -297,7 +300,7 @@ object CloudBackup {
 
     /** The shared backup first, then any old ones, newest first. */
     suspend fun backups(): List<Remote> {
-        val q = URLEncoder.encode("name contains '$FILE_PREFIX' and trashed = false", "UTF-8")
+        val q = URLEncoder.encode("(name contains '$FILE_PREFIX' or name contains '$LEGACY_FILE_PREFIX') and trashed = false", "UTF-8")
         val (code, body) = drive(Request.Builder().url(
             "${endpoints.drive}/files?q=$q&pageSize=50&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime,size,appProperties)"))
         if (code != 200) throw CloudException("Drive answered $code")
@@ -312,10 +315,20 @@ object CloudBackup {
 
     /** The "RoarStream backups" folder: the one the app made before (on any device), or a new one. */
     private suspend fun folder(): String {
-        val q = URLEncoder.encode("mimeType = 'application/vnd.google-apps.folder' and name = '$FOLDER' and trashed = false", "UTF-8")
-        val (code, body) = drive(Request.Builder().url("${endpoints.drive}/files?q=$q&pageSize=10&orderBy=createdTime&fields=files(id)"))
+        val q = URLEncoder.encode("mimeType = 'application/vnd.google-apps.folder' and (name = '$FOLDER' or name = '$LEGACY_FOLDER') and trashed = false", "UTF-8")
+        val (code, body) = drive(Request.Builder().url("${endpoints.drive}/files?q=$q&pageSize=10&orderBy=createdTime&fields=files(id,name)"))
         if (code != 200) throw CloudException("Drive answered $code")
-        JSONObject(body).optJSONArray("files")?.optJSONObject(0)?.optString("id")?.ifBlank { null }?.let { return it }
+        JSONObject(body).optJSONArray("files")?.optJSONObject(0)?.let { existing ->
+            val id = existing.optString("id").takeIf { it.isNotBlank() }
+            if (id != null) {
+                if (existing.optString("name") != FOLDER) {
+                    val rename = JSONObject().put("name", FOLDER).toString().toRequestBody(json)
+                    val (renamed, answer) = drive(Request.Builder().url("${endpoints.drive}/files/$id").patch(rename))
+                    if (renamed !in 200..299) throw CloudException("Couldn't rename the existing backup folder: $renamed")
+                }
+                return id
+            }
+        }
         val meta = JSONObject().put("name", FOLDER).put("mimeType", "application/vnd.google-apps.folder")
         val (made, answer) = drive(Request.Builder().url("${endpoints.drive}/files?fields=id").post(meta.toString().toRequestBody(json)))
         if (made !in 200..299) throw CloudException("Drive answered $made: ${answer.take(200)}")
