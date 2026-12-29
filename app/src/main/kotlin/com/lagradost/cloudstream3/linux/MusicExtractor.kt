@@ -14,6 +14,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamExtractor
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 /** Desktop NewPipe bridge for music search and audio stream resolution. */
 object MusicExtractor {
@@ -38,6 +39,10 @@ object MusicExtractor {
             .build()
     }
 
+    private data class Cached<T>(val value: T, val expiresAt: Long)
+    private val searchCache = ConcurrentHashMap<String, Cached<List<SearchItem>>>()
+    private val audioCache = ConcurrentHashMap<String, Cached<ResolvedMedia>>()
+
     private const val USER_AGENT =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -52,15 +57,19 @@ object MusicExtractor {
 
     fun search(query: String): List<SearchItem> {
         ensureInitialized()
+        val normalized = query.trim().replace(Regex("\\s+"), " ")
+        if (normalized.length < 2) return emptyList()
+        val now = System.currentTimeMillis()
+        searchCache[normalized]?.takeIf { it.expiresAt > now }?.let { return it.value }
         val service = ServiceList.YouTube
         val handler = service.getSearchQHFactory().fromQuery(
-            query.trim(),
+            normalized,
             listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
             null,
         )
         val extractor = YoutubeMusicSearchExtractor(service, handler)
         extractor.fetchPage()
-        return extractor.initialPage.items
+        val found = extractor.initialPage.items
             .filterIsInstance<StreamInfoItem>()
             .mapNotNull { item ->
                 val url = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
@@ -73,10 +82,16 @@ object MusicExtractor {
                     thumbnailUrl = item.thumbnails.firstOrNull()?.url.orEmpty(),
                 )
             }
+            .distinctBy { it.url }
+        searchCache[normalized] = Cached(found, now + 45_000L)
+        if (searchCache.size > 80) searchCache.entries.removeIf { it.value.expiresAt <= now }
+        return found
     }
 
     fun resolveAudio(url: String): ResolvedMedia {
         ensureInitialized()
+        val now = System.currentTimeMillis()
+        audioCache[url]?.takeIf { it.expiresAt > now }?.let { return it.value }
         val extractor: StreamExtractor = ServiceList.YouTube.getStreamExtractor(url)
         extractor.fetchPage()
         val headers = mapOf(
@@ -87,7 +102,10 @@ object MusicExtractor {
             .filter { it.isUrl }
             .maxByOrNull { it.averageBitrate }
             ?: throw IOException("No audio-only stream was returned by the music service")
-        return ResolvedMedia(stream.content, headers)
+        val resolved = ResolvedMedia(stream.content, headers)
+        audioCache[url] = Cached(resolved, now + 30_000L)
+        if (audioCache.size > 80) audioCache.entries.removeIf { it.value.expiresAt <= now }
+        return resolved
     }
 
     private class DesktopDownloader : Downloader() {
