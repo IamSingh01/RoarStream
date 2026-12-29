@@ -186,6 +186,20 @@ class MusicPage : StackPane(), Disposable {
     private var durationMs = 0L
     private var positionMs = 0L
 
+    private val fullSeek = Slider(0.0, 1000.0, 0.0).apply {
+        styleClass += "music-seek"
+        isDisable = true
+        setOnMouseReleased { seekToSlider(this) }
+        valueChangingProperty().addListener { _, was, changing -> if (was && !changing) seekToSlider(this) }
+    }
+    private val fullPlayPause = button(null, Icons.PLAY, "music-control-main") { togglePlayback() }.apply {
+        tooltip("Play / pause")
+        isDisable = true
+        setMinSize(48.0, 48.0); setPrefSize(48.0, 48.0); setMaxSize(48.0, 48.0)
+        graphic = playerButtonGraphic(Icons.PLAY)
+    }
+    private var shuffleControl: Button? = null
+    private var repeatControl: Button? = null
     private val fullArtwork = ImageView().apply {
         fitWidth = 340.0
         fitHeight = 340.0
@@ -455,13 +469,21 @@ class MusicPage : StackPane(), Disposable {
                     button("Shuffle", null, "music-mode-button") { toggleShuffle() },
                     button("Repeat: Off", null, "music-mode-button") { cycleRepeat() },
                 ).apply { alignment = Pos.CENTER },
-                HBox(12.0, elapsed, seek, remaining).apply {
+                HBox(12.0,
+                    Label("0:00").apply { styleClass += "music-time" },
+                    fullSeek,
+                    Label("0:00").apply { styleClass += "music-time" },
+                ).apply {
                     alignment = Pos.CENTER
                     maxWidth = 620.0
-                    HBox.setHgrow(seek, Priority.ALWAYS)
+                    HBox.setHgrow(fullSeek, Priority.ALWAYS)
                 },
-                HBox(14.0, previousButton, playPause, nextButton).apply { alignment = Pos.CENTER },
-                playerStatusLine,
+                HBox(14.0,
+                    button("⏮", null, "music-control-secondary") { previousTrack() },
+                    fullPlayPause,
+                    button("⏭", null, "music-control-secondary") { nextTrack() },
+                ).apply { alignment = Pos.CENTER },
+                Label("").apply { styleClass += "music-player-status"; textProperty().bind(playerStatus.textProperty()) },
             )
         }
 
@@ -539,6 +561,8 @@ class MusicPage : StackPane(), Disposable {
         val repeatButton = button("↻", null, "music-mode-icon") { cycleRepeat() }.apply {
             tooltip("Repeat: off"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
+        shuffleControl = shuffleButton
+        repeatControl = repeatButton
         val controls = HBox(10.0, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
             alignment = Pos.CENTER
             minHeight = 42.0
@@ -898,6 +922,7 @@ class MusicPage : StackPane(), Disposable {
         positionMs = 0L
         progressTimer.stop()
         playPause.isDisable = true
+        fullPlayPause.isDisable = true
         previousButton.isDisable = true
         nextButton.isDisable = true
         setPlayerButtonLoading(false, false)
@@ -936,6 +961,7 @@ class MusicPage : StackPane(), Disposable {
                         renderRecent()
                         loadRecommendations()
                         playPause.isDisable = false
+                        fullPlayPause.isDisable = false
                         previousButton.isDisable = false
                         nextButton.isDisable = false
                         progressTimer.playFromStart()
@@ -1016,12 +1042,15 @@ class MusicPage : StackPane(), Disposable {
 
     private fun toggleShuffle() {
         shuffleEnabled = !shuffleEnabled
+        shuffleControl?.text = if (shuffleEnabled) "⤨ On" else "⤨"
         Toasts.show(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
     }
 
     private fun cycleRepeat() {
         repeatMode = (repeatMode + 1) % 3
         val label = when (repeatMode) { 1 -> "Repeat all"; 2 -> "Repeat one"; else -> "Repeat off" }
+        repeatControl?.text = when (repeatMode) { 1 -> "↻ All"; 2 -> "↻ 1"; else -> "↻" }
+        repeatControl?.tooltip(label)
         Toasts.show(label)
     }
 
@@ -1167,10 +1196,10 @@ class MusicPage : StackPane(), Disposable {
         })
     }
 
-    private fun seekToSlider() {
+    private fun seekToSlider(source: Slider = seek) {
         val active = player ?: return
         if (durationMs <= 0L || !active.isSeekable) return
-        runCatching { active.setTime((durationMs * seek.value / 1000.0).toLong()) }
+        runCatching { active.setTime((durationMs * source.value / 1000.0).toLong()) }
     }
 
     private fun updateProgress() {
@@ -1185,9 +1214,10 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun renderProgress() {
-        if (!seek.isValueChanging) {
-            seek.value = if (durationMs > 0L) (positionMs.toDouble() / durationMs * 1000.0).coerceIn(0.0, 1000.0) else 0.0
-        }
+        val progress = if (durationMs > 0L) (positionMs.toDouble() / durationMs * 1000.0).coerceIn(0.0, 1000.0) else 0.0
+        if (!seek.isValueChanging) seek.value = progress
+        if (!fullSeek.isValueChanging) fullSeek.value = progress
+        fullSeek.isDisable = durationMs <= 0L || player?.isSeekable != true
         elapsed.text = duration(positionMs / 1000L)
         remaining.text = if (durationMs > 0L) "−" + duration((durationMs - positionMs).coerceAtLeast(0L) / 1000L) else "0:00"
         seek.isDisable = durationMs <= 0L || player?.isSeekable != true
@@ -1267,6 +1297,8 @@ class MusicPage : StackPane(), Disposable {
             if (!disposed) {
                 hidePlayerLoading(if (value == "Playing" || value == "Paused") "" else value)
                 setPlayerButtonLoading(false, playing)
+                fullPlayPause.graphic = playerButtonGraphic(if (playing) Icons.PAUSE else Icons.PLAY)
+                fullPlayPause.isDisable = false
                 if (playing) visualizerTimeline.play()
                 else {
                     visualizerTimeline.stop()
