@@ -93,7 +93,7 @@ class CloudBackupTest {
                         val list = JSONArray()
                         files.forEach { (fid, f) -> list.put(JSONObject().put("id", fid).put("name", f.getString("name"))
                             .put("modifiedTime", java.time.Instant.ofEpochMilli(f.getLong("modified")).toString())
-                            .put("appProperties", f.getJSONObject("appProperties"))) }
+                            .apply { f.optJSONObject("appProperties")?.let { put("appProperties", it) } }) }
                         send(x, 200, JSONObject().put("files", list).toString())
                     }
                     x.requestMethod == "DELETE" -> { files.remove(id); send(x, 204, "") }
@@ -119,7 +119,11 @@ class CloudBackupTest {
                     "file-${nextId++}".also { files[it] = JSONObject().put("name", meta.getString("name")) }
                 } else x.requestURI.path.substringAfterLast('/').also { require(x.requestMethod == "PATCH" && it in files) }
                 val at = clock++
-                files.getValue(id).put("appProperties", meta.getJSONObject("appProperties")).put("content", content).put("modified", at)
+                files.getValue(id).apply {
+                    // New RoarStream backups must not publish hostnames, stable device IDs, or app versions.
+                    require(!meta.has("appProperties"))
+                    put("content", content).put("modified", at)
+                }
                 uploads++
                 send(x, 200, """{"id":"$id","modifiedTime":"${java.time.Instant.ofEpochMilli(at)}"}""")
             }
