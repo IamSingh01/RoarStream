@@ -182,6 +182,7 @@ class MusicPage : StackPane(), Disposable {
 
         override fun playing() {
             if (!isCurrent()) return
+            releasePreviousAfterTransition(generation)
             KeepAwake.on()
             updatePlaybackState("Playing", playing = true)
         }
@@ -237,6 +238,23 @@ class MusicPage : StackPane(), Disposable {
     @Volatile private var audioRefreshAttempted = false
     private var durationMs = 0L
     private var positionMs = 0L
+
+    private data class PlaybackSnapshot(
+        val player: PlayerEngine?,
+        val item: MusicExtractor.SearchItem?,
+        val queue: List<MusicExtractor.SearchItem>,
+        val queueIndex: Int,
+        val generation: Int,
+        val durationMs: Long,
+        val positionMs: Long,
+        val mediaCandidates: List<MusicExtractor.ResolvedMedia>,
+        val mediaIndex: Int,
+        val audioRefreshAttempted: Boolean,
+        val qualityText: String,
+        val wasPlaying: Boolean,
+    )
+
+    @Volatile private var transitionSnapshot: PlaybackSnapshot? = null
 
     private val fullElapsed = Label("0:00").apply { styleClass += "music-time" }
     private val fullRemaining = Label("0:00").apply { styleClass += "music-time" }
@@ -1514,6 +1532,21 @@ class MusicPage : StackPane(), Disposable {
             status.text = "The built-in VLC player is unavailable."
             return
         }
+        val snapshot = transitionSnapshot ?: PlaybackSnapshot(
+            player = player,
+            item = currentItem,
+            queue = queue.toList(),
+            queueIndex = queueIndex,
+            generation = playGeneration.get(),
+            durationMs = durationMs,
+            positionMs = positionMs,
+            mediaCandidates = activeMediaCandidates,
+            mediaIndex = activeMediaIndex,
+            audioRefreshAttempted = audioRefreshAttempted,
+            qualityText = playerQuality.text,
+            wasPlaying = player?.isPlaying == true,
+        )
+        transitionSnapshot = snapshot
         val generation = playGeneration.incrementAndGet()
         if (queueItems != null) {
             val nextQueue = queueItems.distinctBy { it.url }
@@ -1549,7 +1582,7 @@ class MusicPage : StackPane(), Disposable {
         Images.load(fullArtwork, item.thumbnailUrl, 340.0, 340.0)
         seek.value = 0.0
         seek.isDisable = true
-        val previous = player
+        val previous = snapshot.player
         player = null
         showPlayerLoading("Preparing ${item.title}…")
         playbackWorker.submit {
@@ -1568,10 +1601,6 @@ class MusicPage : StackPane(), Disposable {
                     else -> System.err.println("I/music-playback: audio URL resolved for '${item.title}' (${media?.averageBitrateKbps ?: 0} kbps)")
                 }
                 if (disposed || generation != playGeneration.get()) return@submit
-                previous?.let { old ->
-                    runCatching { old.stop() }
-                    runCatching { old.release() }
-                }
                 val directUrl = offline?.toURI()?.toString() ?: prefetched?.file?.toURI()?.toString() ?: media!!.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
@@ -1618,11 +1647,6 @@ class MusicPage : StackPane(), Disposable {
                     }
                 }
             } catch (error: Throwable) {
-                // Do not leave an untracked VLC engine playing if stream resolution fails.
-                previous?.let { old ->
-                    runCatching { old.stop() }
-                    runCatching { old.release() }
-                }
                 System.err.println("E/music-playback: failed '${item.title}': ${error.javaClass.name}: ${error.message}")
                 error.printStackTrace(System.err)
                 Platform.runLater {
@@ -1633,15 +1657,77 @@ class MusicPage : StackPane(), Disposable {
                             detail.contains("confirm you're not", true)
                         val message = if (blockedByYoutube) {
                             "YouTube blocked this network's IP. Add an HTTP proxy in Settings → Network & DNS → YouTube proxy, or connect a VPN, then retry."
-                        } else "Playback failed: $detail"
-                        hidePlayerLoading(message)
-                        playPause.isDisable = true
-                        previousButton.isDisable = true
-                        nextButton.isDisable = true
+                        } else "Couldn't switch tracks: $detail"
+                        rollbackPlaybackTransition(generation, message)
                     }
                 }
             }
         }
+    }
+
+    private fun releasePreviousAfterTransition(generation: Int) {
+        if (disposed || generation != playGeneration.get()) return
+        val snapshot = transitionSnapshot ?: return
+        transitionSnapshot = null
+        snapshot.player?.takeIf { it !== player }?.let { old ->
+            playbackWorker.submit {
+                runCatching { old.stop() }
+                runCatching { old.release() }
+            }
+        }
+    }
+
+    /** Restore the still-playing song if the requested replacement cannot be opened. */
+    private fun rollbackPlaybackTransition(generation: Int, message: String) {
+        if (disposed || generation != playGeneration.get()) return
+        val snapshot = transitionSnapshot
+        transitionSnapshot = null
+        playGeneration.compareAndSet(generation, snapshot?.generation ?: generation)
+        player = snapshot?.player
+        currentItem = snapshot?.item
+        queue.clear()
+        queue.addAll(snapshot?.queue.orEmpty())
+        queueIndex = snapshot?.queueIndex ?: -1
+        durationMs = snapshot?.durationMs ?: 0L
+        positionMs = snapshot?.positionMs ?: 0L
+        activeMediaCandidates = snapshot?.mediaCandidates.orEmpty()
+        activeMediaIndex = snapshot?.mediaIndex ?: 0
+        audioRefreshAttempted = snapshot?.audioRefreshAttempted ?: false
+        audioFallbackPending.set(false)
+        renderQueue()
+        if (currentItem != null) {
+            nowTitle.text = currentItem?.title.orEmpty()
+            nowArtist.text = currentItem?.uploader.orEmpty()
+            fullLikeButton?.text = if (MusicLibrary.contains(currentItem!!.url)) "♥" else "♡"
+            Images.load(artwork, currentItem!!.thumbnailUrl, 62.0, 62.0)
+            Images.load(fullArtwork, currentItem!!.thumbnailUrl, 340.0, 340.0)
+        } else {
+            nowTitle.text = "Nothing playing"
+            nowArtist.text = "Choose a track to start"
+        }
+        playerQuality.text = snapshot?.qualityText ?: "Audio unavailable"
+        val restored = snapshot?.player != null
+        playPause.isDisable = !restored
+        fullPlayPause.isDisable = !restored
+        previousButton.isDisable = !restored
+        nextButton.isDisable = !restored
+        setPlayerButtonLoading(false, snapshot?.wasPlaying == true)
+        if (restored) {
+            progressTimer.playFromStart()
+            seek.isDisable = snapshot.player?.isSeekable != true || durationMs <= 0L
+            renderProgress()
+        } else {
+            progressTimer.stop()
+            seek.isDisable = true
+        }
+        if (snapshot?.wasPlaying == true) {
+            KeepAwake.on()
+            visualizerTimeline.play()
+        } else {
+            KeepAwake.off()
+            visualizerTimeline.stop()
+        }
+        hidePlayerLoading(message)
     }
 
     /** Retry VLC with the next extractor-provided audio rendition after a media error. */
@@ -1675,14 +1761,7 @@ class MusicPage : StackPane(), Disposable {
                             Platform.runLater {
                                 audioFallbackPending.set(false)
                                 if (disposed || generation != playGeneration.get()) return@runLater
-                                KeepAwake.off()
-                                progressTimer.stop()
-                                hidePlayerLoading("This track is currently unavailable from YouTube. Try again later.")
-                                playPause.isDisable = true
-                                fullPlayPause.isDisable = true
-                                previousButton.isDisable = false
-                                nextButton.isDisable = false
-                                setPlayerButtonLoading(false, false)
+                                rollbackPlaybackTransition(generation, "This track is currently unavailable from YouTube. Try again later.")
                             }
                         }
                     }
@@ -1690,16 +1769,9 @@ class MusicPage : StackPane(), Disposable {
                 }
             }
             audioFallbackPending.set(false)
-            KeepAwake.off()
-            progressTimer.stop()
             Platform.runLater {
                 if (!disposed && generation == playGeneration.get()) {
-                    hidePlayerLoading("This track is currently unavailable from YouTube. Try again later.")
-                    playPause.isDisable = true
-                    fullPlayPause.isDisable = true
-                    previousButton.isDisable = false
-                    nextButton.isDisable = false
-                    setPlayerButtonLoading(false, false)
+                    rollbackPlaybackTransition(generation, "This track is currently unavailable from YouTube. Try again later.")
                 }
             }
             return
@@ -2261,6 +2333,8 @@ class MusicPage : StackPane(), Disposable {
         playGeneration.incrementAndGet()
         KeepAwake.off()
         val previous = player
+        val transitionPrevious = transitionSnapshot?.player
+        transitionSnapshot = null
         player = null
         searchWorker.shutdownNow()
         playbackWorker.shutdownNow()
@@ -2268,9 +2342,11 @@ class MusicPage : StackPane(), Disposable {
         queueGeneration.incrementAndGet()
         recommendationWorker.shutdownNow()
         prefetchWorker.shutdownNow()
-        if (previous != null) Thread({
-            runCatching { previous.stop() }
-            runCatching { previous.release() }
-        }, "music-player-release").apply { isDaemon = true }.start()
+        listOfNotNull(previous, transitionPrevious).distinct().forEach { engine ->
+            Thread({
+                runCatching { engine.stop() }
+                runCatching { engine.release() }
+            }, "music-player-release").apply { isDaemon = true }.start()
+        }
     }
 }
