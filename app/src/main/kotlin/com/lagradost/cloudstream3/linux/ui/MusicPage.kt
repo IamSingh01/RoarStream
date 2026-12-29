@@ -96,6 +96,7 @@ class MusicPage : StackPane(), Disposable {
     private var stopAfterCurrent = false
     private var volumePercent = 75
     private var activeEqualizer: Equalizer? = null
+    private var playbackSpeed = MusicLibrary.playbackSpeed()
     private var fullLikeButton: Button? = null
     private var fullShuffleButton: Button? = null
     private var fullRepeatButton: Button? = null
@@ -644,6 +645,7 @@ class MusicPage : StackPane(), Disposable {
                     button("Repeat: Off", null, "music-mode-button") { cycleRepeat() }.also { fullRepeatButton = it },
                     button("Sleep timer", null, "music-mode-button") { showSleepTimerDialog() },
                     button("Sound", null, "music-mode-button") { showEqualizerDialog() },
+                    button("Speed", null, "music-mode-button") { showPlaybackSpeedDialog() },
                 ).apply { alignment = Pos.CENTER },
                 HBox(8.0,
                     fullElapsed,
@@ -1586,6 +1588,7 @@ class MusicPage : StackPane(), Disposable {
                     }
                     runCatching { next.setVolume(volumePercent) }
                     runCatching { next.setEqualizer(activeEqualizer) }
+                    runCatching { next.setRate(playbackSpeed) }
                     val options = buildList {
                         if (prefetched == null && offline == null) {
                             add(":network-caching=2500")
@@ -1826,6 +1829,21 @@ class MusicPage : StackPane(), Disposable {
         runCatching { player?.setEqualizer(equalizer) }
         MusicLibrary.saveEqualizerPreset(preset)
         Toasts.show(if (preset == "Off") "Equalizer off" else "Sound · " + preset)
+    }
+    private fun showPlaybackSpeedDialog() {
+        val rates = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+        val labels = rates.map { "${it}×" }
+        val current = rates.minByOrNull { kotlin.math.abs(it - playbackSpeed) } ?: 1.0f
+        val selected = ChoiceDialog("${current}×", labels).apply {
+            title = "Playback speed"
+            headerText = "Choose your listening speed"
+            contentText = "Speed:"
+        }.showAndWait().orElse(null) ?: return
+        val rate = rates[labels.indexOf(selected).coerceAtLeast(0)]
+        playbackSpeed = rate
+        MusicLibrary.savePlaybackSpeed(rate)
+        runCatching { player?.setRate(rate) }
+        Toasts.show("Playback speed · " + selected)
     }
     private fun showSleepTimerDialog() {
         val options = listOf("15 minutes", "30 minutes", "45 minutes", "60 minutes", "End of current track", "Cancel timer")
