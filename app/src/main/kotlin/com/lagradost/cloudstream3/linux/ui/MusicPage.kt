@@ -1582,7 +1582,6 @@ class MusicPage : StackPane(), Disposable {
         Images.load(fullArtwork, item.thumbnailUrl, 340.0, 340.0)
         seek.value = 0.0
         seek.isDisable = true
-        val previous = snapshot.player
         player = null
         showPlayerLoading("Preparing ${item.title}…")
         playbackWorker.submit {
@@ -1683,8 +1682,21 @@ class MusicPage : StackPane(), Disposable {
         if (disposed || generation != playGeneration.get()) return
         val snapshot = transitionSnapshot
         transitionSnapshot = null
-        playGeneration.compareAndSet(generation, snapshot?.generation ?: generation)
-        player = snapshot?.player
+        if (snapshot == null) {
+            player = null
+            audioFallbackPending.set(false)
+            KeepAwake.off()
+            progressTimer.stop()
+            hidePlayerLoading(message)
+            playPause.isDisable = true
+            fullPlayPause.isDisable = true
+            previousButton.isDisable = false
+            nextButton.isDisable = false
+            setPlayerButtonLoading(false, false)
+            return
+        }
+        playGeneration.compareAndSet(generation, snapshot.generation)
+        player = snapshot.player
         currentItem = snapshot?.item
         queue.clear()
         queue.addAll(snapshot?.queue.orEmpty())
@@ -1708,20 +1720,22 @@ class MusicPage : StackPane(), Disposable {
         }
         playerQuality.text = snapshot?.qualityText ?: "Audio unavailable"
         val restored = snapshot?.player != null
+        val restoredPlaying = snapshot?.player?.isPlaying == true
         playPause.isDisable = !restored
         fullPlayPause.isDisable = !restored
         previousButton.isDisable = !restored
         nextButton.isDisable = !restored
-        setPlayerButtonLoading(false, snapshot?.wasPlaying == true)
+        setPlayerButtonLoading(false, restoredPlaying)
+        fullPlayPause.graphic = playerButtonGraphic(if (restoredPlaying) Icons.PAUSE else Icons.PLAY)
         if (restored) {
             progressTimer.playFromStart()
-            seek.isDisable = snapshot.player?.isSeekable != true || durationMs <= 0L
+            seek.isDisable = snapshot?.player?.isSeekable != true || durationMs <= 0L
             renderProgress()
         } else {
             progressTimer.stop()
             seek.isDisable = true
         }
-        if (snapshot?.wasPlaying == true) {
+        if (restoredPlaying) {
             KeepAwake.on()
             visualizerTimeline.play()
         } else {
