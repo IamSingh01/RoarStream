@@ -2135,3 +2135,42 @@
     -fx-alignment: center;
 }
 .music-seek { -fx-pref-width: 360px; }
+
+
+/* Roar Music library navigation, listening history and personalised picks. */
+.music-tab-bar {
+    -fx-padding: 0 0 12px 0;
+    -fx-border-color: transparent transparent -cs-line transparent;
+    -fx-border-width: 0 0 1px 0;
+}
+.music-tab,
+.music-tab:hover,
+.music-tab:focused,
+.music-tab:pressed,
+.music-tab-active,
+.music-tab-active:hover,
+.music-tab-active:focused,
+.music-tab-active:pressed {
+    -fx-min-height: 38px;
+    -fx-padding: 0 17px;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-background-insets: 0;
+    -fx-border-insets: 0;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+}
+.music-tab { -fx-background-color: -cs-surface-2; -fx-text-fill: -cs-muted; }
+.music-tab:hover { -fx-background-color: -cs-surface-3; -fx-text-fill: -cs-text; }
+.music-tab-active { -fx-background-color: -cs-accent; -fx-text-fill: white; }
+.music-clear-history {
+    -fx-background-color: transparent;
+    -fx-text-fill: -cs-muted;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 9px;
+    -fx-background-radius: 9px;
+    -fx-padding: 8px 13px;
+    -fx-cursor: hand;
+}
+.music-clear-history:hover { -fx-background-color: -cs-surface-2; -fx-text-fill: -cs-text; }
