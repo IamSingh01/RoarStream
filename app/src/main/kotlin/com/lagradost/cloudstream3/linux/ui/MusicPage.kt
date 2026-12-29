@@ -1388,6 +1388,9 @@ class MusicPage : StackPane(), Disposable {
                             Platform.runLater {
                                 audioFallbackPending.set(false)
                                 if (disposed || generation != playGeneration.get()) return@runLater
+                                val previous = player
+                                player = null
+                                runCatching { previous?.release() }
                                 activeMediaCandidates = candidates
                                 activeMediaIndex = -1
                                 System.err.println("I/music-playback: refreshed stream metadata; retrying with ${candidates.size} candidate(s)")
@@ -1444,7 +1447,7 @@ class MusicPage : StackPane(), Disposable {
                 add(":network-caching=2500")
                 media.proxyAddress?.let { add(":http-proxy=$it") }
             }
-            if (next.open(media.url, options, null, media.headers)) {
+            if (next.open(media.url, options, positionMs.takeIf { it > 0L }, media.headers)) {
                 progressTimer.playFromStart()
                 playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
                 showPlayerLoading("Trying alternate audio format…")

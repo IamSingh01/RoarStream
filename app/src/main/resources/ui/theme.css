@@ -2688,6 +2688,33 @@
     -fx-font-weight: bold;
     -fx-text-fill: -cs-text;
 }
+.music-artist-hero {
+    -fx-background-color: linear-gradient(to bottom right, -cs-surface-2, -cs-accent-soft);
+    -fx-background-radius: 22px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 22px;
+}
+.music-artist-avatar-frame {
+    -fx-background-color: -cs-surface-3;
+    -fx-background-radius: 999px;
+    -fx-border-color: rgba(255,255,255,0.16);
+    -fx-border-radius: 999px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.32), 20, 0.18, 0, 7);
+}
+.music-artist-eyebrow {
+    -fx-font-size: 10px;
+    -fx-font-weight: 900;
+    -fx-text-fill: -cs-muted;
+}
+.music-artist-hero-title {
+    -fx-font-size: 30px;
+    -fx-font-weight: 900;
+    -fx-text-fill: -cs-text;
+}
+.music-artist-description {
+    -fx-font-size: 12px;
+    -fx-text-fill: -cs-muted;
+}
 .music-mode-icon,
 .music-queue-move {
     -fx-min-width: 34px;
