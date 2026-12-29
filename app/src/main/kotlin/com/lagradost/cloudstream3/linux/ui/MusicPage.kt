@@ -76,6 +76,8 @@ class MusicPage : StackPane(), Disposable {
     private val playlistTitleLabel = Label("Choose a playlist").apply { styleClass += "music-section-title" }
     private var selectedPlaylistId: String? = null
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
+    private val sidebarQueueTracks = VBox(8.0)
+    private val sidebarArtwork = ImageView().apply { fitWidth = 188.0; fitHeight = 188.0; isPreserveRatio = false; isSmooth = true }
     private val artistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val hiddenTrackRows = VBox(2.0).apply { styleClass += "music-track-list" }
     private val blockedArtistRows = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -595,6 +597,25 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[2], Priority.ALWAYS)
         }
         val queueView = VBox(16.0, queueHeading, queueTracks)
+        val sidebarNowTitle = Label("").apply { styleClass += "music-sidebar-now-title"; textProperty().bind(nowTitle.textProperty()); isWrapText = true }
+        val sidebarNowArtist = Label("").apply { styleClass += "music-sidebar-now-artist"; textProperty().bind(nowArtist.textProperty()); isWrapText = true }
+        val sidebarNowPlaying = VBox(12.0,
+            Label("NOW PLAYING").apply { styleClass += "music-nav-heading" },
+            StackPane(sidebarArtwork).apply {
+                styleClass += "music-sidebar-art-frame"
+                minWidth = 188.0; prefWidth = 188.0; maxWidth = 188.0
+                minHeight = 188.0; prefHeight = 188.0; maxHeight = 188.0
+            },
+            sidebarNowTitle, sidebarNowArtist,
+            button("Open full player", null, "music-sidebar-player-action") { sectionSelector?.invoke("now-playing") },
+        ).apply { styleClass += "music-sidebar-now-card"; padding = Insets(14.0) }
+        val sidebarQueueHeading = HBox(8.0,
+            Label("UP NEXT").apply { styleClass += "music-nav-heading" }, Region(),
+            button("View all", null, "music-sidebar-link") { sectionSelector?.invoke("queue") },
+        ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[1], Priority.ALWAYS) }
+        val rightRail = VBox(18.0, sidebarNowPlaying,
+            VBox(8.0, sidebarQueueHeading, sidebarQueueTracks).apply { styleClass += "music-sidebar-queue-card"; padding = Insets(12.0) },
+        ).apply { styleClass += "music-right-rail"; minWidth = 224.0; prefWidth = 224.0; maxWidth = 224.0 }
         val artistTitle = Label("Artist").apply { styleClass += "music-artist-hero-title" }
         artistTitleLabel = artistTitle
         val artistAvatar = ImageView().apply {
@@ -774,7 +795,7 @@ class MusicPage : StackPane(), Disposable {
             styleClass += "music-scroll"
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        pageContent = HBox(26.0, navBar, scroll).apply {
+        pageContent = HBox(22.0, navBar, scroll, rightRail).apply {
             padding = Insets(18.0, 34.0, 42.0, 34.0)
             maxWidth = Double.MAX_VALUE
             alignment = Pos.TOP_LEFT
@@ -1580,6 +1601,7 @@ class MusicPage : StackPane(), Disposable {
         fullLikeButton?.text = if (MusicLibrary.contains(item.url)) "♥" else "♡"
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
         Images.load(fullArtwork, item.thumbnailUrl, 340.0, 340.0)
+        Images.load(sidebarArtwork, item.thumbnailUrl, 188.0, 188.0)
         seek.value = 0.0
         seek.isDisable = true
         player = null
