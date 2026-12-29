@@ -2934,3 +2934,109 @@
     -fx-background-color: -cs-accent-soft;
     -fx-text-fill: -cs-accent;
 }
+
+/* Roar Music — playlist workspace and refined desktop hierarchy. */
+.music-playlist-row {
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 14px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 14px;
+    -fx-border-width: 1px;
+    -fx-spacing: 14px;
+    -fx-min-height: 76px;
+}
+.music-playlist-row:hover {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: derive(-cs-accent, 8%);
+}
+.music-playlist-row .music-track-title {
+    -fx-font-size: 13px;
+    -fx-font-weight: 800;
+}
+.music-playlist-row .image-view {
+    -fx-background-radius: 10px;
+}
+.music-nav-rail {
+    -fx-padding: 10px 0 10px 0;
+}
+.music-nav-rail .music-tab,
+.music-nav-rail .music-tab-active {
+    -fx-min-height: 45px;
+    -fx-pref-height: 45px;
+    -fx-background-radius: 12px;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: 700;
+}
+.music-hero {
+    -fx-background-color:
+        radial-gradient(center 90% 15%, radius 65%, derive(-cs-accent, -22%), transparent),
+        linear-gradient(to bottom right, derive(-cs-surface-2, 8%), -cs-surface 62%, derive(-cs-bg, 3%));
+    -fx-background-radius: 24px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 24px;
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 24, 0.12, 0, 8);
+}
+.music-recommendation-card {
+    -fx-background-color: transparent;
+    -fx-background-radius: 18px;
+    -fx-padding: 8px;
+}
+.music-recommendation-card:hover {
+    -fx-background-color: -cs-surface-2;
+}
+.music-recommendation-cover {
+    -fx-background-radius: 17px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.22), 16, 0.12, 0, 5);
+}
+.music-track-row {
+    -fx-border-width: 1px;
+    -fx-border-radius: 13px;
+    -fx-background-radius: 13px;
+    -fx-padding: 8px 13px;
+}
+.music-track-row:focused {
+    -fx-border-color: derive(-cs-accent, 10%);
+    -fx-background-color: -cs-accent-soft;
+}
+.music-player-dock {
+    -fx-background-color: linear-gradient(to bottom, derive(-cs-surface, 5%), -cs-rail);
+    -fx-border-color: -cs-line transparent transparent transparent;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.28), 22, 0.12, 0, -5);
+    -fx-padding: 13px 26px;
+}
+.music-now-art {
+    -fx-background-radius: 12px;
+    -fx-border-radius: 12px;
+}
+.music-now-playing-view {
+    -fx-padding: 22px 18px 26px 18px;
+}
+.music-full-art {
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 34, 0.20, 0, 12);
+}
+.music-control-main {
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 12, 0.16, 0, 2);
+}
+.music-search-box {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 999px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 999px;
+    -fx-padding: 4px 5px 4px 15px;
+}
+.music-search-button {
+    -fx-background-radius: 999px;
+}
+.music-mode-button {
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-font-size: 11.5px;
+}
+.music-empty-state {
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 15px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 15px;
+    -fx-padding: 24px;
+}
