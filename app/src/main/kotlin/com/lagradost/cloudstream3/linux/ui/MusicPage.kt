@@ -1184,7 +1184,20 @@ class MusicPage : StackPane(), Disposable {
     private fun retryNextAudioFormat(generation: Int) {
         if (disposed || generation != playGeneration.get()) return
         val nextIndex = activeMediaIndex + 1
-        if (nextIndex !in activeMediaCandidates.indices) return
+        if (nextIndex !in activeMediaCandidates.indices) {
+            KeepAwake.off()
+            progressTimer.stop()
+            Platform.runLater {
+                if (!disposed && generation == playGeneration.get()) {
+                    hidePlayerLoading("No available audio format could be played. Try the track again later.")
+                    playPause.isDisable = true
+                    fullPlayPause.isDisable = true
+                    previousButton.isDisable = false
+                    nextButton.isDisable = false
+                }
+            }
+            return
+        }
         if (!audioFallbackPending.compareAndSet(false, true)) return
         Platform.runLater {
             audioFallbackPending.set(false)
@@ -1598,43 +1611,3 @@ class MusicPage : StackPane(), Disposable {
                 fullPlayPause.graphic = playerButtonGraphic(if (playing) Icons.PAUSE else Icons.PLAY)
                 fullPlayPause.isDisable = false
                 if (playing) visualizerTimeline.play()
-                else {
-                    visualizerTimeline.stop()
-                    visualizerBars.forEach { it.scaleY = 0.22 }
-                }
-            }
-        }
-    }
-
-    private fun duration(seconds: Long): String {
-        if (seconds <= 0) return "0:00"
-        val hours = seconds / 3600
-        val minutes = (seconds % 3600) / 60
-        val remainder = seconds % 60
-        return if (hours > 0) "$hours:${minutes.toString().padStart(2, '0')}:${remainder.toString().padStart(2, '0')}"
-        else "$minutes:${remainder.toString().padStart(2, '0')}"
-    }
-
-    override fun dispose() {
-        if (disposed) return
-        disposed = true
-        progressTimer.stop()
-        visualizerTimeline.stop()
-        ambientTimeline?.stop()
-        searchGeneration.incrementAndGet()
-        playGeneration.incrementAndGet()
-        KeepAwake.off()
-        val previous = player
-        player = null
-        searchWorker.shutdownNow()
-        playbackWorker.shutdownNow()
-        recommendationGeneration.incrementAndGet()
-        queueGeneration.incrementAndGet()
-        recommendationWorker.shutdownNow()
-        prefetchWorker.shutdownNow()
-        if (previous != null) Thread({
-            runCatching { previous.stop() }
-            runCatching { previous.release() }
-        }, "music-player-release").apply { isDaemon = true }.start()
-    }
-}
