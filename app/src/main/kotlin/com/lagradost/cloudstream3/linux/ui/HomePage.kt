@@ -710,7 +710,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun nsfwReorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
             alignment = Pos.CENTER_RIGHT
-            children += catalogTuneSlot(!Profiles.isKids, orderedNsfwSources.firstOrNull { it.key == key }?.apis?.singleOrNull(), "Choose catalogs")
+            children += catalogTuneSlot(!Profiles.isKids && orderedNsfwSources.firstOrNull { it.key == key }?.hasHomePage == true, orderedNsfwSources.firstOrNull { it.key == key }?.apis?.singleOrNull(), "Choose catalogs")
             minWidth = 204.0
             prefWidth = 204.0
             maxWidth = 204.0
