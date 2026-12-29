@@ -355,10 +355,14 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
-        val heroCopy = VBox(8.0,
-            Label("YOUR MUSIC, ALL IN ONE PLACE").apply { styleClass += "music-eyebrow" },
-            Label("Find the sound you love.").apply { styleClass += "music-hero-title" },
-            Label("Search a song, artist or mood and press play.").apply { styleClass += "music-hero-subtitle" },
+        val heroCopy = VBox(10.0,
+            Label("YOUR PERSONAL SOUNDTRACK").apply { styleClass += "music-eyebrow" },
+            Label("Good music.\nGreat moments.").apply { styleClass += "music-hero-title"; isWrapText = true },
+            Label("A listening space shaped around what you love.").apply { styleClass += "music-hero-subtitle" },
+            HBox(9.0,
+                button("Explore new music", null, "music-hero-action") { sectionSelector?.invoke("explore") },
+                Label("DISCOVER · PLAY · REPEAT").apply { styleClass += "music-hero-caption" },
+            ).apply { alignment = Pos.CENTER_LEFT },
         ).apply { alignment = Pos.CENTER_LEFT }
         val ambientBars = HBox(6.0, *List(7) { index ->
             Region().apply {
@@ -663,14 +667,31 @@ class MusicPage : StackPane(), Disposable {
         val nowPlayingTab = button("Now Playing", null, "music-tab") { }
         queueTabButton = button("Queue (0)", null, "music-tab") { }
         val filtersTab = button("Filters", null, "music-tab") { }
-        val navBar = VBox(8.0,
-            discoverTab, searchTab, libraryTab, playlistsTab, historyTab, nowPlayingTab, queueTabButton, filtersTab,
-        ).apply {
+        val navBar = VBox(10.0).apply {
             styleClass += "music-nav-rail"
-            minWidth = 164.0
-            prefWidth = 164.0
-            maxWidth = 164.0
-            padding = Insets(10.0, 8.0, 10.0, 0.0)
+            minWidth = 204.0
+            prefWidth = 204.0
+            maxWidth = 204.0
+            padding = Insets(18.0, 12.0, 12.0, 12.0)
+            children.addAll(
+                HBox(10.0,
+                    StackPane(Label("♫").apply { styleClass += "music-sidebar-mark" }).apply {
+                        minWidth = 38.0; prefWidth = 38.0; maxWidth = 38.0
+                        minHeight = 38.0; prefHeight = 38.0; maxHeight = 38.0
+                    },
+                    VBox(1.0,
+                        Label("ROAR").apply { styleClass += "music-sidebar-brand" },
+                        Label("M U S I C").apply { styleClass += "music-sidebar-subbrand" },
+                    ),
+                ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(2.0, 4.0, 18.0, 4.0) },
+                Label("YOUR SPACE").apply { styleClass += "music-nav-heading" },
+                discoverTab, searchTab, libraryTab, playlistsTab,
+                Label("YOUR ACTIVITY").apply { styleClass += "music-nav-heading" },
+                historyTab, nowPlayingTab, queueTabButton,
+                Region().apply { VBox.setVgrow(this, Priority.ALWAYS) },
+                filtersTab,
+                Label("MUSIC FOR EVERY MOMENT").apply { styleClass += "music-sidebar-footer" },
+            )
         }
         lateinit var scroll: ScrollPane
         lateinit var pageContent: HBox
