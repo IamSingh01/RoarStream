@@ -77,3 +77,18 @@ developer servers.
 The app's Google OAuth client ID identifies the OAuth application to Google. Google may provide the OAuth project
 owner with aggregate or security-related OAuth usage information under Google's developer-console policies. This
 is separate from RoarStream uploading the user's backup or account details to that owner.
+
+
+## macOS credential protection
+
+On macOS, Google OAuth access and refresh tokens are stored in the user's **macOS Keychain** under the
+`com.aman.roarstream.google-drive` service. Tokens are not written to RoarStream's SharedPreferences after
+migration. The access-token expiry timestamp and the account display email remain in local app preferences;
+neither is a credential.
+
+When upgrading from a build that stored tokens in app preferences, RoarStream migrates each token to Keychain
+and removes its old preference only after Keychain confirms the write. Signing out deletes the Keychain items and
+revokes the refresh token with Google. If Keychain is unavailable or the write fails, the app reports the error
+rather than silently storing the token in plaintext preferences.
+
+Non-macOS development/test runs use the existing preferences backend; the distributed app is the macOS build.
