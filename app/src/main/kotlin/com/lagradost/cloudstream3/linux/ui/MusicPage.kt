@@ -239,7 +239,8 @@ class MusicPage : StackPane(), Disposable {
                 val found = MusicExtractor.search(query)
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
-                    results.children.setAll(if (found.isEmpty()) listOf(emptySearchState()) else found.mapIndexed { index, item -> resultRow(index + 1, item) })
+                    if (found.isEmpty()) results.children.setAll(emptySearchState())
+                    else results.children.setAll(found.mapIndexed { index, item -> resultRow(index + 1, item) })
                     resultCount.text = if (found.isEmpty()) "0 tracks" else "${found.size} tracks"
                     status.text = if (found.isEmpty()) "No tracks found. Try another search." else " "
                 }
