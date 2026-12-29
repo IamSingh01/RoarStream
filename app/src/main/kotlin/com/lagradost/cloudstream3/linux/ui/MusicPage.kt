@@ -6,6 +6,10 @@ import com.lagradost.cloudstream3.linux.MusicHistory
 import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
+import javafx.scene.Cursor
+import javafx.scene.Node
+import javafx.scene.input.KeyCode
+import javafx.scene.input.MouseButton
 import javafx.scene.control.Label
 import javafx.scene.control.Button
 import javafx.scene.control.ContentDisplay
@@ -704,6 +708,28 @@ class MusicPage : StackPane(), Disposable {
             padding = Insets(8.0, 14.0, 8.0, 14.0)
             minHeight = 68.0
             maxWidth = Double.MAX_VALUE
+            cursor = Cursor.HAND
+            isFocusTraversable = true
+            setOnMouseClicked { event ->
+                if (event.button == MouseButton.PRIMARY) {
+                    var target = event.target as? Node
+                    var clickedActionButton = false
+                    while (target != null && target !== this) {
+                        if (target is Button) {
+                            clickedActionButton = true
+                            break
+                        }
+                        target = target.parent
+                    }
+                    if (!clickedActionButton) play(item, queueItems)
+                }
+            }
+            setOnKeyPressed { event ->
+                if (event.target === this && (event.code == KeyCode.ENTER || event.code == KeyCode.SPACE)) {
+                    play(item, queueItems)
+                    event.consume()
+                }
+            }
         }
     }
 
