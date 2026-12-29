@@ -91,7 +91,7 @@ object MusicLibrary {
         val raw = prefs().getString(KEY_BLOCKED_ARTISTS, null) ?: return emptyList()
         return runCatching {
             val array = JSONArray(raw)
-            buildList {
+            buildList<String> {
                 for (i in 0 until array.length()) {
                     val artist = array.optString(i).trim()
                     if (artist.isNotBlank() && none { it.equals(artist, ignoreCase = true) }) add(artist)
