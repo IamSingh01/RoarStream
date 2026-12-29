@@ -11,6 +11,8 @@ import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeMusicSear
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.stream.StreamExtractor
 import java.io.IOException
 import java.io.File
@@ -140,6 +142,57 @@ object MusicExtractor {
         searchCache[normalized] = Cached(found, now + 45_000L)
         if (searchCache.size > 80) searchCache.entries.removeIf { it.value.expiresAt <= now }
         return found
+    }
+
+    /** YouTube Music's own related-video feed for a track; much more relevant than title-only search. */
+    fun relatedTracks(url: String): List<SearchItem> {
+        ensureInitialized()
+        val info = StreamInfo.getInfo(ServiceList.YouTube, url)
+        return info.relatedItems
+            .filterIsInstance<StreamInfoItem>()
+            .asSequence()
+            .filter { it.url != url && it.duration in 60..1800 }
+            .mapNotNull { item ->
+                val trackUrl = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                    ?: return@mapNotNull null
+                SearchItem(
+                    title = item.name.orEmpty().ifBlank { "Untitled track" },
+                    url = trackUrl,
+                    uploader = item.uploaderName.orEmpty().removeSuffix(" - Topic"),
+                    durationSeconds = item.duration,
+                    thumbnailUrl = (item.thumbnails.maxByOrNull { it.width.toLong().coerceAtLeast(0L) * it.height.toLong().coerceAtLeast(0L) }
+                        ?: item.thumbnails.firstOrNull())?.url.orEmpty(),
+                    uploaderAvatarUrl = item.uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty(),
+                )
+            }
+            .distinctBy { it.url }
+            .take(30)
+            .toList()
+    }
+
+    /** YouTube's music kiosk, used as the discovery fallback when personal history is empty. */
+    fun popularTracks(): List<SearchItem> {
+        ensureInitialized()
+        val service = ServiceList.YouTube
+        val kiosks = service.kioskList
+        val id = kiosks.availableKiosks.firstOrNull { it.contains("music", true) } ?: kiosks.defaultKioskId
+        val url = kiosks.getListLinkHandlerFactoryByType(id).fromId(id).url
+        return KioskInfo.getInfo(service, url).relatedItems
+            .filterIsInstance<StreamInfoItem>()
+            .mapNotNull { item ->
+                val trackUrl = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                    ?: return@mapNotNull null
+                SearchItem(
+                    title = item.name.orEmpty().ifBlank { "Untitled track" },
+                    url = trackUrl,
+                    uploader = item.uploaderName.orEmpty().removeSuffix(" - Topic"),
+                    durationSeconds = item.duration,
+                    thumbnailUrl = item.thumbnails.maxByOrNull { it.width.toLong().coerceAtLeast(0L) * it.height.toLong().coerceAtLeast(0L) }?.url.orEmpty(),
+                    uploaderAvatarUrl = item.uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty(),
+                )
+            }
+            .distinctBy { it.url }
+            .take(40)
     }
 
     fun resolveAudio(url: String, forceRefresh: Boolean = false): ResolvedMedia {
