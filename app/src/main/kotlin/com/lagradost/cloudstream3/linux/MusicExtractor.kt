@@ -11,6 +11,7 @@ import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeMusicSear
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.stream.StreamExtractor
@@ -120,25 +121,34 @@ object MusicExtractor {
         )
         val extractor = YoutubeMusicSearchExtractor(service, handler)
         extractor.fetchPage()
-        val found = extractor.initialPage.items
-            .filterIsInstance<StreamInfoItem>()
-            .mapNotNull { item ->
-                val url = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                    ?: return@mapNotNull null
-                SearchItem(
-                    title = item.name.orEmpty().ifBlank { "Untitled track" },
-                    url = url,
-                    uploader = item.uploaderName.orEmpty(),
-                    durationSeconds = item.duration,
-                    thumbnailUrl = (item.thumbnails.maxByOrNull { thumbnail ->
-                        thumbnail.width.toLong().coerceAtLeast(0L) * thumbnail.height.toLong().coerceAtLeast(0L)
-                    } ?: item.thumbnails.firstOrNull())?.url.orEmpty(),
-                    uploaderAvatarUrl = (item.uploaderAvatars.maxByOrNull { avatar ->
-                        avatar.width.toLong().coerceAtLeast(0L) * avatar.height.toLong().coerceAtLeast(0L)
-                    } ?: item.uploaderAvatars.firstOrNull())?.url.orEmpty(),
-                )
-            }
-            .distinctBy { it.url }
+        fun mapItems(items: List<org.schabi.newpipe.extractor.InfoItem>): List<SearchItem> =
+            items.filterIsInstance<StreamInfoItem>()
+                .mapNotNull { item ->
+                    val url = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                        ?: return@mapNotNull null
+                    SearchItem(
+                        title = item.name.orEmpty().ifBlank { "Untitled track" },
+                        url = url,
+                        uploader = item.uploaderName.orEmpty().removeSuffix(" - Topic"),
+                        durationSeconds = item.duration,
+                        thumbnailUrl = (item.thumbnails.maxByOrNull { thumbnail ->
+                            thumbnail.width.toLong().coerceAtLeast(0L) * thumbnail.height.toLong().coerceAtLeast(0L)
+                        } ?: item.thumbnails.firstOrNull())?.url.orEmpty(),
+                        uploaderAvatarUrl = (item.uploaderAvatars.maxByOrNull { avatar ->
+                            avatar.width.toLong().coerceAtLeast(0L) * avatar.height.toLong().coerceAtLeast(0L)
+                        } ?: item.uploaderAvatars.firstOrNull())?.url.orEmpty(),
+                    )
+                }
+                .distinctBy { it.url }
+        val musicResults = mapItems(extractor.initialPage.items)
+        val found = if (musicResults.isNotEmpty()) musicResults else runCatching {
+            val videoHandler = service.getSearchQHFactory().fromQuery(
+                normalized,
+                listOf(YoutubeSearchQueryHandlerFactory.VIDEOS),
+                null,
+            )
+            mapItems(SearchInfo.getInfo(service, videoHandler).relatedItems)
+        }.getOrDefault(emptyList())
         searchCache[normalized] = Cached(found, now + 45_000L)
         if (searchCache.size > 80) searchCache.entries.removeIf { it.value.expiresAt <= now }
         return found
