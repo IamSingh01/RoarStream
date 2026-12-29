@@ -560,6 +560,27 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 setOnMouseClicked { it.consume(); action() }
             }
 
+        // Reserve one identical slot for catalogue settings in every source row.
+        // Keeping it inside the reorder group prevents the icon drifting with name length.
+        fun catalogTuneSlot(enabled: Boolean, focus: MainAPI?, description: String): Node {
+            if (!enabled) return Region().apply {
+                minWidth = 27.0; prefWidth = 27.0; maxWidth = 27.0
+                minHeight = 28.0; prefHeight = 28.0; maxHeight = 28.0
+            }
+            return javafx.scene.layout.StackPane(icon(Icons.TUNE, 16.0)).apply {
+                minWidth = 27.0; prefWidth = 27.0; maxWidth = 27.0
+                minHeight = 28.0; prefHeight = 28.0; maxHeight = 28.0
+                styleClass += "popover-tune"
+                tooltip(description)
+                setOnMousePressed { it.consume() }
+                setOnMouseClicked {
+                    it.consume()
+                    Nav.window.closeOverlay()
+                    Nav.window.showOverlay(HomeManager(providers, focus))
+                }
+            }
+        }
+
         orderedPendingRegular.forEachIndexed { index, pair ->
             val (data, row) = pair
             val pendingRow = row as HBox
@@ -571,9 +592,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             addReorderControls(pendingRow) {
                 javafx.scene.layout.HBox(2.0).apply {
                     alignment = Pos.CENTER_RIGHT
-                    minWidth = 174.0
-                    prefWidth = 174.0
-                    maxWidth = 174.0
+                    children += catalogTuneSlot(false, null, "")
+                    minWidth = 204.0
+                    prefWidth = 204.0
+                    maxWidth = 204.0
                     fun control(symbol: String, description: String, destination: (Int) -> Int) {
                         children += reorderArrowButton(symbol, description) {
                             val position = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
@@ -688,9 +710,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun nsfwReorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
             alignment = Pos.CENTER_RIGHT
-            minWidth = 174.0
-            prefWidth = 174.0
-            maxWidth = 174.0
+            children += catalogTuneSlot(!Profiles.isKids, orderedNsfwSources.firstOrNull { it.key == key }?.apis?.singleOrNull(), "Choose catalogs")
+            minWidth = 204.0
+            prefWidth = 204.0
+            maxWidth = 204.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += reorderArrowButton(symbol, description) {
                     val index = orderedNsfwSources.indexOfFirst { source -> source.key == key }
@@ -759,18 +782,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     select(child)
                 }
             }
-            if (!Profiles.isKids && child.hasHomePage) {
-                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
-                    styleClass += "popover-tune"
-                    tooltip("Choose ${child.label}'s catalogs")
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked {
-                        it.consume()
-                        Nav.window.closeOverlay()
-                        Nav.window.showOverlay(HomeManager(providers, child.apis.singleOrNull()))
-                    }
-                }
-            }
             row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
             addReorderControls(row) { nsfwReorderControls(child.key) }
             nsfwRows += row
@@ -802,9 +813,10 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             addReorderControls(pendingRow) {
                 javafx.scene.layout.HBox(2.0).apply {
                     alignment = Pos.CENTER_RIGHT
-                    minWidth = 174.0
-                    prefWidth = 174.0
-                    maxWidth = 174.0
+                    children += catalogTuneSlot(false, null, "")
+                    minWidth = 204.0
+                    prefWidth = 204.0
+                    maxWidth = 204.0
                     fun control(symbol: String, description: String, destination: (Int) -> Int) {
                         children += reorderArrowButton(symbol, description) {
                             val position = orderedNsfwPlugins.indexOfFirst { it.first.internalName == data.internalName }
@@ -855,9 +867,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         fun reorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
             alignment = Pos.CENTER_RIGHT
-            minWidth = 174.0
-            prefWidth = 174.0
-            maxWidth = 174.0
+            val source = orderedSources.firstOrNull { it.key == key }
+            children += catalogTuneSlot(!Profiles.isKids && source?.hasHomePage == true, source?.apis?.singleOrNull().takeIf { source?.key != FEED }, if (source?.key == FEED) "Choose the feed's extensions and catalogs" else "Choose catalogs")
+            minWidth = 204.0
+            prefWidth = 204.0
+            maxWidth = 204.0
             fun control(symbol: String, description: String, destination: (Int) -> Int) {
                 children += reorderArrowButton(symbol, description) {
                     val index = orderedSources.indexOfFirst { source -> source.key == key }
@@ -954,18 +968,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     else {
                         Nav.window.show(Tab.LIVE)
                         Toasts.show("${src.label} is a Live TV provider")
-                    }
-                }
-            }
-            if (!Profiles.isKids && src.hasHomePage) {
-                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
-                    styleClass += "popover-tune"
-                    tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked {
-                        it.consume()
-                        Nav.window.closeOverlay()
-                        Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
                     }
                 }
             }
