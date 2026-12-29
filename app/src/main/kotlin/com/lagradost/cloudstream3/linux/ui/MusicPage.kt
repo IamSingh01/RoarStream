@@ -38,7 +38,7 @@ class MusicPage : StackPane(), Disposable {
     private val playGeneration = AtomicInteger()
     private val recommendationGeneration = AtomicInteger()
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
-    private val recommendationTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val tabContent = StackPane()
     private var activeSection = "discover"
