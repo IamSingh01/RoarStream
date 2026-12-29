@@ -86,8 +86,6 @@ tasks.test {
     systemProperty("test.python", (findProperty("test.python") as String?) ?: "python3")
     // Windows: the VLC folder the app bundles (-PvlcDir=...), for the libVLC playback test.
     (findProperty("vlcDir") as String?)?.let { systemProperty("jna.library.path", it); systemProperty("cs.vlc.dir", it) }
-    // Windows/Mac: the libmpv folder the app bundles (-PmpvDir=...), for the mpv playback test.
-    (findProperty("mpvDir") as String?)?.let { systemProperty("cs.mpv.dir", it) }
     jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote")
 }
 
@@ -128,7 +126,7 @@ val packageDeb by tasks.registering(Exec::class) {
         ).joinToString(",")))
         if (type == "deb") {
             addAll(listOf("--linux-shortcut", "--linux-menu-group", "AudioVideo;Video", "--linux-app-category", "video"))
-            addAll(listOf("--linux-package-deps", "libvlc5, vlc-plugin-base, libmpv2 | libmpv1"))
+            addAll(listOf("--linux-package-deps", "libvlc5, vlc-plugin-base"))
         }
         application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
     })
@@ -152,8 +150,6 @@ val packageWindows by tasks.registering(Exec::class) {
         lib.get().asFile.copyRecursively(inDir)
         // VLC for Windows (libvlc.dll, libvlccore.dll, plugins\) goes into <app>\app\vlc; see Os.bundledVlcDir.
         (findProperty("vlcDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("vlc")) }
-        // libmpv (the main player, see ui/Mpv.kt) goes into <app>/mpv.
-        (findProperty("mpvDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("mpv")) }
         if (type == "app-image") out.get().asFile.deleteRecursively()
     }
     commandLine(buildList {
@@ -278,8 +274,6 @@ val packageMac by tasks.registering(Exec::class) {
         check(iconResult == 0 && iconFile.get().asFile.isFile) { "Could not create the RoarStream .icns icon" }
         // VLC's lib/ and plugins/ go into RoarStream.app/Contents/app/vlc; see Os.bundledVlcDir.
         (findProperty("vlcDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("vlc")) }
-        // libmpv (the main player, see ui/Mpv.kt) goes into <app>/mpv.
-        (findProperty("mpvDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("mpv")) }
         // FFmpeg CLI is used by yt-dlp to merge separate audio/video tracks and process HLS/DASH.
         (findProperty("ffmpegDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("ffmpeg")) }
         if (type == "app-image") {
