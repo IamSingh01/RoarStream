@@ -82,8 +82,40 @@ object CloudBackup {
     private val _state = MutableStateFlow(readState())
     val state: StateFlow<State> = _state
     private fun readState(busy: String? = null, error: String? = null) = State(
-        prefs.getString("refresh", null) != null, prefs.getString("email", null), prefs.getLong("last_backup", 0), busy, error,
+        prefs.getBoolean("credentials_in_keychain", false) || (!KeychainCredentials.available && prefs.getString("refresh", null) != null),
+        prefs.getString("email", null), prefs.getLong("last_backup", 0), busy, error,
     )
+
+    /**
+     * Read a credential from Keychain. On the first upgraded launch, migrate an existing plaintext
+     * preference into Keychain and delete the old preference only after the Keychain write succeeds.
+     */
+    private suspend fun credential(name: String): String? = withContext(Dispatchers.IO) {
+        if (!KeychainCredentials.available) return@withContext prefs.getString(name, null)
+        KeychainCredentials.read(name)?.let { return@withContext it }
+        val legacy = prefs.getString(name, null) ?: return@withContext null
+        KeychainCredentials.write(name, legacy)
+        prefs.edit().remove(name).putBoolean("credentials_in_keychain", true).commit()
+        legacy
+    }
+
+    private suspend fun storeCredential(name: String, value: String) = withContext(Dispatchers.IO) {
+        if (KeychainCredentials.available) {
+            KeychainCredentials.write(name, value)
+            prefs.edit().putBoolean("credentials_in_keychain", true).commit()
+        } else {
+            prefs.edit().putString(name, value).commit()
+        }
+    }
+
+    private suspend fun deleteCredentials() = withContext(Dispatchers.IO) {
+        if (KeychainCredentials.available) {
+            KeychainCredentials.delete("access")
+            KeychainCredentials.delete("refresh")
+        }
+        prefs.edit().remove("access").remove("refresh").remove("access_until")
+            .putBoolean("credentials_in_keychain", false).commit()
+    }
     private fun publish(busy: String? = null, error: String? = null) { _state.value = readState(busy, error) }
 
     /** This installation's own backup file in Drive (never part of a backup, so a restore keeps it). */
@@ -225,21 +257,19 @@ object CloudBackup {
         throw CloudException("The code expired. Try again.")
     }
 
-    private fun saveTokens(o: JSONObject) {
-        prefs.edit().apply {
-            putString("access", o.getString("access_token"))
-            putLong("access_until", System.currentTimeMillis() + (o.optLong("expires_in", 3600) - 60) * 1000)
-            o.optString("refresh_token").takeIf { it.isNotBlank() }?.let { putString("refresh", it) }
-        }.commit()
+    private suspend fun saveTokens(o: JSONObject) {
+        storeCredential("access", o.getString("access_token"))
+        o.optString("refresh_token").takeIf { it.isNotBlank() }?.let { storeCredential("refresh", it) }
+        prefs.edit().putLong("access_until", System.currentTimeMillis() + (o.optLong("expires_in", 3600) - 60) * 1000).commit()
     }
 
     private val tokenLock = Mutex()
 
     /** A valid access token, refreshed when needed. */
     private suspend fun accessToken(force: Boolean = false): String = tokenLock.withLock {
-        val current = prefs.getString("access", null)
+        val current = credential("access")
         if (!force && current != null && System.currentTimeMillis() < prefs.getLong("access_until", 0)) return current
-        val refresh = prefs.getString("refresh", null) ?: throw CloudException("Not signed in")
+        val refresh = credential("refresh") ?: throw CloudException("Not signed in")
         val (code, body) = call(Request.Builder().url(endpoints.token).post(form(
             "client_id" to clientId, "client_secret" to clientSecret, "refresh_token" to refresh, "grant_type" to "refresh_token",
         )).build())
@@ -270,15 +300,16 @@ object CloudBackup {
         return user.optString("emailAddress").ifBlank { user.optString("displayName") }.ifBlank { null }
     }
 
-    private fun forget() {
-        prefs.edit().remove("access").remove("access_until").remove("refresh").remove("email").remove("last_backup").remove("last_hash").commit()
+    private suspend fun forget() {
+        deleteCredentials()
+        prefs.edit().remove("email").remove("last_backup").remove("last_hash").commit()
         runCatching { baseFile.delete() }
         publish()
     }
 
     /** Signs this device out and removes its access from the Google account. The backup stays in Drive. */
     suspend fun signOut() {
-        val token = prefs.getString("refresh", null)
+        val token = credential("refresh")
         forget()
         if (token != null) runCatching { call(Request.Builder().url(endpoints.revoke).post(form("token" to token)).build()) }
     }
