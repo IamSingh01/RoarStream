@@ -504,7 +504,7 @@ object Metadata {
                     wikidataPermit.withPermit {
                         var result: JSONObject? = null
                         repeat(3) { attempt ->
-                            delay(700)
+                            delay(1100)
                             val request = Request.Builder().url(url)
                                 .cacheControl(CacheControl.FORCE_NETWORK)
                                 .header("Accept", "application/json")
