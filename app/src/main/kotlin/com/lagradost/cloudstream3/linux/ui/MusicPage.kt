@@ -1100,20 +1100,28 @@ class MusicPage : StackPane(), Disposable {
                     runCatching { old.release() }
                 }
                 System.err.println("I/music-playback: resolving audio for '${item.title}'")
-                val media = MusicExtractor.resolveAudio(item.url)
-                System.err.println("I/music-playback: audio resolved for '${item.title}' (${media.averageBitrateKbps} kbps)")
+                val prefetched = MusicExtractor.getPrefetchedAudio(item.url)
+                val media = prefetched?.media ?: MusicExtractor.resolveAudio(item.url)
+                if (prefetched != null) {
+                    System.err.println("I/music-playback: using prebuffered local audio for '${item.title}'")
+                } else {
+                    System.err.println("I/music-playback: audio URL resolved for '${item.title}' (${media.averageBitrateKbps} kbps)")
+                }
                 if (disposed || generation != playGeneration.get()) return@submit
-                val directUrl = media.url
+                val directUrl = prefetched?.file?.toURI()?.toString() ?: media.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
                     val next = VlcEngine(video, engineEventsFor(generation))
                     player = next
                     runCatching { next.setVolume(volumePercent) }
                     val options = buildList {
-                        add(":network-caching=1000")
-                        media.proxyAddress?.let { add(":http-proxy=$it") }
+                        if (prefetched == null) {
+                            add(":network-caching=1000")
+                            media.proxyAddress?.let { add(":http-proxy=$it") }
+                        }
                     }
-                    if (next.open(directUrl, options, null, media.headers)) {
+                    val requestHeaders = if (prefetched == null) media.headers else emptyMap()
+                    if (next.open(directUrl, options, null, requestHeaders)) {
                         runCatching { next.setVolume(volumePercent) }
                         MusicHistory.record(item)
                         renderHistory()
@@ -1303,9 +1311,9 @@ class MusicPage : StackPane(), Disposable {
         items.distinctBy { it.url }.forEach { item ->
             prefetchWorker.submit {
                 if (!disposed) {
-                    runCatching { MusicExtractor.resolveAudio(item.url) }
+                    runCatching { MusicExtractor.prefetchAudio(item.url) }
                         .onFailure { error ->
-                            System.err.println("W/music-playback: prefetch failed for '${item.title}': ${error.message}")
+                            System.err.println("W/music-playback: audio prebuffer failed for '${item.title}': ${error.message}")
                         }
                 }
             }
@@ -1313,7 +1321,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun prefetchUpcomingTracks() {
-        prefetchItems(queue.drop(queueIndex + 1).take(3))
+        prefetchItems(queue.drop(queueIndex + 1).take(1))
     }
 
     /** Keep the queue populated before the current song ends, not after it ends. */
