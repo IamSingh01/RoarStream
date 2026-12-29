@@ -121,7 +121,11 @@ object MusicLibrary {
     }
 
     fun isVisible(item: MusicExtractor.SearchItem): Boolean =
-        !hiddenTracks().any { it.url == item.url } && !isArtistBlocked(item.uploader)
+        !hiddenTracks().any {
+            it.url == item.url ||
+                (it.title.trim().equals(item.title.trim(), ignoreCase = true) &&
+                    it.uploader.trim().equals(item.uploader.trim(), ignoreCase = true))
+        } && !isArtistBlocked(item.uploader)
 
     @Synchronized
     fun toggle(item: MusicExtractor.SearchItem): Boolean {

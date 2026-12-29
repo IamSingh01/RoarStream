@@ -851,7 +851,7 @@ class MusicPage : StackPane(), Disposable {
 
     private fun loadRecommendations() {
         // Personalize from listening history without letting one artist fill the shelf.
-        val artists = MusicHistory.topArtists(2)
+        val artists = MusicHistory.topArtists(2).filterNot { MusicLibrary.isArtistBlocked(it) }
         val queries = (artists.map { "$it songs" } + listOf(
             "trending songs worldwide",
             "indie pop hits",
@@ -1121,7 +1121,7 @@ class MusicPage : StackPane(), Disposable {
 
     private fun hideTrack(item: MusicExtractor.SearchItem) {
         MusicLibrary.hide(item)
-        removeFilteredQueueItems { it.url == item.url }
+        removeFilteredQueueItems { it.url == item.url || (it.title.trim().equals(item.title.trim(), true) && it.uploader.trim().equals(item.uploader.trim(), true)) }
         refreshMusicViews()
         Toasts.show("Hidden · ${item.title}")
     }
