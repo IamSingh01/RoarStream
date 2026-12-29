@@ -850,17 +850,19 @@ class MusicPage : StackPane(), Disposable {
 
     private fun addToQueue(item: MusicExtractor.SearchItem) {
         if (queue.any { it.url == item.url }) {
-            status.text = "Already in your queue"
+            Toasts.show("Already in your queue")
             return
         }
+        queueGeneration.incrementAndGet()
         val insertAt = if (queueIndex >= 0) (queueIndex + 1).coerceAtMost(queue.size) else queue.size
         queue.add(insertAt, item)
         renderQueue()
-        status.text = "Added to queue · ${item.title}"
+        Toasts.show("Added to queue · ${item.title}")
     }
 
     private fun removeFromQueue(index: Int) {
         if (index !in queue.indices) return
+        queueGeneration.incrementAndGet()
         queue.removeAt(index)
         when {
             index == queueIndex -> queueIndex = -1
@@ -870,6 +872,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun clearQueue() {
+        queueGeneration.incrementAndGet()
         val playing = currentItem?.takeIf { player != null }
         queue.clear()
         if (playing != null) {
