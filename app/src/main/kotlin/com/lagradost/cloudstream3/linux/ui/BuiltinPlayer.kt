@@ -1650,7 +1650,6 @@ class PlayerMenu : VBox(4.0) {
     }
 
     fun close() {
-        com.lagradost.cloudstream3.linux.KeepAwake.off()
         if (!isVisible) return
         isVisible = false
         kind = null
