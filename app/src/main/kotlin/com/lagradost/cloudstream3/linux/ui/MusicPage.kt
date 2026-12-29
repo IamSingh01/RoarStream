@@ -7,6 +7,8 @@ import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
 import javafx.scene.control.Label
+import javafx.scene.control.Button
+import javafx.scene.control.ContentDisplay
 import javafx.scene.control.ProgressIndicator
 import javafx.scene.control.ScrollPane
 import javafx.scene.control.Slider
@@ -45,6 +47,8 @@ class MusicPage : StackPane(), Disposable {
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
+    private lateinit var queueTabButton: Button
     private val tabContent = StackPane()
     private var activeSection = "discover"
     private var historySortMode = "Recently played"
@@ -77,6 +81,16 @@ class MusicPage : StackPane(), Disposable {
         isManaged = false
     }
     private val resultCount = Label().apply { styleClass += "music-result-count" }
+    private val playerStatus = Label().apply { styleClass += "music-player-status" }
+    private val playerLoading = ProgressIndicator().apply {
+        styleClass += "music-player-loading"
+        setMinSize(15.0, 15.0); setPrefSize(15.0, 15.0); setMaxSize(15.0, 15.0)
+        isVisible = false; isManaged = false
+    }
+    private val playerStatusLine = HBox(8.0, playerLoading, playerStatus).apply {
+        alignment = Pos.CENTER
+        isVisible = false; isManaged = false
+    }
     private val results = VBox(2.0).apply { styleClass += "music-track-list" }
     private val video = VideoView()
     private val playPause = button(null, Icons.PLAY, "music-control-main") { togglePlayback() }.apply {
@@ -87,6 +101,8 @@ class MusicPage : StackPane(), Disposable {
         setMaxSize(40.0, 40.0)
         alignment = Pos.CENTER
         padding = Insets(0.0)
+        contentDisplay = ContentDisplay.GRAPHIC_ONLY
+        graphicTextGap = 0.0
     }
     private val previousButton = button("⏮", null, "music-control-secondary") { previousTrack() }.apply {
         tooltip("Previous track")
@@ -329,11 +345,22 @@ class MusicPage : StackPane(), Disposable {
             sortBar,
             historyTracks,
         )
+        val queueHeading = HBox(12.0,
+            Label("Up next").apply { styleClass += "music-section-title" },
+            Label("Songs in your listening queue").apply { styleClass += "music-result-count" },
+            Region(),
+            button("Clear queue", null, "music-clear-history") { clearQueue() },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(children[2], Priority.ALWAYS)
+        }
+        val queueView = VBox(16.0, queueHeading, queueTracks)
 
         val discoverTab = button("Discover", null, "music-tab-active") { }
         val searchTab = button("Search", null, "music-tab") { }
         val historyTab = button("History", null, "music-tab") { }
-        val tabBar = HBox(8.0, discoverTab, searchTab, historyTab).apply {
+        queueTabButton = button("Queue (0)", null, "music-tab") { }
+        val tabBar = HBox(8.0, discoverTab, searchTab, historyTab, queueTabButton).apply {
             alignment = Pos.CENTER_LEFT
             styleClass += "music-tab-bar"
         }
@@ -342,13 +369,14 @@ class MusicPage : StackPane(), Disposable {
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
                 "history" -> historyView
+                "queue" -> queueView.also { renderQueue() }
                 else -> discoverView
             })
-            listOf(discoverTab, searchTab, historyTab).forEach {
+            listOf(discoverTab, searchTab, historyTab, queueTabButton).forEach {
                 it.styleClass.remove("music-tab-active")
                 if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
             }
-            val selected = when (section) { "search" -> searchTab; "history" -> historyTab; else -> discoverTab }
+            val selected = when (section) { "search" -> searchTab; "history" -> historyTab; "queue" -> queueTabButton; else -> discoverTab }
             selected.styleClass.remove("music-tab")
             if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
         }
@@ -356,6 +384,7 @@ class MusicPage : StackPane(), Disposable {
         discoverTab.setOnAction { selectSection("discover") }
         searchTab.setOnAction { selectSection("search") }
         historyTab.setOnAction { selectSection("history") }
+        queueTabButton.setOnAction { selectSection("queue") }
         tabContent.children.setAll(discoverView)
         val pageContent = VBox(20.0, tabBar, statusLine, tabContent).apply {
             padding = Insets(18.0, 34.0, 42.0, 34.0)
@@ -368,6 +397,7 @@ class MusicPage : StackPane(), Disposable {
         }
         renderHistory()
         renderRecent()
+        renderQueue()
         loadRecommendations()
 
         val artistLine = HBox(7.0, nowArtist, visualizer).apply {
@@ -395,7 +425,7 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER
             HBox.setHgrow(seek, Priority.ALWAYS)
         }
-        val playerCenter = VBox(8.0, controls, timeline).apply {
+        val playerCenter = VBox(5.0, controls, playerStatusLine, timeline).apply {
             alignment = Pos.CENTER
             maxWidth = Double.MAX_VALUE
             HBox.setHgrow(this, Priority.ALWAYS)
@@ -568,8 +598,13 @@ class MusicPage : StackPane(), Disposable {
             setPrefSize(38.0, 38.0)
             setMaxSize(38.0, 38.0)
         }
-        cover.children.add(playButton)
-        StackPane.setAlignment(playButton, Pos.BOTTOM_RIGHT)
+        val addQueueButton = button(null, Icons.ADD, "music-queue-add") { addToQueue(item) }.apply {
+            tooltip("Add to queue")
+            setMinSize(36.0, 36.0); setPrefSize(36.0, 36.0); setMaxSize(36.0, 36.0)
+        }
+        val coverActions = HBox(7.0, addQueueButton, playButton).apply { alignment = Pos.CENTER_RIGHT }
+        cover.children.add(coverActions)
+        StackPane.setAlignment(coverActions, Pos.BOTTOM_RIGHT)
         val title = Label(item.title).apply {
             styleClass += "music-card-title"
             maxWidth = 154.0
@@ -622,6 +657,11 @@ class MusicPage : StackPane(), Disposable {
         }
         val length = Label(if (item.durationSeconds > 0) duration(item.durationSeconds) else "—")
             .apply { styleClass += "music-track-duration" }
+        val addQueue = button(null, Icons.ADD, "music-queue-add") { addToQueue(item) }.apply {
+            tooltip("Add to queue")
+            setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+            alignment = Pos.CENTER; padding = Insets(0.0)
+        }
         val play = button(null, Icons.PLAY, "music-row-play") { play(item, queueItems) }.apply {
             tooltip("Play ${item.title}")
             setMinSize(36.0, 36.0)
@@ -630,7 +670,7 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER
             padding = Insets(0.0)
         }
-        return HBox(16.0, index, cover, text, length, play).apply {
+        return HBox(12.0, index, cover, text, length, addQueue, play).apply {
             styleClass += "music-track-row"
             alignment = Pos.CENTER_LEFT
             padding = Insets(8.0, 14.0, 8.0, 14.0)
@@ -657,13 +697,14 @@ class MusicPage : StackPane(), Disposable {
             queueIndex = 0
         }
         currentItem = item
+        renderQueue()
         durationMs = 0L
         positionMs = 0L
         progressTimer.stop()
         playPause.isDisable = true
         previousButton.isDisable = true
         nextButton.isDisable = true
-        playPause.graphic = icon(Icons.PLAY, 16.0)
+        playPause.graphic = StackPane(icon(Icons.PLAY, 17.0)).apply { alignment = Pos.CENTER; minWidth = 22.0; minHeight = 22.0; prefWidth = 22.0; prefHeight = 22.0 }
         nowTitle.text = item.title
         nowArtist.text = item.uploader
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
@@ -671,7 +712,7 @@ class MusicPage : StackPane(), Disposable {
         seek.isDisable = true
         val previous = player
         player = null
-        showLoading("Preparing ${item.title}…")
+        showPlayerLoading("Preparing ${item.title}…")
         playbackWorker.submit {
             try {
                 if (disposed || generation != playGeneration.get()) return@submit
@@ -703,18 +744,18 @@ class MusicPage : StackPane(), Disposable {
                         nextButton.isDisable = false
                         progressTimer.playFromStart()
                         seek.isDisable = false
-                        showLoading("Connecting to audio stream…")
-                        playPause.graphic = icon(Icons.PLAY, 16.0)
+                        showPlayerLoading("Buffering audio…")
+                        playPause.graphic = StackPane(icon(Icons.PLAY, 17.0)).apply { alignment = Pos.CENTER; minWidth = 22.0; minHeight = 22.0; prefWidth = 22.0; prefHeight = 22.0 }
                     } else {
                         next.release()
                         player = null
-                        hideLoading("VLC could not start this audio stream.")
+                        hidePlayerLoading("VLC could not start this audio stream.")
                     }
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == playGeneration.get()) {
-                        hideLoading("Playback failed: ${error.message ?: error.javaClass.simpleName}")
+                        hidePlayerLoading("Playback failed: ${error.message ?: error.javaClass.simpleName}")
                         playPause.isDisable = true
                         previousButton.isDisable = true
                         nextButton.isDisable = true
@@ -764,7 +805,7 @@ class MusicPage : StackPane(), Disposable {
         val item = currentItem ?: return
         val generation = queueGeneration.incrementAndGet()
         val alreadyQueued = queue.mapTo(HashSet()) { it.url }
-        showLoading("Finding your next track…")
+        showPlayerLoading("Finding your next track…")
         recommendationWorker.submit {
             try {
                 val alreadyPlayed = MusicHistory.all().mapTo(HashSet()) { it.url }
@@ -788,7 +829,7 @@ class MusicPage : StackPane(), Disposable {
                 Platform.runLater {
                     if (disposed || generation != queueGeneration.get()) return@runLater
                     if (nextTracks.isEmpty()) {
-                        hideLoading("No more recommendations found. Try another search.")
+                        hidePlayerLoading("No more recommendations found. Try another search.")
                         nextButton.isDisable = true
                         return@runLater
                     }
