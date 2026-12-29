@@ -2190,10 +2190,27 @@ class MusicPage : StackPane(), Disposable {
         status.text = if (playing != null) "Queue cleared · current track kept" else "Queue cleared"
     }
 
+    private fun renderSidebarQueue() {
+        val upcoming = queue.drop((queueIndex + 1).coerceAtLeast(0)).take(4)
+        sidebarQueueTracks.children.setAll(
+            if (upcoming.isEmpty()) listOf(Label("Nothing queued yet").apply { styleClass += "music-sidebar-empty" })
+            else upcoming.map { item ->
+                val cover = ImageView().apply {
+                    fitWidth = 36.0; fitHeight = 36.0; isPreserveRatio = false; isSmooth = true
+                    Images.load(this, item.thumbnailUrl, 36.0, 36.0)
+                }
+                HBox(8.0, cover, VBox(3.0,
+                    Label(item.title).apply { styleClass += "music-sidebar-queue-title"; isWrapText = false; maxWidth = 142.0 },
+                    Label(item.uploader.ifBlank { "Unknown artist" }).apply { styleClass += "music-sidebar-queue-artist" },
+                )).apply { alignment = Pos.CENTER_LEFT; styleClass += "music-sidebar-queue-row" }
+            },
+        )
+    }
     private fun renderQueue() {
         MusicLibrary.saveQueue(queue)
         queueTabButton.text = "Queue (${queue.size})"
         dockQueueButton?.text = "Queue (${queue.size})"
+        renderSidebarQueue()
         if (queue.isEmpty()) {
             queueTracks.children.setAll(musicEmpty("Your queue is empty", "Use the + button on any song to add it here."))
             return
