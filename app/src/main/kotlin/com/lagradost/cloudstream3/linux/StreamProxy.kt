@@ -345,8 +345,8 @@ object StreamProxy {
             val root = document.children().firstOrNull() ?: return@runCatching xml
 
             fun rewriteBases(parent: org.jsoup.nodes.Element, inheritedBase: String) {
-                val baseElement = parent.children().firstOrNull { it.tagName().equals("BaseURL", true) }
-                val effectiveBase = if (baseElement != null) {
+                val baseElements = parent.children().filter { it.tagName().equals("BaseURL", true) }
+                val resolvedBases = baseElements.map { baseElement ->
                     val reference = baseElement.text().trim()
                     val inherited = URI(inheritedBase)
                     val resolved = resolveLoose(inherited, reference) ?: inheritedBase
@@ -357,8 +357,10 @@ object StreamProxy {
                     }
                     baseElement.text(wrapDirectory(resolvedWithQuery, headers, expiredOk))
                     resolvedWithQuery
-                } else inheritedBase
-                parent.children().filter { it !== baseElement }.forEach { rewriteBases(it, effectiveBase) }
+                }
+                val effectiveBase = resolvedBases.firstOrNull() ?: inheritedBase
+                parent.children().filter { child -> baseElements.none { it === child } }
+                    .forEach { rewriteBases(it, effectiveBase) }
             }
 
             val rootBase = root.children().firstOrNull { it.tagName().equals("BaseURL", true) }
