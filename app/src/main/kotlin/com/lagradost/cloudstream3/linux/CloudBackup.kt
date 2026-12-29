@@ -102,7 +102,7 @@ object CloudBackup {
     private suspend fun storeCredential(name: String, value: String) = withContext(Dispatchers.IO) {
         if (KeychainCredentials.available) {
             KeychainCredentials.write(name, value)
-            prefs.edit().putBoolean("credentials_in_keychain", true).commit()
+            prefs.edit().remove(name).putBoolean("credentials_in_keychain", true).commit()
         } else {
             prefs.edit().putString(name, value).commit()
         }
