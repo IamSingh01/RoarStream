@@ -494,7 +494,7 @@ object Metadata {
         withContext(Dispatchers.IO) {
             val (clean, parsedYear) = cleanTitle(title)
             val wantedYear = year ?: parsedYear
-            fun entity(qid: String): JSONObject? = runCatching {
+            suspend fun entity(qid: String): JSONObject? = runCatching {
                 val url = "https://www.wikidata.org/wiki/Special:EntityData/$qid.json"
                 JSONObject(app.get(url, timeout = 12).text)
                     .optJSONObject("entities")?.optJSONObject(qid)
@@ -523,12 +523,13 @@ object Metadata {
             }.getOrNull() ?: return@withContext null
 
             val wanted = normalize(clean)
-            val candidates = (0 until search.length()).mapNotNull { i ->
-                val row = search.optJSONObject(i) ?: return@mapNotNull null
+            val candidates = mutableListOf<Triple<String, JSONObject, Int>>()
+            for (i in 0 until search.length()) {
+                val row = search.optJSONObject(i) ?: continue
                 val resultLabel = normalize(row.optString("label"))
-                if (resultLabel != wanted && !resultLabel.contains(wanted) && !wanted.contains(resultLabel)) return@mapNotNull null
-                val qid = row.optString("id").takeIf { it.matches(Regex("Q\\d+")) } ?: return@mapNotNull null
-                val item = entity(qid) ?: return@mapNotNull null
+                if (resultLabel != wanted && !resultLabel.contains(wanted) && !wanted.contains(resultLabel)) continue
+                val qid = row.optString("id").takeIf { it.matches(Regex("Q\\d+")) } ?: continue
+                val item = entity(qid) ?: continue
                 val label = labelOf(item)
                 val claims = item.optJSONObject("claims") ?: JSONObject()
                 val imdb = claims.optJSONArray("P345")?.let { a ->
@@ -538,14 +539,14 @@ object Metadata {
                     }.firstOrNull()
                 }
                 var score = 0
-                if (normalize(label) == normalize(clean)) score += 5
-                else if (normalize(label).contains(normalize(clean)) || normalize(clean).contains(normalize(label))) score += 1
+                if (normalize(label) == wanted) score += 5
+                else if (normalize(label).contains(wanted) || wanted.contains(normalize(label))) score += 1
                 if (wantedYear != null) {
                     val candidateYear = dateOf(claims)?.take(4)?.toIntOrNull()
                     if (candidateYear != null && kotlin.math.abs(candidateYear - wantedYear) <= 1) score += 4
                 }
                 if (!imdbId.isNullOrBlank() && imdb == imdbId) score += 8
-                Triple(qid, item, score)
+                candidates += Triple(qid, item, score)
             }
             val current = candidates.maxByOrNull { it.third }?.takeIf { it.third >= 5 }?.second
                 ?: return@withContext null
@@ -572,12 +573,15 @@ object Metadata {
                 members.optJSONObject(i)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
                     ?.optJSONObject("value")?.optString("id")?.takeIf { it.matches(Regex("Q\\d+")) }
             }.distinct().take(20)
-            val ordered = ids.mapNotNull { id ->
-                val item = entity(id) ?: return@mapNotNull null
+            val ordered = mutableListOf<Triple<String, String, String>>()
+            for (id in ids) {
+                val item = entity(id) ?: continue
                 val claims = item.optJSONObject("claims") ?: JSONObject()
-                val date = dateOf(claims) ?: return@mapNotNull null
-                Triple(id, labelOf(item), date)
-            }.filter { it.second.isNotBlank() }.sortedBy { it.third }
+                val date = dateOf(claims) ?: continue
+                val label = labelOf(item)
+                if (label.isNotBlank()) ordered += Triple(id, label, date)
+            }
+            ordered.sortBy { it.third }
             val currentId = candidates.firstOrNull { it.second === current }?.first
                 ?: candidates.firstOrNull { it.second.optString("id") == current.optString("id") }?.first
             val index = ordered.indexOfFirst { it.first == currentId }
