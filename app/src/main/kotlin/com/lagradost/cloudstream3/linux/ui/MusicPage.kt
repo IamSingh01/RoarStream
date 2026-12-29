@@ -36,6 +36,7 @@ class MusicPage : StackPane(), Disposable {
         isWrapText = true
     }
     private val results = VBox(8.0)
+    private val video = VideoView()
     private val playPause = Button("Play").apply { setOnAction { togglePlayback() } }
     private val stopButton = Button("Stop").apply { setOnAction { stopPlayback() } }
     private val engineEvents = object : EngineEvents {
@@ -65,6 +66,10 @@ class MusicPage : StackPane(), Disposable {
 
     init {
         styleClass += "music-page"
+        video.isVisible = false
+        video.isManaged = false
+        video.minHeight = 0.0
+        video.prefHeight = 0.0
         val searchButton = Button("Search").apply {
             styleClass += "btn-primary"
             setOnAction { search() }
@@ -74,7 +79,7 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(searchField, Priority.ALWAYS)
         }
         val playerControls = HBox(8.0, playPause, stopButton).apply { alignment = Pos.CENTER_LEFT }
-        val playerCard = VBox(10.0, playerControls).apply {
+        val playerCard = VBox(10.0, video, playerControls).apply {
             styleClass += "card"
             padding = Insets(14.0)
             maxWidth = Double.MAX_VALUE
@@ -161,7 +166,7 @@ class MusicPage : StackPane(), Disposable {
                 val proxied = StreamProxy.wrap(media.url, media.headers)
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
-                    val next = VlcEngine(null, engineEvents)
+                    val next = VlcEngine(video, engineEvents)
                     player = next
                     val options = listOf(
                         ":network-caching=1500",
