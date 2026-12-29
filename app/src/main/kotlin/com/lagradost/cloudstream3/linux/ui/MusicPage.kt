@@ -2206,7 +2206,7 @@ class MusicPage : StackPane(), Disposable {
                     alignment = Pos.CENTER_LEFT
                     styleClass += "music-sidebar-queue-row"
                     cursor = Cursor.HAND
-                    setOnMouseClicked { queue.indexOfFirst { queued -> queued.url == item.url }.takeIf { it >= 0 }?.let(::playQueueIndex) }
+                    setOnMouseClicked { queue.indexOfFirst { queued -> queued.url == item.url }.takeIf { it >= 0 }?.let { playQueueIndex(it) } }
                 }
             },
         )
