@@ -14,17 +14,18 @@ import org.json.JSONObject
  *   playlists…) item by item, recognised by their name, address or id;
  * - when both sides changed the same item, the newer one (by its time stamp) wins, else this device's.
  *
- * Only content is synced; each device's own settings, sign-ins and caches ([deviceOnly]) stay on the device.
+ * App settings, profile settings, extension configuration and content are synced across devices. Only credentials,
+ * caches, crash reports and genuinely device-local runtime data ([deviceOnly]) stay on the device.
  * The same code is in the Android app (BackupMerge.kt there), so the shared file means the same on every app.
  */
 object BackupMerge {
     /**
-     * Stores that belong to one device: its settings (layout, player, buffer, DNS, theme…, also per profile), its
-     * sign-ins (Google Drive, WeTrakr), caches, torrents, crash reports. Never synced, never overwritten.
+     * Stores that must remain local: sign-in credentials, caches, crash reports, torrents and device-specific
+     * runtime measurements. App settings, profile settings, extension settings and source order are portable.
      */
     val deviceOnly = Regex(
-        "^(app_settings|linux_settings|cloud_backup|crash|torrents|measured_quality)$" +
-            "|^(profile_settings|wetrakr)(@.*)?$|^(WebView|androidx|com\\.google)|cache",
+        "^(cloud_backup|crash|torrents|measured_quality)$" +
+            "|^wetrakr(@.*)?$|^(WebView|androidx|com\\.google)|cache",
         RegexOption.IGNORE_CASE,
     )
 
