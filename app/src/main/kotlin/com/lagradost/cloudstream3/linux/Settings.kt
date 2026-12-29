@@ -156,7 +156,7 @@ object Settings {
 
     /** Built-in player zoom mode, a [com.lagradost.cloudstream3.linux.ui.Zoom] name. */
     /**
-     * Which player plays a source: "IINA" (external macOS app), "AUTO" (mpv, VLC when mpv isn't there), or "VLC".
+     * Which player plays a source: "IINA" (external macOS app), "AUTO" (built-in VLC), or "VLC".
      */
     var playerEngine: String
         get() = string("player_engine", "VLC")
