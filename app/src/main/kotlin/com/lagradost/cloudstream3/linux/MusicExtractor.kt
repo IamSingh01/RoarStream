@@ -45,7 +45,7 @@ object MusicExtractor {
         cachedProxyValue = null
     }
 
-    private fun configuredProxyAddress(): String? {
+    private fun configuredProxyUri(): URI? {
         val raw = Settings.youtubeProxy
         if (raw.isBlank()) return null
         val uri = try { URI(raw) } catch (error: Exception) {
@@ -54,8 +54,11 @@ object MusicExtractor {
         if (!uri.scheme.equals("http", true) || uri.host.isNullOrBlank() || uri.port !in 1..65535 || uri.userInfo != null) {
             throw IOException("Invalid YouTube proxy. Use http://host:port (without proxy login).")
         }
-        return "${uri.host}:${uri.port}"
+        return uri
     }
+
+    private fun configuredProxyAddress(): String? =
+        configuredProxyUri()?.let { "http://${it.host}:${it.port}/" }
 
     private fun httpClient(): okhttp3.OkHttpClient {
         val raw = Settings.youtubeProxy.trim()
@@ -66,11 +69,8 @@ object MusicExtractor {
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(20, TimeUnit.SECONDS)
                 .callTimeout(25, TimeUnit.SECONDS)
-            if (raw.isNotBlank()) {
-                val address = configuredProxyAddress() ?: throw IOException("Invalid YouTube proxy.")
-                val host = address.substringBeforeLast(':')
-                val port = address.substringAfterLast(':').toInt()
-                builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port)))
+            configuredProxyUri()?.let { uri ->
+                builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(uri.host, uri.port)))
             }
             builder.build().also {
                 cachedProxyValue = raw
