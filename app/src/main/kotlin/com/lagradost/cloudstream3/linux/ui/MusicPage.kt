@@ -1316,7 +1316,7 @@ class MusicPage : StackPane(), Disposable {
         val insertAt = if (queueIndex >= 0) (queueIndex + 1).coerceAtMost(queue.size) else queue.size
         queue.add(insertAt, item)
         renderQueue()
-        prefetchNextTrack()
+        prefetchUpcomingTracks()
         Toasts.show("Added to queue · ${item.title}")
     }
 
