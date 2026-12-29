@@ -848,6 +848,71 @@ class MusicPage : StackPane(), Disposable {
     }
 
 
+    private fun addToQueue(item: MusicExtractor.SearchItem) {
+        if (queue.any { it.url == item.url }) {
+            status.text = "Already in your queue"
+            return
+        }
+        val insertAt = if (queueIndex >= 0) (queueIndex + 1).coerceAtMost(queue.size) else queue.size
+        queue.add(insertAt, item)
+        renderQueue()
+        status.text = "Added to queue · ${item.title}"
+    }
+
+    private fun removeFromQueue(index: Int) {
+        if (index !in queue.indices) return
+        queue.removeAt(index)
+        when {
+            index == queueIndex -> queueIndex = -1
+            index < queueIndex -> queueIndex--
+        }
+        renderQueue()
+    }
+
+    private fun clearQueue() {
+        val playing = currentItem?.takeIf { player != null }
+        queue.clear()
+        if (playing != null) {
+            queue += playing
+            queueIndex = 0
+        } else {
+            queueIndex = -1
+        }
+        renderQueue()
+        status.text = if (playing != null) "Queue cleared · current track kept" else "Queue cleared"
+    }
+
+    private fun renderQueue() {
+        queueTabButton.text = "Queue (${queue.size})"
+        if (queue.isEmpty()) {
+            queueTracks.children.setAll(musicEmpty("Your queue is empty", "Use the + button on any song to add it here."))
+            return
+        }
+        queueTracks.children.setAll(queue.mapIndexed { index, item ->
+            val cover = ImageView().apply {
+                fitWidth = 44.0; fitHeight = 44.0; isPreserveRatio = false; isSmooth = true
+                Images.load(this, item.thumbnailUrl, 44.0, 44.0)
+            }
+            val details = VBox(4.0,
+                Label(item.title).apply { styleClass += "music-track-title"; isWrapText = false },
+                Label(item.uploader.ifBlank { "Unknown artist" }).apply { styleClass += "music-track-artist" },
+                Label(if (index == queueIndex) "NOW PLAYING" else if (index > queueIndex) "UP NEXT" else "QUEUED").apply {
+                    styleClass += if (index == queueIndex) "music-queue-current" else "music-queue-meta"
+                },
+            ).apply { HBox.setHgrow(this, Priority.ALWAYS); maxWidth = Double.MAX_VALUE }
+            val playItem = button(null, Icons.PLAY, "music-row-play") { playQueueIndex(index) }.apply {
+                tooltip("Play this track"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+            }
+            val remove = button(null, Icons.CLOSE, "music-queue-remove") { removeFromQueue(index) }.apply {
+                tooltip("Remove from queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+            }
+            HBox(12.0, cover, details, playItem, remove).apply {
+                styleClass += "music-queue-row"; alignment = Pos.CENTER_LEFT
+                padding = Insets(9.0, 13.0, 9.0, 13.0); maxWidth = Double.MAX_VALUE
+            }
+        })
+    }
+
     private fun seekToSlider() {
         val active = player ?: return
         if (durationMs <= 0L || !active.isSeekable) return
@@ -891,15 +956,31 @@ class MusicPage : StackPane(), Disposable {
         statusLine.isManaged = keepMessage
     }
 
+    private fun showPlayerLoading(message: String) {
+        playerStatus.text = message
+        playerStatusLine.isManaged = true; playerStatusLine.isVisible = true
+        playerLoading.isManaged = true; playerLoading.isVisible = true
+    }
+
+    private fun hidePlayerLoading(message: String = "") {
+        playerLoading.isVisible = false; playerLoading.isManaged = false
+        playerStatus.text = message
+        val keep = message.isNotBlank()
+        playerStatusLine.isVisible = keep; playerStatusLine.isManaged = keep
+    }
+
     private fun updateStatus(value: String) {
-        Platform.runLater { if (!disposed) showLoading(value) }
+        Platform.runLater { if (!disposed) showPlayerLoading(value) }
     }
 
     private fun updatePlaybackState(value: String, playing: Boolean) {
         Platform.runLater {
             if (!disposed) {
-                hideLoading(if (value == "Playing" || value == "Paused") " " else value)
-                playPause.graphic = icon(if (playing) Icons.PAUSE else Icons.PLAY, 16.0)
+                hidePlayerLoading(if (value == "Playing" || value == "Paused") "" else value)
+                playPause.graphic = StackPane(icon(if (playing) Icons.PAUSE else Icons.PLAY, 17.0)).apply {
+                    alignment = Pos.CENTER
+                    minWidth = 22.0; minHeight = 22.0; prefWidth = 22.0; prefHeight = 22.0
+                }
                 if (playing) visualizerTimeline.play()
                 else {
                     visualizerTimeline.stop()
