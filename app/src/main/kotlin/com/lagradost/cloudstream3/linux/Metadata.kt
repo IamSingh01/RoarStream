@@ -506,6 +506,9 @@ object Metadata {
                             delay(700)
                             val request = Request.Builder().url(url)
                                 .header("Accept", "application/json")
+                                // Do not let OkHttp's HTTP cache turn Wikidata responses into body-less 304s.
+                                .header("Cache-Control", "no-store")
+                                .header("Pragma", "no-cache")
                                 .header("User-Agent", "RoarStream/14.1 (Wikidata metadata lookup)")
                                 .build()
                             val response = app.baseClient.newCall(request).execute()
