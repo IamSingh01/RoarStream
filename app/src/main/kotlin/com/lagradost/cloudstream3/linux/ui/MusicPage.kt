@@ -1616,8 +1616,6 @@ class MusicPage : StackPane(), Disposable {
                         }
                     }
                     runCatching { next.setVolume(volumePercent) }
-                    runCatching { next.setEqualizer(activeEqualizer) }
-                    runCatching { next.setRate(playbackSpeed) }
                     val options = buildList {
                         if (prefetched == null && offline == null) {
                             add(":network-caching=2500")
@@ -1627,6 +1625,8 @@ class MusicPage : StackPane(), Disposable {
                     val requestHeaders = if (prefetched == null && offline == null) media?.headers.orEmpty() else emptyMap()
                     if (next.open(directUrl, options, null, requestHeaders)) {
                         runCatching { next.setVolume(volumePercent) }
+                        runCatching { next.setEqualizer(activeEqualizer) }
+                        runCatching { next.setRate(playbackSpeed) }
                         MusicHistory.record(item)
                         renderHistory()
                         renderRecent()
