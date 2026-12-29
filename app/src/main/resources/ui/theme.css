@@ -214,7 +214,9 @@
     -fx-border-color: -cs-line;
     -fx-border-radius: 9;
 }
-.music-now-title { -fx-text-fill: -cs-text; -fx-font-size: 13px; -fx-font-weight: bold; }
+ .music-now-title { -fx-text-fill: -cs-text; -fx-font-size: 13px; -fx-font-weight: bold; }
+.music-player-dock .player-button .icon { -fx-background-color: -cs-text; }
+.music-player-dock .player-button:hover .icon { -fx-background-color: white; }
 .music-now-artist, .music-time { -fx-text-fill: -cs-muted; -fx-font-size: 11px; }
 .music-seek { -fx-pref-width: 380; }
 .music-seek .track { -fx-background-color: -cs-line; -fx-background-radius: 3; }
