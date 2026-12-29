@@ -34,6 +34,7 @@ class MusicPage : StackPane(), Disposable {
     private var disposed = false
     private val searchField = TextField().apply {
         promptText = "Search songs, artists and albums"
+        styleClass += "music-search-field"
         prefColumnCount = 34
         maxWidth = Double.MAX_VALUE
         setOnAction { search() }
