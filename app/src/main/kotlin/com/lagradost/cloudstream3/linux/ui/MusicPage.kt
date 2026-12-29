@@ -142,48 +142,65 @@ class MusicPage : StackPane(), Disposable {
         alignment = Pos.CENTER
         padding = Insets(0.0)
     }
-    private val engineEvents = object : EngineEvents {
+    /**
+     * Bind callbacks to the playback request that created the VLC engine.
+     * VLC can deliver delayed events after stop/release; stale events must never
+     * advance or overwrite the newly selected track.
+     */
+    private fun engineEventsFor(generation: Int) = object : EngineEvents {
+        private fun isCurrent() = !disposed && generation == playGeneration.get() && player != null
+
         override fun playing() {
-            if (player == null) return
+            if (!isCurrent()) return
             KeepAwake.on()
             updatePlaybackState("Playing", playing = true)
         }
         override fun paused() {
-            if (player == null) return
+            if (!isCurrent()) return
             KeepAwake.off()
             updatePlaybackState("Paused", playing = false)
         }
         override fun buffering(cache: Float) {
-            if (player != null) updateStatus("Buffering ${cache.toInt()}%")
+            if (isCurrent()) updateStatus("Buffering ${cache.toInt()}%")
         }
         override fun timeChanged(ms: Long) {
-            if (player == null) return
+            if (!isCurrent()) return
             positionMs = ms.coerceAtLeast(0L)
-            Platform.runLater { if (!disposed && player != null) renderProgress() }
+            Platform.runLater {
+                if (isCurrent()) renderProgress()
+            }
         }
         override fun lengthChanged(ms: Long) {
-            if (player == null) return
+            if (!isCurrent()) return
             durationMs = ms.coerceAtLeast(0L)
-            Platform.runLater { if (!disposed && player != null) renderProgress() }
+            Platform.runLater {
+                if (isCurrent()) renderProgress()
+            }
         }
         override fun seekableChanged(seekable: Boolean) {
-            if (player == null) return
-            Platform.runLater { if (!disposed && player != null) seek.isDisable = !seekable || durationMs <= 0L }
+            if (!isCurrent()) return
+            Platform.runLater {
+                if (isCurrent()) seek.isDisable = !seekable || durationMs <= 0L
+            }
         }
         override fun streamAdded(audio: Boolean) = Unit
         override fun finished() {
-            if (player == null) return
+            if (!isCurrent()) return
             KeepAwake.off()
             progressTimer.stop()
             updatePlaybackState("Finished", playing = false)
-            Platform.runLater { if (!disposed && player != null) advanceQueue() }
+            Platform.runLater {
+                if (isCurrent()) advanceQueue()
+            }
         }
         override fun error() {
-            if (player == null) return
+            if (!isCurrent()) return
             KeepAwake.off()
             progressTimer.stop()
             updatePlaybackState("Playback error — trying next track", playing = false)
-            Platform.runLater { if (!disposed && player != null) advanceQueue() }
+            Platform.runLater {
+                if (isCurrent()) advanceQueue()
+            }
         }
     }
 
@@ -974,7 +991,7 @@ class MusicPage : StackPane(), Disposable {
                 val directUrl = media.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
-                    val next = VlcEngine(video, engineEvents)
+                    val next = VlcEngine(video, engineEventsFor(generation))
                     player = next
                     runCatching { next.setVolume(volumePercent) }
                     val options = listOf(
