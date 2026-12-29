@@ -145,7 +145,7 @@ class HomeManager(private val providers: List<MainAPI>, focus: MainAPI?) : Stack
             if (list.isEmpty()) label("${api.name} has no catalogs.", "muted") else bulk,
             rows,
         )
-        footer.children.setAll(button("Back", Icons.BACK, "btn-ghost") { showProviders() }, saveButton())
+        footer.children.setAll(button("Back", Icons.BACK, "btn-ghost") { Nav.window.closeOverlay() }, saveButton())
     }
 
     private fun catalogRow(list: MutableList<Catalogs.Entry>, i: Int, entry: Catalogs.Entry, render: () -> Unit): Node {
