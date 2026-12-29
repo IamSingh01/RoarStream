@@ -199,7 +199,12 @@ class MusicPage : StackPane(), Disposable {
         }
         override fun error() {
             if (!isCurrent()) return
-            System.err.println("E/music-playback: VLC reported a media error for '${currentItem?.title ?: "unknown track"}'")
+            if (activeMediaIndex + 1 < activeMediaCandidates.size) {
+                System.err.println("W/music-playback: VLC rejected the current audio format for '${currentItem?.title ?: "unknown track"}'; trying an alternate format")
+                retryNextAudioFormat(generation)
+                return
+            }
+            System.err.println("E/music-playback: VLC reported a media error for '${currentItem?.title ?: "unknown track"}' after trying ${activeMediaIndex + 1} audio format(s)")
             KeepAwake.off()
             progressTimer.stop()
             Platform.runLater {
@@ -215,6 +220,9 @@ class MusicPage : StackPane(), Disposable {
     }
 
     @Volatile private var player: PlayerEngine? = null
+    @Volatile private var activeMediaCandidates: List<MusicExtractor.ResolvedMedia> = emptyList()
+    @Volatile private var activeMediaIndex = 0
+    private val audioFallbackPending = AtomicBoolean(false)
     private var durationMs = 0L
     private var positionMs = 0L
 
@@ -1106,6 +1114,7 @@ class MusicPage : StackPane(), Disposable {
                 System.err.println("I/music-playback: resolving audio for '${item.title}'")
                 val prefetched = MusicExtractor.getPrefetchedAudio(item.url)
                 val media = prefetched?.media ?: MusicExtractor.resolveAudio(item.url)
+                val mediaCandidates = listOf(media.copy(fallbacks = emptyList())) + media.fallbacks
                 if (prefetched != null) {
                     System.err.println("I/music-playback: using prebuffered local audio for '${item.title}'")
                 } else {
@@ -1115,6 +1124,9 @@ class MusicPage : StackPane(), Disposable {
                 val directUrl = prefetched?.file?.toURI()?.toString() ?: media.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
+                    activeMediaCandidates = mediaCandidates
+                    activeMediaIndex = 0
+                    audioFallbackPending.set(false)
                     val next = VlcEngine(video, engineEventsFor(generation))
                     player = next
                     runCatching { next.setVolume(volumePercent) }
@@ -1140,10 +1152,10 @@ class MusicPage : StackPane(), Disposable {
                         showPlayerLoading("Buffering audio · ${media.averageBitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
                         prefetchQueueRecommendations()
                     } else {
-                        System.err.println("E/music-playback: VLC rejected the resolved audio stream for '${item.title}'")
+                        System.err.println("W/music-playback: VLC rejected the first audio format for '${item.title}'")
                         next.release()
                         player = null
-                        hidePlayerLoading("VLC could not start this audio stream.")
+                        retryNextAudioFormat(generation)
                     }
                 }
             } catch (error: Throwable) {
@@ -1164,6 +1176,41 @@ class MusicPage : StackPane(), Disposable {
                         nextButton.isDisable = true
                     }
                 }
+            }
+        }
+    }
+
+    /** Retry VLC with the next extractor-provided audio rendition after a media error. */
+    private fun retryNextAudioFormat(generation: Int) {
+        if (disposed || generation != playGeneration.get()) return
+        val nextIndex = activeMediaIndex + 1
+        if (nextIndex !in activeMediaCandidates.indices) return
+        if (!audioFallbackPending.compareAndSet(false, true)) return
+        Platform.runLater {
+            audioFallbackPending.set(false)
+            if (disposed || generation != playGeneration.get()) return@runLater
+            val item = currentItem ?: return@runLater
+            val media = activeMediaCandidates[nextIndex]
+            activeMediaIndex = nextIndex
+            val previous = player
+            player = null
+            runCatching { previous?.release() }
+            System.err.println("I/music-playback: retrying '${item.title}' with alternate audio format ${nextIndex + 1}/${activeMediaCandidates.size} (${media.averageBitrateKbps} kbps)")
+            val next = VlcEngine(video, engineEventsFor(generation))
+            player = next
+            runCatching { next.setVolume(volumePercent) }
+            val options = buildList {
+                add(":network-caching=1000")
+                media.proxyAddress?.let { add(":http-proxy=$it") }
+            }
+            if (next.open(media.url, options, null, media.headers)) {
+                progressTimer.playFromStart()
+                playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
+                showPlayerLoading("Trying alternate audio format…")
+            } else {
+                next.release()
+                player = null
+                retryNextAudioFormat(generation)
             }
         }
     }
