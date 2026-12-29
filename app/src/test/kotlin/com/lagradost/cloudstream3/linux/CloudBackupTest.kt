@@ -207,7 +207,7 @@ class CloudBackupTest {
             linux.edit().putString("home_source_order", "provider-b|provider-a").commit()
 
             // The first sync: one shared file, with everyone's films (the newest backup of each device), the old ones
-            // in the trash. Each device's own settings aren't in it.
+            // in the trash. App/profile settings and extension dropdown order are included.
             assertTrue(CloudBackup.backupNow())
             val shared = google.files.entries.single()
             assertEquals(CloudBackup.SHARED, shared.value.getString("name"))
