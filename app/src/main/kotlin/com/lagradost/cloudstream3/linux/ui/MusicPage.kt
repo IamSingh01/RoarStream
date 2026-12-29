@@ -475,10 +475,6 @@ class MusicPage : StackPane(), Disposable {
             return
         }
         val generation = playGeneration.incrementAndGet()
-        MusicHistory.record(item)
-        renderHistory()
-        renderRecent()
-        loadRecommendations()
         durationMs = 0L
         positionMs = 0L
         progressTimer.stop()
@@ -515,6 +511,10 @@ class MusicPage : StackPane(), Disposable {
                         ":http-referrer=${media.headers["Referer"].orEmpty()}",
                     )
                     if (next.open(directUrl, options, null, media.headers)) {
+                        MusicHistory.record(item)
+                        renderHistory()
+                        renderRecent()
+                        loadRecommendations()
                         playPause.isDisable = false
                         stopButton.isDisable = false
                         progressTimer.playFromStart()
