@@ -22,7 +22,8 @@ object Backup {
     private val skip = Regex("^(WebView|androidx|com\\.google)|cache|^(cloud_backup|crash)$", RegexOption.IGNORE_CASE)
 
     private fun names(): List<String> = File(AppDirs.data, "prefs").listFiles { f -> f.name.endsWith(".json") }
-        ?.map { it.name.removeSuffix(".json") }.orEmpty().filterNot { skip.containsMatchIn(it) }.sorted()
+        ?.map { it.name.removeSuffix(".json") }.orEmpty()
+        .filterNot { skip.containsMatchIn(it) || BackupMerge.deviceOnly.containsMatchIn(it) }.sorted()
 
     private fun prefs(name: String): SharedPreferences = Platform.context.getSharedPreferences(name, 0)
 
@@ -69,7 +70,8 @@ object Backup {
                 }
             }
         }
-        val allNames = (names() + stores.keys().asSequence().toList()).filterNot { skip.containsMatchIn(it) }.toSortedSet()
+        val allNames = (names() + stores.keys().asSequence().toList())
+            .filterNot { skip.containsMatchIn(it) || BackupMerge.deviceOnly.containsMatchIn(it) }.toSortedSet()
         val before = allNames.associateWith { prefs(it).getAll().toMap() }
         val changed = mutableListOf<String>()
         try {
@@ -125,23 +127,19 @@ object Backup {
         .put("created", System.currentTimeMillis()).put("stores", stores).toString(1)
 
     /**
-     * Writes the synced stores of [merged] that differ from [current] (both content only, see BackupMerge); a
-     * store gone from [merged] is emptied. This device's own settings are never touched. Returns the changed stores.
+     * Writes every portable store in [merged] that differs from [current]; a store gone from [merged] is emptied.
+     * Only credentials, caches and device-local runtime stores remain untouched. Returns the changed stores.
      */
     fun applyContent(merged: JSONObject, current: JSONObject): Set<String> {
         val changed = mutableSetOf<String>()
         for (name in (merged.keys().asSequence() + current.keys().asSequence()).toSet()) {
             if (skip.containsMatchIn(name)) continue
-            val device = BackupMerge.deviceOnly.containsMatchIn(name)
-            val keys = if (device) BackupMerge.sharedKeys(name) ?: continue else null
+            if (BackupMerge.deviceOnly.containsMatchIn(name)) continue
             val m = merged.optJSONObject(name)
             val c = current.optJSONObject(name)
             if (m != null && c != null && BackupMerge.canon(m) == BackupMerge.canon(c)) continue
             if (m == null && c == null) continue
-            val edit = if (keys == null) prefs(name).edit().clear() else prefs(name).edit().also { e ->
-                // A device's own store: only its shared settings (keys, theme) change; the rest stays this device's.
-                c?.keys()?.asSequence()?.filter { keys.containsMatchIn(it) && m?.has(it) != true }?.forEach { e.remove(it) }
-            }
+            val edit = prefs(name).edit().clear()
             if (m != null) putAll(edit, m)
             edit.commit()
             changed += name

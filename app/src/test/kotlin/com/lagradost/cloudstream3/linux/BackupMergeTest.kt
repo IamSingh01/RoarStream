@@ -83,13 +83,22 @@ class BackupMergeTest {
             .getJSONObject("home_catalogs").getJSONObject("value").getString("s"))
     }
 
-    @Test fun `each device's own settings and sign-ins aren't synced`() {
-        val all = JSONObject().put("app_settings", JSONObject()).put("linux_settings", JSONObject()).put("cloud_backup", JSONObject())
+    @Test fun `app settings profiles and extension configuration are synced but credentials stay local`() {
+        val all = JSONObject().put("app_settings", JSONObject().put("layout", JSONObject().put("s", "tv")))
+            .put("linux_settings", JSONObject().put("home_source_order", JSONObject().put("s", "a|b")))
+            .put("cloud_backup", JSONObject()).put("crash", JSONObject()).put("torrents", JSONObject())
             .put("profile_settings", JSONObject()).put("profile_settings@kid", JSONObject()).put("wetrakr@kid", JSONObject())
             .put("library", JSONObject()).put("library@kid", JSONObject()).put("wetrakr_sync", JSONObject()).put("rebuild_preference", JSONObject())
-        assertEquals(setOf("library", "library@kid", "wetrakr_sync", "rebuild_preference"), BackupMerge.content(all).keys().asSequence().toSet())
-        assertTrue(BackupMerge.deviceOnly.containsMatchIn("app_settings"))
-        assertFalse(BackupMerge.deviceOnly.containsMatchIn("music_playlists"))
+        val synced = BackupMerge.content(all)
+        assertEquals(setOf("app_settings", "linux_settings", "profile_settings", "profile_settings@kid",
+            "library", "library@kid", "wetrakr_sync", "rebuild_preference"), synced.keys().asSequence().toSet())
+        assertEquals("tv", synced.getJSONObject("app_settings").getJSONObject("layout").getString("s"))
+        assertEquals("a|b", synced.getJSONObject("linux_settings").getJSONObject("home_source_order").getString("s"))
+        assertTrue(BackupMerge.deviceOnly.containsMatchIn("cloud_backup"))
+        assertTrue(BackupMerge.deviceOnly.containsMatchIn("wetrakr@kid"))
+        assertFalse(BackupMerge.deviceOnly.containsMatchIn("app_settings"))
+        assertFalse(BackupMerge.deviceOnly.containsMatchIn("linux_settings"))
+        assertFalse(BackupMerge.deviceOnly.containsMatchIn("profile_settings@kid"))
     }
 
     @Test fun `the same data in another key order is the same`() {

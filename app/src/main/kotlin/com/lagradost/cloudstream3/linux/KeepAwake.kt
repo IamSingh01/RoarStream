@@ -1,6 +1,7 @@
 package com.lagradost.cloudstream3.linux
 
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Keeps the screen on while a video plays (issue #59), and lets it sleep again when playback pauses or stops.
@@ -18,8 +19,17 @@ object KeepAwake {
     private const val ES_SYSTEM_REQUIRED = 0x00000001
     private const val ES_DISPLAY_REQUIRED = 0x00000002
 
-    fun on() { if (!held) { held = true; worker.execute { apply(true) } } }
-    fun off() { if (held) { held = false; worker.execute { apply(false) } } }
+    @Synchronized fun on() {
+        held = true
+        // Re-check the process on every playing event so a crashed caffeinate/inhibitor
+        // can be restarted without requiring the user to pause and resume first.
+        worker.execute { if (held) apply(true) }
+    }
+
+    @Synchronized fun off() {
+        held = false
+        worker.execute { apply(false) }
+    }
 
     private fun apply(awake: Boolean) = runCatching {
         when {
@@ -33,10 +43,17 @@ object KeepAwake {
                 process = ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
             }
             !awake -> {
-                process?.destroy()
+                val old = process
                 process = null
+                if (old?.isAlive == true) {
+                    old.destroy()
+                    if (!old.waitFor(500, TimeUnit.MILLISECONDS)) old.destroyForcibly()
+                }
             }
             else -> Unit
         }
-    }.onFailure { System.err.println("W/keep-awake: ${it.message}") }
+    }.onFailure {
+        // Keep the requested state: the next playing event can retry a failed process start.
+        System.err.println("W/keep-awake: ${it.message}")
+    }
 }

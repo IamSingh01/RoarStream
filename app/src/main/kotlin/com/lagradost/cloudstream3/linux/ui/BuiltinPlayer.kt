@@ -92,13 +92,8 @@ class BuiltinPlayer(
     private val title = Playback.title(response, playable, all.size)
     private val video = VideoView()
     private val events = Events()
-    /** The player playing now: the RoarStream player (streams) or VLC (Live TV, files, torrents…), see [kindFor]. */
+    /** VLC is the built-in player for streams, Live TV, files and torrents. */
     private var engine: PlayerEngine = makeEngine(kindFor(current))
-    /** Players already tried on each source: one that fails is tried on the other before the next source. */
-    private val enginesTried = mutableMapOf<String, MutableSet<EngineKind>>()
-    /** The player picked in the player menu for this playback (null: Settings). */
-    private var pinnedEngine: EngineKind? = null
-    private var forcedEngine: EngineKind? = null
 
     private var position = 0L
     private var duration = 0L
@@ -119,6 +114,8 @@ class BuiltinPlayer(
     /** The process is closing; do not defer the final resume-position write to a coroutine. */
     private var exiting = false
     private val failed = mutableSetOf<String>()
+    /** A host that cannot be reached is skipped for this playback, even when an extractor returns several URLs for it. */
+    private val failedHosts = mutableSetOf<String>()
     private var retryWhenAvailable = false
     /** Position to restore after a source switch, applied once the new source can seek. */
     private var pendingSeek: Long? = null
@@ -238,15 +235,6 @@ class BuiltinPlayer(
         // need headers go through the local proxy.
         val headers = link.getAllHeaders()
         sourceChip.text = "${link.name} · ${v.label}"
-        if (engine.kind == EngineKind.MPV) {
-            // mpv gets streams from the local proxy: the one-quality playlist is served there.
-            val all = headers.toMutableMap().apply { if (keys.none { it.equals("user-agent", true) }) put("User-Agent", USER_AGENT) }
-            val text = com.lagradost.cloudstream3.linux.HlsVariants.single(m, v) { u -> u }
-            val data = "data:application/vnd.apple.mpegurl;base64," + java.util.Base64.getEncoder().encodeToString(text.toByteArray())
-            val url = StreamProxy.wrapData(data, all) ?: return onError()
-            if (!engine.open(url, emptyList(), at.takeIf { it > 1000 })) onError()
-            return
-        }
         val needsProxy = headers.keys.any { !it.equals("referer", true) && !it.equals("user-agent", true) }
         val text = com.lagradost.cloudstream3.linux.HlsVariants.single(m, v) { u -> if (needsProxy) com.lagradost.cloudstream3.linux.StreamProxy.wrap(u, headers) else u }
         val file = java.io.File.createTempFile("quality-", ".m3u8").apply { deleteOnExit(); writeText(text) }
@@ -401,6 +389,7 @@ class BuiltinPlayer(
             play()
         }
         current = link
+        sources.markAttempt(link)
         findQualities(link)
         com.lagradost.cloudstream3.linux.Glitch.screen = "Player: $title (${api.name})"
         com.lagradost.cloudstream3.linux.Glitch.playing = "$title (${api.name}), source ${link.name} [${link.type}] from " +
@@ -422,16 +411,14 @@ class BuiltinPlayer(
         // The player for this source (Settings, the player menu, or the other one after a failure).
         val kind = kindFor(link)
         if (engine.kind != kind) {
-            // A selected engine may fail to initialise (for example, missing mpv libraries).
-            // Keep the current working engine instead of breaking playback during a switch.
+            // Keep the current VLC instance if a player re-open fails.
             runCatching { makeEngine(kind) }.onSuccess { made ->
                 val old = engine
                 engine = made
                 releaseEngine(old)
             }.onFailure { android.util.Log.w("player", "Couldn't switch player to $kind: ${it.message}") }
         }
-        enginesTried.getOrPut(link.url) { mutableSetOf() } += engine.kind
-        val target = if (engine.kind == EngineKind.MPV) streamUrl(link) else url
+        val target = url
         val customHeaders = link.getAllHeaders()
         val customSite = com.lagradost.cloudstream3.linux.WebExtensions.isCustomStream(api.name, link.url, customHeaders)
         if (customSite) {
@@ -539,6 +526,7 @@ class BuiltinPlayer(
     private inner class Events : EngineEvents {
         override fun playing() = fx {
             com.lagradost.cloudstream3.linux.KeepAwake.on()
+            sources.markWorking(current.url)
             // Next time (Continue Watching, Resume) this title starts with the same source.
             if (api !is com.lagradost.cloudstream3.linux.LiveApi) com.lagradost.cloudstream3.linux.LastSource.remember(api.name, response.url, current)
             channelKey?.let { com.lagradost.cloudstream3.linux.LiveTv.markWorking(it) }
@@ -561,6 +549,9 @@ class BuiltinPlayer(
         }
 
         override fun paused() = fx {
+            // Releasing the previous engine during a source/player switch can emit a late
+            // pause callback. Ignore it if the replacement engine is already playing.
+            if (engine.isPlaying) return@fx
             com.lagradost.cloudstream3.linux.KeepAwake.off()
             playing = false
             playButton.graphic = icon(Icons.PLAY, 22.0)
@@ -602,10 +593,12 @@ class BuiltinPlayer(
         }
 
         override fun finished() = fx {
-            com.lagradost.cloudstream3.linux.KeepAwake.off()
+            // A late finish event from the previous source must not release the wake lock
+            // while the replacement source is opening. finish() releases it on a real end.
             // VLC also says "finished" when a source fails to open or drops mid-way: only a real end
             // (close to the length) ends the episode; anything else is a failed source.
-            // A late event from the source that was just replaced: the player is already opening the new one.
+            // Ignore callbacks emitted by a previous engine after a replacement has started.
+            if (engine.isPlaying) return@fx
             if (!engine.ended() && System.currentTimeMillis() - openedAt < 5000) return@fx
             val t = engine.time().takeIf { it > 0 } ?: position
             // Some hosts send a short "error" clip instead of failing; a real episode is longer than 3 minutes.
@@ -615,20 +608,15 @@ class BuiltinPlayer(
             } else onError()
         }
 
-        override fun error() = fx { com.lagradost.cloudstream3.linux.KeepAwake.off(); onError() }
+        override fun error() = fx { onError() }
     }
 
     private fun fx(block: () -> Unit) = Platform.runLater { if (!finished) block() }
 
     // ---------- players ----------
 
-    private fun makeEngine(kind: EngineKind): PlayerEngine {
-        if (kind == EngineKind.MPV || Vlc.factory == null) {
-            runCatching { MpvEngine(video, events) }.onSuccess { return it }
-                .onFailure { android.util.Log.w("player", "mpv: ${it.message}") }
-        }
-        return VlcEngine(video, events)
-    }
+    private fun makeEngine(@Suppress("UNUSED_PARAMETER") kind: EngineKind): PlayerEngine =
+        VlcEngine(video, events)
 
     /** Both players' stop() waits for their threads: never on the UI thread. */
     private fun releaseEngine(old: PlayerEngine) {
@@ -639,88 +627,60 @@ class BuiltinPlayer(
         }, "player-release").start()
     }
 
-    /** HLS: an .m3u8 address, an HLS link, or a playlist given inline. */
-    private fun isHls(link: ExtractorLink): Boolean {
-        val url = link.url.lowercase()
-        return link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 || ".m3u8" in url ||
-            (url.startsWith("data:") && "mpegurl" in url.substringBefore(','))
-    }
+    /** RoarStream's built-in player is VLC; IINA is launched explicitly as an external macOS player. */
+    private fun kindFor(@Suppress("UNUSED_PARAMETER") link: ExtractorLink): EngineKind = EngineKind.VLC
 
-    /** Which player plays [link]: the menu's choice, else Settings; Auto = mpv (VLC when mpv isn't there). */
-    private fun kindFor(link: ExtractorLink): EngineKind {
-        forcedEngine?.let { return it }
-        pinnedEngine?.let { return it }
-        // Prefer the embedded VLC engine for downloaded local files: it has mature local-file
-        // demuxing and codec support. MPV is the in-app fallback if VLC cannot open the file.
-        // Keep explicit player-menu choices (pinnedEngine/forcedEngine above) respected.
-        val preferred = if (link.source == com.lagradost.cloudstream3.linux.OfflineApi.SOURCE && Vlc.factory != null) {
-            EngineKind.VLC
-        } else when (com.lagradost.cloudstream3.linux.Settings.playerEngine) {
-            "VLC" -> EngineKind.VLC
-            else -> EngineKind.MPV
-        }
-        return when {
-            preferred == EngineKind.MPV && !Mpv.available && Vlc.factory != null -> EngineKind.VLC
-            preferred == EngineKind.VLC && Vlc.factory == null && Mpv.available -> EngineKind.MPV
-            else -> preferred
-        }
-    }
-
-    /** mpv gets every stream from the local proxy (headers, disguised segments, inline playlists), HLS as an .m3u8 address. */
+    /** Prepare a stream for an external player, proxying HLS and extractor headers where needed. */
     private fun streamUrl(link: ExtractorLink): String {
         val url = ((link as? ExtractorLinkPlayList)?.playlist?.firstOrNull()?.url ?: link.url).removeSuffix(com.lagradost.cloudstream3.linux.LiveApi.EXPIRED_MARK)
         if (url.startsWith("file:")) return url
-        // DASH is an XML manifest with segment templates. The proxy rewrites HLS playlists, not MPD templates;
-        // let mpv fetch the MPD and all its segments directly with the extractor headers applied by MpvEngine.
+        // IINA handles DASH manifests itself; keep MPD URLs direct rather than rewriting them for VLC.
         if (link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.DASH ||
             url.substringBefore('?').endsWith(".mpd", ignoreCase = true)) return url
         val headers = link.getAllHeaders().toMutableMap()
         if (headers.keys.none { it.equals("user-agent", true) }) headers["User-Agent"] = USER_AGENT
         val wrapped = StreamProxy.wrap(url, headers, link.name == com.lagradost.cloudstream3.linux.LiveApi.EXPIRED)
-        return if (isHls(link)) wrapped.substringBeforeLast('/') + "/playlist.m3u8" else wrapped
+        val isHlsStream = link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 ||
+            url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+        return if (isHlsStream) wrapped.substringBeforeLast('/') + "/playlist.m3u8" else wrapped
     }
 
     /** The player menu's choice: plays the current source again on [kind], where it was. */
-    private fun useEngine(kind: EngineKind?) {
-        pinnedEngine = kind
-        forcedEngine = null
-        enginesTried.remove(current.url)
+    private fun useEngine(@Suppress("UNUSED_PARAMETER") kind: EngineKind) {
         menu.close()
-        flash("Playing with ${kindFor(current).label}")
+        flash("Playing with VLC")
         open(current, startAt = position.takeIf { it > 1000 })
     }
+
+    private fun hostOf(url: String): String? =
+        runCatching { URI(url).host?.lowercase()?.removePrefix("www.") }.getOrNull()
 
     /** A source that fails is skipped automatically, keeping the position. */
     private fun onError() {
         val failureHeaders = current.getAllHeaders()
         if (com.lagradost.cloudstream3.linux.WebExtensions.isCustomStream(api.name, current.url, failureHeaders)) {
             val headers = failureHeaders
-            val triedNow = enginesTried[current.url].orEmpty().joinToString()
             android.util.Log.w("custom-playback", "FAIL provider=${api.name} source=${com.lagradost.cloudstream3.linux.WebExtensions.diagnosticEndpoint(current.url)} " +
-                "type=${current.type} engine=${engine.kind} enginesTried=$triedNow headers=${headers.keys.joinToString()}")
+                "type=${current.type} engine=${engine.kind} headers=${headers.keys.joinToString()}")
             com.lagradost.cloudstream3.linux.Glitch.step("Custom webpage playback failed: ${engine.kind} / ${com.lagradost.cloudstream3.linux.WebExtensions.diagnosticEndpoint(current.url)}")
             StreamProxy.diagnose(current.url, headers)
         }
-        // First the same source on the other player, then the next source.
-        val other = if (engine.kind == EngineKind.MPV) EngineKind.VLC else EngineKind.MPV
-        val tried = enginesTried[current.url].orEmpty()
-        if (other !in tried && (other == EngineKind.MPV && Mpv.available || other == EngineKind.VLC && Vlc.factory != null)) {
-            flash("${engine.kind.label} couldn't play it — trying ${other.label}")
-            forcedEngine = other
-            open(current, startAt = position.takeIf { it > 1000 })
-            return
-        }
-        forcedEngine = null
+        // VLC is the only built-in engine. On failure, move to the next source.
+        sources.markFailed(current.url)
         // Keep downloaded playback inside RoarStream. IINA remains available as an explicit
         // user action in the player menu, but must never replace the embedded-player fallback.
         failed += current.url
-        val alternative = sources.ranked().firstOrNull { it.url !in failed }
+        hostOf(current.url)?.let(failedHosts::add)
+        val alternative = sources.ranked().firstOrNull { it.url !in failed && hostOf(it.url)?.let { host -> host !in failedHosts } != false }
         when {
             alternative != null -> {
                 flash("Source failed — trying ${alternative.name}")
                 switchTo(alternative)
             }
             !sources.finished -> {
+                // No stream is active while the extractor finishes searching. Release the
+                // wake lock here; the next successful playing event will reacquire it.
+                com.lagradost.cloudstream3.linux.KeepAwake.off()
                 flash("Source failed — waiting for another source…")
                 retryWhenAvailable = true
             }
@@ -762,7 +722,7 @@ class BuiltinPlayer(
     private fun onSourcesChanged() {
         if (finished) return
         if (menu.isVisible && menu.kind == "sources") showSources()
-        if (retryWhenAvailable) sources.ranked().firstOrNull { it.url !in failed }?.let {
+        if (retryWhenAvailable) sources.ranked().firstOrNull { it.url !in failed && hostOf(it.url)?.let { host -> host !in failedHosts } != false }?.let {
             retryWhenAvailable = false
             switchTo(it)
         }
@@ -770,7 +730,6 @@ class BuiltinPlayer(
     }
 
     private fun switchTo(link: ExtractorLink) {
-        forcedEngine = null
         val at = position.takeIf { it > 1000 }
         flash("Source: ${link.name}")
         open(link, startAt = at)
@@ -1406,7 +1365,16 @@ class BuiltinPlayer(
         val items = links.map { link ->
             val quality = Qualities.getStringByInt(link.quality).ifEmpty { "Auto" }
             val host = runCatching { URI(link.url).host?.removePrefix("www.") }.getOrNull().orEmpty()
-            PlayerMenu.Item(link.name, hint = listOf(quality, link.type.name, host).filter { it.isNotBlank() }.joinToString(" · "),
+            val health = sources.health(link)?.let {
+                val seconds = (it.elapsedMs + 500L) / 1000L
+                when (it.state) {
+                    SourceHealthState.TRYING -> "Trying"
+                    SourceHealthState.WORKING -> "Working · ${seconds}s"
+                    SourceHealthState.FAILED -> "Failed · ${seconds}s"
+                }
+            }
+            PlayerMenu.Item(link.name, hint = (listOf(quality, link.type.name, host) + listOfNotNull(health))
+                .filter { it.isNotBlank() }.joinToString(" · "),
                 active = link.url == current.url, enabled = true, muted = link.url in failed) {
                 menu.close()
                 if (link.url != current.url) switchTo(link)
@@ -1415,7 +1383,7 @@ class BuiltinPlayer(
         if (!sources.finished) items += PlayerMenu.Item("Still searching for more sources…", enabled = false) {}
         items += PlayerMenu.Item(
             "Play with…",
-            hint = "Choose MPV, VLC or another app",
+            hint = "Choose VLC or another app",
             icon = Icons.PLAY,
         ) {
             showPlayWithMenu()
@@ -1429,13 +1397,7 @@ class BuiltinPlayer(
             PlayerMenu.Item("Back to sources", hint = "Return to the source list") {
                 showSources()
             },
-            PlayerMenu.Item(
-                "MPV",
-                hint = if (engine.kind == EngineKind.MPV) "Currently selected" else "Play in the built-in MPV engine",
-                active = engine.kind == EngineKind.MPV,
-                enabled = Mpv.available,
-            ) { useEngine(EngineKind.MPV) },
-            PlayerMenu.Item(
+PlayerMenu.Item(
                 "VLC",
                 hint = if (engine.kind == EngineKind.VLC) "Currently selected" else "Play in the built-in VLC engine",
                 active = engine.kind == EngineKind.VLC,

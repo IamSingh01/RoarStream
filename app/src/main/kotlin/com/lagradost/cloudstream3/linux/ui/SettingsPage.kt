@@ -6,6 +6,7 @@ import com.lagradost.cloudstream3.linux.DnsProvider
 import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.LiveTv
 import com.lagradost.cloudstream3.linux.Metadata
+import com.lagradost.cloudstream3.linux.MusicExtractor
 import com.lagradost.cloudstream3.linux.StremioApi
 import com.lagradost.cloudstream3.linux.SiteOverrides
 import com.lagradost.cloudstream3.linux.Logs
@@ -478,10 +479,10 @@ class SettingsPage : StackPane(), Refreshable {
                     "Videos play inside this window using VLC${if (Vlc.isLoaded) " " + Vlc.version.orEmpty() else ""}: every format VLC plays, hardware decoding, source switching, online subtitles, audio languages, speed and zoom.",
                     engineLabel),
                 row("Which player plays a video", if (com.lagradost.cloudstream3.linux.Os.isMac)
-                    "IINA opens streams in the IINA app already installed on this Mac. No separate VLC or mpv installation is needed. Choose Built-in to use RoarStream's embedded player instead."
-                    else "mpv (FFmpeg inside) reads streams itself, like ExoPlayer on Android; VLC is the backup. If one can't play a source, the other is tried.",
+                    "IINA opens streams in the IINA app already installed on this Mac. Choose VLC to use RoarStream's built-in player."
+                    else "VLC is RoarStream's built-in player. If a source fails, RoarStream tries the next available source.",
                     combo(if (com.lagradost.cloudstream3.linux.Os.isMac) listOf("IINA", "AUTO", "VLC") else listOf("AUTO", "VLC"),
-                        Settings.playerEngine, { when (it) { "IINA" -> "IINA (external app)"; "VLC" -> "VLC"; else -> "Built-in (mpv / VLC)" } }) {
+                        Settings.playerEngine, { when (it) { "IINA" -> "IINA (external app)"; "VLC" -> "VLC"; else -> "Built-in (VLC)" } }) {
                         Settings.playerEngine = it
                     }),
                 row("Battery saver", "For low-end PCs and laptops on battery: skips the H.264 deblocking filter (much less CPU), buffers longer and does no extra processing. Hardware decoding stays on.",
@@ -554,7 +555,33 @@ class SettingsPage : StackPane(), Refreshable {
 
     private fun network(): List<Node> {
         val result = label("", "muted", "small").apply { isWrapText = true }
+        val youtubeProxyField = TextField(Settings.youtubeProxy).apply {
+            promptText = "http://host:port"
+            prefWidth = 250.0
+        }
+        fun saveYoutubeProxy() {
+            val value = youtubeProxyField.text.trim()
+            if (value.isNotEmpty()) {
+                val uri = runCatching { java.net.URI(value) }.getOrNull()
+                if (uri?.scheme?.equals("http", true) != true || uri.host.isNullOrBlank() ||
+                    uri.port !in 1..65535 || uri.userInfo != null) {
+                    Toasts.show("Use a proxy in http://host:port format (without login)")
+                    return
+                }
+            }
+            Settings.youtubeProxy = value
+            MusicExtractor.resetHttpClient()
+            Toasts.show(if (value.isBlank()) "YouTube proxy disabled" else "YouTube proxy saved")
+        }
+        youtubeProxyField.setOnAction { saveYoutubeProxy() }
         return listOf(
+            section("YouTube music",
+                row("HTTP proxy", "Only needed if YouTube blocks your current public IP. Enter a proxy you trust; it will be used for YouTube music requests and VLC audio playback. Leave blank for direct connection.", hbox(8.0,
+                    youtubeProxyField,
+                    button("Save", Icons.CHECK, "btn-ghost", "btn-small") { saveYoutubeProxy() },
+                    button("Clear", Icons.DELETE, "btn-ghost", "btn-small") { youtubeProxyField.clear(); saveYoutubeProxy() },
+                )),
+            ),
             section("DNS",
                 row("DNS over HTTPS", "Gets past ISP blocking of streaming sites, like the Android app's DNS setting. Applies immediately.",
                     combo(DnsProvider.entries, Settings.dns, { it.label }) {
@@ -658,7 +685,6 @@ class SettingsPage : StackPane(), Refreshable {
                 row("Ask which source and quality", "When you press Download, choose the source and, for streams, the quality. Off: the best one is picked.",
                     Switch(Settings.downloadAsk) { Settings.downloadAsk = it }),
             ),
-            section("Google Drive backup", *cloudBackupRows(::row) { open("storage") }.toTypedArray()),
             section("Backup file",
                 row("Back up", "Settings, profiles, My list, history and progress, repositories, the list of extensions and their settings, Live TV sources and Stremio add-ons, in one file. It also works with the Android app.",
                     button("Back up…", Icons.DOWNLOAD, "btn-ghost", "btn-small") {

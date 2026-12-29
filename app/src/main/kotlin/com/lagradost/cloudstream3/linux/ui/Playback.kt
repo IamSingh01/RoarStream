@@ -45,18 +45,15 @@ object Playback {
             openInIina(link)
             return
         }
-        // MPV is a supported built-in engine and does not depend on libVLC.
-        // Only stop playback when neither MPV nor VLC is available; BuiltinPlayer
-        // chooses MPV automatically when VLC is missing, including stale "VLC" prefs.
-        if (Vlc.factory == null && !Mpv.available) {
+        if (Vlc.factory == null) {
             sources.cancel()
-            Toasts.show("No supported playback engine found. Install MPV or VLC and restart RoarStream.", seconds = 12.0)
+            Toasts.show("The built-in VLC player is unavailable. Reinstall RoarStream and try again.", seconds = 12.0)
             return
         }
         active = BuiltinPlayer(api, response, playable, sources, link).also { it.start() }
     }
 
-    /** Launch the standalone IINA app; all stream headers and HLS requests go through StreamProxy. */
+    /** Launch the standalone IINA app; stream headers and HLS requests go through StreamProxy. */
     private fun openInIina(link: ExtractorLink) {
         val raw = ((link as? ExtractorLinkPlayList)?.playlist?.firstOrNull()?.url ?: link.url)
             .removeSuffix(com.lagradost.cloudstream3.linux.LiveApi.EXPIRED_MARK)
@@ -100,6 +97,7 @@ class LoadingScreen(
     private var armed = Settings.autoPlay && !chooseManually
     private var handedOver = false
     private var graceStarted = false
+    private var removeSourceListener: (() -> Unit)? = null
     private val status = label("Looking for sources…", "loading-status")
     private val count = label("0 SOURCES", "loading-count")
     private val playNow = button("Play now", Icons.PLAY, "btn-primary") { sources.ranked().firstOrNull()?.let { play(it) } }
@@ -148,7 +146,7 @@ class LoadingScreen(
             maxWidth = 920.0
         }
         children.addAll(art, shade, center)
-        sources.onUpdate { onUpdate() }
+        removeSourceListener = sources.onUpdate { onUpdate() }
         sources.start()
         if (chooseManually) javafx.application.Platform.runLater { showList() }
     }
@@ -227,6 +225,9 @@ class LoadingScreen(
         if (handedOver) return
         handedOver = true
         armed = false
+        removeSourceListener?.invoke()
+        removeSourceListener = null
+        children.filterIsInstance<SourcesSheet>().forEach { it.dispose() }
         grace.stop()
         sweep.stop()
         Playback.start(api, response, playable, sources, link)
@@ -235,10 +236,16 @@ class LoadingScreen(
     private fun showList() {
         armed = false
         grace.stop()
-        children += SourcesSheet(api, response, playable, sources, onPick = ::play, onClose = { children.removeIf { it is SourcesSheet } })
+        children += SourcesSheet(api, response, playable, sources, onPick = ::play, onClose = {
+            children.filterIsInstance<SourcesSheet>().forEach { it.dispose() }
+            children.removeIf { it is SourcesSheet }
+        })
     }
 
     override fun dispose() {
+        removeSourceListener?.invoke()
+        removeSourceListener = null
+        children.filterIsInstance<SourcesSheet>().forEach { it.dispose() }
         grace.stop()
         sweep.stop()
         if (!handedOver) sources.cancel()
@@ -256,6 +263,8 @@ class SourcesSheet(
 ) : StackPane() {
     private val list = VBox(8.0)
     private val status = hbox(10.0)
+    private val rowCache = mutableMapOf<String, Pair<String, Node>>()
+    private var removeSourceListener: (() -> Unit)? = null
 
     init {
         val scrim = Region().apply { styleClass += "scrim"; onClick(onClose) }
@@ -278,8 +287,13 @@ class SourcesSheet(
         }
         children.addAll(scrim, sheet)
         StackPane.setAlignment(sheet, Pos.CENTER)
-        sources.onUpdate { render() }
+        removeSourceListener = sources.onUpdate { render() }
         render()
+    }
+
+    fun dispose() {
+        removeSourceListener?.invoke()
+        removeSourceListener = null
     }
 
     private fun render() {
@@ -297,22 +311,54 @@ class SourcesSheet(
             ),
         ))
         if (links.isEmpty()) {
+            rowCache.clear()
             list.children.setAll(VBox(8.0).apply {
                 repeat(3) { children += Region().apply { styleClass += "skeleton"; minHeight = 58.0 } }
                 opacity = 0.6
             })
             return
         }
-        list.children.setAll(links.mapIndexed { i, link -> row(link, best = i == 0) })
+        // Keep unchanged source rows attached as extractors report more links. Rebuilding
+        // every row on each event caused avoidable layout churn in long source lists.
+        val nodes = links.mapIndexed { i, link ->
+            val health = sources.health(link)
+            val signature = "${link.name}|${link.quality}|${link.type}|${link.source}|${health?.state}|${health?.elapsedMs}|${i == 0}"
+            rowCache[link.url]?.takeIf { it.first == signature }?.second
+                ?: row(link, best = i == 0).also { rowCache[link.url] = signature to it }
+        }
+        rowCache.keys.retainAll(links.map { it.url }.toSet())
+        nodes.forEachIndexed { index, node ->
+            val currentIndex = list.children.indexOf(node)
+            when {
+                currentIndex == index -> Unit
+                currentIndex >= 0 -> {
+                    list.children.removeAt(currentIndex)
+                    list.children.add(index.coerceAtMost(list.children.size), node)
+                }
+                index >= list.children.size -> list.children.add(node)
+                else -> list.children.add(index, node)
+            }
+        }
+        while (list.children.size > nodes.size) list.children.removeAt(list.children.lastIndex)
     }
 
     private fun row(link: ExtractorLink, best: Boolean): Node {
         val quality = Qualities.getStringByInt(link.quality).ifEmpty { "AUTO" }
         val host = runCatching { URI(link.url).host }.getOrNull()?.removePrefix("www.") ?: ""
         val pill = label(quality, "quality-pill").apply { if (link.quality in 1..479) styleClass += "low" }
+        val healthText = sources.health(link)?.let { health ->
+            val seconds = (health.elapsedMs + 500L) / 1000L
+            when (health.state) {
+                SourceHealthState.TRYING -> "TRYING"
+                SourceHealthState.WORKING -> "WORKING · ${seconds}s"
+                SourceHealthState.FAILED -> "FAILED · ${seconds}s"
+            }
+        }
+        val metadata = (listOf(link.type.name, host, link.source) + listOfNotNull(healthText))
+            .filter { it.isNotBlank() }.distinct().joinToString("  ·  ")
         val text = vbox(3.0,
             hbox(8.0, label(link.name, "bold"), if (best) label("BEST", "badge", "accent") else Region()),
-            label(listOf(link.type.name, host, link.source).filter { it.isNotBlank() }.distinct().joinToString("  ·  "), "faint", "small"),
+            label(metadata, "faint", "small"),
         )
         val copy = button(null, Icons.COPY, "btn-ghost", "btn-small") {
             Clipboard.getSystemClipboard().setContent(ClipboardContent().apply { putString(link.url) })
