@@ -22,8 +22,8 @@ import java.util.concurrent.Executors
  * (modules/access/http/access.c, modules/demux/adaptive/http/HTTPConnection.cpp), but
  * extensions often need Origin, cookies or token headers on every request. The player
  * opens `http://127.0.0.1:<port>/s/<id>` instead; the proxy adds the extension's headers,
- * passes Range through for seeking, and rewrites HLS playlists so every variant playlist,
- * segment and key also goes through the proxy with the same headers.
+ * passes Range through for seeking, and rewrites HLS playlists and DASH BaseURL elements so
+ * every segment request also goes through the proxy with the same headers.
  */
 object StreamProxy {
     private data class Target(val url: String, val headers: Map<String, String>, val expiredOk: Boolean = false, val inline: String? = null,
@@ -349,13 +349,14 @@ object StreamProxy {
                 val effectiveBase = if (baseElement != null) {
                     val reference = baseElement.text().trim()
                     val inherited = URI(inheritedBase)
-                    val resolvedUri = inherited.resolve(reference)
-                    val resolved = resolvedUri.toString().let { value ->
+                    val resolved = resolveLoose(inherited, reference) ?: inheritedBase
+                    val resolvedUri = URI(resolved)
+                    val resolvedWithQuery = resolvedUri.toString().let { value ->
                         if (resolvedUri.rawQuery == null && inherited.rawQuery != null &&
                             resolvedUri.host == inherited.host) "$value?${inherited.rawQuery}" else value
                     }
-                    baseElement.text(wrapDirectory(resolved, headers, expiredOk))
-                    resolved
+                    baseElement.text(wrapDirectory(resolvedWithQuery, headers, expiredOk))
+                    resolvedWithQuery
                 } else inheritedBase
                 parent.children().filter { it !== baseElement }.forEach { rewriteBases(it, effectiveBase) }
             }
