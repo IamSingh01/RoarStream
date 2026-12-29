@@ -285,11 +285,32 @@ class MusicPage : StackPane(), Disposable {
             Label("Find the sound you love.").apply { styleClass += "music-hero-title" },
             Label("Search a song, artist or mood and press play.").apply { styleClass += "music-hero-subtitle" },
         ).apply { alignment = Pos.CENTER_LEFT }
-        val heroMark = Label("♫").apply { styleClass += "music-hero-mark" }
+        val ambientBars = HBox(6.0, *List(7) { index ->
+            Region().apply {
+                styleClass += "music-ambient-bar"
+                minWidth = 5.0
+                prefWidth = 5.0
+                maxWidth = 5.0
+                minHeight = listOf(18.0, 34.0, 52.0, 72.0, 46.0, 29.0, 14.0)[index]
+                prefHeight = minHeight
+                maxHeight = minHeight
+            }
+        }.toTypedArray()).apply {
+            alignment = Pos.CENTER
+        }
+        val heroMark = VBox(10.0,
+            Label("♫").apply { styleClass += "music-hero-mark" },
+            ambientBars,
+            Label("LET THE MUSIC TAKE OVER").apply { styleClass += "music-ambient-caption" },
+        ).apply {
+            alignment = Pos.CENTER
+            styleClass += "music-ambient-visual"
+        }
         val hero = StackPane().apply {
             styleClass += "music-hero"
             alignment = Pos.CENTER_LEFT
-            padding = Insets(34.0, 36.0, 36.0, 36.0)
+            padding = Insets(34.0, 42.0, 36.0, 36.0)
+            minHeight = 190.0
             maxWidth = Double.MAX_VALUE
             children.addAll(heroCopy, heroMark)
             StackPane.setAlignment(heroMark, Pos.CENTER_RIGHT)
@@ -599,8 +620,9 @@ class MusicPage : StackPane(), Disposable {
             maxHeight = 8.0
         }
         return VBox(9.0, cover, title, artist).apply {
-            minWidth = 168.0
-            maxWidth = 168.0
+            minWidth = 188.0
+            prefWidth = 188.0
+            maxWidth = 188.0
             styleClass += "music-recommendation-card"
         }
     }
@@ -622,18 +644,31 @@ class MusicPage : StackPane(), Disposable {
             minHeight = 168.0
             prefHeight = 168.0
             maxHeight = 168.0
+            clip = Rectangle(168.0, 168.0).apply { arcWidth = 24.0; arcHeight = 24.0 }
         }
         val playButton = button(null, Icons.PLAY, "music-card-play") { play(item, queueItems) }.apply {
             tooltip("Play recommended track")
-            setMinSize(38.0, 38.0)
-            setPrefSize(38.0, 38.0)
-            setMaxSize(38.0, 38.0)
+            setMinSize(34.0, 34.0)
+            setPrefSize(34.0, 34.0)
+            setMaxSize(34.0, 34.0)
+            alignment = Pos.CENTER
+            padding = Insets(0.0)
+            graphic = icon(Icons.PLAY, 15.0)
         }
         val addQueueButton = button(null, Icons.ADD, "music-queue-add") { addToQueue(item) }.apply {
             tooltip("Add to queue")
-            setMinSize(36.0, 36.0); setPrefSize(36.0, 36.0); setMaxSize(36.0, 36.0)
+            setMinSize(34.0, 34.0)
+            setPrefSize(34.0, 34.0)
+            setMaxSize(34.0, 34.0)
+            alignment = Pos.CENTER
+            padding = Insets(0.0)
+            graphic = icon(Icons.ADD, 16.0)
         }
-        val coverActions = HBox(7.0, addQueueButton, playButton).apply { alignment = Pos.CENTER_RIGHT }
+        val coverActions = HBox(7.0, addQueueButton, playButton).apply {
+            alignment = Pos.CENTER_RIGHT
+            maxWidth = 75.0
+            maxHeight = 34.0
+        }
         cover.children.add(coverActions)
         StackPane.setAlignment(coverActions, Pos.BOTTOM_RIGHT)
         val title = Label(item.title).apply {
@@ -648,9 +683,9 @@ class MusicPage : StackPane(), Disposable {
             isWrapText = false
         }
         return VBox(8.0, cover, title, artist).apply {
-            minWidth = 168.0
-            prefWidth = 168.0
-            maxWidth = 168.0
+            minWidth = 188.0
+            prefWidth = 188.0
+            maxWidth = 188.0
             styleClass += "music-recommendation-card"
         }
     }
