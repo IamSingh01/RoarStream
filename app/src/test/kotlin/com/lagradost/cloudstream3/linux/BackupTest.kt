@@ -2,6 +2,7 @@ package com.lagradost.cloudstream3.linux
 
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.utils.DataStore.getSharedPrefs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -90,7 +91,7 @@ class BackupTest {
     fun `backup round trips app profile extension repository and dropdown preferences`() {
         Platform.init()
         val stores = mapOf(
-            "linux_settings" to mapOf("home_source_order" to "ProviderB|ProviderA", "home_source_format" to "compact"),
+            "linux_settings" to mapOf("home_source_order" to "ProviderB|ProviderA"),
             "profile_settings" to mapOf("theme" to "dark", "player_engine" to "VLC"),
             "profiles" to mapOf("current" to "default", "list" to "[]"),
             "custom_web_extensions" to mapOf("sites" to "[{\\"name\\":\\"My Site\\"}]"),
@@ -104,6 +105,13 @@ class BackupTest {
             check(edit.commit())
         }
 
+        // The extension registry and extension-specific preferences use CloudStream's default prefs store.
+        val extensionPrefs = Platform.context.getSharedPrefs()
+        extensionPrefs.edit().clear()
+            .putString("PLUGINS_KEY", """[{"internalName":"TestExtension"}]""")
+            .putString("extension_test_setting", "enabled")
+            .commit()
+
         val backup = Backup.export()
         stores.forEach { (name, values) ->
             val p = Platform.context.getSharedPreferences(name, 0)
@@ -111,7 +119,10 @@ class BackupTest {
             values.keys.forEach { key -> assertEquals(null, p.getString(key, null)) }
         }
 
+        extensionPrefs.edit().clear().commit()
         Backup.import(backup)
+        assertEquals("""[{"internalName":"TestExtension"}]""", extensionPrefs.getString("PLUGINS_KEY", null))
+        assertEquals("enabled", extensionPrefs.getString("extension_test_setting", null))
         stores.forEach { (name, values) ->
             val p = Platform.context.getSharedPreferences(name, 0)
             values.forEach { (key, value) -> assertEquals(value, p.getString(key, null), "$name.$key") }
