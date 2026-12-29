@@ -675,7 +675,7 @@ class MusicPage : StackPane(), Disposable {
                         progressTimer.playFromStart()
                         seek.isDisable = false
                         showLoading("Connecting to audio stream…")
-                        playPause.graphic = icon(Icons.PLAY, 19.0)
+                        playPause.graphic = icon(Icons.PLAY, 16.0)
                     } else {
                         next.release()
                         player = null
@@ -702,6 +702,8 @@ class MusicPage : StackPane(), Disposable {
     private fun stopPlayback() {
         playGeneration.incrementAndGet()
         progressTimer.stop()
+        visualizerTimeline.stop()
+        visualizerBars.forEach { it.scaleY = 0.22 }
         KeepAwake.off()
         val previous = player
         player = null
@@ -711,7 +713,7 @@ class MusicPage : StackPane(), Disposable {
         }
         durationMs = 0L
         positionMs = 0L
-        playPause.graphic = icon(Icons.PLAY, 19.0)
+        playPause.graphic = icon(Icons.PLAY, 16.0)
         playPause.isDisable = true
         stopButton.isDisable = true
         seek.value = 0.0
