@@ -147,7 +147,9 @@ object MusicExtractor {
         // Prefer AAC/M4A: it is the most broadly compatible YouTube audio
         // rendition for the bundled VLC engine. Fall back to other audio formats
         // only when YouTube does not provide an M4A stream.
-        val m4aStreams = availableStreams.filter { it.format.name.equals("M4A", ignoreCase = true) }
+        val m4aStreams = availableStreams.filter {
+            it.format?.name?.equals("M4A", ignoreCase = true) == true
+        }
         val candidates = m4aStreams.ifEmpty { availableStreams }
         val stream: AudioStream = candidates
             .filter { it.averageBitrate in 1..128_000 }
