@@ -395,7 +395,6 @@ class MusicPage : StackPane(), Disposable {
         ).apply {
             cycleCount = Timeline.INDEFINITE
             setAutoReverse(true)
-            play()
         }
         val heroMark = VBox(10.0,
             Label("♫").apply { styleClass += "music-hero-mark" },
@@ -699,6 +698,8 @@ class MusicPage : StackPane(), Disposable {
         lateinit var pageContent: HBox
         fun selectSection(section: String) {
             activeSection = section
+            if (section == "discover" || section == "explore") ambientTimeline?.play()
+            else ambientTimeline?.stop()
             // The expanded player is designed to occupy the available viewport, not a
             // vertically scrolling document. Other Music sections retain normal scrolling.
             // Keep the content at its natural size. The expanded player must not be
