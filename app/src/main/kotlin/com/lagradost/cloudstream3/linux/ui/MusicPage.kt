@@ -14,13 +14,34 @@ import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
+import javafx.scene.image.ImageView
+import javafx.scene.control.Slider
+import javafx.animation.KeyFrame
+import javafx.animation.Timeline
+import javafx.util.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Native desktop music search and audio playback, backed by NewPipe Extractor and VLC. */
 class MusicPage : StackPane(), Disposable {
-    private val worker = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "music-extractor").apply { isDaemon = true }
+    private val searchWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, val dock = HBox(18.0,
+            StackPane(artwork).apply { styleClass += "music-now-art"; setMinSize(56.0, 56.0); setMaxSize(56.0, 56.0) },
+            VBox(4.0, nowTitle, nowArtist).apply { alignment = Pos.CENTER_LEFT; minWidth = 170.0 },
+            elapsed, seek, remaining, playPause, stopButton
+        ).apply {
+            styleClass += "music-player-dock"
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(14.0, 24.0, 14.0, 24.0)
+            minHeight = 92.0
+            HBox.setHgrow(seek, Priority.ALWAYS)
+        }
+        val layout = VBox(scroll, dock).apply { VBox.setVgrow(scroll, Priority.ALWAYS) }
+        children.setAll(layout)
+    }music-search").apply { isDaemon = true }
+    }
+    private val playbackWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-playback").apply { isDaemon = true }
     }
     private val searchGeneration = AtomicInteger()
     private val playGeneration = AtomicInteger()
@@ -49,20 +70,46 @@ class MusicPage : StackPane(), Disposable {
             updatePlaybackState("Paused", playing = false)
         }
         override fun buffering(cache: Float) = updateStatus("Buffering ${cache.toInt()}%")
-        override fun timeChanged(ms: Long) = Unit
-        override fun lengthChanged(ms: Long) = Unit
-        override fun seekableChanged(seekable: Boolean) = Unit
+        override fun timeChanged(ms: Long) {
+            positionMs = ms.coerceAtLeast(0L)
+            Platform.runLater { if (!disposed) renderProgress() }
+        }
+        override fun lengthChanged(ms: Long) {
+            durationMs = ms.coerceAtLeast(0L)
+            Platform.runLater { if (!disposed) renderProgress() }
+        }
+        override fun seekableChanged(seekable: Boolean) {
+            Platform.runLater { if (!disposed) seek.isDisable = !seekable || durationMs <= 0L }
+        }
         override fun streamAdded(audio: Boolean) = Unit
         override fun finished() {
             KeepAwake.off()
+            progressTimer.stop()
             updatePlaybackState("Playback finished", playing = false)
         }
         override fun error() {
             KeepAwake.off()
-            updatePlaybackState("VLC could not play this audio stream", playing = false)
+            progressTimer.stop()
+            updatePlaybackState("Audio stream failed", playing = false)
         }
     }
     private var player: PlayerEngine? = null
+    private var durationMs = 0L
+    private var positionMs = 0L
+    private val artwork = ImageView().apply { fitWidth = 56.0; fitHeight = 56.0; isPreserveRatio = false; isSmooth = true }
+    private val nowTitle = Label("Nothing playing").apply { styleClass += "music-now-title" }
+    private val nowArtist = Label("Choose a track").apply { styleClass += "music-now-artist" }
+    private val elapsed = Label("0:00").apply { styleClass += "music-time" }
+    private val remaining = Label("0:00").apply { styleClass += "music-time" }
+    private val seek = Slider(0.0, 1000.0, 0.0).apply {
+        styleClass += "music-seek"
+        isDisable = true
+        setOnMouseReleased { seekToSlider() }
+        valueChangingProperty().addListener { _, was, changing -> if (was && !changing) seekToSlider() }
+    }
+    private val progressTimer = Timeline(KeyFrame(Duration.millis(500.0)) { updateProgress() }).apply {
+        cycleCount = Timeline.INDEFINITE
+    }
 
     init {
         styleClass += "music-page"
@@ -89,7 +136,7 @@ class MusicPage : StackPane(), Disposable {
             padding = Insets(14.0)
             maxWidth = Double.MAX_VALUE
         }
-        val pageContent = VBox(16.0, Label("Music").apply { styleClass += "page-title" }, searchRow, status, playerCard, resultsCard).apply {
+        val pageContent = VBox(16.0, Label("Music").apply { styleClass += "page-title" }, searchRow, status, resultsCard).apply {
             padding = Insets(22.0, 32.0, 36.0, 32.0)
             maxWidth = Double.MAX_VALUE
         }
@@ -98,15 +145,14 @@ class MusicPage : StackPane(), Disposable {
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             styleClass += "page-scroll"
         }
-        children.setAll(scroll)
-    }
+        ""
 
     private fun search() {
         val query = searchField.text?.trim().orEmpty()
         if (query.isBlank()) return
         val generation = searchGeneration.incrementAndGet()
         status.text = "Searching…"
-        worker.submit {
+        searchWorker.submit {
             try {
                 val found = MusicExtractor.search(query)
                 Platform.runLater {
@@ -125,6 +171,12 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun resultRow(item: MusicExtractor.SearchItem): HBox {
+        val cover = ImageView().apply {
+            fitWidth = 54.0
+            fitHeight = 54.0
+            isPreserveRatio = false
+            Images.load(this, item.thumbnailUrl, 54.0, 54.0)
+        }
         val title = Label(item.title).apply {
             styleClass += "provider-name"
             isWrapText = true
@@ -138,7 +190,7 @@ class MusicPage : StackPane(), Disposable {
         val description = VBox(4.0, title, metadata)
         val play = Button("Play audio").apply { setOnAction { play(item) } }
         val actions = HBox(8.0, play).apply { alignment = Pos.CENTER_RIGHT }
-        return HBox(12.0, description, actions).apply {
+        return HBox(14.0, cover, description, actions).apply {
             styleClass += "provider-card"
             alignment = Pos.CENTER_LEFT
             padding = Insets(10.0)
@@ -153,17 +205,25 @@ class MusicPage : StackPane(), Disposable {
             return
         }
         val generation = playGeneration.incrementAndGet()
+        durationMs = 0L
+        positionMs = 0L
+        progressTimer.stop()
+        nowTitle.text = item.title
+        nowArtist.text = item.uploader
+        Images.load(artwork, item.thumbnailUrl, 56.0, 56.0)
+        seek.value = 0.0
+        seek.isDisable = true
         val previous = player
         player = null
         status.text = "Extracting audio stream…"
-        worker.submit {
+        playbackWorker.submit {
             try {
                 previous?.let { old ->
                     runCatching { old.stop() }
                     runCatching { old.release() }
                 }
                 val media = MusicExtractor.resolveAudio(item.url)
-                val proxied = StreamProxy.wrap(media.url, media.headers)
+                val directUrl = media.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
                     val next = VlcEngine(video, engineEvents)
@@ -173,7 +233,9 @@ class MusicPage : StackPane(), Disposable {
                         ":http-user-agent=${media.headers["User-Agent"].orEmpty()}",
                         ":http-referrer=${media.headers["Referer"].orEmpty()}",
                     )
-                    if (next.open(proxied, options, null, media.headers)) {
+                    if (next.open(directUrl, options, null, media.headers)) {
+                        progressTimer.playFromStart()
+                        seek.isDisable = false
                         status.text = "Playing audio: ${item.title}"
                         playPause.text = "Pause"
                     } else {
@@ -197,6 +259,7 @@ class MusicPage : StackPane(), Disposable {
 
     private fun stopPlayback() {
         playGeneration.incrementAndGet()
+        progressTimer.stop()
         KeepAwake.off()
         val previous = player
         player = null
@@ -205,7 +268,37 @@ class MusicPage : StackPane(), Disposable {
             runCatching { previous.release() }
         }
         playPause.text = "Play"
+        seek.value = 0.0
+        seek.isDisable = true
+        elapsed.text = "0:00"
+        remaining.text = "0:00"
         status.text = "Stopped"
+    }
+
+    private fun seekToSlider() {
+        val active = player ?: return
+        if (durationMs <= 0L || !active.isSeekable) return
+        runCatching { active.setTime((durationMs * seek.value / 1000.0).toLong()) }
+    }
+
+    private fun updateProgress() {
+        val active = player ?: return
+        runCatching {
+            val value = active.time()
+            if (value >= 0L) {
+                positionMs = value
+                Platform.runLater { if (!disposed) renderProgress() }
+            }
+        }
+    }
+
+    private fun renderProgress() {
+        if (!seek.isValueChanging) {
+            seek.value = if (durationMs > 0L) (positionMs.toDouble() / durationMs * 1000.0).coerceIn(0.0, 1000.0) else 0.0
+        }
+        elapsed.text = duration(positionMs / 1000L)
+        remaining.text = if (durationMs > 0L) "-" + duration((durationMs - positionMs).coerceAtLeast(0L) / 1000L) else "0:00"
+        seek.isDisable = durationMs <= 0L || player?.isSeekable != true
     }
 
     private fun updateStatus(value: String) {
@@ -233,12 +326,14 @@ class MusicPage : StackPane(), Disposable {
     override fun dispose() {
         if (disposed) return
         disposed = true
+        progressTimer.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
         KeepAwake.off()
         val previous = player
         player = null
-        worker.shutdownNow()
+        searchWorker.shutdownNow()
+        playbackWorker.shutdownNow()
         if (previous != null) Thread({
             runCatching { previous.stop() }
             runCatching { previous.release() }
