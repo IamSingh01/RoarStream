@@ -80,7 +80,9 @@ object MusicExtractor {
                     url = url,
                     uploader = item.uploaderName.orEmpty(),
                     durationSeconds = item.duration,
-                    thumbnailUrl = item.thumbnails.firstOrNull()?.url.orEmpty(),
+                    thumbnailUrl = (item.thumbnails.maxByOrNull { thumbnail ->
+                        thumbnail.width.toLong().coerceAtLeast(0L) * thumbnail.height.toLong().coerceAtLeast(0L)
+                    } ?: item.thumbnails.firstOrNull())?.url.orEmpty(),
                 )
             }
             .distinctBy { it.url }
