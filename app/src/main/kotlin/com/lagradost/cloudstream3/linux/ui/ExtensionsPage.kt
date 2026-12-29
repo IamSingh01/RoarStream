@@ -103,6 +103,18 @@ class ExtensionsPage : StackPane(), Refreshable {
     private val filterDebounce = PauseTransition(Duration.millis(120.0)).apply {
         setOnFinished { applyFilter(resetPage = false) }
     }
+    // Provider loads can emit many version changes in quick succession. Coalesce UI work.
+    private var providerRefreshPending = false
+    private val providerRefreshDebounce = PauseTransition(Duration.millis(140.0)).apply {
+        setOnFinished {
+            if (isVisible && scene != null) {
+                providerRefreshPending = false
+                applyFilter(resetPage = false, preserveScroll = true)
+            } else {
+                providerRefreshPending = true
+            }
+        }
+    }
     private val language = ComboBox<String>().apply { items.setAll("All languages"); selectionModel.select(0) }
     private val repoFilter = ComboBox<String>().apply { items.setAll("All repositories"); selectionModel.select(0) }
     private val view = ChipGroup { selected ->
@@ -279,38 +291,51 @@ class ExtensionsPage : StackPane(), Refreshable {
             var lastInstalledState: List<Triple<String, Int, String>>? = null
             var lastProviderState: Map<String, Pair<List<String>, Boolean>> = emptyMap()
             PluginManager.version.collect {
-                val installedNow = PluginManager.installed()
-                val installedState = installedNow
-                    .map { Triple(it.internalName, it.version, it.filePath) }
-                    .sortedBy { it.first }
-                val providerState = installedNow.associate { data ->
-                    val plugin = PluginManager.loaded.values.firstOrNull {
-                        it.data.internalName.equals(data.internalName, ignoreCase = true)
+                // Parsing preferences and comparing provider registries can be expensive.
+                // Keep it off JavaFX's application thread so native macOS input stays responsive.
+                val snapshot = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val installedNow = PluginManager.installed()
+                    val installedState = installedNow
+                        .map { Triple(it.internalName, it.version, it.filePath) }
+                        .sortedBy { it.first }
+                    val loadedByName = PluginManager.loaded.values.associateBy {
+                        it.data.internalName.lowercase()
                     }
-                    data.internalName to (
-                        plugin?.providers?.map { it.name }?.sorted().orEmpty() to
-                            PluginManager.failures.containsKey(data.internalName)
-                    )
+                    val providerState = installedNow.associate { data ->
+                        val plugin = loadedByName[data.internalName.lowercase()]
+                        data.internalName to (
+                            plugin?.providers?.map { it.name }?.sorted().orEmpty() to
+                                PluginManager.failures.containsKey(data.internalName)
+                        )
+                    }
+                    Triple(installedNow, installedState, providerState)
                 }
+                val installedNow = snapshot.first
+                val installedState = snapshot.second
+                val providerState = snapshot.third
                 val installedChanged = lastInstalledState != null && lastInstalledState != installedState
                 val changedProviders = (lastProviderState.keys + providerState.keys).filter { key ->
                     lastProviderState[key] != providerState[key]
                 }
-                // Invalidate only extensions whose provider/load state changed. Unchanged cards
-                // (and their in-flight icon downloads) remain alive while the list is reconciled.
+                // Cache invalidation is cheap; rebuilding JavaFX cards is not. Do not render
+                // a hidden Extensions page, and batch rapid provider registrations into one pass.
                 changedProviders.forEach(::invalidateCards)
                 if (installedChanged || changedProviders.isNotEmpty()) {
-                    applyFilter(resetPage = false, preserveScroll = true)
+                    if (isVisible && scene != null) {
+                        providerRefreshDebounce.playFromStart()
+                    } else {
+                        providerRefreshPending = true
+                    }
                 }
                 lastInstalledState = installedState
                 lastProviderState = providerState
 
-                val installedCount = installedNow.size
-                loadedProviderCount = withContext(kotlinx.coroutines.Dispatchers.Default) { Engine.allProviders().size }
-                val loadedCount = loadedProviderCount
+                val loadedCount = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    Engine.allProviders().size
+                }
                 val failures = PluginManager.failures.size
                 if (!loadingRepos) {
-                    stats.text = "${available.size} available · ${installedCount} installed · ${loadedCount} providers loaded" +
+                    stats.text = "${available.size} available · ${installedNow.size} installed · ${loadedCount} providers loaded" +
                         (failures.takeIf { it > 0 }?.let { " · ${it} failed" } ?: "")
                 }
             }
@@ -399,6 +424,10 @@ class ExtensionsPage : StackPane(), Refreshable {
     // add/remove actions already trigger forced refreshes; doing another forced refresh
     // on every tab return clears the card cache and makes the whole page flicker.
     override fun onShow() {
+        if (providerRefreshPending) {
+            providerRefreshPending = false
+            applyFilter(resetPage = false, preserveScroll = true)
+        }
         if (!repositoriesLoaded && !loadingRepos) refresh(force = false)
     }
 
