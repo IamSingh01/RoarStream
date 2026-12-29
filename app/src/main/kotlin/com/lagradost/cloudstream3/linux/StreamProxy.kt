@@ -348,7 +348,12 @@ object StreamProxy {
                 val baseElement = parent.children().firstOrNull { it.tagName().equals("BaseURL", true) }
                 val effectiveBase = if (baseElement != null) {
                     val reference = baseElement.text().trim()
-                    val resolved = resolveLoose(URI(inheritedBase), reference) ?: inheritedBase
+                    val inherited = URI(inheritedBase)
+                    val resolvedUri = inherited.resolve(reference)
+                    val resolved = resolvedUri.toString().let { value ->
+                        if (resolvedUri.rawQuery == null && inherited.rawQuery != null &&
+                            resolvedUri.host == inherited.host) "$value?${inherited.rawQuery}" else value
+                    }
                     baseElement.text(wrapDirectory(resolved, headers, expiredOk))
                     resolved
                 } else inheritedBase
@@ -357,7 +362,10 @@ object StreamProxy {
 
             val rootBase = root.children().firstOrNull { it.tagName().equals("BaseURL", true) }
             if (rootBase == null) {
-                val directory = URI(manifestUrl).resolve(".").toString()
+                val manifest = URI(manifestUrl)
+                val directoryUri = manifest.resolve(".")
+                val directory = directoryUri.toString().substringBefore('?') +
+                    (manifest.rawQuery?.let { "?$it" } ?: "")
                 root.prependElement("BaseURL").text(wrapDirectory(directory, headers, expiredOk))
                 root.children().filter { it !== root.child(0) }.forEach { rewriteBases(it, manifestUrl) }
             } else {
