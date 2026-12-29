@@ -67,6 +67,7 @@ class MusicPage : StackPane(), Disposable {
     private val exploreRecentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val libraryTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val downloadedTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val playlistRows = VBox(10.0)
     private val playlistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val playlistDetail = VBox(14.0).apply { isVisible = false; isManaged = false }
@@ -530,6 +531,8 @@ class MusicPage : StackPane(), Disposable {
             libraryHeading,
             Label("Liked songs").apply { styleClass += "music-library-heading" },
             libraryTracks,
+            Label("Available offline").apply { styleClass += "music-library-heading" },
+            downloadedTracks,
         )
         val playlistsHeading = HBox(12.0,
             Label("Your playlists").apply { styleClass += "music-section-title" },
@@ -970,6 +973,11 @@ class MusicPage : StackPane(), Disposable {
             if (liked.isEmpty()) listOf(musicEmpty("Your library is waiting", "Tap the heart beside a track to save it here."))
             else liked.mapIndexed { index, item -> resultRow(index + 1, item, liked) },
         )
+        val offline = MusicLibrary.downloaded()
+        downloadedTracks.children.setAll(
+            if (offline.isEmpty()) listOf(musicEmpty("No offline music yet", "Open a song's menu and choose Download for offline listening."))
+            else offline.mapIndexed { index, item -> resultRow(index + 1, item, offline) },
+        )
     }
 
     private fun toggleLiked(item: MusicExtractor.SearchItem) {
@@ -1312,6 +1320,30 @@ class MusicPage : StackPane(), Disposable {
                 }
             }
         }
+        if (MusicLibrary.isDownloaded(item.url)) {
+            rows += Popover.row(icon(Icons.DELETE, 18.0), "Remove offline download") {
+                MusicLibrary.removeDownloaded(item.url)
+                renderLibrary()
+                Toasts.show("Removed offline copy")
+            }
+        } else {
+            rows += Popover.row(icon(Icons.DOWNLOAD, 18.0), "Download for offline") {
+                Toasts.show("Downloading · ${item.title}")
+                prefetchWorker.submit {
+                    val result = runCatching { MusicExtractor.downloadOffline(item.url) }
+                    Platform.runLater {
+                        if (disposed) return@runLater
+                        result.onSuccess {
+                            MusicLibrary.markDownloaded(item)
+                            renderLibrary()
+                            Toasts.show("Available offline · ${item.title}")
+                        }.onFailure { error ->
+                            Toasts.show("Download failed · ${error.message ?: "Please try again"}")
+                        }
+                    }
+                }
+            }
+        }
         if (artist.isNotBlank()) {
             rows += Popover.row(icon(Icons.PEOPLE, 18.0), "View artist") { openArtist(artist) }
             val blocked = MusicLibrary.isArtistBlocked(artist)
@@ -1493,16 +1525,17 @@ class MusicPage : StackPane(), Disposable {
                     runCatching { old.release() }
                 }
                 System.err.println("I/music-playback: resolving audio for '${item.title}'")
-                val prefetched = MusicExtractor.getPrefetchedAudio(item.url)
-                val media = prefetched?.media ?: MusicExtractor.resolveAudio(item.url)
-                val mediaCandidates = listOf(media.copy(fallbacks = emptyList())) + media.fallbacks
-                if (prefetched != null) {
-                    System.err.println("I/music-playback: using prebuffered local audio for '${item.title}'")
-                } else {
-                    System.err.println("I/music-playback: audio URL resolved for '${item.title}' (${media.averageBitrateKbps} kbps)")
+                val offline = MusicExtractor.offlineFile(item.url)
+                val prefetched = if (offline == null) MusicExtractor.getPrefetchedAudio(item.url) else null
+                val media = if (offline == null) prefetched?.media ?: MusicExtractor.resolveAudio(item.url) else null
+                val mediaCandidates = media?.let { listOf(it.copy(fallbacks = emptyList())) + it.fallbacks }.orEmpty()
+                when {
+                    offline != null -> System.err.println("I/music-playback: playing offline copy for '${item.title}'")
+                    prefetched != null -> System.err.println("I/music-playback: using prebuffered local audio for '${item.title}'")
+                    else -> System.err.println("I/music-playback: audio URL resolved for '${item.title}' (${media?.averageBitrateKbps ?: 0} kbps)")
                 }
                 if (disposed || generation != playGeneration.get()) return@submit
-                val directUrl = prefetched?.file?.toURI()?.toString() ?: media.url
+                val directUrl = offline?.toURI()?.toString() ?: prefetched?.file?.toURI()?.toString() ?: media!!.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
                     activeMediaCandidates = mediaCandidates
@@ -1512,12 +1545,12 @@ class MusicPage : StackPane(), Disposable {
                     player = next
                     runCatching { next.setVolume(volumePercent) }
                     val options = buildList {
-                        if (prefetched == null) {
+                        if (prefetched == null && offline == null) {
                             add(":network-caching=2500")
-                            media.proxyAddress?.let { add(":http-proxy=$it") }
+                            media?.proxyAddress?.let { add(":http-proxy=$it") }
                         }
                     }
-                    val requestHeaders = if (prefetched == null) media.headers else emptyMap()
+                    val requestHeaders = if (prefetched == null && offline == null) media?.headers.orEmpty() else emptyMap()
                     if (next.open(directUrl, options, null, requestHeaders)) {
                         runCatching { next.setVolume(volumePercent) }
                         MusicHistory.record(item)
@@ -1529,8 +1562,8 @@ class MusicPage : StackPane(), Disposable {
                         nextButton.isDisable = false
                         progressTimer.playFromStart()
                         seek.isDisable = false
-                        playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
-                        showPlayerLoading("Buffering audio · ${media.averageBitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
+                        playerQuality.text = when { offline != null -> "Offline audio"; media?.averageBitrateKbps ?: 0 > 0 -> "Audio · ${media!!.averageBitrateKbps} kbps"; else -> "Audio quality · unknown" }
+                        showPlayerLoading(if (offline != null || prefetched != null) "Starting local audio…" else "Buffering audio · ${media?.averageBitrateKbps?.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
                         prefetchQueueRecommendations()
                     } else {
                         System.err.println("W/music-playback: VLC rejected the first audio format for '${item.title}'")
