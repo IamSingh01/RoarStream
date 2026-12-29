@@ -2732,13 +2732,13 @@
     -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.38), 30, 0.20, 0, 12);
 }
 .music-full-title {
-    -fx-font-size: 24px;
+    -fx-font-size: 20px;
     -fx-font-weight: 900;
     -fx-text-fill: -cs-text;
     -fx-text-alignment: center;
 }
 .music-full-artist {
-    -fx-font-size: 14px;
+    -fx-font-size: 12px;
     -fx-text-fill: -cs-muted;
     -fx-text-alignment: center;
 }
@@ -2754,8 +2754,9 @@
     -fx-max-height: 42px;
 }
 .music-mode-button {
-    -fx-min-height: 40px;
-    -fx-padding: 0 16px;
+    -fx-min-height: 34px;
+    -fx-pref-height: 34px;
+    -fx-padding: 0 13px;
     -fx-background-color: -cs-surface-2;
     -fx-background-radius: 999px;
     -fx-border-color: -cs-line;
