@@ -56,3 +56,24 @@ again. Sideloaded extension binaries are not embedded in the backup.
 To migrate existing backups, sign in with the same Google account and choose **Back up now**. Existing legacy
 backup files are imported into the shared RoarStream backup, and the old files are moved to Drive trash rather than
 being permanently deleted.
+
+
+## Privacy and network destinations
+
+RoarStream does not need a developer account to use Google Drive backup. OAuth sign-in, token refresh/revocation,
+and Drive file operations are sent to Google endpoints. Backup contents are stored in the signed-in user's Drive.
+The app requests the `drive.file` scope and works with its own backup files, not the user's general Drive contents.
+
+New backup uploads contain only the backup filename, parent folder reference, and backup document. They do not
+publish a computer hostname, stable device identifier, or app version as Drive appProperties. Older backup files
+may still contain those legacy metadata fields; they are read only to identify/migrate older per-device backups.
+
+RoarStream's local diagnostic log stays on the computer unless the user deliberately shares it. Provider and
+extension requests go to the URLs configured by the user or supplied by the selected extension; playback requests
+go to the selected media host. Those services can see the network requests needed to provide their content.
+Google, extension repositories, subtitle services, YouTube/NewPipe, and media hosts are third parties, not RoarStream
+developer servers.
+
+The app's Google OAuth client ID identifies the OAuth application to Google. Google may provide the OAuth project
+owner with aggregate or security-related OAuth usage information under Google's developer-console policies. This
+is separate from RoarStream uploading the user's backup or account details to that owner.
