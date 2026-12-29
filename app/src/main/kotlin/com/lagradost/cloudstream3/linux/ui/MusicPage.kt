@@ -929,8 +929,10 @@ class MusicPage : StackPane(), Disposable {
         }
         val generation = playGeneration.incrementAndGet()
         if (queueItems != null) {
+            val nextQueue = queueItems.distinctBy { it.url }
+            if (queue.map { it.url } != nextQueue.map { it.url }) shuffleHistory.clear()
             queue.clear()
-            queue.addAll(queueItems.distinctBy { it.url })
+            queue.addAll(nextQueue)
             queueIndex = queue.indexOfFirst { it.url == item.url }.takeIf { it >= 0 } ?: 0
             if (queue.none { it.url == item.url }) queue.add(0, item)
         } else {
