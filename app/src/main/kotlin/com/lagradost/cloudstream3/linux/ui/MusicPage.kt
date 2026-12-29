@@ -1106,8 +1106,6 @@ class MusicPage : StackPane(), Disposable {
                     runCatching { next.setVolume(volumePercent) }
                     val options = buildList {
                         add(":network-caching=3000")
-                        add(":http-user-agent=${media.headers["User-Agent"].orEmpty()}")
-                        add(":http-referrer=${media.headers["Referer"].orEmpty()}")
                         media.proxyAddress?.let { add(":http-proxy=$it") }
                     }
                     if (next.open(directUrl, options, null, media.headers)) {
