@@ -199,7 +199,12 @@ class MusicPage : StackPane(), Disposable {
         }
         override fun error() {
             if (!isCurrent()) return
-            System.err.println("E/music-playback: VLC reported a media error for '${currentItem?.title ?: "unknown track"}'")
+            if (activeMediaIndex + 1 < activeMediaCandidates.size) {
+                System.err.println("W/music-playback: VLC rejected the current audio format for '${currentItem?.title ?: "unknown track"}'; trying an alternate format")
+                retryNextAudioFormat(generation)
+                return
+            }
+            System.err.println("E/music-playback: VLC reported a media error for '${currentItem?.title ?: "unknown track"}' after trying ${activeMediaIndex + 1} audio format(s)")
             KeepAwake.off()
             progressTimer.stop()
             Platform.runLater {
@@ -215,6 +220,9 @@ class MusicPage : StackPane(), Disposable {
     }
 
     @Volatile private var player: PlayerEngine? = null
+    @Volatile private var activeMediaCandidates: List<MusicExtractor.ResolvedMedia> = emptyList()
+    @Volatile private var activeMediaIndex = 0
+    private val audioFallbackPending = AtomicBoolean(false)
     private var durationMs = 0L
     private var positionMs = 0L
 
@@ -856,12 +864,14 @@ class MusicPage : StackPane(), Disposable {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
                     recommendationTracks.children.setAll(
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.map { recommendationCard(it, suggestions) },
+                        else suggestions.map { recommendationCard(it) },
                     )
                     exploreRecommendationTracks.children.setAll(
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.map { recommendationCard(it, suggestions) },
+                        else suggestions.map { recommendationCard(it) },
                     )
+                    // Warm the first recommendations so selecting one can start locally.
+                    prefetchItems(suggestions.take(3))
                 }
             } catch (_: Throwable) {
                 Platform.runLater {
@@ -906,7 +916,7 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun recommendationCard(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>): VBox {
+    private fun recommendationCard(item: MusicExtractor.SearchItem): VBox {
         val coverImage = ImageView().apply {
             fitWidth = 168.0
             fitHeight = 168.0
@@ -925,7 +935,7 @@ class MusicPage : StackPane(), Disposable {
             maxHeight = 168.0
             clip = Rectangle(168.0, 168.0).apply { arcWidth = 24.0; arcHeight = 24.0 }
         }
-        val playButton = button(null, Icons.PLAY, "music-card-play") { play(item, queueItems) }.apply {
+        val playButton = button(null, Icons.PLAY, "music-card-play") { play(item) }.apply {
             tooltip("Play recommended track")
             setMinSize(34.0, 34.0)
             setPrefSize(34.0, 34.0)
@@ -1073,6 +1083,8 @@ class MusicPage : StackPane(), Disposable {
         }
         currentItem = item
         renderQueue()
+        // Prepare upcoming tracks immediately, alongside the selected track startup.
+        prefetchUpcomingTracks()
         durationMs = 0L
         positionMs = 0L
         progressTimer.stop()
@@ -1102,6 +1114,7 @@ class MusicPage : StackPane(), Disposable {
                 System.err.println("I/music-playback: resolving audio for '${item.title}'")
                 val prefetched = MusicExtractor.getPrefetchedAudio(item.url)
                 val media = prefetched?.media ?: MusicExtractor.resolveAudio(item.url)
+                val mediaCandidates = listOf(media.copy(fallbacks = emptyList())) + media.fallbacks
                 if (prefetched != null) {
                     System.err.println("I/music-playback: using prebuffered local audio for '${item.title}'")
                 } else {
@@ -1111,6 +1124,9 @@ class MusicPage : StackPane(), Disposable {
                 val directUrl = prefetched?.file?.toURI()?.toString() ?: media.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
+                    activeMediaCandidates = mediaCandidates
+                    activeMediaIndex = 0
+                    audioFallbackPending.set(false)
                     val next = VlcEngine(video, engineEventsFor(generation))
                     player = next
                     runCatching { next.setVolume(volumePercent) }
@@ -1134,13 +1150,12 @@ class MusicPage : StackPane(), Disposable {
                         seek.isDisable = false
                         playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
                         showPlayerLoading("Buffering audio · ${media.averageBitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
-                        prefetchUpcomingTracks()
                         prefetchQueueRecommendations()
                     } else {
-                        System.err.println("E/music-playback: VLC rejected the resolved audio stream for '${item.title}'")
+                        System.err.println("W/music-playback: VLC rejected the first audio format for '${item.title}'")
                         next.release()
                         player = null
-                        hidePlayerLoading("VLC could not start this audio stream.")
+                        retryNextAudioFormat(generation)
                     }
                 }
             } catch (error: Throwable) {
@@ -1161,6 +1176,54 @@ class MusicPage : StackPane(), Disposable {
                         nextButton.isDisable = true
                     }
                 }
+            }
+        }
+    }
+
+    /** Retry VLC with the next extractor-provided audio rendition after a media error. */
+    private fun retryNextAudioFormat(generation: Int) {
+        if (disposed || generation != playGeneration.get()) return
+        val nextIndex = activeMediaIndex + 1
+        if (nextIndex !in activeMediaCandidates.indices) {
+            KeepAwake.off()
+            progressTimer.stop()
+            Platform.runLater {
+                if (!disposed && generation == playGeneration.get()) {
+                    hidePlayerLoading("No available audio format could be played. Try the track again later.")
+                    playPause.isDisable = true
+                    fullPlayPause.isDisable = true
+                    previousButton.isDisable = false
+                    nextButton.isDisable = false
+                }
+            }
+            return
+        }
+        if (!audioFallbackPending.compareAndSet(false, true)) return
+        Platform.runLater {
+            audioFallbackPending.set(false)
+            if (disposed || generation != playGeneration.get()) return@runLater
+            val item = currentItem ?: return@runLater
+            val media = activeMediaCandidates[nextIndex]
+            activeMediaIndex = nextIndex
+            val previous = player
+            player = null
+            runCatching { previous?.release() }
+            System.err.println("I/music-playback: retrying '${item.title}' with alternate audio format ${nextIndex + 1}/${activeMediaCandidates.size} (${media.averageBitrateKbps} kbps)")
+            val next = VlcEngine(video, engineEventsFor(generation))
+            player = next
+            runCatching { next.setVolume(volumePercent) }
+            val options = buildList {
+                add(":network-caching=1000")
+                media.proxyAddress?.let { add(":http-proxy=$it") }
+            }
+            if (next.open(media.url, options, null, media.headers)) {
+                progressTimer.playFromStart()
+                playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
+                showPlayerLoading("Trying alternate audio format…")
+            } else {
+                next.release()
+                player = null
+                retryNextAudioFormat(generation)
             }
         }
     }
@@ -1257,42 +1320,26 @@ class MusicPage : StackPane(), Disposable {
     private fun loadNextRecommendations() {
         val item = currentItem ?: return
         val generation = queueGeneration.incrementAndGet()
-        val alreadyQueued = queue.mapTo(HashSet()) { it.url }
-        showPlayerLoading("Finding your next track…")
+        val excludedUrls = (queue.map { it.url } + MusicHistory.all().map { it.url }).toHashSet()
+        showPlayerLoading("Finding songs like this…")
         recommendationWorker.submit {
             try {
-                val alreadyPlayed = MusicHistory.all().mapTo(HashSet()) { it.url }
-                val artist = item.uploader.ifBlank { MusicHistory.topArtists(1).firstOrNull().orEmpty() }
-                val queries = buildList {
-                    add("songs like ${item.title} ${artist}".trim())
-                    if (artist.isNotBlank()) add("${artist} songs")
-                    MusicHistory.topArtists(3).filterNot { it.equals(artist, true) }.forEach { add("$it songs") }
-                    add("popular songs")
-                }.distinct()
-                val found = mutableListOf<MusicExtractor.SearchItem>()
-                for (query in queries) {
-                    if (disposed || generation != queueGeneration.get()) return@submit
-                    val matches = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
-                    found += matches.filterNot {
-                        it.url in alreadyQueued || it.url in alreadyPlayed || found.any { existing -> existing.url == it.url }
-                    }
-                    if (found.size >= 8) break
-                }
-                val nextTracks = found.take(8)
+                val nextTracks = findRelevantQueueTracks(item, excludedUrls, 8)
                 Platform.runLater {
                     if (disposed || generation != queueGeneration.get()) return@runLater
                     if (nextTracks.isEmpty()) {
-                        hidePlayerLoading("No more recommendations found. Try another search.")
+                        hidePlayerLoading("No closely related tracks found. Add songs manually to continue.")
                         nextButton.isDisable = true
                         return@runLater
                     }
                     queue.addAll(nextTracks)
+                    renderQueue()
                     playQueueIndex(queueIndex + 1)
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == queueGeneration.get()) {
-                        hidePlayerLoading("Couldn't load the next track: ${error.message ?: "connection issue"}")
+                        hidePlayerLoading("Couldn't load related tracks: ${error.message ?: "connection issue"}")
                         nextButton.isDisable = true
                     }
                 }
@@ -1300,6 +1347,27 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
+    /**
+     * Queue recommendations must come from the current song, not generic charts
+     * or unrelated artists from listening history. If the targeted search cannot
+     * find enough matches, keep the queue short rather than padding it with noise.
+     */
+    private fun findRelevantQueueTracks(
+        playing: MusicExtractor.SearchItem,
+        excludedUrls: Set<String>,
+        limit: Int,
+    ): List<MusicExtractor.SearchItem> {
+        val artist = playing.uploader.trim()
+        val query = listOf("songs like", playing.title, artist).filter { it.isNotBlank() }.joinToString(" ")
+        if (query.isBlank() || limit <= 0) return emptyList()
+        return MusicExtractor.search(query)
+            .asSequence()
+            .filterNot { it.url in excludedUrls }
+            .filterNot { it.title.trim().equals(playing.title.trim(), ignoreCase = true) }
+            .distinctBy { it.url }
+            .take(limit)
+            .toList()
+    }
 
     /**
      * Resolve several upcoming queue entries while the current track is playing.
@@ -1321,12 +1389,13 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun prefetchUpcomingTracks() {
-        prefetchItems(queue.drop(queueIndex + 1).take(1))
+        // Keep two upcoming tracks downloaded locally for continuous queue playback.
+        prefetchItems(queue.drop(queueIndex + 1).take(2))
     }
 
     /** Keep the queue populated before the current song ends, not after it ends. */
     private fun prefetchQueueRecommendations() {
-        if (disposed || queueIndex !in queue.indices || queue.size - queueIndex > 2) return
+        if (disposed || queueIndex !in queue.indices || queue.size - queueIndex > 3) return
         if (!queueRecommendationLoading.compareAndSet(false, true)) return
         val generation = queueGeneration.get()
         val playing = currentItem ?: run { queueRecommendationLoading.set(false); return }
@@ -1334,19 +1403,9 @@ class MusicPage : StackPane(), Disposable {
         recommendationWorker.submit {
             val found = mutableListOf<MusicExtractor.SearchItem>()
             try {
-                val alreadyPlayed = MusicHistory.all().mapTo(HashSet()) { it.url }
-                val artist = playing.uploader.ifBlank { MusicHistory.topArtists(1).firstOrNull().orEmpty() }
-                val queries = buildList {
-                    add("songs like ${playing.title} ${artist}".trim())
-                    if (artist.isNotBlank()) add("${artist} songs")
-                    MusicHistory.topArtists(3).filterNot { it.equals(artist, true) }.forEach { add("${it} songs") }
-                    add("popular songs")
-                }.distinct()
-                for (query in queries) {
-                    if (disposed || generation != queueGeneration.get()) break
-                    val matches = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
-                    found += matches.filterNot { it.url in alreadyQueued || it.url in alreadyPlayed || found.any { item -> item.url == it.url } }
-                    if (found.size >= 6) break
+                val excludedUrls = (alreadyQueued + MusicHistory.all().map { it.url }).toHashSet()
+                if (!disposed && generation == queueGeneration.get()) {
+                    found += findRelevantQueueTracks(playing, excludedUrls, 6)
                 }
             } finally {
                 Platform.runLater {

@@ -19,6 +19,7 @@ import java.net.Proxy
 import java.net.URI
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CompletableFuture
 
 /** Desktop NewPipe bridge for music search and audio stream resolution. */
 object MusicExtractor {
@@ -35,6 +36,7 @@ object MusicExtractor {
         val headers: Map<String, String>,
         val averageBitrateKbps: Int,
         val proxyAddress: String? = null,
+        val fallbacks: List<ResolvedMedia> = emptyList(),
     )
 
     data class PrefetchedAudio(val file: File, val media: ResolvedMedia)
@@ -86,6 +88,7 @@ object MusicExtractor {
     private val searchCache = ConcurrentHashMap<String, Cached<List<SearchItem>>>()
     private val audioCache = ConcurrentHashMap<String, Cached<ResolvedMedia>>()
     private val prefetchedAudioCache = ConcurrentHashMap<String, Cached<PrefetchedAudio>>()
+    private val prefetchJobs = ConcurrentHashMap<String, CompletableFuture<PrefetchedAudio>>()
     private const val MAX_PREFETCH_BYTES = 32L * 1024L * 1024L
 
     private const val USER_AGENT =
@@ -155,19 +158,28 @@ object MusicExtractor {
         val m4aStreams = availableStreams.filter {
             it.format?.name?.equals("M4A", ignoreCase = true) == true
         }
-        val candidates = m4aStreams.ifEmpty { availableStreams }
-        val stream: AudioStream = candidates
-            .filter { it.averageBitrate in 1..128_000 }
-            .maxByOrNull { it.averageBitrate }
-            ?: candidates.minByOrNull { it.averageBitrate }
-            ?: throw IOException("No audio-only stream was returned by the music service")
-        val resolved = ResolvedMedia(
-            url = stream.content,
-            headers = headers,
-            averageBitrateKbps = (stream.averageBitrate / 1000).coerceAtLeast(0),
-            proxyAddress = configuredProxyAddress(),
-        )
-        audioCache[url] = Cached(resolved, now + 10 * 60_000L)
+        // A single YouTube itag can be rejected while another audio rendition still works.
+        // Try AAC/M4A first for VLC compatibility, then retain other formats for fallback.
+        val orderedStreams = (
+            m4aStreams.sortedByDescending { it.averageBitrate } +
+                availableStreams.filterNot { it in m4aStreams }
+                    .sortedByDescending { it.averageBitrate }
+            ).distinctBy { it.content }
+        val validStreams = orderedStreams.filter { it.averageBitrate in 1..128_000 }
+            .ifEmpty { orderedStreams }
+        if (validStreams.isEmpty()) throw IOException("No audio-only stream was returned by the music service")
+        val proxy = configuredProxyAddress()
+        val resolvedCandidates = validStreams.map { stream ->
+            ResolvedMedia(
+                url = stream.content,
+                headers = headers,
+                averageBitrateKbps = (stream.averageBitrate / 1000).coerceAtLeast(0),
+                proxyAddress = proxy,
+            )
+        }
+        val resolved = resolvedCandidates.first().copy(fallbacks = resolvedCandidates.drop(1))
+        // Signed YouTube media URLs expire; don't reuse an extraction for ten minutes.
+        audioCache[url] = Cached(resolved, now + 90_000L)
         if (audioCache.size > 80) audioCache.entries.removeIf { it.value.expiresAt <= now }
         return resolved
     }
@@ -191,7 +203,53 @@ object MusicExtractor {
      */
     fun prefetchAudio(url: String): PrefetchedAudio {
         getPrefetchedAudio(url)?.let { return it }
-        val media = resolveAudio(url)
+        val pending = CompletableFuture<PrefetchedAudio>()
+        val existing = prefetchJobs.putIfAbsent(url, pending)
+        if (existing != null) return existing.join()
+        try {
+            val completed = downloadPrefetchedAudioWithFallbacks(url)
+            pending.complete(completed)
+            return completed
+        } catch (error: Throwable) {
+            pending.completeExceptionally(error)
+            throw error
+        } finally {
+            prefetchJobs.remove(url, pending)
+        }
+    }
+
+    /** Try each extracted audio rendition; YouTube can reject one itag with HTTP 403. */
+    private fun downloadPrefetchedAudioWithFallbacks(url: String): PrefetchedAudio {
+        var media = resolveAudio(url)
+        var lastError: Throwable? = null
+        val candidates = listOf(media.copy(fallbacks = emptyList())) + media.fallbacks
+        candidates.forEachIndexed { index, candidate ->
+            try {
+                return downloadPrefetchedAudio(url, candidate.copy(fallbacks = candidates.drop(index + 1)))
+            } catch (error: Throwable) {
+                lastError = error
+                val isForbidden = error.message?.contains("HTTP 403", ignoreCase = true) == true
+                if (!isForbidden) throw error
+                System.err.println("W/music-playback: audio rendition rejected (HTTP 403); trying next format (${index + 1}/${candidates.size})")
+            }
+        }
+        // The extracted URL may have expired while waiting in the queue. Refresh once.
+        audioCache.remove(url)
+        media = resolveAudio(url)
+        val refreshed = listOf(media.copy(fallbacks = emptyList())) + media.fallbacks
+        refreshed.forEachIndexed { index, candidate ->
+            try {
+                return downloadPrefetchedAudio(url, candidate.copy(fallbacks = refreshed.drop(index + 1)))
+            } catch (error: Throwable) {
+                lastError = error
+                if (error.message?.contains("HTTP 403", ignoreCase = true) != true) throw error
+            }
+        }
+        throw IOException("All ${refreshed.size} audio formats were rejected by the source (HTTP 403)", lastError)
+    }
+
+    /** Perform one download per URL even when search and queue prefetch overlap. */
+    private fun downloadPrefetchedAudio(url: String, media: ResolvedMedia): PrefetchedAudio {
         val request = okhttp3.Request.Builder().url(media.url).apply {
             media.headers.forEach { (name, value) -> header(name, value) }
         }.get().build()
