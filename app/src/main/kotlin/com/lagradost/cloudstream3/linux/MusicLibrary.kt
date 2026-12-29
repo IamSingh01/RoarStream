@@ -11,7 +11,6 @@ object MusicLibrary {
     private const val KEY_BLOCKED_ARTISTS = "blocked_artists"
     private const val KEY_QUEUE = "music_queue"
     private const val KEY_DOWNLOADED = "downloaded_tracks"
-    private const val KEY_DOWNLOADED = "downloaded_tracks"
 
     private fun prefs() = Platform.context.getSharedPreferences(PREFS, 0)
 
@@ -169,32 +168,6 @@ object MusicLibrary {
 
     @Synchronized
     fun contains(url: String): Boolean = liked().any { it.url == url }
-
-    @Synchronized
-    fun downloaded(): List<MusicExtractor.SearchItem> {
-        val raw = prefs().getString(KEY_DOWNLOADED, null) ?: return emptyList()
-        return runCatching { readTrackList(raw) }.getOrDefault(emptyList())
-            .filter { MusicExtractor.offlineFile(it.url) != null }
-    }
-
-    @Synchronized
-    fun isDownloaded(url: String): Boolean = MusicExtractor.offlineFile(url) != null
-
-    @Synchronized
-    fun markDownloaded(item: MusicExtractor.SearchItem) {
-        val tracks = downloaded().filterNot { it.url == item.url }.toMutableList()
-        tracks.add(0, item)
-        writeTrackList(KEY_DOWNLOADED, tracks.take(500))
-    }
-
-    @Synchronized
-    fun removeDownloaded(url: String): Boolean {
-        val removed = MusicExtractor.deleteOffline(url)
-        val tracks = downloaded().filterNot { it.url == url }
-        writeTrackList(KEY_DOWNLOADED, tracks)
-        return removed
-    }
-
 
     @Synchronized
     fun downloaded(): List<MusicExtractor.SearchItem> {
