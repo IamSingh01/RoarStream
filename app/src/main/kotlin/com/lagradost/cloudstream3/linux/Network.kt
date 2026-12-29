@@ -106,28 +106,64 @@ object Network {
         insecureApp.baseClient = client.newBuilder().ignoreAllSSLErrors().build()
     }
 
-    /** DoH with a circuit breaker: if it fails or is slow, use system DNS for a while. */
+    /**
+     * Resilient DNS for desktop networks. A selected DoH resolver falls back to system DNS;
+     * when System is selected (or that fallback also fails), Cloudflare DoH is the last resort.
+     * This matters on macOS networks whose configured resolver intermittently returns
+     * UnknownHostException for otherwise reachable hosts.
+     */
     private class SmartDns(bootstrap: OkHttpClient, provider: DnsProvider, private val fallback: Boolean) : Dns {
+        private val dohClient = bootstrap.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
         private val doh: Dns? = provider.url?.let { url ->
             DnsOverHttps.Builder()
-                .client(bootstrap.newBuilder().callTimeout(4, TimeUnit.SECONDS).build())
+                .client(dohClient)
                 .url(url.toHttpUrl())
                 .bootstrapDnsHosts(provider.ips.map { InetAddress.getByName(it) })
+                .build()
+        }
+        private val lastResortDoh: Dns by lazy {
+            DnsOverHttps.Builder()
+                .client(dohClient)
+                .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
+                .bootstrapDnsHosts(listOf(InetAddress.getByName("1.1.1.1"), InetAddress.getByName("1.0.0.1")))
                 .build()
         }
         @Volatile private var degradedUntil = 0L
 
         override fun lookup(hostname: String): List<InetAddress> {
             val addresses = when {
-                doh == null -> Dns.SYSTEM.lookup(hostname)
-                fallback && System.currentTimeMillis() < degradedUntil -> Dns.SYSTEM.lookup(hostname)
+                doh == null || (fallback && System.currentTimeMillis() < degradedUntil) -> {
+                    try {
+                        Dns.SYSTEM.lookup(hostname)
+                    } catch (systemError: IOException) {
+                        if (!fallback) throw systemError
+                        try {
+                            System.err.println("W/dns: system DNS failed for $hostname ($systemError); trying Cloudflare DoH")
+                            lastResortDoh.lookup(hostname)
+                        } catch (dohError: IOException) {
+                            systemError.addSuppressed(dohError)
+                            throw systemError
+                        }
+                    }
+                }
                 else -> try {
                     doh.lookup(hostname)
-                } catch (e: IOException) {
-                    if (!fallback) throw e
-                    System.err.println("W/dns: DNS-over-HTTPS failed for $hostname ($e); using system DNS for 60 s")
+                } catch (dohError: IOException) {
+                    if (!fallback) throw dohError
+                    System.err.println("W/dns: DNS-over-HTTPS failed for $hostname ($dohError); trying system DNS")
                     degradedUntil = System.currentTimeMillis() + 60_000
-                    Dns.SYSTEM.lookup(hostname)
+                    try {
+                        Dns.SYSTEM.lookup(hostname)
+                    } catch (systemError: IOException) {
+                        try {
+                            System.err.println("W/dns: system DNS also failed for $hostname ($systemError); trying Cloudflare DoH")
+                            lastResortDoh.lookup(hostname)
+                        } catch (lastResortError: IOException) {
+                            dohError.addSuppressed(systemError)
+                            dohError.addSuppressed(lastResortError)
+                            throw dohError
+                        }
+                    }
                 }
             }
             // IPv4 first: try IPv6 only after every IPv4 address.
