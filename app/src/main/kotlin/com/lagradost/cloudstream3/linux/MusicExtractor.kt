@@ -13,6 +13,7 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamExtractor
 import java.io.IOException
+import java.io.File
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URI
@@ -35,6 +36,8 @@ object MusicExtractor {
         val averageBitrateKbps: Int,
         val proxyAddress: String? = null,
     )
+
+    data class PrefetchedAudio(val file: File, val media: ResolvedMedia)
 
     @Volatile private var cachedHttpClient: okhttp3.OkHttpClient? = null
     @Volatile private var cachedProxyValue: String? = null
@@ -82,6 +85,8 @@ object MusicExtractor {
     private data class Cached<T>(val value: T, val expiresAt: Long)
     private val searchCache = ConcurrentHashMap<String, Cached<List<SearchItem>>>()
     private val audioCache = ConcurrentHashMap<String, Cached<ResolvedMedia>>()
+    private val prefetchedAudioCache = ConcurrentHashMap<String, Cached<PrefetchedAudio>>()
+    private const val MAX_PREFETCH_BYTES = 32L * 1024L * 1024L
 
     private const val USER_AGENT =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -165,6 +170,81 @@ object MusicExtractor {
         audioCache[url] = Cached(resolved, now + 10 * 60_000L)
         if (audioCache.size > 80) audioCache.entries.removeIf { it.value.expiresAt <= now }
         return resolved
+    }
+
+    /** Return a completed local copy when the next track has already been downloaded. */
+    fun getPrefetchedAudio(url: String): PrefetchedAudio? {
+        val now = System.currentTimeMillis()
+        val cached = prefetchedAudioCache[url] ?: return null
+        if (cached.expiresAt <= now || !cached.value.file.isFile || cached.value.file.length() <= 0L) {
+            prefetchedAudioCache.remove(url, cached)
+            cached.value.file.delete()
+            return null
+        }
+        return cached.value
+    }
+
+    /**
+     * Download the next audio-only stream to a bounded temporary file while the
+     * current track is playing. Playback can then switch to local bytes instead
+     * of opening a fresh YouTube connection at the queue boundary.
+     */
+    fun prefetchAudio(url: String): PrefetchedAudio {
+        getPrefetchedAudio(url)?.let { return it }
+        val media = resolveAudio(url)
+        val request = okhttp3.Request.Builder().url(media.url).apply {
+            media.headers.forEach { (name, value) -> header(name, value) }
+        }.get().build()
+        val downloadClient = httpClient().newBuilder()
+            .callTimeout(8, TimeUnit.MINUTES)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .build()
+        var target: File? = null
+        try {
+            downloadClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("Audio prefetch failed (HTTP ${response.code})")
+                val body = response.body ?: throw IOException("Audio prefetch returned an empty response")
+                val length = body.contentLength()
+                if (length > MAX_PREFETCH_BYTES) throw IOException("Audio file is too large to prebuffer safely")
+                val extension = when (body.contentType()?.subtype?.lowercase()) {
+                    "mp4", "m4a", "x-m4a" -> "m4a"
+                    "webm" -> "webm"
+                    "mpeg", "mp3" -> "mp3"
+                    "ogg", "opus" -> "ogg"
+                    else -> "media"
+                }
+                target = File.createTempFile("roarstream-audio-", ".$extension")
+                var copied = 0L
+                body.byteStream().use { input ->
+                    target!!.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            if (copied > MAX_PREFETCH_BYTES) throw IOException("Audio file exceeded the prebuffer size limit")
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+                if (copied == 0L) throw IOException("Audio prefetch downloaded no data")
+            }
+            val completed = PrefetchedAudio(target!!, media)
+            prefetchedAudioCache[url] = Cached(completed, System.currentTimeMillis() + 30 * 60_000L)
+            if (prefetchedAudioCache.size > 12) {
+                prefetchedAudioCache.entries
+                    .filter { it.value.expiresAt <= System.currentTimeMillis() }
+                    .forEach { entry ->
+                        if (prefetchedAudioCache.remove(entry.key, entry.value)) entry.value.value.file.delete()
+                    }
+            }
+            return completed
+        } catch (error: Throwable) {
+            target?.delete()
+            throw error
+        } finally {
+            downloadClient.connectionPool.evictAll()
+        }
     }
 
     private class DesktopDownloader : Downloader() {
