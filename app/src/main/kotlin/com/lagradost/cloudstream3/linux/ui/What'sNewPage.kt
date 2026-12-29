@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.toList
 import com.lagradost.cloudstream3.MovieLoadResponse
+import com.lagradost.cloudstream3.LoadResponse.Companion.getImdbId
 import com.lagradost.cloudstream3.MovieSearchResponse
 import com.lagradost.cloudstream3.linux.Metadata
 
@@ -67,7 +68,8 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                     if (response is MovieLoadResponse && entry.episodeLabel == null && entry.finished) {
                         val movieYear = response.year
                         // This feature is deliberately key-free and must never call TMDB.
-                        val next = Metadata.nextMovieWithoutKey(response.name, movieYear)
+                        val imdbId = runCatching { response.getImdbId() }.getOrNull()
+                        val next = Metadata.nextMovieWithoutKey(response.name, movieYear, imdbId)
                         if (next != null) {
                             val found = Engine.search(next.title).toList().asSequence().flatMap { it.results.asSequence() }
                                 .filterIsInstance<MovieSearchResponse>()
