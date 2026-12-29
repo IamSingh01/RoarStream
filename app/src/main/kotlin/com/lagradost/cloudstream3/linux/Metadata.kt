@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -82,6 +83,8 @@ object Metadata {
 
     private val cacheDir get() = File(AppDirs.data, "cache/metadata").apply { mkdirs() }
     private val permits = Semaphore(4)
+    // Wikimedia asks clients to avoid bursts; serialize and retry throttled requests.
+    private val wikidataPermit = Semaphore(1)
     private val memory = object : LinkedHashMap<String, JSONObject>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JSONObject>) = size > 2000
     }
@@ -494,15 +497,43 @@ object Metadata {
         withContext(Dispatchers.IO) {
             val (clean, parsedYear) = cleanTitle(title)
             val wantedYear = year ?: parsedYear
-            suspend fun entity(qid: String): JSONObject? = runCatching {
-                val url = "https://www.wikidata.org/wiki/Special:EntityData/$qid.json"
-                JSONObject(app.get(url, timeout = 12).text)
-                    .optJSONObject("entities")?.optJSONObject(qid)
-            }.getOrNull()
-            fun claimId(claims: JSONObject, property: String): String? =
-                claims.optJSONArray(property)?.optJSONObject(0)?.optJSONObject("mainsnak")
-                    ?.optJSONObject("datavalue")?.optJSONObject("value")?.optString("id")
-                    ?.takeIf { it.matches(Regex("Q\\d+")) }
+            suspend fun wikidataJson(cacheKeyPart: String, url: String): JSONObject? =
+                cached(cacheKey("wikidata", cacheKeyPart)) {
+                    wikidataPermit.withPermit {
+                        var result: JSONObject? = null
+                        repeat(3) { attempt ->
+                            val request = Request.Builder().url(url)
+                                .header("Accept", "application/json")
+                                .header("User-Agent", "RoarStream/14.1 (Wikidata metadata lookup)")
+                                .build()
+                            val response = app.baseClient.newCall(request).execute()
+                            response.use {
+                                if (it.isSuccessful) {
+                                    result = runCatching { JSONObject(it.body.string()) }.getOrNull()
+                                    return@use
+                                }
+                                if (it.code == 429 && attempt < 2) {
+                                    delay(1800L * (attempt + 1))
+                                } else {
+                                    System.err.println("W/What'sNew: Wikidata HTTP ${it.code} for $cacheKeyPart")
+                                }
+                            }
+                            if (result != null) return@withPermit result
+                        }
+                        result
+                    }
+                }
+            suspend fun entity(qid: String): JSONObject? =
+                wikidataJson("entity:$qid", "https://www.wikidata.org/wiki/Special:EntityData/$qid.json")
+                    ?.optJSONObject("entities")?.optJSONObject(qid)
+            fun claimIds(claims: JSONObject, property: String): List<String> =
+                claims.optJSONArray(property)?.let { values ->
+                    (0 until values.length()).mapNotNull { i ->
+                        values.optJSONObject(i)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+                            ?.optJSONObject("value")?.optString("id")
+                            ?.takeIf { it.matches(Regex("Q\\d+")) }
+                    }.distinct()
+                }.orEmpty()
             fun dateOf(claims: JSONObject): String? =
                 claims.optJSONArray("P577")?.let { a ->
                     (0 until a.length()).firstNotNullOfOrNull { i ->
@@ -515,12 +546,10 @@ object Metadata {
                 item.optJSONObject("labels")?.optJSONObject("en")?.optString("value").orEmpty()
 
             val encoded = URLEncoder.encode(clean, "UTF-8")
-            val search = runCatching {
-                JSONObject(app.get(
-                    "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=$encoded&language=en&format=json&type=item&limit=5",
-                    timeout = 12
-                ).text).optJSONArray("search")
-            }.getOrNull() ?: return@withContext null
+            val search = wikidataJson(
+                "search:${normalize(clean)}",
+                "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=$encoded&language=en&format=json&type=item&limit=5"
+            )?.optJSONArray("search") ?: return@withContext null
 
             val wanted = normalize(clean)
             val candidates = mutableListOf<Triple<String, JSONObject, Int>>()
@@ -553,20 +582,18 @@ object Metadata {
             val currentClaims = current.optJSONObject("claims") ?: JSONObject()
 
             // The direct "followed by" property is the most reliable relationship when present.
-            val directNext = claimId(currentClaims, "P156")
-            if (directNext != null) {
-                val nextEntity = entity(directNext)
-                if (nextEntity != null) {
-                    val nextClaims = nextEntity.optJSONObject("claims") ?: JSONObject()
-                    val nextTitle = labelOf(nextEntity)
-                    if (nextTitle.isNotBlank()) return@withContext FranchiseMovie(
-                        0, nextTitle, dateOf(nextClaims), null, "Movie series", directNext
-                    )
-                }
+            // Check every "followed by" claim; Wikidata can contain multiple values.
+            for (directNext in claimIds(currentClaims, "P156")) {
+                val nextEntity = entity(directNext) ?: continue
+                val nextClaims = nextEntity.optJSONObject("claims") ?: JSONObject()
+                val nextTitle = labelOf(nextEntity)
+                if (nextTitle.isNotBlank()) return@withContext FranchiseMovie(
+                    0, nextTitle, dateOf(nextClaims), null, "Movie series", directNext
+                )
             }
 
-            // Otherwise use the shared series' "has part" list and release dates.
-            val seriesId = claimId(currentClaims, "P179") ?: return@withContext null
+            // Otherwise use each shared series' "has part" list and release dates.
+            val seriesId = claimIds(currentClaims, "P179").firstOrNull() ?: return@withContext null
             val series = entity(seriesId) ?: return@withContext null
             val members = series.optJSONObject("claims")?.optJSONArray("P527") ?: return@withContext null
             val ids = (0 until members.length()).mapNotNull { i ->
