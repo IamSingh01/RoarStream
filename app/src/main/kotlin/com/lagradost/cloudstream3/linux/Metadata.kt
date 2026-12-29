@@ -645,8 +645,9 @@ object Metadata {
                     val date = binding.optJSONObject("date")?.optString("value")
                     Triple(qid, date, date?.take(4)?.toIntOrNull())
                 }.distinctBy { it.first }
-                val next = nextIds.firstOrNull { it.third != null && (currentYear == null || it.third > currentYear) }
-                    ?: nextIds.firstOrNull { it.third == null }
+                val next = nextIds.firstOrNull { candidate ->
+                    candidate.third?.let { year -> currentYear == null || year > currentYear } == true
+                } ?: nextIds.firstOrNull { it.third == null }
                     ?: nextIds.firstOrNull()
                 if (next != null) {
                     val nextEntity = entity(next.first)
