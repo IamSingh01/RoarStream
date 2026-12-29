@@ -1399,10 +1399,9 @@ class StremioPane : VBox(18.0) {
             HBox.setHgrow(this, Priority.ALWAYS); minWidth = 0.0
         }
         val api = if (catalogs > 0) Engine.allProviders().firstOrNull { it is StremioApi && it.mainUrl == a.base } else null
-        val tune = api?.let { button(null, Icons.TUNE, "btn-ghost") { Nav.window.showOverlay(HomeManager(Engine.providers().filter { p -> p.hasMainPage }, it)) }.tooltip("Choose its catalogs for Home") }
         val remove = button(null, Icons.DELETE, "btn-ghost") { StremioAddons.remove(a.url); Toasts.show("${m.name} removed") }.tooltip("Remove")
         val toggle = Switch(a.enabled) { StremioAddons.setEnabled(a.url, it) }
-        return hbox(14.0, *listOfNotNull(logo, text, tune, remove, toggle).toTypedArray()).apply {
+        return hbox(14.0, *listOfNotNull(logo, text, remove, toggle).toTypedArray()).apply {
             styleClass += "card"
             if (!a.enabled) opacity = 0.6
         }
