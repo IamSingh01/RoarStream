@@ -2272,3 +2272,12 @@
 .music-now-art { -fx-background-radius: 10px; -fx-border-radius: 10px; }
 .music-loading-indicator { -fx-progress-color: -cs-accent; }
 .music-status { -fx-font-size: 11.5px; -fx-text-fill: -cs-muted; }
+
+.music-control-secondary,
+.music-control-secondary:hover,
+.music-control-secondary:focused,
+.music-control-secondary:pressed {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -cs-text;
+}
