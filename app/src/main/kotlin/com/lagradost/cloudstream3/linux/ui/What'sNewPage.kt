@@ -66,19 +66,21 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                     val response = Engine.load(api, entry.url) ?: return@async
                     if (response is MovieLoadResponse && entry.episodeLabel == null && entry.finished) {
                         val info = Metadata.details(response)
-                        // Franchise tracking must not depend on poster/artwork/rating settings:
-                        // details() intentionally skips TMDB when those display features are off.
                         val movieYear = response.year
-                        val movieId = info?.takeIf { it.mediaType == "movie" }?.tmdbId
-                            ?: Metadata.searchCandidates(
-                                response.name + (movieYear?.let { " $it" } ?: "")
-                            ).firstOrNull { candidate ->
-                                candidate.mediaType == "movie" &&
-                                    (movieYear == null || candidate.year == null || kotlin.math.abs(candidate.year - movieYear) <= 1)
-                            }?.id
-                        if (movieId != null) {
-                            val next = Metadata.nextMovieInCollection(movieId)
-                            if (next != null) {
+                        // TMDB remains optional. With no key, use Wikidata's public sequel/series links.
+                        val next = if (Metadata.hasTmdb) {
+                            val movieId = info?.takeIf { it.mediaType == "movie" }?.tmdbId
+                                ?: Metadata.searchCandidates(
+                                    response.name + (movieYear?.let { " $it" } ?: "")
+                                ).firstOrNull { candidate ->
+                                    candidate.mediaType == "movie" &&
+                                        (movieYear == null || candidate.year == null || kotlin.math.abs(candidate.year - movieYear) <= 1)
+                                }?.id
+                            movieId?.let { Metadata.nextMovieInCollection(it) }
+                        } else {
+                            Metadata.nextMovieWithoutKey(response.name, movieYear, info?.imdbId)
+                        }
+                        if (next != null) {
                                 val found = Engine.search(next.title).toList().asSequence().flatMap { it.results.asSequence() }
                                     .filterIsInstance<MovieSearchResponse>()
                                     .firstOrNull { result ->
@@ -90,10 +92,9 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                                 synchronized(franchiseNext) { franchiseNext[entry.apiName + "|" + entry.url] = next to found }
                                 javafx.application.Platform.runLater { if (scene != null) render() }
                             } else {
-                                System.err.println("I/What'sNew: no next TMDB collection movie for ${response.name} (TMDB ${movieId})")
                             }
                         } else {
-                            System.err.println("I/What'sNew: could not identify TMDB movie for ${response.name}; check TMDB is enabled and an API key is configured")
+                            System.err.println("I/What'sNew: no sequel/series relationship found for ${response.name} using ${if (Metadata.hasTmdb) "TMDB" else "Wikidata"}")
                         }
                     }
                     val episodes = when (response) {
