@@ -93,6 +93,7 @@ object MusicExtractor {
     private val audioCache = ConcurrentHashMap<String, Cached<ResolvedMedia>>()
     private val prefetchedAudioCache = ConcurrentHashMap<String, Cached<PrefetchedAudio>>()
     private val prefetchJobs = ConcurrentHashMap<String, CompletableFuture<PrefetchedAudio>>()
+    private val offlineJobs = ConcurrentHashMap<String, CompletableFuture<File>>()
     private const val MAX_PREFETCH_BYTES = 32L * 1024L * 1024L
     private const val MAX_PREFETCH_CACHE_BYTES = 96L * 1024L * 1024L
     private const val MAX_PREFETCH_CACHE_FILES = 6
@@ -275,6 +276,23 @@ object MusicExtractor {
      * the completed file into the app's persistent music directory.
      */
     fun downloadOffline(url: String): File {
+        offlineFile(url)?.let { return it }
+        val pending = CompletableFuture<File>()
+        val existing = offlineJobs.putIfAbsent(url, pending)
+        if (existing != null) return existing.join()
+        try {
+            val file = downloadOfflineNow(url)
+            pending.complete(file)
+            return file
+        } catch (error: Throwable) {
+            pending.completeExceptionally(error)
+            throw error
+        } finally {
+            offlineJobs.remove(url, pending)
+        }
+    }
+
+    private fun downloadOfflineNow(url: String): File {
         offlineFile(url)?.let { return it }
         val target = offlineTarget(url)
         var media = resolveAudio(url)
