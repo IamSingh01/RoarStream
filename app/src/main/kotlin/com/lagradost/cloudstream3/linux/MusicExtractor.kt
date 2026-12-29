@@ -307,6 +307,7 @@ object MusicExtractor {
             cached.value.file.delete()
             return null
         }
+        prefetchedAudioCache[url] = cached.copy(expiresAt = now + 30 * 60_000L)
         return cached.value
     }
 
