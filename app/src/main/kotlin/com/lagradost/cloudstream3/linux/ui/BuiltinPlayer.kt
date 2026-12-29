@@ -114,6 +114,8 @@ class BuiltinPlayer(
     /** The process is closing; do not defer the final resume-position write to a coroutine. */
     private var exiting = false
     private val failed = mutableSetOf<String>()
+    /** A host that cannot be reached is skipped for this playback, even when an extractor returns several URLs for it. */
+    private val failedHosts = mutableSetOf<String>()
     private var retryWhenAvailable = false
     /** Position to restore after a source switch, applied once the new source can seek. */
     private var pendingSeek: Long? = null
@@ -650,6 +652,9 @@ class BuiltinPlayer(
         open(current, startAt = position.takeIf { it > 1000 })
     }
 
+    private fun hostOf(url: String): String? =
+        runCatching { URI(url).host?.lowercase()?.removePrefix("www.") }.getOrNull()
+
     /** A source that fails is skipped automatically, keeping the position. */
     private fun onError() {
         val failureHeaders = current.getAllHeaders()
@@ -665,7 +670,8 @@ class BuiltinPlayer(
         // Keep downloaded playback inside RoarStream. IINA remains available as an explicit
         // user action in the player menu, but must never replace the embedded-player fallback.
         failed += current.url
-        val alternative = sources.ranked().firstOrNull { it.url !in failed }
+        hostOf(current.url)?.let(failedHosts::add)
+        val alternative = sources.ranked().firstOrNull { it.url !in failed && hostOf(it.url) !in failedHosts }
         when {
             alternative != null -> {
                 flash("Source failed — trying ${alternative.name}")
@@ -716,7 +722,7 @@ class BuiltinPlayer(
     private fun onSourcesChanged() {
         if (finished) return
         if (menu.isVisible && menu.kind == "sources") showSources()
-        if (retryWhenAvailable) sources.ranked().firstOrNull { it.url !in failed }?.let {
+        if (retryWhenAvailable) sources.ranked().firstOrNull { it.url !in failed && hostOf(it.url) !in failedHosts }?.let {
             retryWhenAvailable = false
             switchTo(it)
         }
