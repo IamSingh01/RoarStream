@@ -617,48 +617,6 @@ object Metadata {
                 )
             }
 
-            // Wikidata's P155 ("follows") is the inverse of P156 ("followed by").
-            // Many films have the relationship recorded only on the sequel, so query
-            // for entities whose P155 points at the current film.
-            val currentId = candidates.firstOrNull { it.second === current }?.first
-            if (currentId != null) {
-                val sparql = """
-                    SELECT ?next ?date WHERE {
-                      ?next wdt:P155 wd:$currentId .
-                      OPTIONAL { ?next wdt:P577 ?date . }
-                    }
-                    ORDER BY ?date
-                    LIMIT 10
-                """.trimIndent()
-                val encodedQuery = URLEncoder.encode(sparql, "UTF-8")
-                val reverse = wikidataJson(
-                    "reverse-follows:$currentId",
-                    "https://query.wikidata.org/sparql?query=$encodedQuery&format=json"
-                )?.optJSONObject("results")?.optJSONArray("bindings")
-                val currentDate = dateOf(currentClaims)
-                val currentYear = currentDate?.take(4)?.toIntOrNull() ?: wantedYear
-                val nextIds = (0 until (reverse?.length() ?: 0)).mapNotNull { i ->
-                    val binding = reverse?.optJSONObject(i) ?: return@mapNotNull null
-                    val uri = binding.optJSONObject("next")?.optString("value").orEmpty()
-                    val qid = uri.substringAfterLast('/').takeIf { it.matches(Regex("Q\\d+")) }
-                        ?: return@mapNotNull null
-                    val date = binding.optJSONObject("date")?.optString("value")
-                    Triple(qid, date, date?.take(4)?.toIntOrNull())
-                }.distinctBy { it.first }
-                val next = nextIds.firstOrNull { candidate ->
-                    candidate.third?.let { year -> currentYear == null || year > currentYear } == true
-                } ?: nextIds.firstOrNull { it.third == null }
-                    ?: nextIds.firstOrNull()
-                if (next != null) {
-                    val nextEntity = entity(next.first)
-                    val nextClaims = nextEntity?.optJSONObject("claims") ?: JSONObject()
-                    val nextTitle = nextEntity?.let { labelOf(it) }.orEmpty()
-                    if (nextTitle.isNotBlank()) return@withContext FranchiseMovie(
-                        0, nextTitle, dateOf(nextClaims) ?: next.second, null, "Movie series", next.first
-                    )
-                }
-            }
-
             // Some films only point to their franchise/series. Check every linked series,
             // not just the first one; the first relationship may not contain ordered parts.
             for (seriesId in claimIds(currentClaims, "P179")) {
