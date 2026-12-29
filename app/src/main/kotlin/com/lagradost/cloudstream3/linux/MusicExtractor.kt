@@ -113,7 +113,7 @@ object MusicExtractor {
             headers = headers,
             averageBitrateKbps = (stream.averageBitrate / 1000).coerceAtLeast(0),
         )
-        audioCache[url] = Cached(resolved, now + 30_000L)
+        audioCache[url] = Cached(resolved, now + 10 * 60_000L)
         if (audioCache.size > 80) audioCache.entries.removeIf { it.value.expiresAt <= now }
         return resolved
     }
