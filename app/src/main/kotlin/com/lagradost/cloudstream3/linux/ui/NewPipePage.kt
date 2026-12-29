@@ -99,7 +99,7 @@ open class NewPipePage(
         status.text = "Searching…"
         worker.submit {
             try {
-                val found = YoutubeExtractor.search(query)
+                val found = YoutubeExtractor.search(query, music = audioOnly)
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
                     results.children.setAll(found.map { resultRow(it) })
