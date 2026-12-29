@@ -370,6 +370,8 @@ class DownloadChooser(
     private val status = javafx.scene.layout.HBox(10.0)
     private val heading = label("Download", "h2")
     private var picking: com.lagradost.cloudstream3.utils.ExtractorLink? = null
+    private val probed = mutableSetOf<String>()
+    private val sourceDetails = mutableMapOf<String, String>()
 
     init {
         val scrim = javafx.scene.layout.Region().apply { styleClass += "scrim"; onClick { close() } }
@@ -404,6 +406,7 @@ class DownloadChooser(
     private fun renderSources() {
         heading.text = "Download: choose a source"
         val links = usable()
+        probeSourceDetails(links)
         status.children.setAll(listOfNotNull(
             if (!sources.finished) javafx.scene.control.ProgressIndicator().apply { setPrefSize(18.0, 18.0) } else null,
             label(when {
@@ -414,18 +417,43 @@ class DownloadChooser(
             }, "muted"),
         ))
         val rows = mutableListOf<Node>()
-        rows += row("Best (automatic)", "The best source at your preferred quality", "AUTO", best = true) { pick(null, links.firstOrNull()) }
+        val bestLink = links.firstOrNull()
+        val bestDetails = bestLink?.let { sourceDetails[it.url] }
+        rows += row("Best (automatic)", bestDetails ?: "The best source at your preferred quality", "AUTO", best = true) { pick(null, bestLink) }
         links.forEach { link ->
             val q = com.lagradost.cloudstream3.utils.Qualities.getStringByInt(link.quality).ifEmpty { "AUTO" }
             val host = runCatching { java.net.URI(link.url).host }.getOrNull()?.removePrefix("www.") ?: ""
             val stream = link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 || link.url.substringBefore('?').endsWith(".m3u8")
-            rows += row(link.name, listOf(if (stream) "Stream (choose its quality next)" else "File", host).filter { it.isNotBlank() }.joinToString("  ·  "), q, best = false) {
+            val details = sourceDetails[link.url] ?: if (stream) "HLS stream · checking available resolutions…" else "File · checking size…"
+            rows += row(link.name, listOf(details, host).filter { it.isNotBlank() }.joinToString("  ·  "), q, best = false) {
                 if (stream) qualities(link) else pick(Downloads.Choice(link.name, link.source), link)
             }
         }
         list.children.setAll(rows)
     }
 
+    /** Probe size and available HLS heights off the JavaFX thread; update rows as results arrive. */
+    private fun probeSourceDetails(links: List<com.lagradost.cloudstream3.utils.ExtractorLink>) {
+        links.forEach { link ->
+            if (!probed.add(link.url)) return@forEach
+            ui.launch {
+                val stream = link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 ||
+                    link.url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+                val detail = if (stream) {
+                    val heights = Downloads.qualities(link)
+                    if (heights.isNotEmpty()) "HLS · " + heights.joinToString(" / ") { it.toString() + "p" }
+                    else "HLS · resolution unavailable"
+                } else {
+                    val size = Downloads.fileSize(link)
+                    val quality = com.lagradost.cloudstream3.utils.Qualities.getStringByInt(link.quality)
+                        .takeIf { it.isNotBlank() && it != "AUTO" }
+                    listOfNotNull(size?.let { DownloadsUi.human(it) } ?: "Size unavailable", quality).joinToString(" · ")
+                }
+                sourceDetails[link.url] = detail
+                if (picking == null) renderSources()
+            }
+        }
+    }
     /** A stream source: its qualities (from its playlist), best first. */
     private fun qualities(link: com.lagradost.cloudstream3.utils.ExtractorLink) {
         picking = link
