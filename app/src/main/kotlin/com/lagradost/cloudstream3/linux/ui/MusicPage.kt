@@ -3,6 +3,7 @@ package com.lagradost.cloudstream3.linux.ui
 import com.lagradost.cloudstream3.linux.KeepAwake
 import com.lagradost.cloudstream3.linux.MusicExtractor
 import com.lagradost.cloudstream3.linux.MusicHistory
+import com.lagradost.cloudstream3.linux.MusicLibrary
 import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
@@ -55,12 +56,15 @@ class MusicPage : StackPane(), Disposable {
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val libraryTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
     private lateinit var queueTabButton: Button
     private var dockQueueButton: Button? = null
     private val tabContent = StackPane()
     private var activeSection = "discover"
     private var historySortMode = "Recently played"
+    private var shuffleEnabled = false
+    private var repeatMode = 0 // 0 = off, 1 = all, 2 = one
     private var sectionSelector: ((String) -> Unit)? = null
     private var disposed = false
 
@@ -182,6 +186,12 @@ class MusicPage : StackPane(), Disposable {
     private var durationMs = 0L
     private var positionMs = 0L
 
+    private val fullArtwork = ImageView().apply {
+        fitWidth = 340.0
+        fitHeight = 340.0
+        isPreserveRatio = false
+        isSmooth = true
+    }
     private val artwork = ImageView().apply {
         fitWidth = 62.0
         fitHeight = 62.0
@@ -405,6 +415,15 @@ class MusicPage : StackPane(), Disposable {
             sortBar,
             historyTracks,
         )
+        val libraryHeading = HBox(12.0,
+            Label("Your library").apply { styleClass += "music-section-title" },
+            Label("Songs you have saved").apply { styleClass += "music-result-count" },
+        ).apply { alignment = Pos.CENTER_LEFT }
+        val libraryView = VBox(16.0,
+            libraryHeading,
+            Label("Liked songs").apply { styleClass += "music-library-heading" },
+            libraryTracks,
+        )
         val queueHeading = HBox(12.0,
             Label("Up next").apply { styleClass += "music-section-title" },
             Label("Songs in your listening queue").apply { styleClass += "music-result-count" },
@@ -415,10 +434,42 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[2], Priority.ALWAYS)
         }
         val queueView = VBox(16.0, queueHeading, queueTracks)
+        val nowPlayingView = VBox(20.0).apply {
+            styleClass += "music-now-playing-view"
+            alignment = Pos.TOP_CENTER
+            padding = Insets(28.0, 20.0, 34.0, 20.0)
+            children.addAll(
+                Label("NOW PLAYING").apply { styleClass += "music-eyebrow" },
+                StackPane(fullArtwork).apply {
+                    styleClass += "music-full-art"
+                    minWidth = 340.0; prefWidth = 340.0; maxWidth = 340.0
+                    minHeight = 340.0; prefHeight = 340.0; maxHeight = 340.0
+                    clip = Rectangle(340.0, 340.0).apply { arcWidth = 22.0; arcHeight = 22.0 }
+                },
+                VBox(7.0,
+                    Label("").apply { styleClass += "music-full-title"; textProperty().bind(nowTitle.textProperty()) },
+                    Label("").apply { styleClass += "music-full-artist"; textProperty().bind(nowArtist.textProperty()) },
+                ).apply { alignment = Pos.CENTER },
+                HBox(12.0,
+                    button("♡", null, "music-like-button music-full-like") { currentItem?.let { toggleLiked(it) } },
+                    button("Shuffle", null, "music-mode-button") { toggleShuffle() },
+                    button("Repeat: Off", null, "music-mode-button") { cycleRepeat() },
+                ).apply { alignment = Pos.CENTER },
+                HBox(12.0, elapsed, seek, remaining).apply {
+                    alignment = Pos.CENTER
+                    maxWidth = 620.0
+                    HBox.setHgrow(seek, Priority.ALWAYS)
+                },
+                HBox(14.0, previousButton, playPause, nextButton).apply { alignment = Pos.CENTER },
+                playerStatusLine,
+            )
+        }
 
-        val discoverTab = button("Discover", null, "music-tab-active") { }
-        val searchTab = button("Search", null, "music-tab") { }
+        val discoverTab = button("Home", null, "music-tab-active") { }
+        val searchTab = button("Explore", null, "music-tab") { }
+        val libraryTab = button("Library", null, "music-tab") { }
         val historyTab = button("History", null, "music-tab") { }
+        val nowPlayingTab = button("Now Playing", null, "music-tab") { }
         queueTabButton = button("Queue (0)", null, "music-tab") { }
         val tabBar = HBox(8.0, discoverTab, searchTab, historyTab, queueTabButton).apply {
             alignment = Pos.CENTER_LEFT
@@ -428,22 +479,26 @@ class MusicPage : StackPane(), Disposable {
             activeSection = section
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
+                "library" -> libraryView.also { renderLibrary() }
                 "history" -> historyView
                 "queue" -> queueView.also { renderQueue() }
+                "now-playing" -> nowPlayingView
                 else -> discoverView
             })
-            listOf(discoverTab, searchTab, historyTab, queueTabButton).forEach {
+            listOf(discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton).forEach {
                 it.styleClass.remove("music-tab-active")
                 if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
             }
-            val selected = when (section) { "search" -> searchTab; "history" -> historyTab; "queue" -> queueTabButton; else -> discoverTab }
+            val selected = when (section) { "search" -> searchTab; "library" -> libraryTab; "history" -> historyTab; "now-playing" -> nowPlayingTab; "queue" -> queueTabButton; else -> discoverTab }
             selected.styleClass.remove("music-tab")
             if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
         }
         sectionSelector = ::selectSection
         discoverTab.setOnAction { selectSection("discover") }
         searchTab.setOnAction { selectSection("search") }
+        libraryTab.setOnAction { selectSection("library") }
         historyTab.setOnAction { selectSection("history") }
+        nowPlayingTab.setOnAction { selectSection("now-playing") }
         queueTabButton.setOnAction { selectSection("queue") }
         tabContent.children.setAll(discoverView)
         val pageContent = VBox(20.0, tabBar, statusLine, tabContent).apply {
@@ -457,6 +512,7 @@ class MusicPage : StackPane(), Disposable {
         }
         renderHistory()
         renderRecent()
+        renderLibrary()
         renderQueue()
         loadRecommendations()
 
@@ -477,9 +533,21 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = 280.0
         }
 
-        val controls = HBox(10.0, previousButton, playPause, nextButton).apply {
+        val shuffleButton = button("⤨", null, "music-mode-icon") { toggleShuffle() }.apply {
+            tooltip("Shuffle queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        }
+        val repeatButton = button("↻", null, "music-mode-icon") { cycleRepeat() }.apply {
+            tooltip("Repeat: off"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        }
+        val controls = HBox(10.0, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
             alignment = Pos.CENTER
             minHeight = 42.0
+        }
+        val volumeSlider = Slider(0.0, 100.0, 75.0).apply {
+            styleClass += "music-volume"
+            minWidth = 78.0; prefWidth = 92.0; maxWidth = 105.0
+            tooltip("Volume")
+            valueProperty().addListener { _, _, value -> player?.setVolume(value.toInt()) }
         }
         val timeline = HBox(12.0, elapsed, seek, remaining).apply {
             alignment = Pos.CENTER
@@ -499,7 +567,7 @@ class MusicPage : StackPane(), Disposable {
             setMaxSize(112.0, 38.0)
         }
         dockQueueButton = queueButton
-        val playerBalance = StackPane(queueButton).apply {
+        val playerBalance = HBox(12.0, volumeSlider, queueButton).apply {
             minWidth = 245.0
             maxWidth = 290.0
             alignment = Pos.CENTER_RIGHT
@@ -512,6 +580,8 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(playerCenter, Priority.ALWAYS)
         }
 
+        playerInfo.setOnMouseClicked { selectSection("now-playing") }
+        playerInfo.cursor = Cursor.HAND
         val layout = VBox(topBar, scroll, playerDock).apply {
             VBox.setVgrow(scroll, Priority.ALWAYS)
         }
@@ -562,6 +632,20 @@ class MusicPage : StackPane(), Disposable {
             if (sorted.isEmpty()) listOf(musicEmpty("No listening history yet", "Songs you play will appear here."))
             else sorted.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem(), sorted.map { it.asSearchItem() }) },
         )
+    }
+
+    private fun renderLibrary() {
+        val liked = MusicLibrary.liked()
+        libraryTracks.children.setAll(
+            if (liked.isEmpty()) listOf(musicEmpty("Your library is waiting", "Tap the heart beside a track to save it here."))
+            else liked.mapIndexed { index, item -> resultRow(index + 1, item, liked) },
+        )
+    }
+
+    private fun toggleLiked(item: MusicExtractor.SearchItem) {
+        val added = MusicLibrary.toggle(item)
+        renderLibrary()
+        Toasts.show(if (added) "Saved to your library" else "Removed from your library")
     }
 
     private fun renderRecent() {
@@ -743,6 +827,10 @@ class MusicPage : StackPane(), Disposable {
         }
         val length = Label(if (item.durationSeconds > 0) duration(item.durationSeconds) else "—")
             .apply { styleClass += "music-track-duration" }
+        val like = button(if (MusicLibrary.contains(item.url)) "♥" else "♡", null, "music-like-button") { toggleLiked(item) }.apply {
+            tooltip(if (MusicLibrary.contains(item.url)) "Remove from library" else "Save to library")
+            setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        }
         val addQueue = button(null, Icons.ADD, "music-queue-add") { addToQueue(item) }.apply {
             tooltip("Add to queue")
             setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
@@ -756,7 +844,7 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER
             padding = Insets(0.0)
         }
-        return HBox(12.0, index, cover, text, length, addQueue, play).apply {
+        return HBox(12.0, index, cover, text, length, like, addQueue, play).apply {
             styleClass += "music-track-row"
             alignment = Pos.CENTER_LEFT
             padding = Insets(8.0, 14.0, 8.0, 14.0)
@@ -817,6 +905,7 @@ class MusicPage : StackPane(), Disposable {
         nowTitle.text = item.title
         nowArtist.text = item.uploader
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
+        Images.load(fullArtwork, item.thumbnailUrl, 340.0, 340.0)
         seek.value = 0.0
         seek.isDisable = true
         val previous = player
@@ -879,6 +968,10 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun previousTrack() {
+        if (shuffleEnabled && queue.size > 1) {
+            val candidates = queue.indices.filter { it != queueIndex }
+            if (candidates.isNotEmpty()) { playQueueIndex(candidates.random()); return }
+        }
         if (queueIndex > 0) {
             playQueueIndex(queueIndex - 1)
             return
@@ -902,11 +995,46 @@ class MusicPage : StackPane(), Disposable {
 
     private fun advanceQueue() {
         if (disposed) return
+        if (repeatMode == 2 && queueIndex in queue.indices) {
+            playQueueIndex(queueIndex)
+            return
+        }
+        if (shuffleEnabled && queue.size > 1) {
+            val candidates = queue.indices.filter { it != queueIndex }
+            if (candidates.isNotEmpty()) { playQueueIndex(candidates.random()); return }
+        }
         if (queueIndex + 1 < queue.size) {
             playQueueIndex(queueIndex + 1)
             return
         }
+        if (repeatMode == 1 && queue.isNotEmpty()) {
+            playQueueIndex(0)
+            return
+        }
         loadNextRecommendations()
+    }
+
+    private fun toggleShuffle() {
+        shuffleEnabled = !shuffleEnabled
+        Toasts.show(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
+    }
+
+    private fun cycleRepeat() {
+        repeatMode = (repeatMode + 1) % 3
+        val label = when (repeatMode) { 1 -> "Repeat all"; 2 -> "Repeat one"; else -> "Repeat off" }
+        Toasts.show(label)
+    }
+
+    private fun moveQueue(from: Int, to: Int) {
+        if (from !in queue.indices || to !in queue.indices) return
+        val moved = queue.removeAt(from)
+        queue.add(to, moved)
+        when {
+            queueIndex == from -> queueIndex = to
+            from < queueIndex && to >= queueIndex -> queueIndex--
+            from > queueIndex && to <= queueIndex -> queueIndex++
+        }
+        renderQueue()
     }
 
     private fun loadNextRecommendations() {
@@ -1023,10 +1151,16 @@ class MusicPage : StackPane(), Disposable {
             val playItem = button(null, Icons.PLAY, "music-row-play") { playQueueIndex(index) }.apply {
                 tooltip("Play this track"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
             }
+            val moveUp = button("↑", null, "music-queue-move") { moveQueue(index, index - 1) }.apply {
+                tooltip("Move up"); isDisable = index == 0; setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
+            }
+            val moveDown = button("↓", null, "music-queue-move") { moveQueue(index, index + 1) }.apply {
+                tooltip("Move down"); isDisable = index == queue.lastIndex; setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
+            }
             val remove = button(null, Icons.CLOSE, "music-queue-remove") { removeFromQueue(index) }.apply {
                 tooltip("Remove from queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
             }
-            HBox(12.0, cover, details, playItem, remove).apply {
+            HBox(10.0, cover, details, moveUp, moveDown, playItem, remove).apply {
                 styleClass += "music-queue-row"; alignment = Pos.CENTER_LEFT
                 padding = Insets(9.0, 13.0, 9.0, 13.0); maxWidth = Double.MAX_VALUE
             }
