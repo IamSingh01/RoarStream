@@ -197,11 +197,17 @@ class MusicPage : StackPane(), Disposable {
         }
         override fun error() {
             if (!isCurrent()) return
+            System.err.println("E/music-playback: VLC reported a media error for '${currentItem?.title ?: "unknown track"}'")
             KeepAwake.off()
             progressTimer.stop()
-            updatePlaybackState("Playback error — trying next track", playing = false)
             Platform.runLater {
-                if (isCurrent()) advanceQueue()
+                if (!isCurrent()) return@runLater
+                hidePlayerLoading("VLC could not play this audio stream. See logs for details.")
+                playPause.isDisable = true
+                fullPlayPause.isDisable = true
+                previousButton.isDisable = false
+                nextButton.isDisable = false
+                setPlayerButtonLoading(false, false)
             }
         }
     }
