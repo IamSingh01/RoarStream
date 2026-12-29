@@ -56,6 +56,8 @@ class MusicPage : StackPane(), Disposable {
     private var currentItem: MusicExtractor.SearchItem? = null
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val exploreRecommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val exploreRecentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val libraryTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
@@ -397,6 +399,14 @@ class MusicPage : StackPane(), Disposable {
             prefViewportHeight = 258.0
             maxHeight = 258.0
         }
+        val exploreRecommendationShelf = ScrollPane(exploreRecommendationTracks).apply {
+            isFitToHeight = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            styleClass += "music-discover-shelf"
+            prefViewportHeight = 258.0
+            maxHeight = 258.0
+        }
         val discoverView = VBox(22.0,
             hero,
             HBox(12.0,
@@ -439,11 +449,11 @@ class MusicPage : StackPane(), Disposable {
                     Label("Picked for you").apply { styleClass += "music-section-title" },
                     Label("A mix based on your listening and popular tracks").apply { styleClass += "music-result-count" },
                 ).apply { alignment = Pos.CENTER_LEFT },
-                recommendationShelf,
+                exploreRecommendationShelf,
             ),
             VBox(10.0,
                 Label("Recently played").apply { styleClass += "music-section-title" },
-                recentTracks,
+                exploreRecentTracks,
             ),
         ).apply { styleClass += "music-explore-view" }
         val searchView = VBox(16.0, resultsHeading, results)
@@ -569,10 +579,12 @@ class MusicPage : StackPane(), Disposable {
             activeSection = section
             // The expanded player is designed to occupy the available viewport, not a
             // vertically scrolling document. Other Music sections retain normal scrolling.
-            scroll.isFitToHeight = section == "now-playing"
-            scroll.vbarPolicy = if (section == "now-playing") ScrollPane.ScrollBarPolicy.NEVER else ScrollPane.ScrollBarPolicy.AS_NEEDED
-            pageContent.padding = if (section == "now-playing") Insets(4.0, 20.0, 6.0, 20.0) else Insets(18.0, 34.0, 42.0, 34.0)
-            topBar.padding = if (section == "now-playing") Insets(6.0, 20.0, 4.0, 20.0) else Insets(10.0, 24.0, 8.0, 24.0)
+            // Keep the content at its natural size. The expanded player must not be
+            // squeezed to fit a short viewport; allow scrolling when the window is small.
+            scroll.isFitToHeight = false
+            scroll.vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+            pageContent.padding = Insets(18.0, 34.0, 42.0, 34.0)
+            topBar.padding = Insets(10.0, 24.0, 8.0, 24.0)
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
                 "explore" -> exploreView
@@ -586,7 +598,7 @@ class MusicPage : StackPane(), Disposable {
                 it.styleClass.remove("music-tab-active")
                 if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
             }
-            val selected = when (section) { "search" -> searchTab; "library" -> libraryTab; "history" -> historyTab; "now-playing" -> nowPlayingTab; "queue" -> queueTabButton; else -> discoverTab }
+            val selected = when (section) { "search", "explore" -> searchTab; "library" -> libraryTab; "history" -> historyTab; "now-playing" -> nowPlayingTab; "queue" -> queueTabButton; else -> discoverTab }
             selected.styleClass.remove("music-tab")
             if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
         }
@@ -763,9 +775,16 @@ class MusicPage : StackPane(), Disposable {
 
     private fun renderRecent() {
         val entries = MusicHistory.all().take(6)
+        val items = entries.map { it.asSearchItem() }
         recentTracks.children.setAll(
             if (entries.isEmpty()) listOf(musicEmpty("Nothing played yet", "Start a song and your recent tracks will show here."))
-            else entries.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem(), entries.map { it.asSearchItem() }) },
+            else items.mapIndexed { index, item -> resultRow(index + 1, item, items) },
+        )
+        // JavaFX nodes can have only one parent. Build separate rows for Explore
+        // instead of reusing the Home container's children.
+        exploreRecentTracks.children.setAll(
+            if (entries.isEmpty()) listOf(musicEmpty("Nothing played yet", "Start a song and your recent tracks will show here."))
+            else items.mapIndexed { index, item -> resultRow(index + 1, item, items) },
         )
     }
 
@@ -789,6 +808,7 @@ class MusicPage : StackPane(), Disposable {
         )).distinct()
         val generation = recommendationGeneration.incrementAndGet()
         recommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
+        exploreRecommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
         recommendationWorker.submit {
             try {
                 val played = MusicHistory.all().mapTo(HashSet()) { it.url }
@@ -827,11 +847,16 @@ class MusicPage : StackPane(), Disposable {
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
                         else suggestions.map { recommendationCard(it, suggestions) },
                     )
+                    exploreRecommendationTracks.children.setAll(
+                        if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
+                        else suggestions.map { recommendationCard(it, suggestions) },
+                    )
                 }
             } catch (_: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == recommendationGeneration.get()) {
                         recommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
+                        exploreRecommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
                     }
                 }
             }
