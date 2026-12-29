@@ -16,7 +16,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.toList
 import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.MovieSearchResponse
 import com.lagradost.cloudstream3.linux.Metadata
@@ -69,8 +69,9 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                         if (movieId != null) {
                             val next = Metadata.nextMovieInCollection(movieId)
                             if (next != null) {
-                                val found = Engine.search(next.title).firstOrNull()?.items
-                                    ?.firstOrNull { it is MovieSearchResponse && it.name.equals(next.title, true) }
+                                val found = Engine.search(next.title).toList().asSequence().flatMap { it.items.asSequence() }
+                                    .filterIsInstance<MovieSearchResponse>()
+                                    .firstOrNull { it.name.equals(next.title, true) }
                                 synchronized(franchiseNext) { franchiseNext[entry.apiName + "|" + entry.url] = next to found }
                                 javafx.application.Platform.runLater { if (scene != null) render() }
                             }
@@ -136,7 +137,7 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
             if (result != null) button("Watch next movie", Icons.PLAY, "btn-primary") {
                 Nav.open(result.apiName, result.url, result.name, result.posterUrl)
             } else button("Find movie", Icons.SEARCH, "btn-primary") {
-                Nav.search(movie.title)
+                Toasts.show("No matching provider result found for " + movie.title)
             },
         ).apply { alignment = Pos.CENTER_RIGHT }
         return hbox(20.0, art, vbox(8.0,
