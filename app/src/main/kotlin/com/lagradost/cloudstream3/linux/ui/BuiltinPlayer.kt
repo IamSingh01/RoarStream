@@ -625,13 +625,6 @@ class BuiltinPlayer(
         }, "player-release").start()
     }
 
-    /** HLS: an .m3u8 address, an HLS link, or a playlist given inline. */
-    private fun isHls(link: ExtractorLink): Boolean {
-        val url = link.url.lowercase()
-        return link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 || ".m3u8" in url ||
-            (url.startsWith("data:") && "mpegurl" in url.substringBefore(','))
-    }
-
     /** RoarStream's built-in player is VLC; IINA is launched explicitly as an external macOS player. */
     private fun kindFor(@Suppress("UNUSED_PARAMETER") link: ExtractorLink): EngineKind = EngineKind.VLC
 
