@@ -38,6 +38,11 @@ class MusicPage : StackPane(), Disposable {
     private val searchGeneration = AtomicInteger()
     private val playGeneration = AtomicInteger()
     private val recommendationGeneration = AtomicInteger()
+    private val queueGeneration = AtomicInteger()
+    private val queue = mutableListOf<MusicExtractor.SearchItem>()
+    private var queueIndex = -1
+    private var currentItem: MusicExtractor.SearchItem? = null
+    private var recommendationQueue: List<MusicExtractor.SearchItem> = emptyList()
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -84,8 +89,17 @@ class MusicPage : StackPane(), Disposable {
         alignment = Pos.CENTER
         padding = Insets(0.0)
     }
-    private val stopButton = button(null, Icons.STOP, "music-control-secondary") { stopPlayback() }.apply {
-        tooltip("Stop")
+    private val previousButton = button("⏮", null, "music-control-secondary") { previousTrack() }.apply {
+        tooltip("Previous track")
+        isDisable = true
+        setMinSize(36.0, 36.0)
+        setPrefSize(36.0, 36.0)
+        setMaxSize(36.0, 36.0)
+        alignment = Pos.CENTER
+        padding = Insets(0.0)
+    }
+    private val nextButton = button("⏭", null, "music-control-secondary") { nextTrack() }.apply {
+        tooltip("Next track")
         isDisable = true
         setMinSize(36.0, 36.0)
         setPrefSize(36.0, 36.0)
@@ -119,11 +133,13 @@ class MusicPage : StackPane(), Disposable {
             KeepAwake.off()
             progressTimer.stop()
             updatePlaybackState("Finished", playing = false)
+            Platform.runLater { if (!disposed) advanceQueue() }
         }
         override fun error() {
             KeepAwake.off()
             progressTimer.stop()
-            updatePlaybackState("Playback error", playing = false)
+            updatePlaybackState("Playback error — trying next track", playing = false)
+            Platform.runLater { if (!disposed) advanceQueue() }
         }
     }
 
@@ -372,7 +388,7 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = 280.0
         }
 
-        val controls = HBox(10.0, stopButton, playPause).apply {
+        val controls = HBox(10.0, previousButton, playPause, nextButton).apply {
             alignment = Pos.CENTER
             minHeight = 42.0
         }
@@ -445,7 +461,7 @@ class MusicPage : StackPane(), Disposable {
         }
         historyTracks.children.setAll(
             if (sorted.isEmpty()) listOf(musicEmpty("No listening history yet", "Songs you play will appear here."))
-            else sorted.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem()) },
+            else sorted.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem(), sorted.map { it.asSearchItem() }) },
         )
     }
 
@@ -453,7 +469,7 @@ class MusicPage : StackPane(), Disposable {
         val entries = MusicHistory.all().take(6)
         recentTracks.children.setAll(
             if (entries.isEmpty()) listOf(musicEmpty("Nothing played yet", "Start a song and your recent tracks will show here."))
-            else entries.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem()) },
+            else entries.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem(), entries.map { it.asSearchItem() }) },
         )
     }
 
@@ -484,9 +500,10 @@ class MusicPage : StackPane(), Disposable {
                 val suggestions = picks.take(8)
                 Platform.runLater {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
+                    recommendationQueue = suggestions
                     recommendationTracks.children.setAll(
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.map { recommendationCard(it) },
+                        else suggestions.map { recommendationCard(it, suggestions) },
                     )
                 }
             } catch (_: Throwable) {
@@ -530,7 +547,7 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun recommendationCard(item: MusicExtractor.SearchItem): VBox {
+    private fun recommendationCard(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>): VBox {
         val coverImage = ImageView().apply {
             fitWidth = 154.0
             fitHeight = 154.0
@@ -547,7 +564,7 @@ class MusicPage : StackPane(), Disposable {
             prefHeight = 154.0
             maxHeight = 154.0
         }
-        val playButton = button(null, Icons.PLAY, "music-card-play") { play(item) }.apply {
+        val playButton = button(null, Icons.PLAY, "music-card-play") { play(item, queueItems) }.apply {
             tooltip("Play recommended track")
             setMinSize(38.0, 38.0)
             setPrefSize(38.0, 38.0)
@@ -583,7 +600,7 @@ class MusicPage : StackPane(), Disposable {
         padding = Insets(44.0, 24.0, 44.0, 24.0)
     }
 
-    private fun resultRow(number: Int, item: MusicExtractor.SearchItem): HBox {
+    private fun resultRow(number: Int, item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null): HBox {
         val index = Label(number.toString()).apply { styleClass += "music-track-number" }
         val cover = ImageView().apply {
             fitWidth = 48.0
@@ -607,7 +624,7 @@ class MusicPage : StackPane(), Disposable {
         }
         val length = Label(if (item.durationSeconds > 0) duration(item.durationSeconds) else "—")
             .apply { styleClass += "music-track-duration" }
-        val play = button(null, Icons.PLAY, "music-row-play") { play(item) }.apply {
+        val play = button(null, Icons.PLAY, "music-row-play") { play(item, queueItems) }.apply {
             tooltip("Play ${item.title}")
             setMinSize(36.0, 36.0)
             setPrefSize(36.0, 36.0)
@@ -624,17 +641,29 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun play(item: MusicExtractor.SearchItem) {
+    private fun play(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null) {
         if (Vlc.factory == null) {
             status.text = "The built-in VLC player is unavailable."
             return
         }
         val generation = playGeneration.incrementAndGet()
+        if (queueItems != null) {
+            queue.clear()
+            queue.addAll(queueItems.distinctBy { it.url })
+            queueIndex = queue.indexOfFirst { it.url == item.url }.takeIf { it >= 0 } ?: 0
+            if (queue.none { it.url == item.url }) queue.add(0, item)
+        } else {
+            queue.clear()
+            queue.add(item)
+            queueIndex = 0
+        }
+        currentItem = item
         durationMs = 0L
         positionMs = 0L
         progressTimer.stop()
         playPause.isDisable = true
-        stopButton.isDisable = true
+        previousButton.isDisable = true
+        nextButton.isDisable = true
         playPause.graphic = icon(Icons.PLAY, 16.0)
         nowTitle.text = item.title
         nowArtist.text = item.uploader
@@ -671,7 +700,8 @@ class MusicPage : StackPane(), Disposable {
                         renderRecent()
                         loadRecommendations()
                         playPause.isDisable = false
-                        stopButton.isDisable = false
+                        previousButton.isDisable = queueIndex <= 0
+                        nextButton.isDisable = false
                         progressTimer.playFromStart()
                         seek.isDisable = false
                         showLoading("Connecting to audio stream…")
@@ -687,7 +717,8 @@ class MusicPage : StackPane(), Disposable {
                     if (!disposed && generation == playGeneration.get()) {
                         hideLoading("Playback failed: ${error.message ?: error.javaClass.simpleName}")
                         playPause.isDisable = true
-                        stopButton.isDisable = true
+                        previousButton.isDisable = true
+                        nextButton.isDisable = true
                     }
                 }
             }
@@ -699,32 +730,82 @@ class MusicPage : StackPane(), Disposable {
         if (active.isPlaying) active.pause() else active.play()
     }
 
-    private fun stopPlayback() {
-        playGeneration.incrementAndGet()
-        progressTimer.stop()
-        visualizerTimeline.stop()
-        visualizerBars.forEach { it.scaleY = 0.22 }
-        KeepAwake.off()
-        val previous = player
-        player = null
-        if (previous != null) playbackWorker.submit {
-            runCatching { previous.stop() }
-            runCatching { previous.release() }
+    private fun previousTrack() {
+        if (queueIndex > 0) {
+            playQueueIndex(queueIndex - 1)
+            return
         }
-        durationMs = 0L
-        positionMs = 0L
-        playPause.graphic = icon(Icons.PLAY, 16.0)
-        playPause.isDisable = true
-        stopButton.isDisable = true
-        seek.value = 0.0
-        seek.isDisable = true
-        elapsed.text = "0:00"
-        remaining.text = "0:00"
-        nowTitle.text = "Nothing playing"
-        nowArtist.text = "Choose a track to start"
-        artwork.image = null
-        hideLoading("Playback stopped")
+        val active = player
+        if (active != null && active.isSeekable) {
+            runCatching { active.setTime(0L) }
+        } else {
+            currentItem?.let { play(it, queue.toList()) }
+        }
     }
+
+    private fun nextTrack() {
+        advanceQueue()
+    }
+
+    private fun playQueueIndex(index: Int) {
+        val item = queue.getOrNull(index) ?: return
+        play(item, queue.toList())
+    }
+
+    private fun advanceQueue() {
+        if (disposed) return
+        if (queueIndex + 1 < queue.size) {
+            playQueueIndex(queueIndex + 1)
+            return
+        }
+        loadNextRecommendations()
+    }
+
+    private fun loadNextRecommendations() {
+        val item = currentItem ?: return
+        val generation = queueGeneration.incrementAndGet()
+        showLoading("Finding your next track…")
+        recommendationWorker.submit {
+            try {
+                val alreadyQueued = queue.mapTo(HashSet()) { it.url }
+                val alreadyPlayed = MusicHistory.all().mapTo(HashSet()) { it.url }
+                val artist = item.uploader.ifBlank { MusicHistory.topArtists(1).firstOrNull().orEmpty() }
+                val queries = buildList {
+                    add("songs like ${item.title} ${artist}".trim())
+                    if (artist.isNotBlank()) add("${artist} songs")
+                    MusicHistory.topArtists(3).filterNot { it.equals(artist, true) }.forEach { add("$it songs") }
+                }.distinct()
+                val found = mutableListOf<MusicExtractor.SearchItem>()
+                for (query in queries) {
+                    if (disposed || generation != queueGeneration.get()) return@submit
+                    val matches = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
+                    found += matches.filterNot {
+                        it.url in alreadyQueued || it.url in alreadyPlayed || found.any { existing -> existing.url == it.url }
+                    }
+                    if (found.size >= 8) break
+                }
+                val nextTracks = found.take(8)
+                Platform.runLater {
+                    if (disposed || generation != queueGeneration.get()) return@runLater
+                    if (nextTracks.isEmpty()) {
+                        hideLoading("No more recommendations found. Try another search.")
+                        nextButton.isDisable = true
+                        return@runLater
+                    }
+                    queue.addAll(nextTracks)
+                    playQueueIndex(queueIndex + 1)
+                }
+            } catch (error: Throwable) {
+                Platform.runLater {
+                    if (!disposed && generation == queueGeneration.get()) {
+                        hideLoading("Couldn't load the next track: ${error.message ?: "connection issue"}")
+                        nextButton.isDisable = true
+                    }
+                }
+            }
+        }
+    }
+
 
     private fun seekToSlider() {
         val active = player ?: return
@@ -809,6 +890,7 @@ class MusicPage : StackPane(), Disposable {
         searchWorker.shutdownNow()
         playbackWorker.shutdownNow()
         recommendationGeneration.incrementAndGet()
+        queueGeneration.incrementAndGet()
         recommendationWorker.shutdownNow()
         if (previous != null) Thread({
             runCatching { previous.stop() }
