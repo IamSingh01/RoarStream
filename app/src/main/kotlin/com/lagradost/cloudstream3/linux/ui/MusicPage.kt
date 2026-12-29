@@ -225,6 +225,7 @@ class MusicPage : StackPane(), Disposable {
         prefWidth = 21.0
         maxWidth = 21.0
     }
+    private var ambientTimeline: Timeline? = null
     private val visualizerTimeline = Timeline(
         KeyFrame(Duration.ZERO, *visualizerBars.mapIndexed { i, bar ->
             KeyValue(bar.scaleYProperty(), listOf(0.25, 0.75, 0.4, 0.9)[i])
@@ -297,6 +298,24 @@ class MusicPage : StackPane(), Disposable {
             }
         }.toTypedArray()).apply {
             alignment = Pos.CENTER
+        }
+        ambientBars.children.forEachIndexed { index, node ->
+            node.scaleY = listOf(0.35, 0.62, 0.88, 0.48, 0.76, 0.42, 0.28)[index]
+        }
+        ambientTimeline = Timeline(
+            KeyFrame(Duration.ZERO, *ambientBars.children.mapIndexed { index, node ->
+                KeyValue(node.scaleYProperty(), listOf(0.35, 0.62, 0.88, 0.48, 0.76, 0.42, 0.28)[index])
+            }.toTypedArray()),
+            KeyFrame(Duration.millis(520.0), *ambientBars.children.mapIndexed { index, node ->
+                KeyValue(node.scaleYProperty(), listOf(0.82, 0.38, 0.52, 0.94, 0.34, 0.72, 0.46)[index])
+            }.toTypedArray()),
+            KeyFrame(Duration.millis(1040.0), *ambientBars.children.mapIndexed { index, node ->
+                KeyValue(node.scaleYProperty(), listOf(0.48, 0.90, 0.32, 0.68, 0.50, 0.94, 0.36)[index])
+            }.toTypedArray()),
+        ).apply {
+            cycleCount = Timeline.INDEFINITE
+            setAutoReverse(true)
+            play()
         }
         val heroMark = VBox(10.0,
             Label("♫").apply { styleClass += "music-hero-mark" },
@@ -1137,6 +1156,7 @@ class MusicPage : StackPane(), Disposable {
         disposed = true
         progressTimer.stop()
         visualizerTimeline.stop()
+        ambientTimeline?.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
         KeepAwake.off()
