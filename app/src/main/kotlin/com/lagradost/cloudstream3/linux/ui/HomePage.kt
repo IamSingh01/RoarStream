@@ -576,7 +576,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 setOnMouseClicked {
                     it.consume()
                     Nav.window.closeOverlay()
-                    Nav.window.showOverlay(HomeManager(providers, focus))
+                    focus?.let { Nav.window.showOverlay(HomeManager(it)) }
                 }
             }
         }
@@ -1100,7 +1100,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     private fun entrySourceLabel(provider: String?): String = when (provider) {
         NSFW_HOME -> "NSFW"
-        FEED, null, "" -> "My feed"
+        null, "" -> "Select extension"
         else -> provider
     }
 
@@ -1169,20 +1169,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // remains filtered by ContentFilter in Engine.home/search.
         val fresh = all.filter { it.hasMainPage }
         homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); sample=${all.take(8).joinToString { it.name }}${if (all.size > 8) " +${all.size - 8} more" else ""} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
-        // Don't expose a partially restored combined feed as the saved Home source.
-        // PluginManager loads its configured providers first and only releases startup
-        // after this complete feed has emitted its initial shelves.
-        val configuredFeed = Catalogs.feed
-        val feed = Catalogs.feedProviders(fresh).takeIf {
-            Catalogs.multiFeed && it.isNotEmpty() && it.size == configuredFeed.size
-        }
         val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
         fun sourceLabel(api: MainAPI): String {
             val site = webSites.firstOrNull { it.url.trimEnd('/') == api.mainUrl.trimEnd('/') } ?: return api.name
             return site.dropdownName
         }
-        val fresher = listOfNotNull(feed?.let { Source(FEED, "My feed", it) }) +
-            all.map { Source(it.name, sourceLabel(it), listOf(it), it.hasMainPage) }
+        val fresher = all.map { Source(it.name, sourceLabel(it), listOf(it), it.hasMainPage) }
         if (!force && fresher == sources && current != null) return
         val activeKey = current?.key
         providers = fresh
@@ -1214,7 +1206,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 current = active
                 updateHomeSearchPlaceholder()
                 sourceButton.text = active.label
-                sourceButton.isVisible = sources.size > 1 || active.key == FEED
+                sourceButton.isVisible = sources.size > 1
                 render()
                 // Incremental provider registration updates the picker without restarting
                 // the active feed. Once startup completes, restart once with the full feed.
@@ -1229,6 +1221,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
         }
 
+        // Migrate users who previously selected the removed combined feed to the
+        // first available extension instead of leaving Home stuck on a missing source.
+        if (Settings.lastHomeProvider == FEED) Settings.lastHomeProvider = null
         val wanted = Settings.lastHomeProvider
         val preferred = sources.indexOfFirst { it.key == wanted && it.hasHomePage }
         val legacyNsfwPreferred = if (wanted == NSFW_HOME) sources.indexOfFirst { source ->
@@ -1268,7 +1263,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         current = source
         updateHomeSearchPlaceholder()
         sourceButton.text = source.label
-        sourceButton.isVisible = sources.size > 1 || source.key == FEED
+        sourceButton.isVisible = sources.size > 1
         Settings.lastHomeProvider = source.key
         source.apis.singleOrNull()?.let { api ->
             PluginManager.loaded.values.firstOrNull { plugin -> plugin.providers.any { it === api } }
