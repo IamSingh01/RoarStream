@@ -1021,7 +1021,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             styleClass += "popover-source-scroll"
         }
         listScroll.vvalueProperty().addListener { _, _, value -> sourceMenuScrollValue = value.toDouble() }
-        val menuRows = mutableListOf<Node>(filter, listScroll!!)
+        val menuRows = mutableListOf<Node>(filter, listScroll)
         menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Refresh extension list") {
             Nav.window.closeOverlay()
             refreshProviders(force = true)
@@ -1051,22 +1051,22 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             else -> null
         }
         javafx.application.Platform.runLater {
-            listScroll!!.applyCss()
-            listScroll!!.layout()
+            listScroll.applyCss()
+            listScroll.layout()
             list.applyCss()
             list.layout()
             if (updateExisting) {
-                listScroll!!.vvalue = preservedScroll
+                listScroll.vvalue = preservedScroll
                 if (preserveFilterFocus) filter.requestFocus()
                 else selectedRow?.takeIf { it.isVisible && it.isManaged }?.requestFocus()
             } else if (selectedRow != null && selectedRow.isVisible && selectedRow.isManaged) {
-                val scrollableHeight = (list.height - listScroll!!.viewportBounds.height).coerceAtLeast(0.0)
+                val scrollableHeight = (list.height - listScroll.viewportBounds.height).coerceAtLeast(0.0)
                 if (scrollableHeight > 0.0) {
                     val contentTop = list.localToScene(0.0, 0.0).y
                     val selectedCenter = selectedRow.localToScene(selectedRow.boundsInLocal).centerY - contentTop
-                    val targetTop = (selectedCenter - listScroll!!.viewportBounds.height / 2.0)
+                    val targetTop = (selectedCenter - listScroll.viewportBounds.height / 2.0)
                         .coerceIn(0.0, scrollableHeight)
-                    listScroll!!.vvalue = targetTop / scrollableHeight
+                    listScroll.vvalue = targetTop / scrollableHeight
                 }
                 // Override the overlay's default first-control focus so keyboard focus
                 // and the visible selection both start on the currently active extension.
