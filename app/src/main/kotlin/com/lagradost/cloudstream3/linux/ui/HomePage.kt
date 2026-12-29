@@ -759,18 +759,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     select(child)
                 }
             }
-            if (!Profiles.isKids && child.hasHomePage) {
-                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
-                    styleClass += "popover-tune"
-                    tooltip("Choose ${child.label}'s catalogs")
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked {
-                        it.consume()
-                        Nav.window.closeOverlay()
-                        Nav.window.showOverlay(HomeManager(providers, child.apis.singleOrNull()))
-                    }
-                }
-            }
             row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
             addReorderControls(row) { nsfwReorderControls(child.key) }
             nsfwRows += row
@@ -957,18 +945,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     }
                 }
             }
-            if (!Profiles.isKids && src.hasHomePage) {
-                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
-                    styleClass += "popover-tune"
-                    tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
-                    setOnMousePressed { it.consume() }
-                    setOnMouseClicked {
-                        it.consume()
-                        Nav.window.closeOverlay()
-                        Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
-                    }
-                }
-            }
             row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
             addReorderControls(row) { reorderControls(src.key) }
             rows += row
@@ -1022,7 +998,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
         listScroll!!.vvalueProperty().addListener { _, _, value -> sourceMenuScrollValue = value.toDouble() }
         val menuRows = mutableListOf<Node>(filter, listScroll!!)
-        if (!Profiles.isKids) menuRows += Popover.row(icon(Icons.TUNE, 18.0), "Customize home…") { Nav.window.showOverlay(HomeManager(providers, null)) }
         menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Refresh extension list") {
             Nav.window.closeOverlay()
             refreshProviders(force = true)
@@ -1525,8 +1500,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             when {
                 all.isNotEmpty() && all.all { Catalogs.enabled(it).isEmpty() } ->
                     nodes += emptyState(Icons.TUNE, "All catalogs are hidden",
-                        "You turned off every catalog for ${current?.label}.",
-                        button("Customize", Icons.TUNE, "btn-accent") { Nav.window.showOverlay(HomeManager(providers, all.singleOrNull())) })
+                        "You turned off every catalog for ${current?.label}.")
                 offline -> nodes += offlineState { current?.let { select(it, force = true) } }
                 loading -> nodes += homeLoadingPanel(
                     "Loading ${current?.label ?: "selected Home"}",
