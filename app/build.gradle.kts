@@ -84,7 +84,7 @@ tasks.test {
     systemProperty("cloudstream.home", layout.buildDirectory.dir("test-home").get().asFile.absolutePath)
     // The mock sites run with Python; Windows calls it "python" (-Ptest.python=python).
     systemProperty("test.python", (findProperty("test.python") as String?) ?: "python3")
-    // Windows: the VLC folder the app bundles (-PvlcDir=...), for the libVLC playback test.
+    // macOS: the VLC folder the app bundles (-PvlcDir=...), for the libVLC playback test.
     (findProperty("vlcDir") as String?)?.let { systemProperty("jna.library.path", it); systemProperty("cs.vlc.dir", it) }
     jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote")
 }
