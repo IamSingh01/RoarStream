@@ -25,6 +25,7 @@ open class NewPipePage(
         Thread(task, if (audioOnly) "music-extractor" else "youtube-extractor").apply { isDaemon = true }
     }
     private val searchGeneration = AtomicInteger()
+    private val playGeneration = AtomicInteger()
     private var disposed = false
     private val searchField = TextField().apply {
         promptText = if (audioOnly) "Search songs, artists and albums" else "Search YouTube"
@@ -144,14 +145,20 @@ open class NewPipePage(
             status.text = "The built-in VLC player is unavailable."
             return
         }
+        val generation = playGeneration.incrementAndGet()
+        val previous = player
+        player = null
         status.text = "Extracting stream…"
         worker.submit {
             try {
+                previous?.let { old ->
+                    runCatching { old.stop() }
+                    runCatching { old.release() }
+                }
                 val media = YoutubeExtractor.resolve(item.url, audioOnly)
                 val proxied = StreamProxy.wrap(media.url, media.headers)
                 Platform.runLater {
-                    if (disposed) return@runLater
-                    runCatching { player?.release() }
+                    if (disposed || generation != playGeneration.get()) return@runLater
                     val next = VlcEngine(video, engineEvents)
                     player = next
                     val options = listOf(
@@ -181,8 +188,13 @@ open class NewPipePage(
     }
 
     private fun stopPlayback() {
-        player?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        playGeneration.incrementAndGet()
+        val previous = player
         player = null
+        if (previous != null) worker.submit {
+            runCatching { previous.stop() }
+            runCatching { previous.release() }
+        }
         status.text = "Stopped"
     }
 
@@ -212,9 +224,14 @@ open class NewPipePage(
         if (disposed) return
         disposed = true
         searchGeneration.incrementAndGet()
-        worker.shutdownNow()
-        player?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        playGeneration.incrementAndGet()
+        val previous = player
         player = null
+        worker.shutdownNow()
+        if (previous != null) Thread({
+            runCatching { previous.stop() }
+            runCatching { previous.release() }
+        }, "youtube-player-release").apply { isDaemon = true }.start()
     }
 }
 
