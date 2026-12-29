@@ -1096,11 +1096,12 @@ class MusicPage : StackPane(), Disposable {
                     val next = VlcEngine(video, engineEventsFor(generation))
                     player = next
                     runCatching { next.setVolume(volumePercent) }
-                    val options = listOf(
-                        ":network-caching=500",
-                        ":http-user-agent=${media.headers["User-Agent"].orEmpty()}",
-                        ":http-referrer=${media.headers["Referer"].orEmpty()}",
-                    )
+                    val options = buildList {
+                        add(":network-caching=500")
+                        add(":http-user-agent=${media.headers["User-Agent"].orEmpty()}")
+                        add(":http-referrer=${media.headers["Referer"].orEmpty()}")
+                        media.proxyAddress?.let { add(":http-proxy=$it") }
+                    }
                     if (next.open(directUrl, options, null, media.headers)) {
                         runCatching { next.setVolume(volumePercent) }
                         MusicHistory.record(item)
@@ -1125,7 +1126,14 @@ class MusicPage : StackPane(), Disposable {
             } catch (error: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == playGeneration.get()) {
-                        hidePlayerLoading("Playback failed: ${error.message ?: error.javaClass.simpleName}")
+                        val detail = error.message ?: error.javaClass.simpleName
+                        val blockedByYoutube = detail.contains("blocked", true) ||
+                            detail.contains("not a bot", true) ||
+                            detail.contains("confirm you're not", true)
+                        val message = if (blockedByYoutube) {
+                            "YouTube blocked this network's IP. Add an HTTP proxy in Settings → Network & DNS → YouTube proxy, or connect a VPN, then retry."
+                        } else "Playback failed: $detail"
+                        hidePlayerLoading(message)
                         playPause.isDisable = true
                         previousButton.isDisable = true
                         nextButton.isDisable = true
