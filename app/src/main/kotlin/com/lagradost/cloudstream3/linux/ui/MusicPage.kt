@@ -131,41 +131,50 @@ class MusicPage : StackPane(), Disposable {
     }
     private val engineEvents = object : EngineEvents {
         override fun playing() {
+            if (player == null) return
             KeepAwake.on()
             updatePlaybackState("Playing", playing = true)
         }
         override fun paused() {
+            if (player == null) return
             KeepAwake.off()
             updatePlaybackState("Paused", playing = false)
         }
-        override fun buffering(cache: Float) = updateStatus("Buffering ${cache.toInt()}%")
+        override fun buffering(cache: Float) {
+            if (player != null) updateStatus("Buffering ${cache.toInt()}%")
+        }
         override fun timeChanged(ms: Long) {
+            if (player == null) return
             positionMs = ms.coerceAtLeast(0L)
-            Platform.runLater { if (!disposed) renderProgress() }
+            Platform.runLater { if (!disposed && player != null) renderProgress() }
         }
         override fun lengthChanged(ms: Long) {
+            if (player == null) return
             durationMs = ms.coerceAtLeast(0L)
-            Platform.runLater { if (!disposed) renderProgress() }
+            Platform.runLater { if (!disposed && player != null) renderProgress() }
         }
         override fun seekableChanged(seekable: Boolean) {
-            Platform.runLater { if (!disposed) seek.isDisable = !seekable || durationMs <= 0L }
+            if (player == null) return
+            Platform.runLater { if (!disposed && player != null) seek.isDisable = !seekable || durationMs <= 0L }
         }
         override fun streamAdded(audio: Boolean) = Unit
         override fun finished() {
+            if (player == null) return
             KeepAwake.off()
             progressTimer.stop()
             updatePlaybackState("Finished", playing = false)
-            Platform.runLater { if (!disposed) advanceQueue() }
+            Platform.runLater { if (!disposed && player != null) advanceQueue() }
         }
         override fun error() {
+            if (player == null) return
             KeepAwake.off()
             progressTimer.stop()
             updatePlaybackState("Playback error — trying next track", playing = false)
-            Platform.runLater { if (!disposed) advanceQueue() }
+            Platform.runLater { if (!disposed && player != null) advanceQueue() }
         }
     }
 
-    private var player: PlayerEngine? = null
+    @Volatile private var player: PlayerEngine? = null
     private var durationMs = 0L
     private var positionMs = 0L
 
@@ -737,17 +746,11 @@ class MusicPage : StackPane(), Disposable {
             try {
                 if (disposed || generation != playGeneration.get()) return@submit
                 previous?.let { old ->
-                    Thread({
-                        runCatching { old.stop() }
-                        runCatching { old.release() }
-                    }, "music-previous-player-release").apply { isDaemon = true }.start()
-                }
-                val media = MusicExtractor.resolveAudio(item.url)
-                if (disposed || generation != playGeneration.get()) return@submit
-                previous?.let { old ->
                     runCatching { old.stop() }
                     runCatching { old.release() }
                 }
+                val media = MusicExtractor.resolveAudio(item.url)
+                if (disposed || generation != playGeneration.get()) return@submit
                 val directUrl = media.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
