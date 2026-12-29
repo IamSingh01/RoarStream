@@ -51,6 +51,7 @@ class MusicPage : StackPane(), Disposable {
     private val recommendationGeneration = AtomicInteger()
     private val queueGeneration = AtomicInteger()
     private val queue = mutableListOf<MusicExtractor.SearchItem>()
+    private val shuffleHistory = mutableListOf<Int>()
     private var queueIndex = -1
     private var currentItem: MusicExtractor.SearchItem? = null
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -1018,9 +1019,9 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun previousTrack() {
-        if (shuffleEnabled && queue.size > 1) {
-            val candidates = queue.indices.filter { it != queueIndex }
-            if (candidates.isNotEmpty()) { playQueueIndex(candidates.random()); return }
+        if (shuffleEnabled && shuffleHistory.isNotEmpty()) {
+            val previousIndex = shuffleHistory.removeAt(shuffleHistory.lastIndex)
+            if (previousIndex in queue.indices) { playQueueIndex(previousIndex, remember = false); return }
         }
         if (queueIndex > 0) {
             playQueueIndex(queueIndex - 1)
@@ -1038,8 +1039,11 @@ class MusicPage : StackPane(), Disposable {
         advanceQueue()
     }
 
-    private fun playQueueIndex(index: Int) {
+    private fun playQueueIndex(index: Int, remember: Boolean = true) {
         val item = queue.getOrNull(index) ?: return
+        if (remember && shuffleEnabled && queueIndex in queue.indices && queueIndex != index) {
+            shuffleHistory.add(queueIndex)
+        }
         play(item, queue.toList())
     }
 
@@ -1066,6 +1070,7 @@ class MusicPage : StackPane(), Disposable {
 
     private fun toggleShuffle() {
         shuffleEnabled = !shuffleEnabled
+        shuffleHistory.clear()
         shuffleControl?.text = if (shuffleEnabled) "⤨ On" else "⤨"
         fullShuffleButton?.text = if (shuffleEnabled) "Shuffle: On" else "Shuffle: Off"
         Toasts.show(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
@@ -1084,6 +1089,7 @@ class MusicPage : StackPane(), Disposable {
         if (from !in queue.indices || to !in queue.indices) return
         val moved = queue.removeAt(from)
         queue.add(to, moved)
+        shuffleHistory.clear()
         when {
             queueIndex == from -> queueIndex = to
             from < queueIndex && to >= queueIndex -> queueIndex--
@@ -1163,6 +1169,7 @@ class MusicPage : StackPane(), Disposable {
         if (index !in queue.indices) return
         queueGeneration.incrementAndGet()
         queue.removeAt(index)
+        shuffleHistory.clear()
         when {
             index == queueIndex -> queueIndex = -1
             index < queueIndex -> queueIndex--
@@ -1174,6 +1181,7 @@ class MusicPage : StackPane(), Disposable {
         queueGeneration.incrementAndGet()
         val playing = currentItem?.takeIf { player != null }
         queue.clear()
+        shuffleHistory.clear()
         if (playing != null) {
             queue += playing
             queueIndex = 0
