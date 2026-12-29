@@ -5,23 +5,23 @@ import com.lagradost.cloudstream3.linux.MusicExtractor
 import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
-import javafx.scene.control.Button
 import javafx.scene.control.Label
 import javafx.scene.control.ScrollPane
+import javafx.scene.control.Slider
 import javafx.scene.control.TextField
+import javafx.scene.image.ImageView
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
+import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
-import javafx.scene.image.ImageView
-import javafx.scene.control.Slider
 import javafx.animation.KeyFrame
 import javafx.animation.Timeline
 import javafx.util.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Native desktop music search and audio playback, backed by NewPipe Extractor and VLC. */
+/** Native desktop music experience with NewPipe search and VLC audio playback. */
 class MusicPage : StackPane(), Disposable {
     private val searchWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-search").apply { isDaemon = true }
@@ -32,6 +32,7 @@ class MusicPage : StackPane(), Disposable {
     private val searchGeneration = AtomicInteger()
     private val playGeneration = AtomicInteger()
     private var disposed = false
+
     private val searchField = TextField().apply {
         promptText = "Search songs, artists and albums"
         styleClass += "music-search-field"
@@ -39,17 +40,18 @@ class MusicPage : StackPane(), Disposable {
         maxWidth = Double.MAX_VALUE
         setOnAction { search() }
     }
-    private val status = Label("Search for music to get started.").apply {
-        styleClass += "faint"
+    private val status = Label("Ready when you are").apply {
+        styleClass += "music-status"
         isWrapText = true
     }
-    private val results = VBox(8.0)
+    private val resultCount = Label().apply { styleClass += "music-result-count" }
+    private val results = VBox(2.0).apply { styleClass += "music-track-list" }
     private val video = VideoView()
-    private val playPause = button(null, Icons.PLAY, "player-button") { togglePlayback() }.apply {
+    private val playPause = button(null, Icons.PLAY, "music-control music-control-main") { togglePlayback() }.apply {
         tooltip("Play / pause")
         isDisable = true
     }
-    private val stopButton = button(null, Icons.STOP, "player-button") { stopPlayback() }.apply {
+    private val stopButton = button(null, Icons.STOP, "music-control music-control-secondary") { stopPlayback() }.apply {
         tooltip("Stop")
         isDisable = true
     }
@@ -78,20 +80,33 @@ class MusicPage : StackPane(), Disposable {
         override fun finished() {
             KeepAwake.off()
             progressTimer.stop()
-            updatePlaybackState("Playback finished", playing = false)
+            updatePlaybackState("Finished", playing = false)
         }
         override fun error() {
             KeepAwake.off()
             progressTimer.stop()
-            updatePlaybackState("Audio stream failed", playing = false)
+            updatePlaybackState("Playback error", playing = false)
         }
     }
+
     private var player: PlayerEngine? = null
     private var durationMs = 0L
     private var positionMs = 0L
-    private val artwork = ImageView().apply { fitWidth = 56.0; fitHeight = 56.0; isPreserveRatio = false; isSmooth = true }
-    private val nowTitle = Label("Nothing playing").apply { styleClass += "music-now-title" }
-    private val nowArtist = Label("Choose a track").apply { styleClass += "music-now-artist" }
+
+    private val artwork = ImageView().apply {
+        fitWidth = 62.0
+        fitHeight = 62.0
+        isPreserveRatio = false
+        isSmooth = true
+    }
+    private val nowTitle = Label("Nothing playing").apply {
+        styleClass += "music-now-title"
+        maxWidth = 220.0
+    }
+    private val nowArtist = Label("Choose a track to start").apply {
+        styleClass += "music-now-artist"
+        maxWidth = 220.0
+    }
     private val elapsed = Label("0:00").apply { styleClass += "music-time" }
     private val remaining = Label("0:00").apply { styleClass += "music-time" }
     private val seek = Slider(0.0, 1000.0, 0.0).apply {
@@ -110,88 +125,166 @@ class MusicPage : StackPane(), Disposable {
         video.isManaged = false
         video.minHeight = 0.0
         video.prefHeight = 0.0
-        val searchButton = button("Search", Icons.SEARCH, "btn-primary") { search() }
-        val searchRow = HBox(10.0, searchField, searchButton).apply {
+
+        val searchButton = button(null, Icons.SEARCH, "music-search-button") { search() }.apply {
+            tooltip("Search music")
+            setMinSize(46.0, 46.0)
+        }
+        val searchBox = HBox(8.0, searchField, searchButton).apply {
+            styleClass += "music-search-box"
             alignment = Pos.CENTER_LEFT
             HBox.setHgrow(searchField, Priority.ALWAYS)
+            maxWidth = 620.0
         }
-        val resultsCard = VBox(10.0, Label("Music results"), results).apply {
-            styleClass += "card"
-            padding = Insets(14.0)
+        val topBar = HBox(22.0,
+            VBox(2.0,
+                Label("ROAR MUSIC").apply { styleClass += "music-brand" },
+                Label("Your soundtrack").apply { styleClass += "music-brand-sub" },
+            ),
+            Region(),
+            searchBox,
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(22.0, 34.0, 16.0, 34.0)
+            HBox.setHgrow(children[1], Priority.ALWAYS)
+        }
+
+        val hero = VBox(8.0,
+            Label("MUSIC, YOUR WAY").apply { styleClass += "music-eyebrow" },
+            Label("Find your next favourite.").apply { styleClass += "music-hero-title" },
+            Label("Search songs and artists, then play instantly.").apply { styleClass += "music-hero-subtitle" },
+        ).apply {
+            styleClass += "music-hero"
+            padding = Insets(28.0, 30.0, 30.0, 30.0)
             maxWidth = Double.MAX_VALUE
         }
-        val pageContent = VBox(16.0, Label("Music").apply { styleClass += "page-title" }, searchRow, status, resultsCard).apply {
-            padding = Insets(22.0, 32.0, 36.0, 32.0)
+
+        val resultsHeading = HBox(12.0,
+            Label("Your search").apply { styleClass += "music-section-title" },
+            resultCount,
+        ).apply { alignment = Pos.CENTER_LEFT }
+
+        val emptyState = VBox(10.0,
+            icon(Icons.MUSIC, 34.0).apply { styleClass += "music-empty-icon" },
+            Label("Your music starts here").apply { styleClass += "music-empty-title" },
+            Label("Search for a song, artist or album to build your listening queue.")
+                .apply { styleClass += "music-empty-copy"; isWrapText = true },
+        ).apply {
+            styleClass += "music-empty-state"
+            alignment = Pos.CENTER
+            padding = Insets(58.0, 24.0, 58.0, 24.0)
+        }
+
+        val content = VBox(24.0, hero, status, resultsHeading, emptyState, results).apply {
+            padding = Insets(18.0, 34.0, 42.0, 34.0)
             maxWidth = Double.MAX_VALUE
         }
-        val scroll = ScrollPane(pageContent).apply {
+        val scroll = ScrollPane(content).apply {
             isFitToWidth = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
-            styleClass += "page-scroll"
+            styleClass += "music-scroll"
         }
-        val dock = HBox(18.0,
-            StackPane(artwork).apply { styleClass += "music-now-art"; setMinSize(56.0, 56.0); setMaxSize(56.0, 56.0) },
-            VBox(4.0, nowTitle, nowArtist).apply { alignment = Pos.CENTER_LEFT; minWidth = 170.0 },
-            elapsed, seek, remaining, playPause, stopButton
+
+        val playerInfo = HBox(13.0,
+            StackPane(artwork).apply {
+                styleClass += "music-now-art"
+                setMinSize(62.0, 62.0)
+                setMaxSize(62.0, 62.0)
+            },
+            VBox(5.0, nowTitle, nowArtist).apply { alignment = Pos.CENTER_LEFT },
         ).apply {
-            styleClass += "music-player-dock"
             alignment = Pos.CENTER_LEFT
-            padding = Insets(14.0, 24.0, 14.0, 24.0)
-            minHeight = 92.0
+            minWidth = 245.0
+            maxWidth = 290.0
+        }
+
+        val controls = HBox(12.0, stopButton, playPause).apply {
+            alignment = Pos.CENTER
+        }
+        val timeline = HBox(12.0, elapsed, seek, remaining).apply {
+            alignment = Pos.CENTER
             HBox.setHgrow(seek, Priority.ALWAYS)
         }
-        val layout = VBox(scroll, dock).apply { VBox.setVgrow(scroll, Priority.ALWAYS) }
+        val playerCenter = VBox(8.0, controls, timeline).apply {
+            alignment = Pos.CENTER
+            maxWidth = Double.MAX_VALUE
+            HBox.setHgrow(this, Priority.ALWAYS)
+        }
+        val playerDock = HBox(26.0, playerInfo, playerCenter).apply {
+            styleClass += "music-player-dock"
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(14.0, 30.0, 14.0, 30.0)
+            minHeight = 108.0
+        }
+
+        val layout = VBox(topBar, scroll, playerDock).apply {
+            VBox.setVgrow(scroll, Priority.ALWAYS)
+        }
         children.setAll(layout)
     }
 
     private fun search() {
         val query = searchField.text?.trim().orEmpty()
-        if (query.isBlank()) return
+        if (query.length < 2) {
+            status.text = "Type at least two characters to search."
+            return
+        }
         val generation = searchGeneration.incrementAndGet()
-        status.text = "Searching…"
+        status.text = "Searching YouTube Music…"
+        results.children.clear()
+        resultCount.text = ""
         searchWorker.submit {
             try {
                 val found = MusicExtractor.search(query)
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
-                    results.children.setAll(found.map { resultRow(it) })
-                    status.text = if (found.isEmpty()) "No results found." else "${found.size} results"
+                    results.children.setAll(found.mapIndexed { index, item -> resultRow(index + 1, item) })
+                    resultCount.text = if (found.isEmpty()) "0 tracks" else "${found.size} tracks"
+                    status.text = if (found.isEmpty()) "No tracks found. Try another search." else " "
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
                     status.text = "Search failed: ${error.message ?: error.javaClass.simpleName}"
                     results.children.clear()
+                    resultCount.text = ""
                 }
             }
         }
     }
 
-    private fun resultRow(item: MusicExtractor.SearchItem): HBox {
+    private fun resultRow(number: Int, item: MusicExtractor.SearchItem): HBox {
+        val index = Label(number.toString()).apply { styleClass += "music-track-number" }
         val cover = ImageView().apply {
-            fitWidth = 54.0
-            fitHeight = 54.0
+            fitWidth = 48.0
+            fitHeight = 48.0
             isPreserveRatio = false
-            Images.load(this, item.thumbnailUrl, 54.0, 54.0)
+            isSmooth = true
+            Images.load(this, item.thumbnailUrl, 48.0, 48.0)
         }
         val title = Label(item.title).apply {
-            styleClass += "provider-name"
-            isWrapText = true
+            styleClass += "music-track-title"
+            isWrapText = false
+            maxWidth = Double.MAX_VALUE
         }
-        val details = listOf(item.uploader.takeIf { it.isNotBlank() }, duration(item.durationSeconds))
-            .filterNotNull().joinToString(" · ")
-        val metadata = Label(details).apply {
-            styleClass += "faint"
-            isWrapText = true
+        val details = Label(item.uploader.ifBlank { "Unknown artist" }).apply {
+            styleClass += "music-track-artist"
+            isWrapText = false
         }
-        val description = VBox(4.0, title, metadata)
-        val play = button(null, Icons.PLAY, "player-button") { play(item) }.apply { tooltip("Play audio") }
-        val actions = HBox(8.0, play).apply { alignment = Pos.CENTER_RIGHT }
-        return HBox(14.0, cover, description, actions).apply {
+        val text = VBox(5.0, title, details).apply {
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(this, Priority.ALWAYS)
+        }
+        val length = Label(if (item.durationSeconds > 0) duration(item.durationSeconds) else "—")
+            .apply { styleClass += "music-track-duration" }
+        val play = button(null, Icons.PLAY, "music-row-play") { play(item) }.apply {
+            tooltip("Play ${item.title}")
+        }
+        return HBox(16.0, index, cover, text, length, play).apply {
             styleClass += "music-track-row"
             alignment = Pos.CENTER_LEFT
-            padding = Insets(10.0)
-            HBox.setHgrow(description, Priority.ALWAYS)
+            padding = Insets(8.0, 14.0, 8.0, 14.0)
+            minHeight = 68.0
             maxWidth = Double.MAX_VALUE
         }
     }
@@ -207,15 +300,15 @@ class MusicPage : StackPane(), Disposable {
         progressTimer.stop()
         playPause.isDisable = true
         stopButton.isDisable = true
-        playPause.graphic = icon(Icons.PLAY, 18.0)
+        playPause.graphic = icon(Icons.PLAY, 19.0)
         nowTitle.text = item.title
         nowArtist.text = item.uploader
-        Images.load(artwork, item.thumbnailUrl, 56.0, 56.0)
+        Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
         seek.value = 0.0
         seek.isDisable = true
         val previous = player
         player = null
-        status.text = "Extracting audio stream…"
+        status.text = "Preparing ${item.title}…"
         playbackWorker.submit {
             try {
                 previous?.let { old ->
@@ -238,8 +331,8 @@ class MusicPage : StackPane(), Disposable {
                         stopButton.isDisable = false
                         progressTimer.playFromStart()
                         seek.isDisable = false
-                        status.text = "Playing audio: ${item.title}"
-                        playPause.graphic = icon(Icons.PAUSE, 18.0)
+                        status.text = " "
+                        playPause.graphic = icon(Icons.PAUSE, 19.0)
                     } else {
                         next.release()
                         player = null
@@ -248,7 +341,11 @@ class MusicPage : StackPane(), Disposable {
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
-                    if (!disposed) status.text = "Playback failed: ${error.message ?: error.javaClass.simpleName}"
+                    if (!disposed && generation == playGeneration.get()) {
+                        status.text = "Playback failed: ${error.message ?: error.javaClass.simpleName}"
+                        playPause.isDisable = true
+                        stopButton.isDisable = true
+                    }
                 }
             }
         }
@@ -271,14 +368,17 @@ class MusicPage : StackPane(), Disposable {
         }
         durationMs = 0L
         positionMs = 0L
-        playPause.graphic = icon(Icons.PLAY, 18.0)
+        playPause.graphic = icon(Icons.PLAY, 19.0)
         playPause.isDisable = true
         stopButton.isDisable = true
         seek.value = 0.0
         seek.isDisable = true
         elapsed.text = "0:00"
         remaining.text = "0:00"
-        status.text = "Stopped"
+        nowTitle.text = "Nothing playing"
+        nowArtist.text = "Choose a track to start"
+        artwork.image = null
+        status.text = "Playback stopped"
     }
 
     private fun seekToSlider() {
@@ -303,7 +403,7 @@ class MusicPage : StackPane(), Disposable {
             seek.value = if (durationMs > 0L) (positionMs.toDouble() / durationMs * 1000.0).coerceIn(0.0, 1000.0) else 0.0
         }
         elapsed.text = duration(positionMs / 1000L)
-        remaining.text = if (durationMs > 0L) "-" + duration((durationMs - positionMs).coerceAtLeast(0L) / 1000L) else "0:00"
+        remaining.text = if (durationMs > 0L) "−" + duration((durationMs - positionMs).coerceAtLeast(0L) / 1000L) else "0:00"
         seek.isDisable = durationMs <= 0L || player?.isSeekable != true
     }
 
@@ -314,14 +414,14 @@ class MusicPage : StackPane(), Disposable {
     private fun updatePlaybackState(value: String, playing: Boolean) {
         Platform.runLater {
             if (!disposed) {
-                status.text = value
-                playPause.graphic = icon(if (playing) Icons.PAUSE else Icons.PLAY, 18.0)
+                status.text = if (value == "Playing" || value == "Paused") " " else value
+                playPause.graphic = icon(if (playing) Icons.PAUSE else Icons.PLAY, 19.0)
             }
         }
     }
 
     private fun duration(seconds: Long): String {
-        if (seconds <= 0) return "Duration unknown"
+        if (seconds <= 0) return "0:00"
         val hours = seconds / 3600
         val minutes = (seconds % 3600) / 60
         val remainder = seconds % 60
