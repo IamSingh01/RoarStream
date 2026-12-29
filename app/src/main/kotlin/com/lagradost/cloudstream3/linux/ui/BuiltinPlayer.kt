@@ -671,7 +671,7 @@ class BuiltinPlayer(
         // user action in the player menu, but must never replace the embedded-player fallback.
         failed += current.url
         hostOf(current.url)?.let(failedHosts::add)
-        val alternative = sources.ranked().firstOrNull { it.url !in failed && hostOf(it.url) !in failedHosts }
+        val alternative = sources.ranked().firstOrNull { it.url !in failed && hostOf(it.url)?.let { host -> host !in failedHosts } != false }
         when {
             alternative != null -> {
                 flash("Source failed — trying ${alternative.name}")
@@ -722,7 +722,7 @@ class BuiltinPlayer(
     private fun onSourcesChanged() {
         if (finished) return
         if (menu.isVisible && menu.kind == "sources") showSources()
-        if (retryWhenAvailable) sources.ranked().firstOrNull { it.url !in failed && hostOf(it.url) !in failedHosts }?.let {
+        if (retryWhenAvailable) sources.ranked().firstOrNull { it.url !in failed && hostOf(it.url)?.let { host -> host !in failedHosts } != false }?.let {
             retryWhenAvailable = false
             switchTo(it)
         }
