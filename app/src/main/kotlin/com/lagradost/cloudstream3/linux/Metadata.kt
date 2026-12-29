@@ -502,6 +502,7 @@ object Metadata {
                     wikidataPermit.withPermit {
                         var result: JSONObject? = null
                         repeat(3) { attempt ->
+                            delay(700)
                             val request = Request.Builder().url(url)
                                 .header("Accept", "application/json")
                                 .header("User-Agent", "RoarStream/14.1 (Wikidata metadata lookup)")
@@ -599,7 +600,7 @@ object Metadata {
             val ids = (0 until members.length()).mapNotNull { i ->
                 members.optJSONObject(i)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
                     ?.optJSONObject("value")?.optString("id")?.takeIf { it.matches(Regex("Q\\d+")) }
-            }.distinct().take(20)
+            }.distinct().take(10)
             val ordered = mutableListOf<Triple<String, String, String>>()
             for (id in ids) {
                 val item = entity(id) ?: continue
