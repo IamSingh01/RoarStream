@@ -1,5 +1,6 @@
 package com.lagradost.cloudstream3.linux.ui
 
+import com.lagradost.cloudstream3.linux.KeepAwake
 import com.lagradost.cloudstream3.linux.StreamProxy
 import com.lagradost.cloudstream3.linux.YoutubeExtractor
 import javafx.application.Platform
@@ -42,15 +43,27 @@ open class NewPipePage(
     private val playPause = Button("Pause").apply { setOnAction { togglePlayback() } }
     private val stopButton = Button("Stop").apply { setOnAction { stopPlayback() } }
     private val engineEvents = object : EngineEvents {
-        override fun playing() = updateStatus("Playing")
-        override fun paused() = updateStatus("Paused")
+        override fun playing() {
+            KeepAwake.on()
+            updateStatus("Playing")
+        }
+        override fun paused() {
+            KeepAwake.off()
+            updateStatus("Paused")
+        }
         override fun buffering(cache: Float) = updateStatus("Buffering ${cache.toInt()}%")
         override fun timeChanged(ms: Long) = Unit
         override fun lengthChanged(ms: Long) = Unit
         override fun seekableChanged(seekable: Boolean) = Unit
         override fun streamAdded(audio: Boolean) = Unit
-        override fun finished() = updateStatus("Playback finished")
-        override fun error() = updateStatus("VLC could not play this stream")
+        override fun finished() {
+            KeepAwake.off()
+            updateStatus("Playback finished")
+        }
+        override fun error() {
+            KeepAwake.off()
+            updateStatus("VLC could not play this stream")
+        }
     }
     private var player: PlayerEngine? = null
 
@@ -189,6 +202,7 @@ open class NewPipePage(
 
     private fun stopPlayback() {
         playGeneration.incrementAndGet()
+        KeepAwake.off()
         val previous = player
         player = null
         if (previous != null) worker.submit {
@@ -225,6 +239,7 @@ open class NewPipePage(
         disposed = true
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
+        KeepAwake.off()
         val previous = player
         player = null
         worker.shutdownNow()
