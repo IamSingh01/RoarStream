@@ -298,9 +298,9 @@ class MusicPage : StackPane(), Disposable {
 
         val searchButton = button(null, Icons.SEARCH, "music-search-button") { search() }.apply {
             tooltip("Search music")
-            setMinSize(104.0, 46.0)
-            setPrefSize(104.0, 46.0)
-            setMaxSize(104.0, 46.0)
+            setMinSize(88.0, 38.0)
+            setPrefSize(88.0, 38.0)
+            setMaxSize(88.0, 38.0)
             alignment = Pos.CENTER
             padding = Insets(0.0)
         }
@@ -314,7 +314,8 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER_LEFT
             HBox.setHgrow(searchField, Priority.ALWAYS)
             maxWidth = 690.0
-            minHeight = 58.0
+            minHeight = 44.0
+            prefHeight = 44.0
         }
         val topBar = HBox(22.0,
             VBox(2.0,
@@ -325,7 +326,7 @@ class MusicPage : StackPane(), Disposable {
             searchBox,
         ).apply {
             alignment = Pos.CENTER_LEFT
-            padding = Insets(22.0, 34.0, 16.0, 34.0)
+            padding = Insets(10.0, 24.0, 8.0, 24.0)
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
@@ -563,12 +564,16 @@ class MusicPage : StackPane(), Disposable {
             padding = Insets(10.0, 8.0, 10.0, 0.0)
         }
         lateinit var scroll: ScrollPane
+        lateinit var pageContent: HBox
         fun selectSection(section: String) {
             activeSection = section
             // The expanded player is designed to occupy the available viewport, not a
             // vertically scrolling document. Other Music sections retain normal scrolling.
             scroll.isFitToHeight = section == "now-playing"
             scroll.vbarPolicy = if (section == "now-playing") ScrollPane.ScrollBarPolicy.NEVER else ScrollPane.ScrollBarPolicy.AS_NEEDED
+            pageContent.padding = if (section == "now-playing") Insets(4.0, 20.0, 6.0, 20.0) else Insets(18.0, 34.0, 42.0, 34.0)
+            topBar.padding = if (section == "now-playing") Insets(6.0, 20.0, 4.0, 20.0) else Insets(10.0, 24.0, 8.0, 24.0)
+            tabContent.spacing = if (section == "now-playing") 4.0 else 20.0
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
                 "explore" -> exploreView
@@ -600,7 +605,7 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = Double.MAX_VALUE
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        val pageContent = HBox(26.0, navBar, contentColumn).apply {
+        pageContent = HBox(26.0, navBar, contentColumn).apply {
             padding = Insets(18.0, 34.0, 42.0, 34.0)
             maxWidth = Double.MAX_VALUE
             alignment = Pos.TOP_LEFT
@@ -680,8 +685,8 @@ class MusicPage : StackPane(), Disposable {
         val playerDock = HBox(26.0, playerInfo, playerCenter, playerBalance).apply {
             styleClass += "music-player-dock"
             alignment = Pos.CENTER_LEFT
-            padding = Insets(14.0, 30.0, 14.0, 30.0)
-            minHeight = 108.0
+            padding = Insets(8.0, 22.0, 8.0, 22.0)
+            minHeight = 88.0
             HBox.setHgrow(playerCenter, Priority.ALWAYS)
         }
 
