@@ -1088,7 +1088,9 @@ class MusicPage : StackPane(), Disposable {
                     runCatching { old.stop() }
                     runCatching { old.release() }
                 }
+                System.err.println("I/music-playback: resolving audio for '${item.title}'")
                 val media = MusicExtractor.resolveAudio(item.url)
+                System.err.println("I/music-playback: audio resolved for '${item.title}' (${media.averageBitrateKbps} kbps)")
                 if (disposed || generation != playGeneration.get()) return@submit
                 val directUrl = media.url
                 Platform.runLater {
@@ -1118,12 +1120,15 @@ class MusicPage : StackPane(), Disposable {
                         showPlayerLoading("Buffering audio · ${media.averageBitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
                         prefetchNextTrack()
                     } else {
+                        System.err.println("E/music-playback: VLC rejected the resolved audio stream for '${item.title}'")
                         next.release()
                         player = null
                         hidePlayerLoading("VLC could not start this audio stream.")
                     }
                 }
             } catch (error: Throwable) {
+                System.err.println("E/music-playback: failed '${item.title}': ${error.javaClass.name}: ${error.message}")
+                error.printStackTrace(System.err)
                 Platform.runLater {
                     if (!disposed && generation == playGeneration.get()) {
                         val detail = error.message ?: error.javaClass.simpleName
