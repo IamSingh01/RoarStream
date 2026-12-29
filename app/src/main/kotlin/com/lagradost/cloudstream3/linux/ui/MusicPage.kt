@@ -2202,7 +2202,12 @@ class MusicPage : StackPane(), Disposable {
                 HBox(8.0, cover, VBox(3.0,
                     Label(item.title).apply { styleClass += "music-sidebar-queue-title"; isWrapText = false; maxWidth = 142.0 },
                     Label(item.uploader.ifBlank { "Unknown artist" }).apply { styleClass += "music-sidebar-queue-artist" },
-                )).apply { alignment = Pos.CENTER_LEFT; styleClass += "music-sidebar-queue-row" }
+                )).apply {
+                    alignment = Pos.CENTER_LEFT
+                    styleClass += "music-sidebar-queue-row"
+                    cursor = Cursor.HAND
+                    setOnMouseClicked { queue.indexOfFirst { queued -> queued.url == item.url }.takeIf { it >= 0 }?.let(::playQueueIndex) }
+                }
             },
         )
     }
