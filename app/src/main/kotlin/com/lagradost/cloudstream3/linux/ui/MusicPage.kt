@@ -543,6 +543,7 @@ class MusicPage : StackPane(), Disposable {
             },
             playlistTitleLabel,
             Region(),
+            button("Shuffle", null, "music-mode-button") { playSelectedPlaylist(shuffle = true) },
             button("Play all", null, "music-mode-button") { playSelectedPlaylist() },
             button("Rename", null, "music-mode-button") { renameSelectedPlaylistDialog() },
             button("Delete", null, "music-clear-history") { deleteSelectedPlaylist() },
@@ -945,18 +946,19 @@ class MusicPage : StackPane(), Disposable {
         Toasts.show("Playlist deleted")
     }
 
-    private fun playPlaylist(id: String) {
+    private fun playPlaylist(id: String, shuffle: Boolean = false) {
         val playlist = MusicLibrary.playlists().firstOrNull { it.id == id } ?: return
         val tracks = playlist.tracks.filter { MusicLibrary.isVisible(it) }
         if (tracks.isEmpty()) {
             Toasts.show("This playlist has no playable songs")
             return
         }
-        play(tracks.first(), tracks)
+        val playbackOrder = if (shuffle) tracks.shuffled() else tracks
+        play(playbackOrder.first(), playbackOrder)
     }
 
-    private fun playSelectedPlaylist() {
-        selectedPlaylistId?.let(::playPlaylist)
+    private fun playSelectedPlaylist(shuffle: Boolean = false) {
+        selectedPlaylistId?.let { playPlaylist(it, shuffle) }
     }
 
     private fun renderLibrary() {
@@ -1223,6 +1225,26 @@ class MusicPage : StackPane(), Disposable {
         val more = cardMenuButton { anchor -> showMusicTrackMenu(anchor, item) }.apply {
             setMinSize(32.0, 32.0); setPrefSize(32.0, 32.0); setMaxSize(32.0, 32.0)
         }
+        val movePlaylistUp = playlistId?.let { id ->
+            button("↑", null, "music-queue-move") {
+                MusicLibrary.movePlaylistTrack(id, number - 1, number - 2)
+                renderPlaylists()
+            }.apply {
+                tooltip("Move up")
+                isDisable = number <= 1
+                setMinSize(28.0, 28.0); setPrefSize(28.0, 28.0); setMaxSize(28.0, 28.0)
+            }
+        }
+        val movePlaylistDown = playlistId?.let { id ->
+            button("↓", null, "music-queue-move") {
+                MusicLibrary.movePlaylistTrack(id, number - 1, number)
+                renderPlaylists()
+            }.apply {
+                tooltip("Move down")
+                isDisable = number >= (queueItems?.size ?: number)
+                setMinSize(28.0, 28.0); setPrefSize(28.0, 28.0); setMaxSize(28.0, 28.0)
+            }
+        }
         val removeFromPlaylist = playlistId?.let { id ->
             button(null, Icons.CLOSE, "music-queue-remove") {
                 MusicLibrary.removeFromPlaylist(id, item.url)
@@ -1233,7 +1255,7 @@ class MusicPage : StackPane(), Disposable {
             }
         }
         return HBox(12.0, index, cover, text, length, like, addQueue, play, more).apply {
-            removeFromPlaylist?.let { children.add(it) }
+            listOfNotNull(movePlaylistUp, movePlaylistDown, removeFromPlaylist).forEach { children.add(it) }
             styleClass += "music-track-row"
             alignment = Pos.CENTER_LEFT
             padding = Insets(8.0, 14.0, 8.0, 14.0)
