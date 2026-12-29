@@ -44,8 +44,14 @@ class MusicPage : StackPane(), Disposable {
     }
     private val results = VBox(8.0)
     private val video = VideoView()
-    private val playPause = Button("Play").apply { setOnAction { togglePlayback() } }
-    private val stopButton = Button("Stop").apply { setOnAction { stopPlayback() } }
+    private val playPause = button(null, Icons.PLAY, "player-button") { togglePlayback() }.apply {
+        tooltip("Play / pause")
+        isDisable = true
+    }
+    private val stopButton = button(null, Icons.STOP, "player-button") { stopPlayback() }.apply {
+        tooltip("Stop")
+        isDisable = true
+    }
     private val engineEvents = object : EngineEvents {
         override fun playing() {
             KeepAwake.on()
@@ -103,10 +109,7 @@ class MusicPage : StackPane(), Disposable {
         video.isManaged = false
         video.minHeight = 0.0
         video.prefHeight = 0.0
-        val searchButton = Button("Search").apply {
-            styleClass += "btn-primary"
-            setOnAction { search() }
-        }
+        val searchButton = button("Search", Icons.SEARCH, "btn-primary") { search() }
         val searchRow = HBox(10.0, searchField, searchButton).apply {
             alignment = Pos.CENTER_LEFT
             HBox.setHgrow(searchField, Priority.ALWAYS)
@@ -181,10 +184,10 @@ class MusicPage : StackPane(), Disposable {
             isWrapText = true
         }
         val description = VBox(4.0, title, metadata)
-        val play = Button("Play audio").apply { setOnAction { play(item) } }
+        val play = button(null, Icons.PLAY, "player-button") { play(item) }.apply { tooltip("Play audio") }
         val actions = HBox(8.0, play).apply { alignment = Pos.CENTER_RIGHT }
         return HBox(14.0, cover, description, actions).apply {
-            styleClass += "provider-card"
+            styleClass += "music-track-row"
             alignment = Pos.CENTER_LEFT
             padding = Insets(10.0)
             HBox.setHgrow(description, Priority.ALWAYS)
@@ -201,6 +204,9 @@ class MusicPage : StackPane(), Disposable {
         durationMs = 0L
         positionMs = 0L
         progressTimer.stop()
+        playPause.isDisable = true
+        stopButton.isDisable = true
+        playPause.graphic = icon(Icons.PLAY, 18.0)
         nowTitle.text = item.title
         nowArtist.text = item.uploader
         Images.load(artwork, item.thumbnailUrl, 56.0, 56.0)
@@ -227,6 +233,8 @@ class MusicPage : StackPane(), Disposable {
                         ":http-referrer=${media.headers["Referer"].orEmpty()}",
                     )
                     if (next.open(directUrl, options, null, media.headers)) {
+                        playPause.isDisable = false
+                        stopButton.isDisable = false
                         progressTimer.playFromStart()
                         seek.isDisable = false
                         status.text = "Playing audio: ${item.title}"
@@ -262,7 +270,9 @@ class MusicPage : StackPane(), Disposable {
         }
         durationMs = 0L
         positionMs = 0L
-        playPause.text = "Play"
+        playPause.graphic = icon(Icons.PLAY, 18.0)
+        playPause.isDisable = true
+        stopButton.isDisable = true
         seek.value = 0.0
         seek.isDisable = true
         elapsed.text = "0:00"
@@ -304,7 +314,7 @@ class MusicPage : StackPane(), Disposable {
         Platform.runLater {
             if (!disposed) {
                 status.text = value
-                playPause.text = if (playing) "Pause" else "Play"
+                playPause.graphic = icon(if (playing) Icons.PAUSE else Icons.PLAY, 18.0)
             }
         }
     }
