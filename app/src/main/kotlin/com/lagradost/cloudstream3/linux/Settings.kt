@@ -87,6 +87,11 @@ object Settings {
         get() = string("preferred_quality", "1080").toInt()
         set(v) = put("preferred_quality", v)
 
+    /** Optional HTTP proxy for YouTube music when the current public IP is blocked. Blank = direct connection. */
+    var youtubeProxy: String
+        get() = string("youtube_proxy", "").trim()
+        set(v) = put("youtube_proxy", v.trim())
+
     var dns: DnsProvider
         get() = runCatching { DnsProvider.valueOf(string("dns", "SYSTEM")) }.getOrDefault(DnsProvider.SYSTEM)
         set(v) = put("dns", v.name)
