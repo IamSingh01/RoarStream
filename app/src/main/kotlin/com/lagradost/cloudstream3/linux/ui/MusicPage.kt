@@ -573,7 +573,6 @@ class MusicPage : StackPane(), Disposable {
             scroll.vbarPolicy = if (section == "now-playing") ScrollPane.ScrollBarPolicy.NEVER else ScrollPane.ScrollBarPolicy.AS_NEEDED
             pageContent.padding = if (section == "now-playing") Insets(4.0, 20.0, 6.0, 20.0) else Insets(18.0, 34.0, 42.0, 34.0)
             topBar.padding = if (section == "now-playing") Insets(6.0, 20.0, 4.0, 20.0) else Insets(10.0, 24.0, 8.0, 24.0)
-            tabContent.spacing = if (section == "now-playing") 4.0 else 20.0
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
                 "explore" -> exploreView
