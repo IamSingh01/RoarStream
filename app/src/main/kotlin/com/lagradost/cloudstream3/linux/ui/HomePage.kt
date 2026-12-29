@@ -64,7 +64,7 @@ fun backdrop(url: String?, headers: Map<String, String>? = null, darkness: Doubl
 
 /**
  * Home: a full-width featured banner under the top bar, then Continue Watching and the
- * catalogs. The source picker in the top bar chooses one extension or the combined feed.
+ * catalogs. The source picker in the top bar chooses an individual extension.
  */
 class HomePage : StackPane(), Refreshable, TopBarActions {
     /** One extension or the dedicated all-NSFW feed. */
@@ -1299,7 +1299,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
                 homeTrace("first JavaFX paint reached for ${source.key}")
 
-                // Load the selected source before other extensions; its complete feed
+                // Load the selected source before other extensions; its complete catalog set
                 // is the first content RoarStream should present on startup.
                 val mixed = source.apis.size > 1
                 var receivedRows = 0
