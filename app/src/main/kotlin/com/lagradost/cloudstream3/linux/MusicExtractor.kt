@@ -98,9 +98,11 @@ object MusicExtractor {
             "User-Agent" to USER_AGENT,
             "Referer" to "https://www.youtube.com/",
         )
-        val stream: AudioStream = extractor.audioStreams
-            .filter { it.isUrl }
+        val availableStreams = extractor.audioStreams.filter { it.isUrl }
+        val stream: AudioStream = availableStreams
+            .filter { it.averageBitrate in 1..160_000 }
             .maxByOrNull { it.averageBitrate }
+            ?: availableStreams.minByOrNull { it.averageBitrate }
             ?: throw IOException("No audio-only stream was returned by the music service")
         val resolved = ResolvedMedia(stream.content, headers)
         audioCache[url] = Cached(resolved, now + 30_000L)
