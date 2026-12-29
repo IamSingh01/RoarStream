@@ -68,12 +68,13 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                         val info = Metadata.details(response)
                         // Franchise tracking must not depend on poster/artwork/rating settings:
                         // details() intentionally skips TMDB when those display features are off.
+                        val movieYear = response.year
                         val movieId = info?.takeIf { it.mediaType == "movie" }?.tmdbId
                             ?: Metadata.searchCandidates(
-                                response.name + (response.year?.let { " $it" } ?: "")
+                                response.name + (movieYear?.let { " $it" } ?: "")
                             ).firstOrNull { candidate ->
                                 candidate.mediaType == "movie" &&
-                                    (response.year == null || candidate.year == null || kotlin.math.abs(candidate.year - response.year) <= 1)
+                                    (movieYear == null || candidate.year == null || kotlin.math.abs(candidate.year - movieYear) <= 1)
                             }?.id
                         if (movieId != null) {
                             val next = Metadata.nextMovieInCollection(movieId)
