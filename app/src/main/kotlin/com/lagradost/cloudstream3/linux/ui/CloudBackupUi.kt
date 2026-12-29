@@ -44,8 +44,8 @@ class CloudSignInSheet(private val onDone: () -> Unit) : StackPane(), Disposable
                         Clipboard.getSystemClipboard().setContent(ClipboardContent().apply { putString(s.userCode) })
                         Toasts.show("Code copied")
                     }),
-                label("Then choose your Google account and allow Stream Goat to save and restore backups in your Drive. " +
-                    "Stream Goat only sees the files it made there. You can upload or restore a backup manually from Settings.", "muted").apply { isWrapText = true },
+                label("Then choose your Google account and allow RoarStream to save and restore backups in your Drive. " +
+                    "RoarStream only sees the files it made there. You can upload or restore a backup manually from Settings.", "muted").apply { isWrapText = true },
             )
             runCatching { CloudBackup.finishSignIn(s) }.onFailure { show("Couldn't sign in: ${it.message}"); return@launch }
             Toasts.show("Signed in as ${CloudBackup.state.value.email ?: "your Google account"}")
@@ -70,7 +70,7 @@ class CloudSignInSheet(private val onDone: () -> Unit) : StackPane(), Disposable
             (if (r.shared) "All your devices" + (r.device?.let { " (last from $it)" } ?: "") else (r.device ?: "A device") + (if (r.mine) " (this computer, old)" else " (old)")) + " · saved " +
                 (if (r.time > 0) java.time.Instant.ofEpochMilli(r.time).atZone(java.time.ZoneId.systemDefault())
                     .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm")) else r.modified) +
-                (r.app?.let { " · Stream Goat $it" } ?: "")
+                (r.app?.let { " · RoarStream $it" } ?: "")
 
         /** Every device's backup: pick the one to restore here. */
         fun offerRestore(list: List<CloudBackup.Remote>, onDone: () -> Unit) {
@@ -101,8 +101,8 @@ fun cloudBackupRows(row: (String, String?, Node) -> Node, refresh: () -> Unit): 
     if (!CloudBackup.configured) return listOf(row("Google Drive backup", "Google sign-in isn't set up in this build of the app.", javafx.scene.layout.Region()))
     val s = CloudBackup.state.value
     if (!s.signedIn) return listOf(row("Google Drive backup",
-        "Sign in with Google to upload or restore a backup manually. Your backup is stored in a \"Stream Goat backups\" folder in your Google Drive: " +
-            "Stream Goat only sees the files it made, never your other files.",
+        "Sign in with Google to upload or restore a backup manually. Your backup is stored in a \"RoarStream backups\" folder in your Google Drive: " +
+            "RoarStream only sees the files it made, never your other files.",
         button("Sign in with Google", Icons.CLOUD_UPLOAD, "btn-accent", "btn-small") { Nav.window.showOverlay(CloudSignInSheet(refresh)) }))
     val last = if (s.lastBackup <= 0) "not yet" else java.time.Instant.ofEpochMilli(s.lastBackup).atZone(java.time.ZoneId.systemDefault())
         .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm"))
