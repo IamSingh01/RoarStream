@@ -2860,11 +2860,12 @@
 
 /* Music navigation rail — compact, persistent desktop destinations. */
 .music-nav-rail {
-    -fx-background-color: -cs-rail;
-    -fx-background-radius: 18px;
-    -fx-border-color: -cs-line;
-    -fx-border-radius: 18px;
-    -fx-padding: 12px 8px;
+    /* Transparent rail; only hovered and selected destinations receive a pill. */
+    -fx-background-color: transparent;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-radius: 0;
+    -fx-padding: 4px 0;
 }
 .music-nav-rail .music-tab,
 .music-nav-rail .music-tab-active,
