@@ -717,21 +717,10 @@ class MusicPage : StackPane(), Disposable {
         }
         currentItem = item
         renderQueue()
-        durationMs = 0L
-        positionMs = 0L
-        progressTimer.stop()
+        val previous = player
         playPause.isDisable = true
         previousButton.isDisable = true
         nextButton.isDisable = true
-        setPlayerButtonLoading(false, false)
-        playerQuality.text = "Audio · preparing"
-        nowTitle.text = item.title
-        nowArtist.text = item.uploader
-        Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
-        seek.value = 0.0
-        seek.isDisable = true
-        val previous = player
-        player = null
         showPlayerLoading("Preparing ${item.title}…")
         playbackWorker.submit {
             try {
@@ -745,6 +734,14 @@ class MusicPage : StackPane(), Disposable {
                 val directUrl = media.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
+                    durationMs = 0L
+                    positionMs = 0L
+                    progressTimer.stop()
+                    seek.value = 0.0
+                    seek.isDisable = true
+                    nowTitle.text = item.title
+                    nowArtist.text = item.uploader
+                    Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
                     val next = VlcEngine(video, engineEvents)
                     player = next
                     val options = listOf(
@@ -775,9 +772,10 @@ class MusicPage : StackPane(), Disposable {
                 Platform.runLater {
                     if (!disposed && generation == playGeneration.get()) {
                         hidePlayerLoading("Playback failed: ${error.message ?: error.javaClass.simpleName}")
-                        playPause.isDisable = true
-                        previousButton.isDisable = true
-                        nextButton.isDisable = true
+                        playPause.isDisable = previous == null
+                        previousButton.isDisable = previous == null
+                        nextButton.isDisable = previous == null
+                        if (previous != null) progressTimer.play()
                     }
                 }
             }
