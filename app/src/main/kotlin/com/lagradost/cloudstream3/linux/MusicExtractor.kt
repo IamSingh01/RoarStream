@@ -13,6 +13,9 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamExtractor
 import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.URI
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
 
@@ -30,14 +33,50 @@ object MusicExtractor {
         val url: String,
         val headers: Map<String, String>,
         val averageBitrateKbps: Int,
+        val proxyAddress: String? = null,
     )
 
-    private val httpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        app.baseClient.newBuilder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .callTimeout(25, TimeUnit.SECONDS)
-            .build()
+    @Volatile private var cachedHttpClient: okhttp3.OkHttpClient? = null
+    @Volatile private var cachedProxyValue: String? = null
+
+    /** Clear after the user changes the optional YouTube proxy in Settings. */
+    fun resetHttpClient() = synchronized(this) {
+        cachedHttpClient = null
+        cachedProxyValue = null
+    }
+
+    private fun configuredProxyAddress(): String? {
+        val raw = Settings.youtubeProxy
+        if (raw.isBlank()) return null
+        val uri = try { URI(raw) } catch (error: Exception) {
+            throw IOException("Invalid YouTube proxy. Use http://host:port.", error)
+        }
+        if (!uri.scheme.equals("http", true) || uri.host.isNullOrBlank() || uri.port !in 1..65535 || uri.userInfo != null) {
+            throw IOException("Invalid YouTube proxy. Use http://host:port (without proxy login).")
+        }
+        return "${uri.host}:${uri.port}"
+    }
+
+    private fun httpClient(): okhttp3.OkHttpClient {
+        val raw = Settings.youtubeProxy.trim()
+        cachedHttpClient?.takeIf { cachedProxyValue == raw }?.let { return it }
+        return synchronized(this) {
+            cachedHttpClient?.takeIf { cachedProxyValue == raw }?.let { return@synchronized it }
+            val builder = app.baseClient.newBuilder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .callTimeout(25, TimeUnit.SECONDS)
+            if (raw.isNotBlank()) {
+                val address = configuredProxyAddress() ?: throw IOException("Invalid YouTube proxy.")
+                val host = address.substringBeforeLast(':')
+                val port = address.substringAfterLast(':').toInt()
+                builder.proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port)))
+            }
+            builder.build().also {
+                cachedProxyValue = raw
+                cachedHttpClient = it
+            }
+        }
     }
 
     private data class Cached<T>(val value: T, val expiresAt: Long)
@@ -114,6 +153,7 @@ object MusicExtractor {
             url = stream.content,
             headers = headers,
             averageBitrateKbps = (stream.averageBitrate / 1000).coerceAtLeast(0),
+            proxyAddress = configuredProxyAddress(),
         )
         audioCache[url] = Cached(resolved, now + 10 * 60_000L)
         if (audioCache.size > 80) audioCache.entries.removeIf { it.value.expiresAt <= now }
@@ -129,7 +169,7 @@ object MusicExtractor {
             request.headers()?.forEach { (name, values) ->
                 values.forEach { value -> builder.addHeader(name, value) }
             }
-            httpClient.newCall(builder.build()).execute().use { response ->
+            httpClient().newCall(builder.build()).execute().use { response ->
                 if (response.code == 429) throw IOException("Music service rate-limited the request (HTTP 429)")
                 return Response(
                     response.code,
