@@ -441,6 +441,47 @@ object Metadata {
         info.takeIf { it.tmdbId != null || it.imdbRating != null || it.anilistScore != null }
     }
 
+
+    data class FranchiseMovie(
+        val tmdbId: Int,
+        val title: String,
+        val releaseDate: String?,
+        val poster: String?,
+        val collection: String,
+    )
+
+    /**
+     * Finds the next released/unreleased instalment in the TMDB collection containing [movieId].
+     * Collection ordering is based on release date, not popularity or similar-title recommendations.
+     */
+    suspend fun nextMovieInCollection(movieId: Int): FranchiseMovie? = withContext(Dispatchers.IO) {
+        if (!hasTmdb || movieId <= 0) return@withContext null
+        val movie = cached(cacheKey("franchise-movie", movieId)) {
+            tmdb("/movie/$movieId", mapOf("language" to language))
+        } ?: return@withContext null
+        val collection = movie.optJSONObject("belongs_to_collection") ?: return@withContext null
+        val collectionId = collection.optInt("id").takeIf { it > 0 } ?: return@withContext null
+        val details = cached(cacheKey("franchise-collection", collectionId, language)) {
+            tmdb("/collection/$collectionId", mapOf("language" to language))
+        } ?: return@withContext null
+        val parts = details.optJSONArray("parts") ?: return@withContext null
+        val ordered = (0 until parts.length()).mapNotNull { parts.optJSONObject(it) }
+            .filter { it.optInt("id") > 0 && it.optString("release_date").isNotBlank() }
+            .sortedBy { it.optString("release_date") }
+        val currentIndex = ordered.indexOfFirst { it.optInt("id") == movieId }
+        val next = if (currentIndex >= 0) ordered.getOrNull(currentIndex + 1) else {
+            val currentDate = movie.optString("release_date")
+            ordered.firstOrNull { it.optString("release_date") > currentDate }
+        } ?: return@withContext null
+        FranchiseMovie(
+            next.optInt("id"),
+            next.optString("title").ifBlank { "Untitled movie" },
+            next.optString("release_date").ifBlank { null },
+            image(next.optString("poster_path"), "w342"),
+            collection.optString("name").ifBlank { "Movie collection" },
+        )
+    }
+
     /** AniList's entry for an anime title (score, banner, description, MyAnimeList id). */
     internal suspend fun anilistMedia(title: String): JSONObject? = cached(cacheKey("anilist2", title)) {
         val query = "query(\$s:String){Media(search:\$s,type:ANIME){idMal averageScore bannerImage description(asHtml:false) title{romaji english}}}"

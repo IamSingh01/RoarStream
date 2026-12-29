@@ -94,7 +94,7 @@ object MusicLibrary {
             buildList<String> {
                 for (i in 0 until array.length()) {
                     val artist = array.optString(i).trim()
-                    if (artist.isNotBlank() && none { it.equals(artist, ignoreCase = true) }) add(artist)
+                    if (artist.isNotBlank() && none<String> { it.equals(artist, ignoreCase = true) }) add(artist)
                 }
             }
         }.getOrDefault(emptyList())
