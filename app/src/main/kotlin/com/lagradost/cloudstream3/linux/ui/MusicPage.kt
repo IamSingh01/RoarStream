@@ -201,7 +201,7 @@ class MusicPage : StackPane(), Disposable {
         }.toTypedArray()),
     ).apply {
         cycleCount = Timeline.INDEFINITE
-        autoReverse = true
+        setAutoReverse(true)
     }
 
     init {
