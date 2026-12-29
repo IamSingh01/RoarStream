@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import okhttp3.CacheControl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -505,10 +506,8 @@ object Metadata {
                         repeat(3) { attempt ->
                             delay(700)
                             val request = Request.Builder().url(url)
+                                .cacheControl(CacheControl.FORCE_NETWORK)
                                 .header("Accept", "application/json")
-                                // Do not let OkHttp's HTTP cache turn Wikidata responses into body-less 304s.
-                                .header("Cache-Control", "no-store")
-                                .header("Pragma", "no-cache")
                                 .header("User-Agent", "RoarStream/14.1 (Wikidata metadata lookup)")
                                 .build()
                             val response = app.baseClient.newCall(request).execute()
