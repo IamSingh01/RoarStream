@@ -65,6 +65,8 @@ class MusicPage : StackPane(), Disposable {
     private var historySortMode = "Recently played"
     private var shuffleEnabled = false
     private var repeatMode = 0 // 0 = off, 1 = all, 2 = one
+    private var volumePercent = 75
+    private var fullLikeButton: Button? = null
     private var sectionSelector: ((String) -> Unit)? = null
     private var disposed = false
 
@@ -186,6 +188,8 @@ class MusicPage : StackPane(), Disposable {
     private var durationMs = 0L
     private var positionMs = 0L
 
+    private val fullElapsed = Label("0:00").apply { styleClass += "music-time" }
+    private val fullRemaining = Label("0:00").apply { styleClass += "music-time" }
     private val fullSeek = Slider(0.0, 1000.0, 0.0).apply {
         styleClass += "music-seek"
         isDisable = true
@@ -465,14 +469,14 @@ class MusicPage : StackPane(), Disposable {
                     Label("").apply { styleClass += "music-full-artist"; textProperty().bind(nowArtist.textProperty()) },
                 ).apply { alignment = Pos.CENTER },
                 HBox(12.0,
-                    button("♡", null, "music-like-button music-full-like") { currentItem?.let { toggleLiked(it) } },
+                    button("♡", null, "music-like-button music-full-like") { currentItem?.let { toggleLiked(it) } }.also { fullLikeButton = it },
                     button("Shuffle", null, "music-mode-button") { toggleShuffle() },
                     button("Repeat: Off", null, "music-mode-button") { cycleRepeat() },
                 ).apply { alignment = Pos.CENTER },
                 HBox(12.0,
-                    Label("0:00").apply { styleClass += "music-time" },
+                    fullElapsed,
                     fullSeek,
-                    Label("0:00").apply { styleClass += "music-time" },
+                    fullRemaining,
                 ).apply {
                     alignment = Pos.CENTER
                     maxWidth = 620.0
@@ -567,11 +571,14 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER
             minHeight = 42.0
         }
-        val volumeSlider = Slider(0.0, 100.0, 75.0).apply {
+        val volumeSlider = Slider(0.0, 100.0, volumePercent.toDouble()).apply {
             styleClass += "music-volume"
             minWidth = 78.0; prefWidth = 92.0; maxWidth = 105.0
             tooltip("Volume")
-            valueProperty().addListener { _, _, value -> player?.setVolume(value.toInt()) }
+            valueProperty().addListener { _, _, value ->
+                volumePercent = value.toInt()
+                player?.setVolume(volumePercent)
+            }
         }
         val timeline = HBox(12.0, elapsed, seek, remaining).apply {
             alignment = Pos.CENTER
@@ -668,6 +675,7 @@ class MusicPage : StackPane(), Disposable {
 
     private fun toggleLiked(item: MusicExtractor.SearchItem) {
         val added = MusicLibrary.toggle(item)
+        if (currentItem?.url == item.url) fullLikeButton?.text = if (added) "♥" else "♡"
         renderLibrary()
         Toasts.show(if (added) "Saved to your library" else "Removed from your library")
     }
@@ -929,6 +937,7 @@ class MusicPage : StackPane(), Disposable {
         playerQuality.text = "Audio · preparing"
         nowTitle.text = item.title
         nowArtist.text = item.uploader
+        fullLikeButton?.text = if (MusicLibrary.contains(item.url)) "♥" else "♡"
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
         Images.load(fullArtwork, item.thumbnailUrl, 340.0, 340.0)
         seek.value = 0.0
@@ -950,6 +959,7 @@ class MusicPage : StackPane(), Disposable {
                     if (disposed || generation != playGeneration.get()) return@runLater
                     val next = VlcEngine(video, engineEvents)
                     player = next
+                    runCatching { next.setVolume(volumePercent) }
                     val options = listOf(
                         ":network-caching=500",
                         ":http-user-agent=${media.headers["User-Agent"].orEmpty()}",
@@ -1220,6 +1230,8 @@ class MusicPage : StackPane(), Disposable {
         fullSeek.isDisable = durationMs <= 0L || player?.isSeekable != true
         elapsed.text = duration(positionMs / 1000L)
         remaining.text = if (durationMs > 0L) "−" + duration((durationMs - positionMs).coerceAtLeast(0L) / 1000L) else "0:00"
+        fullElapsed.text = elapsed.text
+        fullRemaining.text = remaining.text
         seek.isDisable = durationMs <= 0L || player?.isSeekable != true
     }
 
