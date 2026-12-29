@@ -242,6 +242,50 @@ object MusicExtractor {
         return resolved
     }
 
+    private fun offlineDirectory(): File =
+        File(Platform.context.filesDir, "music-offline").apply { mkdirs() }
+
+    private fun offlineTarget(url: String): File {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(url.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(offlineDirectory(), "$digest.audio")
+    }
+
+    /** A validated permanent offline copy, if the user has downloaded this track. */
+    fun offlineFile(url: String): File? =
+        offlineTarget(url).takeIf { it.isFile && it.length() > 0L }
+
+    /**
+     * Save a track for offline playback. Uses the same bounded, de-duplicated
+     * audio prefetch pipeline as gapless queue playback, then atomically moves
+     * the completed file into the app's persistent music directory.
+     */
+    @Synchronized
+    fun downloadOffline(url: String): File {
+        offlineFile(url)?.let { return it }
+        val prefetched = prefetchAudio(url)
+        val target = offlineTarget(url)
+        val temporary = File(target.parentFile, target.name + ".part")
+        try {
+            prefetched.file.copyTo(temporary, overwrite = true)
+            if (temporary.length() <= 0L) throw IOException("Downloaded audio is empty")
+            if (!temporary.renameTo(target)) {
+                temporary.copyTo(target, overwrite = true)
+                temporary.delete()
+            }
+            return target
+        } catch (error: Throwable) {
+            temporary.delete()
+            throw error
+        }
+    }
+
+    fun deleteOffline(url: String): Boolean {
+        val target = offlineTarget(url)
+        return !target.exists() || target.delete()
+    }
+
     /** Return a completed local copy when the next track has already been downloaded. */
     fun getPrefetchedAudio(url: String): PrefetchedAudio? {
         val now = System.currentTimeMillis()
