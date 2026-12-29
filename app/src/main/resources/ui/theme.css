@@ -2400,7 +2400,6 @@
 .music-search-box .text-field,
 .music-search-box .text-field:focused,
 .music-search-box .text-field:hover {
-    -fx-background: transparent;
     -fx-control-inner-background: transparent;
     -fx-background-color: transparent;
     -fx-background-insets: 0;
