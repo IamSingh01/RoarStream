@@ -168,6 +168,7 @@ class CloudBackupTest {
     /** My list in the test's library store ("sync_test" stands for library: it's content, so it's synced). */
     private val lib get() = Platform.context.getSharedPreferences("sync_test", 0)
     private val device get() = Platform.context.getSharedPreferences("app_settings", 0)
+    private val linux get() = Platform.context.getSharedPreferences("linux_settings", 0)
     private fun list(vararg urls: String) = JSONArray(urls.map { JSONObject().put("apiName", "X").put("url", it) }).toString()
     private fun listStore(vararg urls: String) = JSONObject().put("sync_test", JSONObject().put("bookmarks", JSONObject().put("s", list(*urls))))
     private fun urlsOf(json: String?) = JSONArray(json ?: "[]").let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("url") }.sorted() }
@@ -185,6 +186,7 @@ class CloudBackupTest {
         )
         CloudBackup.clientId = "test-client"; CloudBackup.clientSecret = "test-secret"
         val layout = device.getString("layout", null)
+        val sourceOrder = linux.getString("home_source_order", null)
         try {
             CloudBackup.signOut()
             val signIn = CloudBackup.startSignIn()
