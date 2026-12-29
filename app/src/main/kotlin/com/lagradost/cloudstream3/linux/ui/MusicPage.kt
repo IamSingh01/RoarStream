@@ -1604,6 +1604,11 @@ class MusicPage : StackPane(), Disposable {
                     }
                 }
             } catch (error: Throwable) {
+                // Do not leave an untracked VLC engine playing if stream resolution fails.
+                previous?.let { old ->
+                    runCatching { old.stop() }
+                    runCatching { old.release() }
+                }
                 System.err.println("E/music-playback: failed '${item.title}': ${error.javaClass.name}: ${error.message}")
                 error.printStackTrace(System.err)
                 Platform.runLater {
