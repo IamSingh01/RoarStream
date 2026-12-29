@@ -82,7 +82,7 @@ object CloudBackup {
     private val _state = MutableStateFlow(readState())
     val state: StateFlow<State> = _state
     private fun readState(busy: String? = null, error: String? = null) = State(
-        prefs.getBoolean("credentials_in_keychain", false) || (!KeychainCredentials.available && prefs.getString("refresh", null) != null),
+        prefs.getBoolean("credentials_in_keychain", false) || prefs.getString("refresh", null) != null,
         prefs.getString("email", null), prefs.getLong("last_backup", 0), busy, error,
     )
 
