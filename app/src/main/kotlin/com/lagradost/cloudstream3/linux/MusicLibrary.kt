@@ -11,6 +11,7 @@ object MusicLibrary {
     private const val KEY_BLOCKED_ARTISTS = "blocked_artists"
     private const val KEY_QUEUE = "music_queue"
     private const val KEY_DOWNLOADED = "downloaded_tracks"
+    private const val KEY_EQUALIZER = "equalizer_preset"
 
     private fun prefs() = Platform.context.getSharedPreferences(PREFS, 0)
 
@@ -168,6 +169,12 @@ object MusicLibrary {
 
     @Synchronized
     fun contains(url: String): Boolean = liked().any { it.url == url }
+
+    fun equalizerPreset(): String = prefs().getString(KEY_EQUALIZER, "Off") ?: "Off"
+
+    fun saveEqualizerPreset(value: String) {
+        prefs().edit().putString(KEY_EQUALIZER, value.take(48)).apply()
+    }
 
     @Synchronized
     fun downloaded(): List<MusicExtractor.SearchItem> {
