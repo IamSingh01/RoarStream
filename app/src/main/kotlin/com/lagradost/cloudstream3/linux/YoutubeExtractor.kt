@@ -86,13 +86,15 @@ object YoutubeExtractor {
             return ResolvedMedia(stream.content, headers)
         }
 
+        // Prefer DASH so VLC can select the best video and audio representations instead of
+        // being limited to YouTube's lower-resolution muxed streams.
+        val dash = extractor.dashMpdUrl?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        if (!dash.isNullOrBlank()) return ResolvedMedia(dash, headers)
+
         val stream: VideoStream? = extractor.videoStreams
             .filter { it.isUrl && !it.isVideoOnly }
             .maxWithOrNull(compareBy<VideoStream> { it.height }.thenBy { it.bitrate })
         if (stream != null) return ResolvedMedia(stream.content, headers)
-
-        val dash = extractor.dashMpdUrl?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
-        if (!dash.isNullOrBlank()) return ResolvedMedia(dash, headers)
         throw IOException("No playable video stream was returned by YouTube")
     }
 
