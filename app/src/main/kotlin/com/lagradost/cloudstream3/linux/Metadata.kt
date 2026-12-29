@@ -136,7 +136,7 @@ object Metadata {
     private fun cacheKey(vararg parts: Any?) = MessageDigest.getInstance("SHA-1")
         .digest(parts.joinToString("|").toByteArray()).joinToString("") { "%02x".format(it) }
 
-    private suspend fun cached(key: String, compute: suspend () -> JSONObject?): JSONObject? {
+    private suspend fun cached(key: String, cacheNull: Boolean = true, compute: suspend () -> JSONObject?): JSONObject? {
         synchronized(memory) { memory[key] }?.let { return it.takeIf { j -> !j.optBoolean("_none") } }
         val file = File(cacheDir, "$key.json")
         if (file.isFile && System.currentTimeMillis() - file.lastModified() < 7 * 24 * 3600_000L) {
@@ -146,6 +146,7 @@ object Metadata {
             }
         }
         val value = withContext(Dispatchers.IO) { permits.withPermit { runCatching { compute() }.onFailure { System.err.println("W/metadata: $it") }.getOrNull() } }
+        if (value == null && !cacheNull) return null
         val stored = value ?: JSONObject().put("_none", true)
         synchronized(memory) { memory[key] = stored }
         runCatching { file.writeText(stored.toString()) }
@@ -498,7 +499,7 @@ object Metadata {
             val (clean, parsedYear) = cleanTitle(title)
             val wantedYear = year ?: parsedYear
             suspend fun wikidataJson(cacheKeyPart: String, url: String): JSONObject? =
-                cached(cacheKey("wikidata", cacheKeyPart)) {
+                cached(cacheKey("wikidata", cacheKeyPart), cacheNull = false) {
                     wikidataPermit.withPermit {
                         var result: JSONObject? = null
                         repeat(3) { attempt ->
