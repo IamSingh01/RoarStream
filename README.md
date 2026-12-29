@@ -32,10 +32,12 @@ If macOS blocks the app because it is not notarized, use **System Settings → P
 ## Features
 
 - Movies, series, anime and Live TV interface.
+- Built-in YouTube search and playback, powered by NewPipe Extractor.
+- YouTube Music song search and audio playback.
 - CloudStream extensions and Stremio add-ons.
-- Home-screen source selection and saved-provider restoration.
-- Media playback, subtitles and playback controls.
-- Library, profiles and app settings.
+- Built-in VLC playback with optional external IINA playback.
+- FFmpeg-assisted HLS/DASH download and remux processing.
+- Home-screen source selection, library, profiles and app settings.
 
 Feature availability can vary by source, extension, media format and build.
 
