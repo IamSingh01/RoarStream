@@ -18,6 +18,9 @@ import javafx.scene.control.ProgressIndicator
 import javafx.scene.control.ScrollPane
 import javafx.scene.control.Slider
 import javafx.scene.control.TextField
+import javafx.scene.control.Alert
+import javafx.scene.control.ButtonType
+import javafx.scene.control.TextInputDialog
 import javafx.scene.image.ImageView
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
@@ -63,6 +66,11 @@ class MusicPage : StackPane(), Disposable {
     private val exploreRecentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val libraryTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val playlistRows = VBox(10.0)
+    private val playlistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val playlistDetail = VBox(14.0).apply { isVisible = false; isManaged = false }
+    private val playlistTitleLabel = Label("Choose a playlist").apply { styleClass += "music-section-title" }
+    private var selectedPlaylistId: String? = null
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
     private val artistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val hiddenTrackRows = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -520,6 +528,30 @@ class MusicPage : StackPane(), Disposable {
             Label("Liked songs").apply { styleClass += "music-library-heading" },
             libraryTracks,
         )
+        val playlistsHeading = HBox(12.0,
+            Label("Your playlists").apply { styleClass += "music-section-title" },
+            Region(),
+            button("+ New playlist", null, "music-mode-button") { createPlaylistDialog() },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(children[1], Priority.ALWAYS)
+        }
+        val playlistDetailHeader = HBox(10.0,
+            button("← All playlists", null, "music-mode-button") {
+                selectedPlaylistId = null
+                renderPlaylists()
+            },
+            playlistTitleLabel,
+            Region(),
+            button("Play all", null, "music-mode-button") { playSelectedPlaylist() },
+            button("Rename", null, "music-mode-button") { renameSelectedPlaylistDialog() },
+            button("Delete", null, "music-clear-history") { deleteSelectedPlaylist() },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(children[2], Priority.ALWAYS)
+        }
+        playlistDetail.children.setAll(playlistDetailHeader, playlistTracks)
+        val playlistsView = VBox(18.0, playlistsHeading, playlistRows, playlistDetail)
         val queueHeading = HBox(12.0,
             Label("Up next").apply { styleClass += "music-section-title" },
             Label("Songs in your listening queue").apply { styleClass += "music-result-count" },
@@ -618,12 +650,13 @@ class MusicPage : StackPane(), Disposable {
         val discoverTab = button("Home", null, "music-tab-active") { }
         val searchTab = button("Explore", null, "music-tab") { }
         val libraryTab = button("Library", null, "music-tab") { }
+        val playlistsTab = button("Playlists", null, "music-tab") { }
         val historyTab = button("History", null, "music-tab") { }
         val nowPlayingTab = button("Now Playing", null, "music-tab") { }
         queueTabButton = button("Queue (0)", null, "music-tab") { }
         val filtersTab = button("Filters", null, "music-tab") { }
         val navBar = VBox(8.0,
-            discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton, filtersTab,
+            discoverTab, searchTab, libraryTab, playlistsTab, historyTab, nowPlayingTab, queueTabButton, filtersTab,
         ).apply {
             styleClass += "music-nav-rail"
             minWidth = 164.0
@@ -647,6 +680,7 @@ class MusicPage : StackPane(), Disposable {
                 "search" -> searchView
                 "explore" -> exploreView
                 "library" -> libraryView.also { renderLibrary() }
+                "playlists" -> playlistsView.also { renderPlaylists() }
                 "history" -> historyView
                 "queue" -> queueView.also { renderQueue() }
                 "artist" -> artistView
@@ -654,11 +688,11 @@ class MusicPage : StackPane(), Disposable {
                 "now-playing" -> nowPlayingView
                 else -> discoverView
             })
-            listOf(discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton, filtersTab).forEach {
+            listOf(discoverTab, searchTab, libraryTab, playlistsTab, historyTab, nowPlayingTab, queueTabButton, filtersTab).forEach {
                 it.styleClass.remove("music-tab-active")
                 if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
             }
-            val selected = when (section) { "search", "explore", "artist" -> searchTab; "library" -> libraryTab; "history" -> historyTab; "now-playing" -> nowPlayingTab; "queue" -> queueTabButton; "filters" -> filtersTab; else -> discoverTab }
+            val selected = when (section) { "search", "explore", "artist" -> searchTab; "library" -> libraryTab; "playlists" -> playlistsTab; "history" -> historyTab; "now-playing" -> nowPlayingTab; "queue" -> queueTabButton; "filters" -> filtersTab; else -> discoverTab }
             selected.styleClass.remove("music-tab")
             if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
         }
@@ -666,6 +700,7 @@ class MusicPage : StackPane(), Disposable {
         discoverTab.setOnAction { selectSection("discover") }
         searchTab.setOnAction { selectSection("explore") }
         libraryTab.setOnAction { selectSection("library") }
+        playlistsTab.setOnAction { selectSection("playlists") }
         historyTab.setOnAction { selectSection("history") }
         nowPlayingTab.setOnAction { selectSection("now-playing") }
         queueTabButton.setOnAction { selectSection("queue") }
@@ -693,6 +728,7 @@ class MusicPage : StackPane(), Disposable {
         renderHistory()
         renderRecent()
         renderLibrary()
+        renderPlaylists()
         renderQueue()
         loadRecommendations()
 
@@ -820,6 +856,110 @@ class MusicPage : StackPane(), Disposable {
             if (sorted.isEmpty()) listOf(musicEmpty("No listening history yet", "Songs you play will appear here."))
             else sorted.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem(), sorted.map { it.asSearchItem() }) },
         )
+    }
+
+    private fun renderPlaylists() {
+        val all = MusicLibrary.playlists()
+        val selected = selectedPlaylistId?.let { id -> all.firstOrNull { it.id == id } }
+        if (selectedPlaylistId != null && selected == null) selectedPlaylistId = null
+        val active = selectedPlaylistId?.let { id -> all.firstOrNull { it.id == id } }
+        playlistRows.isVisible = active == null
+        playlistRows.isManaged = active == null
+        playlistDetail.isVisible = active != null
+        playlistDetail.isManaged = active != null
+        if (active != null) {
+            playlistTitleLabel.text = active.name
+            playlistTracks.children.setAll(
+                if (active.tracks.isEmpty()) listOf(musicEmpty("This playlist is empty", "Add songs from search, Explore or recommendations using a track's three-dot menu."))
+                else active.tracks.mapIndexed { index, item -> resultRow(index + 1, item, active.tracks, active.id) },
+            )
+        } else {
+            playlistRows.children.setAll(
+                if (all.isEmpty()) listOf(musicEmpty("Create your first playlist", "Build collections for every mood, moment or genre."))
+                else all.map { playlist ->
+                    val cover = ImageView().apply {
+                        fitWidth = 54.0; fitHeight = 54.0; isPreserveRatio = false; isSmooth = true
+                        playlist.tracks.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { Images.load(this, it, 54.0, 54.0) }
+                    }
+                    val details = VBox(5.0,
+                        Label(playlist.name).apply { styleClass += "music-track-title" },
+                        Label("${playlist.tracks.size} songs").apply { styleClass += "music-track-artist" },
+                    ).apply { HBox.setHgrow(this, Priority.ALWAYS) }
+                    HBox(12.0, cover, details,
+                        button("Open", null, "music-mode-button") { selectedPlaylistId = playlist.id; renderPlaylists() },
+                        button("Play", null, "music-mode-button") { playPlaylist(playlist.id) },
+                    ).apply {
+                        styleClass += "music-playlist-row"
+                        alignment = Pos.CENTER_LEFT
+                        padding = Insets(10.0, 14.0, 10.0, 14.0)
+                        setOnMouseClicked { event ->
+                            if (event.target !is Button) { selectedPlaylistId = playlist.id; renderPlaylists() }
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    private fun createPlaylistDialog() {
+        val name = TextInputDialog().apply {
+            title = "New playlist"
+            headerText = "Create a music playlist"
+            contentText = "Playlist name:"
+        }.showAndWait().orElse("").trim()
+        if (name.isBlank()) return
+        val playlist = MusicLibrary.createPlaylist(name)
+        if (playlist == null) {
+            Toasts.show("A playlist with that name already exists")
+            return
+        }
+        selectedPlaylistId = playlist.id
+        renderPlaylists()
+        Toasts.show("Playlist created · ${playlist.name}")
+    }
+
+    private fun renameSelectedPlaylistDialog() {
+        val playlist = selectedPlaylistId?.let { id -> MusicLibrary.playlists().firstOrNull { it.id == id } } ?: return
+        val name = TextInputDialog(playlist.name).apply {
+            title = "Rename playlist"
+            headerText = "Choose a new playlist name"
+            contentText = "Playlist name:"
+        }.showAndWait().orElse("").trim()
+        if (name.isBlank()) return
+        if (!MusicLibrary.renamePlaylist(playlist.id, name)) {
+            Toasts.show("That playlist name is already in use")
+            return
+        }
+        renderPlaylists()
+        Toasts.show("Playlist renamed")
+    }
+
+    private fun deleteSelectedPlaylist() {
+        val playlist = selectedPlaylistId?.let { id -> MusicLibrary.playlists().firstOrNull { it.id == id } } ?: return
+        val confirmed = Alert(Alert.AlertType.CONFIRMATION).apply {
+            title = "Delete playlist"
+            headerText = "Delete ${playlist.name}?"
+            contentText = "This removes the playlist and its saved list of songs. It won't delete your liked songs or listening history."
+        }.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK
+        if (!confirmed) return
+        MusicLibrary.deletePlaylist(playlist.id)
+        selectedPlaylistId = null
+        renderPlaylists()
+        Toasts.show("Playlist deleted")
+    }
+
+    private fun playPlaylist(id: String) {
+        val playlist = MusicLibrary.playlists().firstOrNull { it.id == id } ?: return
+        val tracks = playlist.tracks.filter { MusicLibrary.isVisible(it) }
+        if (tracks.isEmpty()) {
+            Toasts.show("This playlist has no playable songs")
+            return
+        }
+        play(tracks.first(), tracks)
+    }
+
+    private fun playSelectedPlaylist() {
+        selectedPlaylistId?.let(::playPlaylist)
     }
 
     private fun renderLibrary() {
@@ -1040,7 +1180,7 @@ class MusicPage : StackPane(), Disposable {
         padding = Insets(44.0, 24.0, 44.0, 24.0)
     }
 
-    private fun resultRow(number: Int, item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null): HBox {
+    private fun resultRow(number: Int, item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null, playlistId: String? = null): HBox {
         val index = Label(number.toString()).apply { styleClass += "music-track-number" }
         val cover = ImageView().apply {
             fitWidth = 48.0
@@ -1086,7 +1226,17 @@ class MusicPage : StackPane(), Disposable {
         val more = cardMenuButton { anchor -> showMusicTrackMenu(anchor, item) }.apply {
             setMinSize(32.0, 32.0); setPrefSize(32.0, 32.0); setMaxSize(32.0, 32.0)
         }
+        val removeFromPlaylist = playlistId?.let { id ->
+            button(null, Icons.CLOSE, "music-queue-remove") {
+                MusicLibrary.removeFromPlaylist(id, item.url)
+                renderPlaylists()
+            }.apply {
+                tooltip("Remove from playlist")
+                setMinSize(32.0, 32.0); setPrefSize(32.0, 32.0); setMaxSize(32.0, 32.0)
+            }
+        }
         return HBox(12.0, index, cover, text, length, like, addQueue, play, more).apply {
+            removeFromPlaylist?.let { children.add(it) }
             styleClass += "music-track-row"
             alignment = Pos.CENTER_LEFT
             padding = Insets(8.0, 14.0, 8.0, 14.0)
@@ -1122,6 +1272,18 @@ class MusicPage : StackPane(), Disposable {
         val artist = item.uploader.trim()
         val rows = mutableListOf<Node>()
         rows += Popover.row(icon(Icons.DELETE, 18.0), "Hide song") { hideTrack(item) }
+        val playlists = MusicLibrary.playlists()
+        if (playlists.isEmpty()) {
+            rows += Popover.row(icon(Icons.ADD, 18.0), "Create playlist") { createPlaylistDialog() }
+        } else {
+            playlists.forEach { playlist ->
+                rows += Popover.row(icon(Icons.ADD, 18.0), "Add to ${playlist.name}") {
+                    val added = MusicLibrary.addToPlaylist(playlist.id, item)
+                    Toasts.show(if (added) "Added to ${playlist.name}" else "Already in ${playlist.name}")
+                    if (selectedPlaylistId == playlist.id) renderPlaylists()
+                }
+            }
+        }
         if (artist.isNotBlank()) {
             rows += Popover.row(icon(Icons.PEOPLE, 18.0), "View artist") { openArtist(artist) }
             val blocked = MusicLibrary.isArtistBlocked(artist)
@@ -1209,6 +1371,7 @@ class MusicPage : StackPane(), Disposable {
         renderHistory()
         renderRecent()
         renderLibrary()
+        renderPlaylists()
         renderQueue()
         renderFilters()
         loadRecommendations()
