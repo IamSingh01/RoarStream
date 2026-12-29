@@ -150,9 +150,9 @@ class MusicPage : StackPane(), Disposable {
 
         val searchButton = button(null, Icons.SEARCH, "music-search-button") { search() }.apply {
             tooltip("Search music")
-            setMinSize(44.0, 44.0)
-            setPrefSize(44.0, 44.0)
-            setMaxSize(44.0, 44.0)
+            setMinSize(104.0, 46.0)
+            setPrefSize(104.0, 46.0)
+            setMaxSize(104.0, 46.0)
             alignment = Pos.CENTER
             padding = Insets(0.0)
         }
@@ -181,16 +181,19 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
-        val hero = VBox(8.0,
+        val heroCopy = VBox(8.0,
             Label("YOUR MUSIC, ALL IN ONE PLACE").apply { styleClass += "music-eyebrow" },
             Label("Find the sound you love.").apply { styleClass += "music-hero-title" },
             Label("Search a song, artist or mood and press play.").apply { styleClass += "music-hero-subtitle" },
-            Label("♫").apply { styleClass += "music-hero-mark" },
-        ).apply {
+        ).apply { alignment = Pos.CENTER_LEFT }
+        val heroMark = Label("♫").apply { styleClass += "music-hero-mark" }
+        val hero = StackPane().apply {
             styleClass += "music-hero"
             alignment = Pos.CENTER_LEFT
             padding = Insets(34.0, 36.0, 36.0, 36.0)
             maxWidth = Double.MAX_VALUE
+            children.addAll(heroCopy, heroMark)
+            StackPane.setAlignment(heroMark, Pos.CENTER_RIGHT)
         }
 
         val resultsHeading = HBox(12.0,
