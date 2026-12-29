@@ -448,6 +448,7 @@ object Metadata {
         val releaseDate: String?,
         val poster: String?,
         val collection: String,
+        val sourceId: String? = null,
     )
 
     /**
@@ -481,6 +482,106 @@ object Metadata {
             collection.optString("name").ifBlank { "Movie collection" },
         )
     }
+
+    /**
+     * Key-free sequel lookup using Wikidata. Cinemeta already supplies IMDb IDs without a key,
+     * but IMDb does not expose sequel relationships through its public datasets. Wikidata's
+     * public entity API provides "followed by" and "part of series" relationships.
+     *
+     * This is a best-effort fallback: coverage depends on community-maintained Wikidata links.
+     */
+    suspend fun nextMovieWithoutKey(title: String, year: Int?, imdbId: String? = null): FranchiseMovie? =
+        withContext(Dispatchers.IO) {
+            val (clean, parsedYear) = cleanTitle(title)
+            val wantedYear = year ?: parsedYear
+            fun entity(qid: String): JSONObject? = runCatching {
+                val url = "https://www.wikidata.org/wiki/Special:EntityData/$qid.json"
+                JSONObject(app.get(url, timeout = 12).text)
+                    .optJSONObject("entities")?.optJSONObject(qid)
+            }.getOrNull()
+            fun claimId(claims: JSONObject, property: String): String? =
+                claims.optJSONArray(property)?.optJSONObject(0)?.optJSONObject("mainsnak")
+                    ?.optJSONObject("datavalue")?.optJSONObject("value")?.optString("id")
+                    ?.takeIf { it.matches(Regex("Q\\d+")) }
+            fun dateOf(claims: JSONObject): String? =
+                claims.optJSONArray("P577")?.let { a ->
+                    (0 until a.length()).firstNotNullOfOrNull { i ->
+                        a.optJSONObject(i)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+                            ?.optJSONObject("value")?.optString("time")?.removePrefix("+")?.take(10)
+                            ?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
+                    }
+                }
+            fun labelOf(item: JSONObject): String =
+                item.optJSONObject("labels")?.optJSONObject("en")?.optString("value").orEmpty()
+
+            val encoded = URLEncoder.encode(clean, "UTF-8")
+            val search = runCatching {
+                JSONObject(app.get(
+                    "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=$encoded&language=en&format=json&type=item&limit=10",
+                    timeout = 12
+                ).text).optJSONArray("search")
+            }.getOrNull() ?: return@withContext null
+
+            val candidates = (0 until search.length()).mapNotNull { i ->
+                val row = search.optJSONObject(i) ?: return@mapNotNull null
+                val qid = row.optString("id").takeIf { it.matches(Regex("Q\\d+")) } ?: return@mapNotNull null
+                val item = entity(qid) ?: return@mapNotNull null
+                val label = labelOf(item)
+                val claims = item.optJSONObject("claims") ?: JSONObject()
+                val imdb = claims.optJSONArray("P345")?.let { a ->
+                    (0 until a.length()).mapNotNull { n ->
+                        a.optJSONObject(n)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+                            ?.optString("value")
+                    }.firstOrNull()
+                }
+                var score = 0
+                if (normalize(label) == normalize(clean)) score += 5
+                else if (normalize(label).contains(normalize(clean)) || normalize(clean).contains(normalize(label))) score += 1
+                if (wantedYear != null) {
+                    val candidateYear = dateOf(claims)?.take(4)?.toIntOrNull()
+                    if (candidateYear != null && kotlin.math.abs(candidateYear - wantedYear) <= 1) score += 4
+                }
+                if (!imdbId.isNullOrBlank() && imdb == imdbId) score += 8
+                Triple(qid, item, score)
+            }
+            val current = candidates.maxByOrNull { it.third }?.takeIf { it.third >= 5 }?.second
+                ?: return@withContext null
+            val currentClaims = current.optJSONObject("claims") ?: JSONObject()
+
+            // The direct "followed by" property is the most reliable relationship when present.
+            val directNext = claimId(currentClaims, "P156")
+            if (directNext != null) {
+                val nextEntity = entity(directNext)
+                if (nextEntity != null) {
+                    val nextClaims = nextEntity.optJSONObject("claims") ?: JSONObject()
+                    val nextTitle = labelOf(nextEntity)
+                    if (nextTitle.isNotBlank()) return@withContext FranchiseMovie(
+                        0, nextTitle, dateOf(nextClaims), null, "Movie series", directNext
+                    )
+                }
+            }
+
+            // Otherwise use the shared series' "has part" list and release dates.
+            val seriesId = claimId(currentClaims, "P179") ?: return@withContext null
+            val series = entity(seriesId) ?: return@withContext null
+            val members = series.optJSONObject("claims")?.optJSONArray("P527") ?: return@withContext null
+            val ids = (0 until members.length()).mapNotNull { i ->
+                members.optJSONObject(i)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+                    ?.optJSONObject("value")?.optString("id")?.takeIf { it.matches(Regex("Q\\d+")) }
+            }.distinct().take(20)
+            val ordered = ids.mapNotNull { id ->
+                val item = entity(id) ?: return@mapNotNull null
+                val claims = item.optJSONObject("claims") ?: JSONObject()
+                val date = dateOf(claims) ?: return@mapNotNull null
+                Triple(id, labelOf(item), date)
+            }.filter { it.second.isNotBlank() }.sortedBy { it.third }
+            val currentId = candidates.firstOrNull { it.second === current }?.first
+                ?: candidates.firstOrNull { it.second.optString("id") == current.optString("id") }?.first
+            val index = ordered.indexOfFirst { it.first == currentId }
+            val next = if (index >= 0) ordered.getOrNull(index + 1)
+                else ordered.firstOrNull { wantedYear != null && it.third.take(4).toIntOrNull()?.let { y -> y > wantedYear } == true }
+            next?.let { FranchiseMovie(0, it.second, it.third, null, labelOf(series).ifBlank { "Movie series" }, it.first) }
+        }
 
     /** AniList's entry for an anime title (score, banner, description, MyAnimeList id). */
     internal suspend fun anilistMedia(title: String): JSONObject? = cached(cacheKey("anilist2", title)) {
