@@ -94,6 +94,8 @@ object MusicExtractor {
     private val prefetchedAudioCache = ConcurrentHashMap<String, Cached<PrefetchedAudio>>()
     private val prefetchJobs = ConcurrentHashMap<String, CompletableFuture<PrefetchedAudio>>()
     private const val MAX_PREFETCH_BYTES = 32L * 1024L * 1024L
+    private const val MAX_PREFETCH_CACHE_BYTES = 96L * 1024L * 1024L
+    private const val MAX_PREFETCH_CACHE_FILES = 6
 
     private const val USER_AGENT =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -402,9 +404,16 @@ object MusicExtractor {
             val completed = PrefetchedAudio(target!!, media)
             completed.file.deleteOnExit()
             prefetchedAudioCache[url] = Cached(completed, System.currentTimeMillis() + 30 * 60_000L)
-            if (prefetchedAudioCache.size > 12) {
-                prefetchedAudioCache.entries.minByOrNull { it.value.expiresAt }?.let { oldest ->
-                    if (prefetchedAudioCache.remove(oldest.key, oldest.value)) oldest.value.value.file.delete()
+            synchronized(prefetchedAudioCache) {
+                var entries = prefetchedAudioCache.entries.toList()
+                var cachedBytes = entries.sumOf { it.value.value.file.length().coerceAtLeast(0L) }
+                while (entries.size > MAX_PREFETCH_CACHE_FILES || cachedBytes > MAX_PREFETCH_CACHE_BYTES) {
+                    val oldest = entries.minByOrNull { it.value.expiresAt } ?: break
+                    if (prefetchedAudioCache.remove(oldest.key, oldest.value)) {
+                        cachedBytes -= oldest.value.value.file.length().coerceAtLeast(0L)
+                        oldest.value.value.file.delete()
+                    }
+                    entries = prefetchedAudioCache.entries.toList()
                 }
             }
             return completed
