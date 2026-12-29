@@ -35,6 +35,7 @@ import javafx.animation.KeyValue
 import javafx.animation.Timeline
 import javafx.util.Duration
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -82,6 +83,7 @@ class MusicPage : StackPane(), Disposable {
     private var artistBlockButton: Button? = null
     private var activeArtist = ""
     private val artistGeneration = AtomicInteger()
+    private val offlineDownloads = ConcurrentHashMap.newKeySet<String>()
     private lateinit var queueTabButton: Button
     private var dockQueueButton: Button? = null
     private val tabContent = StackPane()
@@ -1350,17 +1352,22 @@ class MusicPage : StackPane(), Disposable {
             }
         } else {
             rows += Popover.row(icon(Icons.ADD, 18.0), "Download for offline") {
-                Toasts.show("Downloading · ${item.title}")
-                prefetchWorker.submit {
-                    val result = runCatching { MusicExtractor.downloadOffline(item.url) }
-                    Platform.runLater {
-                        if (disposed) return@runLater
-                        result.onSuccess {
-                            MusicLibrary.markDownloaded(item)
-                            renderLibrary()
-                            Toasts.show("Available offline · ${item.title}")
-                        }.onFailure { error ->
-                            Toasts.show("Download failed · ${error.message ?: "Please try again"}")
+                if (!offlineDownloads.add(item.url)) {
+                    Toasts.show("Download already in progress")
+                } else {
+                    Toasts.show("Downloading · ${item.title}")
+                    prefetchWorker.submit {
+                        val result = runCatching { MusicExtractor.downloadOffline(item.url) }
+                        Platform.runLater {
+                            offlineDownloads.remove(item.url)
+                            if (disposed) return@runLater
+                            result.onSuccess {
+                                MusicLibrary.markDownloaded(item)
+                                renderLibrary()
+                                Toasts.show("Available offline · ${item.title}")
+                            }.onFailure { error ->
+                                Toasts.show("Download failed · ${error.message ?: "Please try again"}")
+                            }
                         }
                     }
                 }
@@ -1542,10 +1549,8 @@ class MusicPage : StackPane(), Disposable {
         playbackWorker.submit {
             try {
                 if (disposed || generation != playGeneration.get()) return@submit
-                previous?.let { old ->
-                    runCatching { old.stop() }
-                    runCatching { old.release() }
-                }
+                // Keep the previous song audible while NewPipe resolves the next stream.
+                // Only release it once the next media is ready to hand to VLC.
                 System.err.println("I/music-playback: resolving audio for '${item.title}'")
                 val offline = MusicExtractor.offlineFile(item.url)
                 val prefetched = if (offline == null) MusicExtractor.getPrefetchedAudio(item.url) else null
@@ -1557,6 +1562,10 @@ class MusicPage : StackPane(), Disposable {
                     else -> System.err.println("I/music-playback: audio URL resolved for '${item.title}' (${media?.averageBitrateKbps ?: 0} kbps)")
                 }
                 if (disposed || generation != playGeneration.get()) return@submit
+                previous?.let { old ->
+                    runCatching { old.stop() }
+                    runCatching { old.release() }
+                }
                 val directUrl = offline?.toURI()?.toString() ?: prefetched?.file?.toURI()?.toString() ?: media!!.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
