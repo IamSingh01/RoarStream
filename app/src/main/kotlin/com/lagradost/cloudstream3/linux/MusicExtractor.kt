@@ -22,12 +22,21 @@ object MusicExtractor {
         val url: String,
         val uploader: String,
         val durationSeconds: Long,
+        val thumbnailUrl: String = "",
     )
 
     data class ResolvedMedia(
         val url: String,
         val headers: Map<String, String>,
     )
+
+    private val httpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        app.baseClient.newBuilder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(25, TimeUnit.SECONDS)
+            .build()
+    }
 
     private const val USER_AGENT =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -45,7 +54,7 @@ object MusicExtractor {
         ensureInitialized()
         val service = ServiceList.YouTube
         val handler = service.getSearchQHFactory().fromQuery(
-            query,
+            query.trim(),
             listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
             null,
         )
@@ -61,6 +70,7 @@ object MusicExtractor {
                     url = url,
                     uploader = item.uploaderName.orEmpty(),
                     durationSeconds = item.duration,
+                    thumbnailUrl = item.thumbnails.firstOrNull()?.url.orEmpty(),
                 )
             }
     }
@@ -89,12 +99,7 @@ object MusicExtractor {
             request.headers()?.forEach { (name, values) ->
                 values.forEach { value -> builder.addHeader(name, value) }
             }
-            val client = app.baseClient.newBuilder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .callTimeout(35, TimeUnit.SECONDS)
-                .build()
-            client.newCall(builder.build()).execute().use { response ->
+            httpClient.newCall(builder.build()).execute().use { response ->
                 if (response.code == 429) throw IOException("Music service rate-limited the request (HTTP 429)")
                 return Response(
                     response.code,
