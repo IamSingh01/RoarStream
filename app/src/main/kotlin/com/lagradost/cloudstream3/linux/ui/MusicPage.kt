@@ -860,7 +860,6 @@ class MusicPage : StackPane(), Disposable {
 
     private fun renderPlaylists() {
         val all = MusicLibrary.playlists()
-        val selected = selectedPlaylistId?.let { id -> all.firstOrNull { it.id == id } }
         if (selectedPlaylistId != null && selected == null) selectedPlaylistId = null
         val active = selectedPlaylistId?.let { id -> all.firstOrNull { it.id == id } }
         playlistRows.isVisible = active == null
@@ -892,9 +891,6 @@ class MusicPage : StackPane(), Disposable {
                         styleClass += "music-playlist-row"
                         alignment = Pos.CENTER_LEFT
                         padding = Insets(10.0, 14.0, 10.0, 14.0)
-                        setOnMouseClicked { event ->
-                            if (event.target !is Button) { selectedPlaylistId = playlist.id; renderPlaylists() }
-                        }
                     }
                 },
             )
