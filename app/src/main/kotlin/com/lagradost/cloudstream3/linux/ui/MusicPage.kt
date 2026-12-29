@@ -839,7 +839,7 @@ class MusicPage : StackPane(), Disposable {
             } catch (error: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == queueGeneration.get()) {
-                        hideLoading("Couldn't load the next track: ${error.message ?: "connection issue"}")
+                        hidePlayerLoading("Couldn't load the next track: ${error.message ?: "connection issue"}")
                         nextButton.isDisable = true
                     }
                 }
