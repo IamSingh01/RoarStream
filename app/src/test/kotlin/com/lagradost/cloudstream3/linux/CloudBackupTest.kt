@@ -200,6 +200,11 @@ class CloudBackupTest {
             val signIn = CloudBackup.startSignIn()
             assertEquals("GQV-XHF-RNL", signIn.userCode)
             assertTrue(CloudBackup.finishSignIn(signIn))
+            if (KeychainCredentials.available) {
+                assertFalse(account.contains("access"), "macOS access token must not be stored in SharedPreferences")
+                assertFalse(account.contains("refresh"), "macOS refresh token must not be stored in SharedPreferences")
+                assertTrue(account.getBoolean("credentials_in_keychain", false))
+            }
             assertEquals(2, google.polls)
             assertTrue(CloudBackup.state.value.signedIn)
             assertEquals("goat@example.com", CloudBackup.state.value.email)
