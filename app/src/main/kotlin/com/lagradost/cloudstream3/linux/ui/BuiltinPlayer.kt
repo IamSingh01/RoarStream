@@ -632,8 +632,7 @@ class BuiltinPlayer(
     private fun streamUrl(link: ExtractorLink): String {
         val url = ((link as? ExtractorLinkPlayList)?.playlist?.firstOrNull()?.url ?: link.url).removeSuffix(com.lagradost.cloudstream3.linux.LiveApi.EXPIRED_MARK)
         if (url.startsWith("file:")) return url
-        // DASH is an XML manifest with segment templates. The proxy rewrites HLS playlists, not MPD templates;
-        // DASH manifests are passed through unchanged because the proxy does not rewrite MPD templates.
+        // IINA handles DASH manifests itself; keep MPD URLs direct rather than rewriting them for VLC.
         if (link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.DASH ||
             url.substringBefore('?').endsWith(".mpd", ignoreCase = true)) return url
         val headers = link.getAllHeaders().toMutableMap()
