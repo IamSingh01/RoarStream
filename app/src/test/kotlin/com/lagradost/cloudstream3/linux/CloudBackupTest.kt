@@ -15,8 +15,8 @@ import kotlin.test.assertTrue
 
 /**
  * Google Drive backup against a stand-in for Google: code sign-in (with "pending" first), one shared backup that
- * every device keeps in sync (changes from both sides kept, old per-device backups merged in and trashed, each
- * device's settings left alone), a skipped upload when nothing changed, an expired token refreshed, restore, sign-out.
+ * every device keeps in sync (including app/profile settings and extension order), old per-device backups merged in
+ * and trashed, a skipped upload when nothing changed, an expired token refreshed, restore, sign-out.
  */
 class CloudBackupTest {
     private class FakeGoogle {
@@ -195,7 +195,7 @@ class CloudBackupTest {
             val oldTv = google.put("stream-goat-backup-tv-old.json", "Google TV Streamer", "tv-old", listStore("deleted-long-ago"))
             google.put("stream-goat-backup-tv.json", "Google TV Streamer", "tv", listStore("tv-film"))
             google.put("stream-goat-backup-tab.json", "Lenovo", "tab", listStore("tablet-film"))
-            // This computer: its own film, and its own layout setting.
+            // This computer: its own film, app layout and source dropdown order.
             lib.edit().putString("bookmarks", list("pc-film")).commit()
             device.edit().putString("layout", "tv").commit()
 
@@ -206,7 +206,7 @@ class CloudBackupTest {
             assertEquals(CloudBackup.SHARED, shared.value.getString("name"))
             assertEquals(listOf("pc-film", "tablet-film", "tv-film"), urlsIn(google.stores(shared.key)))
             assertEquals(listOf("pc-film", "tablet-film", "tv-film"), urlsHere())
-            assertFalse(google.stores(shared.key).has("app_settings"))
+            assertEquals("tv", google.stores(shared.key).getJSONObject("app_settings").getJSONObject("layout").getString("s"))
             assertFalse(google.stores(shared.key).has("cloud_backup"))
             assertEquals(3, google.trashed.size)
             assertTrue(oldTv in google.trashed)
@@ -224,7 +224,7 @@ class CloudBackupTest {
             assertEquals(listOf("pc-film", "pc-new", "tv-film", "tv-new"), urlsHere())
             assertEquals(listOf("pc-film", "pc-new", "tv-film", "tv-new"), urlsIn(google.stores(shared.key)))
             assertEquals(1, google.files.size, "the same file, replaced")
-            // This computer's layout was never touched by the sync.
+            // The complete settings store and extension/source dropdown order are part of the shared backup.
             assertEquals("tv", device.getString("layout", null))
 
             // Another device's change alone comes here too (an expired token is refreshed on the way).
