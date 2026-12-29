@@ -126,6 +126,20 @@ object MusicLibrary {
         return true
     }
 
+    @Synchronized
+    fun movePlaylistTrack(id: String, from: Int, to: Int): Boolean {
+        val values = playlists()
+        val playlist = values.firstOrNull { it.id == id } ?: return false
+        if (from !in playlist.tracks.indices || to !in playlist.tracks.indices || from == to) return false
+        val tracks = playlist.tracks.toMutableList()
+        val moved = tracks.removeAt(from)
+        tracks.add(to, moved)
+        savePlaylists(values.map {
+            if (it.id == id) it.copy(tracks = tracks, updatedAt = System.currentTimeMillis()) else it
+        })
+        return true
+    }
+
 
     @Synchronized
     fun liked(): List<MusicExtractor.SearchItem> {
