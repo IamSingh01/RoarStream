@@ -54,6 +54,12 @@ class MusicPage : StackPane(), Disposable {
     private val recommendationWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-recommendations").apply { isDaemon = true }
     }
+    private val queueRecommendationWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-queue-recommendations").apply { isDaemon = true }
+    }
+    private val offlineDownloadWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-offline-download").apply { isDaemon = true }
+    }
     private val searchGeneration = AtomicInteger()
     private val playGeneration = AtomicInteger()
     private val recommendationGeneration = AtomicInteger()
@@ -1406,7 +1412,7 @@ class MusicPage : StackPane(), Disposable {
                     Toasts.show("Download already in progress")
                 } else {
                     Toasts.show("Downloading · ${item.title}")
-                    prefetchWorker.submit {
+                    offlineDownloadWorker.submit {
                         val result = runCatching { MusicExtractor.downloadOffline(item.url) }
                         Platform.runLater {
                             offlineDownloads.remove(item.url)
@@ -1558,7 +1564,18 @@ class MusicPage : StackPane(), Disposable {
             status.text = "The built-in VLC player is unavailable."
             return
         }
-        val snapshot = transitionSnapshot ?: PlaybackSnapshot(
+        val pendingTransition = transitionSnapshot
+        if (pendingTransition != null) {
+            // A rapid second selection supersedes the in-flight engine, but keep the
+            // original player snapshot alive so a failed switch can roll back safely.
+            player?.takeIf { it !== pendingTransition.player }?.let { superseded ->
+                playbackWorker.submit {
+                    runCatching { superseded.stop() }
+                    runCatching { superseded.release() }
+                }
+            }
+        }
+        val snapshot = pendingTransition ?: PlaybackSnapshot(
             player = player,
             item = currentItem,
             queue = queue.toList(),
@@ -2030,7 +2047,7 @@ class MusicPage : StackPane(), Disposable {
         val generation = queueGeneration.incrementAndGet()
         val excludedUrls = (queue.map { it.url } + MusicHistory.all().map { it.url }).toHashSet()
         showPlayerLoading("Finding songs like this…")
-        recommendationWorker.submit {
+        queueRecommendationWorker.submit {
             try {
                 val nextTracks = findRelevantQueueTracks(item, excludedUrls, 8)
                 Platform.runLater {
@@ -2120,7 +2137,7 @@ class MusicPage : StackPane(), Disposable {
         val generation = queueGeneration.get()
         val playing = currentItem ?: run { queueRecommendationLoading.set(false); return }
         val alreadyQueued = queue.mapTo(HashSet()) { it.url }
-        recommendationWorker.submit {
+        queueRecommendationWorker.submit {
             val found = mutableListOf<MusicExtractor.SearchItem>()
             try {
                 val excludedUrls = (alreadyQueued + MusicHistory.all().map { it.url }).toHashSet()
@@ -2411,6 +2428,8 @@ class MusicPage : StackPane(), Disposable {
         recommendationGeneration.incrementAndGet()
         queueGeneration.incrementAndGet()
         recommendationWorker.shutdownNow()
+        queueRecommendationWorker.shutdownNow()
+        offlineDownloadWorker.shutdownNow()
         prefetchWorker.shutdownNow()
         listOfNotNull(previous, transitionPrevious).distinct().forEach { engine ->
             Thread({
