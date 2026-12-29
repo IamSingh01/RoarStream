@@ -1308,6 +1308,7 @@ class MusicPage : StackPane(), Disposable {
         val artist = item.uploader.trim()
         val rows = mutableListOf<Node>()
         rows += Popover.row(icon(Icons.DELETE, 18.0), "Hide song") { hideTrack(item) }
+        rows += Popover.row(icon(Icons.PLAY, 18.0), "Play next") { playNext(item) }
         val playlists = MusicLibrary.playlists()
         if (playlists.isEmpty()) {
             rows += Popover.row(icon(Icons.ADD, 18.0), "Create playlist") { createPlaylistDialog(item) }
@@ -1327,7 +1328,7 @@ class MusicPage : StackPane(), Disposable {
                 Toasts.show("Removed offline copy")
             }
         } else {
-            rows += Popover.row(icon(Icons.DOWNLOAD, 18.0), "Download for offline") {
+            rows += Popover.row(icon(Icons.ADD, 18.0), "Download for offline") {
                 Toasts.show("Downloading · ${item.title}")
                 prefetchWorker.submit {
                     val result = runCatching { MusicExtractor.downloadOffline(item.url) }
@@ -1931,6 +1932,25 @@ class MusicPage : StackPane(), Disposable {
                 }
             }
         }
+    }
+
+    private fun playNext(item: MusicExtractor.SearchItem) {
+        if (currentItem == null || queueIndex !in queue.indices) {
+            play(item)
+            return
+        }
+        if (item.url == currentItem?.url) return
+        queueGeneration.incrementAndGet()
+        val existing = queue.indexOfFirst { it.url == item.url }
+        if (existing >= 0) {
+            queue.removeAt(existing)
+            if (existing < queueIndex) queueIndex--
+        }
+        queue.add((queueIndex + 1).coerceAtMost(queue.size), item)
+        shuffleHistory.clear()
+        renderQueue()
+        prefetchUpcomingTracks()
+        Toasts.show("Playing next · ${item.title}")
     }
 
     private fun addToQueue(item: MusicExtractor.SearchItem) {
