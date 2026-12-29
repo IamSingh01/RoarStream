@@ -21,6 +21,7 @@ import javafx.scene.control.TextField
 import javafx.scene.control.Alert
 import javafx.scene.control.ButtonType
 import javafx.scene.control.TextInputDialog
+import javafx.scene.control.ChoiceDialog
 import javafx.scene.image.ImageView
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
@@ -56,7 +57,7 @@ class MusicPage : StackPane(), Disposable {
     private val recommendationGeneration = AtomicInteger()
     private val queueGeneration = AtomicInteger()
     private val queueRecommendationLoading = AtomicBoolean(false)
-    private val queue = mutableListOf<MusicExtractor.SearchItem>()
+    private val queue = mutableListOf<MusicExtractor.SearchItem>().apply { addAll(MusicLibrary.savedQueue()) }
     private val shuffleHistory = mutableListOf<Int>()
     private var queueIndex = -1
     private var currentItem: MusicExtractor.SearchItem? = null
@@ -87,6 +88,8 @@ class MusicPage : StackPane(), Disposable {
     private var historySortMode = "Recently played"
     private var shuffleEnabled = false
     private var repeatMode = 0 // 0 = off, 1 = all, 2 = one
+    private var sleepTimer: Timeline? = null
+    private var stopAfterCurrent = false
     private var volumePercent = 75
     private var fullLikeButton: Button? = null
     private var fullShuffleButton: Button? = null
@@ -629,6 +632,7 @@ class MusicPage : StackPane(), Disposable {
                     button("♡", null, "music-like-button music-full-like") { currentItem?.let { toggleLiked(it) } }.also { fullLikeButton = it },
                     button("Shuffle: Off", null, "music-mode-button") { toggleShuffle() }.also { fullShuffleButton = it },
                     button("Repeat: Off", null, "music-mode-button") { cycleRepeat() }.also { fullRepeatButton = it },
+                    button("Sleep timer", null, "music-mode-button") { showSleepTimerDialog() },
                 ).apply { alignment = Pos.CENTER },
                 HBox(8.0,
                     fullElapsed,
@@ -1677,6 +1681,14 @@ class MusicPage : StackPane(), Disposable {
 
     private fun advanceQueue() {
         if (disposed) return
+        if (stopAfterCurrent) {
+            stopAfterCurrent = false
+            KeepAwake.off()
+            progressTimer.stop()
+            updatePlaybackState("Sleep timer finished", playing = false)
+            Toasts.show("Sleep timer finished")
+            return
+        }
         if (repeatMode == 2 && queueIndex in queue.indices) {
             playQueueIndex(queueIndex)
             return
@@ -1704,6 +1716,42 @@ class MusicPage : StackPane(), Disposable {
         else shuffleControl?.styleClass?.remove("music-mode-active")
         fullShuffleButton?.text = if (shuffleEnabled) "Shuffle: On" else "Shuffle: Off"
         Toasts.show(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
+    }
+
+    private fun showSleepTimerDialog() {
+        val options = listOf("15 minutes", "30 minutes", "45 minutes", "60 minutes", "End of current track", "Cancel timer")
+        val choice = ChoiceDialog(options.first(), options).apply {
+            title = "Sleep timer"
+            headerText = "Choose when Roar Music should stop"
+            contentText = "Stop playback:"
+        }.showAndWait().orElse(null) ?: return
+
+        sleepTimer?.stop()
+        sleepTimer = null
+        stopAfterCurrent = false
+        when (choice) {
+            "Cancel timer" -> Toasts.show("Sleep timer cancelled")
+            "End of current track" -> {
+                stopAfterCurrent = true
+                Toasts.show("Playback will stop after this track")
+            }
+            else -> {
+                val minutes = choice.substringBefore(' ').toLongOrNull() ?: return
+                sleepTimer = Timeline(KeyFrame(Duration.minutes(minutes.toDouble()), {
+                    stopAfterCurrent = false
+                    sleepTimer = null
+                    player?.pause()
+                    KeepAwake.off()
+                    progressTimer.stop()
+                    updatePlaybackState("Sleep timer finished", playing = false)
+                    Toasts.show("Sleep timer finished")
+                })).apply {
+                    cycleCount = 1
+                    play()
+                }
+                Toasts.show("Sleep timer set · $choice")
+            }
+        }
     }
 
     private fun cycleRepeat() {
@@ -1877,6 +1925,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun renderQueue() {
+        MusicLibrary.saveQueue(queue)
         queueTabButton.text = "Queue (${queue.size})"
         dockQueueButton?.text = "Queue (${queue.size})"
         if (queue.isEmpty()) {
@@ -2044,6 +2093,8 @@ class MusicPage : StackPane(), Disposable {
         if (disposed) return
         disposed = true
         progressTimer.stop()
+        sleepTimer?.stop()
+        sleepTimer = null
         visualizerTimeline.stop()
         ambientTimeline?.stop()
         searchGeneration.incrementAndGet()
