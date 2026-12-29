@@ -33,12 +33,7 @@ object BackupMerge {
     fun content(stores: JSONObject): JSONObject {
         val out = JSONObject()
         for (name in stores.keys()) {
-            if (!deviceOnly.containsMatchIn(name)) { out.put(name, stores.get(name)); continue }
-            val keys = sharedKeys(name) ?: continue
-            val all = stores.optJSONObject(name) ?: continue
-            val part = JSONObject()
-            for (k in all.keys()) if (keys.containsMatchIn(k)) part.put(k, all.get(k))
-            if (part.length() > 0) out.put(name, part)
+            if (!deviceOnly.containsMatchIn(name)) out.put(name, stores.get(name))
         }
         return out
     }
