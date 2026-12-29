@@ -90,9 +90,18 @@ class VlcEngine(video: VideoView, events: EngineEvents) : PlayerEngine {
 
     override fun open(url: String, options: List<String>, startAt: Long?, headers: Map<String, String>): Boolean {
         val opts = options.toMutableList()
+        // Apply request headers to VLC itself; callers pass the headers returned by
+        // extractors, and silently dropping them can leave signed media URLs buffering.
+        headers.forEach { (name, value) ->
+            when (name.lowercase()) {
+                "user-agent" -> opts += ":http-user-agent=$value"
+                "referer" -> opts += ":http-referrer=$value"
+                "cookie" -> opts += ":http-cookies=$value"
+            }
+        }
         // Seeking with :start-time works for files and HLS alike, before the first frame.
         startAt?.takeIf { it > 1000 }?.let { opts += ":start-time=${it / 1000.0}" }
-        return player.media().play(url, *opts.toTypedArray())
+        return player.media().play(url, *opts.distinct().toTypedArray())
     }
     override fun play() = player.controls().play()
     override fun pause() = player.controls().pause()
