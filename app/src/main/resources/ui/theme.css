@@ -222,6 +222,16 @@
 .music-seek .track { -fx-background-color: -cs-line; -fx-background-radius: 3; }
 .music-seek .thumb { -fx-background-color: -cs-accent; }
 .music-seek .colored-track { -fx-background-color: -cs-accent; }
+.music-search-field {
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 12;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 12;
+    -fx-padding: 11 15;
+    -fx-text-fill: -cs-text;
+    -fx-prompt-text-fill: -cs-muted;
+}
+.music-search-field:focused { -fx-border-color: -cs-accent; }
 .music-track-row { -fx-background-color: transparent; -fx-background-radius: 9; }
 .music-track-row:hover { -fx-background-color: -cs-surface-2; }
 .music-track-row .provider-name { -fx-text-fill: -cs-text; }
