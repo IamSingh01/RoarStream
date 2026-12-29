@@ -125,7 +125,11 @@ class CloudBackupTest {
         /** A backup file put there by another device (an old per-device one, or the shared one changed). */
         fun put(name: String, device: String, deviceId: String, stores: JSONObject, id: String? = null): String {
             val fid = id ?: "file-${nextId++}"
-            val content = JSONObject().put("format", Backup.FORMAT).put("version", 1).put("stores", stores).toString()
+            val portable = JSONObject(stores.toString()).apply {
+                put("app_settings", JSONObject().put("layout", JSONObject().put("s", "tv")))
+                put("linux_settings", JSONObject().put("home_source_order", JSONObject().put("s", "provider-b|provider-a")))
+            }
+            val content = JSONObject().put("format", Backup.FORMAT).put("version", 1).put("stores", portable).toString()
             files[fid] = JSONObject().put("name", name).put("content", content).put("modified", clock++)
                 .put("appProperties", JSONObject().put("device", device).put("deviceId", deviceId))
             return fid
@@ -198,6 +202,7 @@ class CloudBackupTest {
             // This computer: its own film, app layout and source dropdown order.
             lib.edit().putString("bookmarks", list("pc-film")).commit()
             device.edit().putString("layout", "tv").commit()
+            linux.edit().putString("home_source_order", "provider-b|provider-a").commit()
 
             // The first sync: one shared file, with everyone's films (the newest backup of each device), the old ones
             // in the trash. Each device's own settings aren't in it.
@@ -207,6 +212,7 @@ class CloudBackupTest {
             assertEquals(listOf("pc-film", "tablet-film", "tv-film"), urlsIn(google.stores(shared.key)))
             assertEquals(listOf("pc-film", "tablet-film", "tv-film"), urlsHere())
             assertEquals("tv", google.stores(shared.key).getJSONObject("app_settings").getJSONObject("layout").getString("s"))
+            assertEquals("provider-b|provider-a", google.stores(shared.key).getJSONObject("linux_settings").getJSONObject("home_source_order").getString("s"))
             assertFalse(google.stores(shared.key).has("cloud_backup"))
             assertEquals(3, google.trashed.size)
             assertTrue(oldTv in google.trashed)
@@ -226,6 +232,7 @@ class CloudBackupTest {
             assertEquals(1, google.files.size, "the same file, replaced")
             // The complete settings store and extension/source dropdown order are part of the shared backup.
             assertEquals("tv", device.getString("layout", null))
+            assertEquals("provider-b|provider-a", linux.getString("home_source_order", null))
 
             // Another device's change alone comes here too (an expired token is refreshed on the way).
             google.put(CloudBackup.SHARED, "Lenovo", "tab", listStore("pc-film", "pc-new", "tv-film", "tv-new", "tablet-new"), id = shared.key)
@@ -246,6 +253,7 @@ class CloudBackupTest {
         } finally {
             lib.edit().clear().commit()
             device.edit().apply { if (layout == null) remove("layout") else putString("layout", layout) }.commit()
+            linux.edit().apply { if (sourceOrder == null) remove("home_source_order") else putString("home_source_order", sourceOrder) }.commit()
             CloudBackup.endpoints = before
             google.server.stop(0)
         }
