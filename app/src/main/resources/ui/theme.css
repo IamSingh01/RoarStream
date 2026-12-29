@@ -3294,3 +3294,62 @@
 .music-page .music-mode-button:hover {
     -fx-background-color: #2b2c40;
 }
+
+
+/* Persistent listening context panel: current artwork and a live queue preview. */
+.music-right-rail {
+    -fx-spacing: 16px;
+    -fx-padding: 4px 0 0 0;
+}
+.music-sidebar-now-card, .music-sidebar-queue-card {
+    -fx-background-color: linear-gradient(to bottom, #191a29, #141520);
+    -fx-background-radius: 18px;
+    -fx-border-color: rgba(255,255,255,0.075);
+    -fx-border-radius: 18px;
+    -fx-border-width: 1px;
+}
+.music-sidebar-art-frame {
+    -fx-background-color: linear-gradient(to bottom right, #3d315e, #1b1c2c);
+    -fx-background-radius: 13px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 18, 0.16, 0, 6);
+}
+.music-sidebar-art-frame .image-view { -fx-background-radius: 13px; }
+.music-sidebar-now-title {
+    -fx-text-fill: #f5f2ff;
+    -fx-font-size: 15px;
+    -fx-font-weight: 850;
+}
+.music-sidebar-now-artist {
+    -fx-text-fill: #9998ad;
+    -fx-font-size: 11px;
+}
+.music-sidebar-player-action {
+    -fx-background-color: rgba(184,166,255,0.14);
+    -fx-background-radius: 999px;
+    -fx-border-color: rgba(184,166,255,0.22);
+    -fx-border-radius: 999px;
+    -fx-text-fill: #cbbfff;
+    -fx-font-size: 10px;
+    -fx-font-weight: 800;
+    -fx-padding: 9px 12px;
+}
+.music-sidebar-link {
+    -fx-background-color: transparent;
+    -fx-text-fill: #b8a9ff;
+    -fx-font-size: 9px;
+    -fx-font-weight: 800;
+}
+.music-sidebar-queue-row {
+    -fx-padding: 5px 3px;
+    -fx-background-radius: 8px;
+}
+.music-sidebar-queue-row:hover { -fx-background-color: rgba(255,255,255,0.055); }
+.music-sidebar-queue-title {
+    -fx-text-fill: #e9e6f4;
+    -fx-font-size: 10px;
+    -fx-font-weight: 750;
+}
+.music-sidebar-queue-artist, .music-sidebar-empty {
+    -fx-text-fill: #85859a;
+    -fx-font-size: 9px;
+}
