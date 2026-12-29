@@ -864,11 +864,11 @@ class MusicPage : StackPane(), Disposable {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
                     recommendationTracks.children.setAll(
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.map { recommendationCard(it, suggestions) },
+                        else suggestions.map { recommendationCard(it) },
                     )
                     exploreRecommendationTracks.children.setAll(
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.map { recommendationCard(it, suggestions) },
+                        else suggestions.map { recommendationCard(it) },
                     )
                     // Warm the first recommendations so selecting one can start locally.
                     prefetchItems(suggestions.take(3))
@@ -916,7 +916,7 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun recommendationCard(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>): VBox {
+    private fun recommendationCard(item: MusicExtractor.SearchItem): VBox {
         val coverImage = ImageView().apply {
             fitWidth = 168.0
             fitHeight = 168.0
@@ -935,7 +935,7 @@ class MusicPage : StackPane(), Disposable {
             maxHeight = 168.0
             clip = Rectangle(168.0, 168.0).apply { arcWidth = 24.0; arcHeight = 24.0 }
         }
-        val playButton = button(null, Icons.PLAY, "music-card-play") { play(item, queueItems) }.apply {
+        val playButton = button(null, Icons.PLAY, "music-card-play") { play(item) }.apply {
             tooltip("Play recommended track")
             setMinSize(34.0, 34.0)
             setPrefSize(34.0, 34.0)
