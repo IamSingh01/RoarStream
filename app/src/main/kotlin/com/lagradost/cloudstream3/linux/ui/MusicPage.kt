@@ -1320,42 +1320,26 @@ class MusicPage : StackPane(), Disposable {
     private fun loadNextRecommendations() {
         val item = currentItem ?: return
         val generation = queueGeneration.incrementAndGet()
-        val alreadyQueued = queue.mapTo(HashSet()) { it.url }
-        showPlayerLoading("Finding your next track…")
+        val excludedUrls = (queue.map { it.url } + MusicHistory.all().map { it.url }).toHashSet()
+        showPlayerLoading("Finding songs like this…")
         recommendationWorker.submit {
             try {
-                val alreadyPlayed = MusicHistory.all().mapTo(HashSet()) { it.url }
-                val artist = item.uploader.ifBlank { MusicHistory.topArtists(1).firstOrNull().orEmpty() }
-                val queries = buildList {
-                    add("songs like ${item.title} ${artist}".trim())
-                    if (artist.isNotBlank()) add("${artist} songs")
-                    MusicHistory.topArtists(3).filterNot { it.equals(artist, true) }.forEach { add("$it songs") }
-                    add("popular songs")
-                }.distinct()
-                val found = mutableListOf<MusicExtractor.SearchItem>()
-                for (query in queries) {
-                    if (disposed || generation != queueGeneration.get()) return@submit
-                    val matches = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
-                    found += matches.filterNot {
-                        it.url in alreadyQueued || it.url in alreadyPlayed || found.any { existing -> existing.url == it.url }
-                    }
-                    if (found.size >= 8) break
-                }
-                val nextTracks = found.take(8)
+                val nextTracks = findRelevantQueueTracks(item, excludedUrls, 8)
                 Platform.runLater {
                     if (disposed || generation != queueGeneration.get()) return@runLater
                     if (nextTracks.isEmpty()) {
-                        hidePlayerLoading("No more recommendations found. Try another search.")
+                        hidePlayerLoading("No closely related tracks found. Add songs manually to continue.")
                         nextButton.isDisable = true
                         return@runLater
                     }
                     queue.addAll(nextTracks)
+                    renderQueue()
                     playQueueIndex(queueIndex + 1)
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == queueGeneration.get()) {
-                        hidePlayerLoading("Couldn't load the next track: ${error.message ?: "connection issue"}")
+                        hidePlayerLoading("Couldn't load related tracks: ${error.message ?: "connection issue"}")
                         nextButton.isDisable = true
                     }
                 }
@@ -1363,6 +1347,27 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
+    /**
+     * Queue recommendations must come from the current song, not generic charts
+     * or unrelated artists from listening history. If the targeted search cannot
+     * find enough matches, keep the queue short rather than padding it with noise.
+     */
+    private fun findRelevantQueueTracks(
+        playing: MusicExtractor.SearchItem,
+        excludedUrls: Set<String>,
+        limit: Int,
+    ): List<MusicExtractor.SearchItem> {
+        val artist = playing.uploader.trim()
+        val query = listOf("songs like", playing.title, artist).filter { it.isNotBlank() }.joinToString(" ")
+        if (query.isBlank() || limit <= 0) return emptyList()
+        return MusicExtractor.search(query)
+            .asSequence()
+            .filterNot { it.url in excludedUrls }
+            .filterNot { it.title.trim().equals(playing.title.trim(), ignoreCase = true) }
+            .distinctBy { it.url }
+            .take(limit)
+            .toList()
+    }
 
     /**
      * Resolve several upcoming queue entries while the current track is playing.
@@ -1398,19 +1403,9 @@ class MusicPage : StackPane(), Disposable {
         recommendationWorker.submit {
             val found = mutableListOf<MusicExtractor.SearchItem>()
             try {
-                val alreadyPlayed = MusicHistory.all().mapTo(HashSet()) { it.url }
-                val artist = playing.uploader.ifBlank { MusicHistory.topArtists(1).firstOrNull().orEmpty() }
-                val queries = buildList {
-                    add("songs like ${playing.title} ${artist}".trim())
-                    if (artist.isNotBlank()) add("${artist} songs")
-                    MusicHistory.topArtists(3).filterNot { it.equals(artist, true) }.forEach { add("${it} songs") }
-                    add("popular songs")
-                }.distinct()
-                for (query in queries) {
-                    if (disposed || generation != queueGeneration.get()) break
-                    val matches = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
-                    found += matches.filterNot { it.url in alreadyQueued || it.url in alreadyPlayed || found.any { item -> item.url == it.url } }
-                    if (found.size >= 6) break
+                val excludedUrls = (alreadyQueued + MusicHistory.all().map { it.url }).toHashSet()
+                if (!disposed && generation == queueGeneration.get()) {
+                    found += findRelevantQueueTracks(playing, excludedUrls, 6)
                 }
             } finally {
                 Platform.runLater {
