@@ -2,6 +2,7 @@ package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.KeepAwake
 import com.lagradost.cloudstream3.linux.MusicExtractor
+import com.lagradost.cloudstream3.linux.MusicHistory
 import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
@@ -30,8 +31,17 @@ class MusicPage : StackPane(), Disposable {
     private val playbackWorker = Executors.newFixedThreadPool(3) { task ->
         Thread(task, "music-playback").apply { isDaemon = true }
     }
+    private val recommendationWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-recommendations").apply { isDaemon = true }
+    }
     private val searchGeneration = AtomicInteger()
     private val playGeneration = AtomicInteger()
+    private val recommendationGeneration = AtomicInteger()
+    private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val recommendationTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val tabContent = StackPane()
+    private var activeSection = "discover"
     private var disposed = false
 
     private val searchField = TextField().apply {
@@ -197,31 +207,78 @@ class MusicPage : StackPane(), Disposable {
         }
 
         val resultsHeading = HBox(12.0,
-            Label("Your search").apply { styleClass += "music-section-title" },
+            Label("Search results").apply { styleClass += "music-section-title" },
             resultCount,
         ).apply { alignment = Pos.CENTER_LEFT }
 
-        val emptyState = VBox(10.0,
-            icon(Icons.SEARCH, 34.0).apply { styleClass += "music-empty-icon" },
-            Label("Your music starts here").apply { styleClass += "music-empty-title" },
-            Label("Search for a song, artist or album to build your listening queue.")
-                .apply { styleClass += "music-empty-copy"; isWrapText = true },
+        val discoverView = VBox(22.0,
+            hero,
+            HBox(12.0,
+                Label("Picked for you").apply { styleClass += "music-section-title" },
+                Label("Based on your listening").apply { styleClass += "music-result-count" },
+            ).apply { alignment = Pos.CENTER_LEFT },
+            recommendationTracks,
+            HBox(12.0,
+                Label("Recently played").apply { styleClass += "music-section-title" },
+                Label("Your latest tracks").apply { styleClass += "music-result-count" },
+            ).apply { alignment = Pos.CENTER_LEFT },
+            recentTracks,
+        )
+        val searchView = VBox(16.0, resultsHeading, results)
+        val historyHeading = HBox(12.0,
+            Label("Listening history").apply { styleClass += "music-section-title" },
+            Region(),
+            button("Clear history", null, "music-clear-history") {
+                MusicHistory.clear()
+                renderHistory()
+                renderRecent()
+                loadRecommendations()
+            },
         ).apply {
-            styleClass += "music-empty-state"
-            alignment = Pos.CENTER
-            padding = Insets(58.0, 24.0, 58.0, 24.0)
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(children[1], Priority.ALWAYS)
         }
+        val historyView = VBox(16.0,
+            historyHeading,
+            Label("Only music played in Roar Music appears here.").apply { styleClass += "music-brand-sub" },
+            historyTracks,
+        )
 
-        results.children.setAll(emptyState)
-        val content = VBox(24.0, hero, statusLine, resultsHeading, results).apply {
+        val discoverTab = button("Discover", null, "music-tab-active") { selectSection("discover") }
+        val searchTab = button("Search", null, "music-tab") { selectSection("search") }
+        val historyTab = button("History", null, "music-tab") { selectSection("history") }
+        val tabBar = HBox(8.0, discoverTab, searchTab, historyTab).apply {
+            alignment = Pos.CENTER_LEFT
+            styleClass += "music-tab-bar"
+        }
+        fun selectSection(section: String) {
+            activeSection = section
+            tabContent.children.setAll(when (section) {
+                "search" -> searchView
+                "history" -> historyView
+                else -> discoverView
+            })
+            listOf(discoverTab, searchTab, historyTab).forEach {
+                it.styleClass.remove("music-tab-active")
+                if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
+            }
+            val selected = when (section) { "search" -> searchTab; "history" -> historyTab; else -> discoverTab }
+            selected.styleClass.remove("music-tab")
+            if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
+        }
+        tabContent.children.setAll(discoverView)
+        val pageContent = VBox(20.0, tabBar, tabContent).apply {
             padding = Insets(18.0, 34.0, 42.0, 34.0)
             maxWidth = Double.MAX_VALUE
         }
-        val scroll = ScrollPane(content).apply {
+        val scroll = ScrollPane(pageContent).apply {
             isFitToWidth = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             styleClass += "music-scroll"
         }
+        renderHistory()
+        renderRecent()
+        loadRecommendations()
 
         val playerInfo = HBox(13.0,
             StackPane(artwork).apply {
@@ -274,6 +331,7 @@ class MusicPage : StackPane(), Disposable {
             return
         }
         val generation = searchGeneration.incrementAndGet()
+        selectSection("search")
         showLoading("Searching YouTube Music…")
         results.children.clear()
         resultCount.text = ""
@@ -294,6 +352,62 @@ class MusicPage : StackPane(), Disposable {
                     hideLoading("Search failed: ${error.message ?: error.javaClass.simpleName}")
                     results.children.clear()
                     resultCount.text = ""
+                }
+            }
+        }
+    }
+ 
+    private fun renderHistory() {
+        val entries = MusicHistory.all()
+        historyTracks.children.setAll(
+            if (entries.isEmpty()) listOf(musicEmpty("No listening history yet", "Songs you play will appear here."))
+            else entries.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem()) },
+        )
+    }
+
+    private fun renderRecent() {
+        val entries = MusicHistory.all().take(6)
+        recentTracks.children.setAll(
+            if (entries.isEmpty()) listOf(musicEmpty("Nothing played yet", "Start a song and your recent tracks will show here."))
+            else entries.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem()) },
+        )
+    }
+
+    private fun musicEmpty(title: String, subtitle: String): VBox = VBox(8.0,
+        Label(title).apply { styleClass += "music-empty-title" },
+        Label(subtitle).apply { styleClass += "music-empty-copy" },
+    ).apply {
+        styleClass += "music-empty-state"
+        alignment = Pos.CENTER_LEFT
+        padding = Insets(20.0, 18.0, 20.0, 18.0)
+    }
+
+    private fun loadRecommendations() {
+        val artists = MusicHistory.topArtists(3)
+        val generation = recommendationGeneration.incrementAndGet()
+        if (artists.isEmpty()) {
+            recommendationTracks.children.setAll(musicEmpty("Your picks will appear here", "Play a few songs and Roar Music will suggest more from artists you enjoy."))
+            return
+        }
+        recommendationTracks.children.setAll(musicEmpty("Finding more for you…", "Looking for tracks from artists you listen to."))
+        recommendationWorker.submit {
+            try {
+                val played = MusicHistory.all().mapTo(HashSet()) { it.url }
+                val picks = artists.flatMap { artist ->
+                    runCatching { MusicExtractor.search("$artist songs") }.getOrDefault(emptyList())
+                }.filterNot { it.url in played }.distinctBy { it.url }.take(8)
+                Platform.runLater {
+                    if (disposed || generation != recommendationGeneration.get()) return@runLater
+                    recommendationTracks.children.setAll(
+                        if (picks.isEmpty()) listOf(musicEmpty("No new picks yet", "Try playing more tracks to refresh your suggestions."))
+                        else picks.mapIndexed { index, item -> resultRow(index + 1, item) },
+                    )
+                }
+            } catch (_: Throwable) {
+                Platform.runLater {
+                    if (!disposed && generation == recommendationGeneration.get()) {
+                        recommendationTracks.children.setAll(musicEmpty("Recommendations unavailable", "Try again after playing another song."))
+                    }
                 }
             }
         }
@@ -356,6 +470,10 @@ class MusicPage : StackPane(), Disposable {
             return
         }
         val generation = playGeneration.incrementAndGet()
+        MusicHistory.record(item)
+        renderHistory()
+        renderRecent()
+        loadRecommendations()
         durationMs = 0L
         positionMs = 0L
         progressTimer.stop()
@@ -517,6 +635,8 @@ class MusicPage : StackPane(), Disposable {
         player = null
         searchWorker.shutdownNow()
         playbackWorker.shutdownNow()
+        recommendationGeneration.incrementAndGet()
+        recommendationWorker.shutdownNow()
         if (previous != null) Thread({
             runCatching { previous.stop() }
             runCatching { previous.release() }
