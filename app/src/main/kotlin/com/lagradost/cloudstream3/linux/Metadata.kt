@@ -517,13 +517,16 @@ object Metadata {
             val encoded = URLEncoder.encode(clean, "UTF-8")
             val search = runCatching {
                 JSONObject(app.get(
-                    "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=$encoded&language=en&format=json&type=item&limit=10",
+                    "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=$encoded&language=en&format=json&type=item&limit=5",
                     timeout = 12
                 ).text).optJSONArray("search")
             }.getOrNull() ?: return@withContext null
 
+            val wanted = normalize(clean)
             val candidates = (0 until search.length()).mapNotNull { i ->
                 val row = search.optJSONObject(i) ?: return@mapNotNull null
+                val resultLabel = normalize(row.optString("label"))
+                if (resultLabel != wanted && !resultLabel.contains(wanted) && !wanted.contains(resultLabel)) return@mapNotNull null
                 val qid = row.optString("id").takeIf { it.matches(Regex("Q\\d+")) } ?: return@mapNotNull null
                 val item = entity(qid) ?: return@mapNotNull null
                 val label = labelOf(item)
