@@ -1578,6 +1578,12 @@ class MusicPage : StackPane(), Disposable {
                     audioFallbackPending.set(false)
                     val next = VlcEngine(video, engineEventsFor(generation))
                     player = next
+                    if (activeEqualizer == null) {
+                        val savedPreset = MusicLibrary.equalizerPreset()
+                        if (savedPreset != "Off") {
+                            activeEqualizer = runCatching { Vlc.factory?.equalizer()?.newEqualizer(savedPreset) }.getOrNull()
+                        }
+                    }
                     runCatching { next.setVolume(volumePercent) }
                     runCatching { next.setEqualizer(activeEqualizer) }
                     val options = buildList {
