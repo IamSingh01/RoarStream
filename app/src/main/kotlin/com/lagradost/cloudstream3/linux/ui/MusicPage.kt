@@ -1,7 +1,6 @@
 package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.KeepAwake
-import com.lagradost.cloudstream3.linux.StreamProxy
 import com.lagradost.cloudstream3.linux.MusicExtractor
 import javafx.application.Platform
 import javafx.geometry.Insets
@@ -111,12 +110,6 @@ class MusicPage : StackPane(), Disposable {
         val searchRow = HBox(10.0, searchField, searchButton).apply {
             alignment = Pos.CENTER_LEFT
             HBox.setHgrow(searchField, Priority.ALWAYS)
-        }
-        val playerControls = HBox(8.0, playPause, stopButton).apply { alignment = Pos.CENTER_LEFT }
-        val playerCard = VBox(10.0, video, playerControls).apply {
-            styleClass += "card"
-            padding = Insets(14.0)
-            maxWidth = Double.MAX_VALUE
         }
         val resultsCard = VBox(10.0, Label("Music results"), results).apply {
             styleClass += "card"
@@ -267,6 +260,8 @@ class MusicPage : StackPane(), Disposable {
             runCatching { previous.stop() }
             runCatching { previous.release() }
         }
+        durationMs = 0L
+        positionMs = 0L
         playPause.text = "Play"
         seek.value = 0.0
         seek.isDisable = true
