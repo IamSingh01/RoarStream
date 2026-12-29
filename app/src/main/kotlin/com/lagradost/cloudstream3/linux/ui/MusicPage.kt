@@ -42,7 +42,6 @@ class MusicPage : StackPane(), Disposable {
     private val queue = mutableListOf<MusicExtractor.SearchItem>()
     private var queueIndex = -1
     private var currentItem: MusicExtractor.SearchItem? = null
-    private var recommendationQueue: List<MusicExtractor.SearchItem> = emptyList()
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -500,7 +499,6 @@ class MusicPage : StackPane(), Disposable {
                 val suggestions = picks.take(8)
                 Platform.runLater {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
-                    recommendationQueue = suggestions
                     recommendationTracks.children.setAll(
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
                         else suggestions.map { recommendationCard(it, suggestions) },
@@ -642,6 +640,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun play(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null) {
+        queueGeneration.incrementAndGet()
         if (Vlc.factory == null) {
             status.text = "The built-in VLC player is unavailable."
             return
