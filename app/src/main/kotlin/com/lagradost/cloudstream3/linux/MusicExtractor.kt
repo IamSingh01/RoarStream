@@ -165,7 +165,7 @@ object MusicExtractor {
         return info.relatedItems
             .filterIsInstance<StreamInfoItem>()
             .asSequence()
-            .filter { it.url != url && it.duration in 60..1800 }
+            .filter { it.url != url && it.duration in 60L..1800L }
             .mapNotNull { item ->
                 val trackUrl = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
                     ?: return@mapNotNull null
