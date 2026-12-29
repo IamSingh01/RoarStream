@@ -25,20 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Native desktop music search and audio playback, backed by NewPipe Extractor and VLC. */
 class MusicPage : StackPane(), Disposable {
     private val searchWorker = Executors.newSingleThreadExecutor { task ->
-        Thread(task, val dock = HBox(18.0,
-            StackPane(artwork).apply { styleClass += "music-now-art"; setMinSize(56.0, 56.0); setMaxSize(56.0, 56.0) },
-            VBox(4.0, nowTitle, nowArtist).apply { alignment = Pos.CENTER_LEFT; minWidth = 170.0 },
-            elapsed, seek, remaining, playPause, stopButton
-        ).apply {
-            styleClass += "music-player-dock"
-            alignment = Pos.CENTER_LEFT
-            padding = Insets(14.0, 24.0, 14.0, 24.0)
-            minHeight = 92.0
-            HBox.setHgrow(seek, Priority.ALWAYS)
-        }
-        val layout = VBox(scroll, dock).apply { VBox.setVgrow(scroll, Priority.ALWAYS) }
-        children.setAll(layout)
-    }music-search").apply { isDaemon = true }
+        Thread(task, "music-search").apply { isDaemon = true }
     }
     private val playbackWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-playback").apply { isDaemon = true }
@@ -145,7 +132,20 @@ class MusicPage : StackPane(), Disposable {
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             styleClass += "page-scroll"
         }
-        ""
+        val dock = HBox(18.0,
+            StackPane(artwork).apply { styleClass += "music-now-art"; setMinSize(56.0, 56.0); setMaxSize(56.0, 56.0) },
+            VBox(4.0, nowTitle, nowArtist).apply { alignment = Pos.CENTER_LEFT; minWidth = 170.0 },
+            elapsed, seek, remaining, playPause, stopButton
+        ).apply {
+            styleClass += "music-player-dock"
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(14.0, 24.0, 14.0, 24.0)
+            minHeight = 92.0
+            HBox.setHgrow(seek, Priority.ALWAYS)
+        }
+        val layout = VBox(scroll, dock).apply { VBox.setVgrow(scroll, Priority.ALWAYS) }
+        children.setAll(layout)
+    }
 
     private fun search() {
         val query = searchField.text?.trim().orEmpty()
@@ -229,7 +229,7 @@ class MusicPage : StackPane(), Disposable {
                     val next = VlcEngine(video, engineEvents)
                     player = next
                     val options = listOf(
-                        ":network-caching=1500",
+                        ":network-caching=1000",
                         ":http-user-agent=${media.headers["User-Agent"].orEmpty()}",
                         ":http-referrer=${media.headers["Referer"].orEmpty()}",
                     )
@@ -263,7 +263,7 @@ class MusicPage : StackPane(), Disposable {
         KeepAwake.off()
         val previous = player
         player = null
-        if (previous != null) worker.submit {
+        if (previous != null) playbackWorker.submit {
             runCatching { previous.stop() }
             runCatching { previous.release() }
         }
