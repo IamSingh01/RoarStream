@@ -30,7 +30,7 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
 
     init {
         children += pageScroll(vbox(22.0,
-            vbox(5.0, label("What's New", "h2"), label("Continue watching and find the next episodes in your shows", "muted")),
+            vbox(5.0, label("What's New", "h2"), label("Continue watching, next episodes, and the next movie in a series", "muted")),
             body,
         ).pad(24.0, 36.0, 44.0, 36.0))
         // Keep this page's queue in sync even while another page (for example a title
@@ -54,6 +54,7 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
     }
 
     private suspend fun refreshCatalogues() = coroutineScope {
+        synchronized(franchiseNext) { franchiseNext.clear() }
         val entries = Library.history().distinctBy { it.apiName.lowercase() + "|" + it.url }
         entries.map { entry ->
             async(Engine.dispatcher) {
@@ -112,7 +113,7 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                     hbox(10.0,
                         vbox(4.0, label("Your Watchlist", "h3"), label("Pick up where you left off or continue with the next episode", "muted", "small")),
                         spacer(),
-                        label(queue.size.toString() + (if (queue.size == 1) " ITEM" else " ITEMS"), "tag"),
+                        label((queue.size + movies.size).toString() + (if (queue.size + movies.size == 1) " ITEM" else " ITEMS"), "tag"),
                     ),
                     VBox(12.0, *(
                         queue.map { nextCard(it) } +
