@@ -729,21 +729,48 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun loadRecommendations() {
-        val artists = MusicHistory.topArtists(3)
-        val queries = artists.map { "$it songs" } + "popular songs"
+        // Personalize from listening history without letting one artist fill the shelf.
+        val artists = MusicHistory.topArtists(2)
+        val queries = (artists.map { "$it songs" } + listOf(
+            "trending songs worldwide",
+            "indie pop hits",
+            "hip hop hits",
+            "rock and alternative hits",
+        )).distinct()
         val generation = recommendationGeneration.incrementAndGet()
         recommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
         recommendationWorker.submit {
             try {
                 val played = MusicHistory.all().mapTo(HashSet()) { it.url }
-                val picks = mutableListOf<MusicExtractor.SearchItem>()
+                val buckets = mutableListOf<List<MusicExtractor.SearchItem>>()
                 for (query in queries) {
                     if (disposed || generation != recommendationGeneration.get()) return@submit
                     val found = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
-                    picks += found.filterNot { it.url in played || picks.any { picked -> picked.url == it.url } }
-                    if (picks.size >= 8) break
+                    buckets += found.filterNot { it.url in played }.distinctBy { it.url }.take(12)
                 }
-                val suggestions = picks.take(8)
+
+                // Round-robin search buckets and limit each uploader to two tracks.
+                val cursors = IntArray(buckets.size)
+                val artistCounts = HashMap<String, Int>()
+                val seen = HashSet<String>()
+                val suggestions = mutableListOf<MusicExtractor.SearchItem>()
+                while (suggestions.size < 8) {
+                    var addedThisRound = false
+                    for (bucketIndex in buckets.indices) {
+                        val bucket = buckets[bucketIndex]
+                        while (cursors[bucketIndex] < bucket.size) {
+                            val item = bucket[cursors[bucketIndex]++]
+                            val artist = item.uploader.trim().lowercase().ifBlank { "unknown" }
+                            if (!seen.add(item.url) || (artistCounts[artist] ?: 0) >= 2) continue
+                            artistCounts[artist] = (artistCounts[artist] ?: 0) + 1
+                            suggestions += item
+                            addedThisRound = true
+                            break
+                        }
+                        if (suggestions.size >= 8) break
+                    }
+                    if (!addedThisRound) break
+                }
                 Platform.runLater {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
                     recommendationTracks.children.setAll(
