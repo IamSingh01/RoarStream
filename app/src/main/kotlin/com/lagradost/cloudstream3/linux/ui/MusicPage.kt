@@ -34,6 +34,9 @@ class MusicPage : StackPane(), Disposable {
     private val playbackWorker = Executors.newFixedThreadPool(3) { task ->
         Thread(task, "music-playback").apply { isDaemon = true }
     }
+    private val prefetchWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-audio-prefetch").apply { isDaemon = true }
+    }
     private val recommendationWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-recommendations").apply { isDaemon = true }
     }
@@ -49,6 +52,7 @@ class MusicPage : StackPane(), Disposable {
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
     private lateinit var queueTabButton: Button
+    private var dockQueueButton: Button? = null
     private val tabContent = StackPane()
     private var activeSection = "discover"
     private var historySortMode = "Recently played"
@@ -82,12 +86,13 @@ class MusicPage : StackPane(), Disposable {
     }
     private val resultCount = Label().apply { styleClass += "music-result-count" }
     private val playerStatus = Label().apply { styleClass += "music-player-status" }
+    private val playerQuality = Label("Audio · — kbps").apply { styleClass += "music-player-quality" }
     private val playerLoading = ProgressIndicator().apply {
         styleClass += "music-player-loading"
         setMinSize(15.0, 15.0); setPrefSize(15.0, 15.0); setMaxSize(15.0, 15.0)
         isVisible = false; isManaged = false
     }
-    private val playerStatusLine = HBox(8.0, playerLoading, playerStatus).apply {
+    private val playerStatusLine = HBox(playerStatus).apply {
         alignment = Pos.CENTER
         isVisible = false; isManaged = false
     }
@@ -103,6 +108,7 @@ class MusicPage : StackPane(), Disposable {
         padding = Insets(0.0)
         contentDisplay = ContentDisplay.GRAPHIC_ONLY
         graphicTextGap = 0.0
+        graphic = playerButtonGraphic(Icons.PLAY)
     }
     private val previousButton = button("⏮", null, "music-control-secondary") { previousTrack() }.apply {
         tooltip("Previous track")
@@ -400,7 +406,7 @@ class MusicPage : StackPane(), Disposable {
         renderQueue()
         loadRecommendations()
 
-        val artistLine = HBox(7.0, nowArtist, visualizer).apply {
+        val artistLine = HBox(9.0, nowArtist, playerQuality, visualizer).apply {
             alignment = Pos.CENTER_LEFT
         }
         val playerInfo = HBox(12.0,
@@ -430,9 +436,18 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = Double.MAX_VALUE
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        val playerBalance = Region().apply {
+        dockQueueButton = button("Queue (0)", null, "music-queue-dock-button") {
+            sectionSelector?.invoke("queue")
+        }.apply {
+            tooltip("Open listening queue")
+            setMinSize(112.0, 38.0)
+            setPrefSize(112.0, 38.0)
+            setMaxSize(112.0, 38.0)
+        }
+        val playerBalance = StackPane(dockQueueButton).apply {
             minWidth = 245.0
             maxWidth = 290.0
+            alignment = Pos.CENTER_RIGHT
         }
         val playerDock = HBox(26.0, playerInfo, playerCenter, playerBalance).apply {
             styleClass += "music-player-dock"
@@ -704,7 +719,8 @@ class MusicPage : StackPane(), Disposable {
         playPause.isDisable = true
         previousButton.isDisable = true
         nextButton.isDisable = true
-        playPause.graphic = StackPane(icon(Icons.PLAY, 17.0)).apply { alignment = Pos.CENTER; minWidth = 22.0; minHeight = 22.0; prefWidth = 22.0; prefHeight = 22.0 }
+        setPlayerButtonLoading(false, false)
+        playerQuality.text = "Audio · preparing"
         nowTitle.text = item.title
         nowArtist.text = item.uploader
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
@@ -716,21 +732,19 @@ class MusicPage : StackPane(), Disposable {
         playbackWorker.submit {
             try {
                 if (disposed || generation != playGeneration.get()) return@submit
-                previous?.let { old ->
-                    Thread({
-                        runCatching { old.stop() }
-                        runCatching { old.release() }
-                    }, "music-previous-player-release").apply { isDaemon = true }.start()
-                }
                 val media = MusicExtractor.resolveAudio(item.url)
                 if (disposed || generation != playGeneration.get()) return@submit
+                previous?.let { old ->
+                    runCatching { old.stop() }
+                    runCatching { old.release() }
+                }
                 val directUrl = media.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
                     val next = VlcEngine(video, engineEvents)
                     player = next
                     val options = listOf(
-                        ":network-caching=750",
+                        ":network-caching=500",
                         ":http-user-agent=${media.headers["User-Agent"].orEmpty()}",
                         ":http-referrer=${media.headers["Referer"].orEmpty()}",
                     )
@@ -744,8 +758,9 @@ class MusicPage : StackPane(), Disposable {
                         nextButton.isDisable = false
                         progressTimer.playFromStart()
                         seek.isDisable = false
-                        showPlayerLoading("Buffering audio…")
-                        playPause.graphic = StackPane(icon(Icons.PLAY, 17.0)).apply { alignment = Pos.CENTER; minWidth = 22.0; minHeight = 22.0; prefWidth = 22.0; prefHeight = 22.0 }
+                        playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
+                        showPlayerLoading("Buffering audio · ${media.averageBitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
+                        prefetchNextTrack()
                     } else {
                         next.release()
                         player = null
@@ -848,6 +863,13 @@ class MusicPage : StackPane(), Disposable {
     }
 
 
+    private fun prefetchNextTrack() {
+        val next = queue.getOrNull(queueIndex + 1) ?: return
+        prefetchWorker.submit {
+            if (!disposed) runCatching { MusicExtractor.resolveAudio(next.url) }
+        }
+    }
+
     private fun addToQueue(item: MusicExtractor.SearchItem) {
         if (queue.any { it.url == item.url }) {
             Toasts.show("Already in your queue")
@@ -857,6 +879,7 @@ class MusicPage : StackPane(), Disposable {
         val insertAt = if (queueIndex >= 0) (queueIndex + 1).coerceAtMost(queue.size) else queue.size
         queue.add(insertAt, item)
         renderQueue()
+        prefetchNextTrack()
         Toasts.show("Added to queue · ${item.title}")
     }
 
@@ -887,6 +910,7 @@ class MusicPage : StackPane(), Disposable {
 
     private fun renderQueue() {
         queueTabButton.text = "Queue (${queue.size})"
+        dockQueueButton?.text = "Queue (${queue.size})"
         if (queue.isEmpty()) {
             queueTracks.children.setAll(musicEmpty("Your queue is empty", "Use the + button on any song to add it here."))
             return
@@ -959,14 +983,40 @@ class MusicPage : StackPane(), Disposable {
         statusLine.isManaged = keepMessage
     }
 
+    private fun playerButtonGraphic(iconName: String): StackPane {
+        return StackPane(icon(iconName, 19.0)).apply {
+            alignment = Pos.CENTER
+            setMinSize(24.0, 24.0)
+            setPrefSize(24.0, 24.0)
+            setMaxSize(24.0, 24.0)
+        }
+    }
+
+    private fun setPlayerButtonLoading(loading: Boolean, playing: Boolean = player?.isPlaying == true) {
+        if (loading) {
+            playerLoading.isManaged = true
+            playerLoading.isVisible = true
+            playPause.graphic = StackPane(playerLoading).apply {
+                alignment = Pos.CENTER
+                setMinSize(24.0, 24.0)
+                setPrefSize(24.0, 24.0)
+                setMaxSize(24.0, 24.0)
+            }
+        } else {
+            playerLoading.isVisible = false
+            playerLoading.isManaged = false
+            playPause.graphic = playerButtonGraphic(if (playing) Icons.PAUSE else Icons.PLAY)
+        }
+    }
+
     private fun showPlayerLoading(message: String) {
         playerStatus.text = message
         playerStatusLine.isManaged = true; playerStatusLine.isVisible = true
-        playerLoading.isManaged = true; playerLoading.isVisible = true
+        setPlayerButtonLoading(true)
     }
 
     private fun hidePlayerLoading(message: String = "") {
-        playerLoading.isVisible = false; playerLoading.isManaged = false
+        setPlayerButtonLoading(false)
         playerStatus.text = message
         val keep = message.isNotBlank()
         playerStatusLine.isVisible = keep; playerStatusLine.isManaged = keep
@@ -980,10 +1030,7 @@ class MusicPage : StackPane(), Disposable {
         Platform.runLater {
             if (!disposed) {
                 hidePlayerLoading(if (value == "Playing" || value == "Paused") "" else value)
-                playPause.graphic = StackPane(icon(if (playing) Icons.PAUSE else Icons.PLAY, 17.0)).apply {
-                    alignment = Pos.CENTER
-                    minWidth = 22.0; minHeight = 22.0; prefWidth = 22.0; prefHeight = 22.0
-                }
+                setPlayerButtonLoading(false, playing)
                 if (playing) visualizerTimeline.play()
                 else {
                     visualizerTimeline.stop()
@@ -1017,6 +1064,7 @@ class MusicPage : StackPane(), Disposable {
         recommendationGeneration.incrementAndGet()
         queueGeneration.incrementAndGet()
         recommendationWorker.shutdownNow()
+        prefetchWorker.shutdownNow()
         if (previous != null) Thread({
             runCatching { previous.stop() }
             runCatching { previous.release() }
