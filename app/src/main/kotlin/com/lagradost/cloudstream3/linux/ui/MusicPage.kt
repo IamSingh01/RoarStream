@@ -1562,7 +1562,7 @@ class MusicPage : StackPane(), Disposable {
                         nextButton.isDisable = false
                         progressTimer.playFromStart()
                         seek.isDisable = false
-                        playerQuality.text = when { offline != null -> "Offline audio"; media?.averageBitrateKbps ?: 0 > 0 -> "Audio · ${media!!.averageBitrateKbps} kbps"; else -> "Audio quality · unknown" }
+                        playerQuality.text = when { offline != null -> "Offline audio"; (media?.averageBitrateKbps ?: 0) > 0 -> "Audio · ${media!!.averageBitrateKbps} kbps"; else -> "Audio quality · unknown" }
                         showPlayerLoading(if (offline != null || prefetched != null) "Starting local audio…" else "Buffering audio · ${media?.averageBitrateKbps?.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
                         prefetchQueueRecommendations()
                     } else {
