@@ -573,13 +573,17 @@ class ExtensionsPage : StackPane(), Refreshable {
      * Preserve the user's pixel offset and restore it after JavaFX has laid out the new cards.
      */
     private fun restoreScrollAfterGridUpdate(previousValue: Double, generation: Long) {
+        // Let JavaFX complete its normal pulse after the card list changes. Forcing
+        // applyCss()/layout() here performs a synchronous full layout in the middle of
+        // pagination and install/uninstall updates, which is visible as a flash on macOS.
+        // The ScrollPane already preserves its viewport in the common case; only restore
+        // the previous value if the content-height change moved it.
         javafx.application.Platform.runLater {
             if (generation != scrollRestoreGeneration || !::scroll.isInitialized) return@runLater
-            // Force the new content geometry to settle before restoring the viewport.
-            // This avoids the temporary jump to the top when the grid height changes.
-            scroll.applyCss()
-            scroll.layout()
-            scroll.vvalue = previousValue.coerceIn(scroll.vmin, scroll.vmax)
+            val target = previousValue.coerceIn(scroll.vmin, scroll.vmax)
+            if (kotlin.math.abs(scroll.vvalue - target) > 0.001) {
+                scroll.vvalue = target
+            }
         }
     }
 
