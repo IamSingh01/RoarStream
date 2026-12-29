@@ -404,7 +404,9 @@ object CloudBackup {
             var fileId = main?.id
             var stamp = main?.modified ?: ""
             if (remote == null || BackupMerge.canon(merged) != BackupMerge.canon(remote)) {
-                val meta = JSONObject().put("name", SHARED).put("appProperties", JSONObject().put("device", (runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrNull() ?: System.getProperty("os.name"))).put("app", com.lagradost.cloudstream3.linux.ui.AppInfo.VERSION).put("deviceId", deviceId))
+                // Do not upload a device hostname, stable device identifier, app version, or other
+                // device fingerprint to Drive. The backup needs only its filename and parent folder.
+                val meta = JSONObject().put("name", SHARED)
                 if (main == null) meta.put("parents", org.json.JSONArray().put(folder()))
                 val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
                     .addPart(meta.toString().toRequestBody(json))
