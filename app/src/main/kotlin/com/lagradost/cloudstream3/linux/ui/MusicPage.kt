@@ -1036,7 +1036,16 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun updateStatus(value: String) {
-        Platform.runLater { if (!disposed) showPlayerLoading(value) }
+        // VLC emits buffering updates during normal playback too. Keep those in the
+        // status line; the play/pause control should only spin while resolving or
+        // starting a track, not throughout ordinary playback.
+        Platform.runLater {
+            if (!disposed) {
+                playerStatus.text = value
+                playerStatusLine.isManaged = true
+                playerStatusLine.isVisible = true
+            }
+        }
     }
 
     private fun updatePlaybackState(value: String, playing: Boolean) {
