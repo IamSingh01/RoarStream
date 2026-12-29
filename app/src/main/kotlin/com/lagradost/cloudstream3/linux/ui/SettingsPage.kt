@@ -6,6 +6,7 @@ import com.lagradost.cloudstream3.linux.DnsProvider
 import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.LiveTv
 import com.lagradost.cloudstream3.linux.Metadata
+import com.lagradost.cloudstream3.linux.MusicExtractor
 import com.lagradost.cloudstream3.linux.StremioApi
 import com.lagradost.cloudstream3.linux.SiteOverrides
 import com.lagradost.cloudstream3.linux.Logs
@@ -554,7 +555,33 @@ class SettingsPage : StackPane(), Refreshable {
 
     private fun network(): List<Node> {
         val result = label("", "muted", "small").apply { isWrapText = true }
+        val youtubeProxyField = TextField(Settings.youtubeProxy).apply {
+            promptText = "http://host:port"
+            prefWidth = 250.0
+        }
+        fun saveYoutubeProxy() {
+            val value = youtubeProxyField.text.trim()
+            if (value.isNotEmpty()) {
+                val uri = runCatching { java.net.URI(value) }.getOrNull()
+                if (uri?.scheme?.equals("http", true) != true || uri.host.isNullOrBlank() ||
+                    uri.port !in 1..65535 || uri.userInfo != null) {
+                    Toasts.show("Use a proxy in http://host:port format (without login)")
+                    return
+                }
+            }
+            Settings.youtubeProxy = value
+            MusicExtractor.resetHttpClient()
+            Toasts.show(if (value.isBlank()) "YouTube proxy disabled" else "YouTube proxy saved")
+        }
+        youtubeProxyField.setOnAction { saveYoutubeProxy() }
         return listOf(
+            section("YouTube music",
+                row("HTTP proxy", "Only needed if YouTube blocks your current public IP. Enter a proxy you trust; it will be used for YouTube music requests and VLC audio playback. Leave blank for direct connection.", hbox(8.0,
+                    youtubeProxyField,
+                    button("Save", Icons.CHECK, "btn-ghost", "btn-small") { saveYoutubeProxy() },
+                    button("Clear", Icons.DELETE, "btn-ghost", "btn-small") { youtubeProxyField.clear(); saveYoutubeProxy() },
+                )),
+            ),
             section("DNS",
                 row("DNS over HTTPS", "Gets past ISP blocking of streaming sites, like the Android app's DNS setting. Applies immediately.",
                     combo(DnsProvider.entries, Settings.dns, { it.label }) {
