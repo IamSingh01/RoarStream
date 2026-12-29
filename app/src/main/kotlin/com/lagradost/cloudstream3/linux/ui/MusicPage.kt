@@ -42,6 +42,7 @@ class MusicPage : StackPane(), Disposable {
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val tabContent = StackPane()
     private var activeSection = "discover"
+    private var sectionSelector: ((String) -> Unit)? = null
     private var disposed = false
 
     private val searchField = TextField().apply {
@@ -244,9 +245,9 @@ class MusicPage : StackPane(), Disposable {
             historyTracks,
         )
 
-        val discoverTab = button("Discover", null, "music-tab-active") { selectSection("discover") }
-        val searchTab = button("Search", null, "music-tab") { selectSection("search") }
-        val historyTab = button("History", null, "music-tab") { selectSection("history") }
+        val discoverTab = button("Discover", null, "music-tab-active") { }
+        val searchTab = button("Search", null, "music-tab") { }
+        val historyTab = button("History", null, "music-tab") { }
         val tabBar = HBox(8.0, discoverTab, searchTab, historyTab).apply {
             alignment = Pos.CENTER_LEFT
             styleClass += "music-tab-bar"
@@ -266,6 +267,10 @@ class MusicPage : StackPane(), Disposable {
             selected.styleClass.remove("music-tab")
             if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
         }
+        sectionSelector = ::selectSection
+        discoverTab.setOnAction { selectSection("discover") }
+        searchTab.setOnAction { selectSection("search") }
+        historyTab.setOnAction { selectSection("history") }
         tabContent.children.setAll(discoverView)
         val pageContent = VBox(20.0, tabBar, tabContent).apply {
             padding = Insets(18.0, 34.0, 42.0, 34.0)
@@ -331,7 +336,7 @@ class MusicPage : StackPane(), Disposable {
             return
         }
         val generation = searchGeneration.incrementAndGet()
-        selectSection("search")
+        sectionSelector?.invoke("search")
         showLoading("Searching YouTube Music…")
         results.children.clear()
         resultCount.text = ""
