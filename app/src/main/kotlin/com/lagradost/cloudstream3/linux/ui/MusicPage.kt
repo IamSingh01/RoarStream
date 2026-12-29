@@ -429,14 +429,19 @@ class MusicPage : StackPane(), Disposable {
         recommendationWorker.submit {
             try {
                 val played = MusicHistory.all().mapTo(HashSet()) { it.url }
-                val picks = artists.flatMap { artist ->
-                    runCatching { MusicExtractor.search("$artist songs") }.getOrDefault(emptyList())
-                }.filterNot { it.url in played }.distinctBy { it.url }.take(8)
+                val picks = mutableListOf<MusicExtractor.SearchItem>()
+                for (artist in artists) {
+                    if (disposed || generation != recommendationGeneration.get()) return@submit
+                    val found = runCatching { MusicExtractor.search("$artist songs") }.getOrDefault(emptyList())
+                    picks += found.filterNot { it.url in played || picks.any { picked -> picked.url == it.url } }
+                    if (picks.size >= 8) break
+                }
+                val suggestions = picks.take(8)
                 Platform.runLater {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
                     recommendationTracks.children.setAll(
                         if (picks.isEmpty()) listOf(musicEmpty("No new picks yet", "Try playing more tracks to refresh your suggestions."))
-                        else picks.mapIndexed { index, item -> resultRow(index + 1, item) },
+                        else suggestions.mapIndexed { index, item -> resultRow(index + 1, item) },
                     )
                 }
             } catch (_: Throwable) {
