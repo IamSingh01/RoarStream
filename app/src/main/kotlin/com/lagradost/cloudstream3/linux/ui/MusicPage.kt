@@ -437,7 +437,7 @@ class MusicPage : StackPane(), Disposable {
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
                     if (found.isEmpty()) results.children.setAll(emptySearchState())
-                    else results.children.setAll(found.mapIndexed { index, item -> resultRow(index + 1, item) })
+                    else results.children.setAll(found.mapIndexed { index, item -> resultRow(index + 1, item, found) })
                     resultCount.text = if (found.isEmpty()) "0 tracks" else "${found.size} tracks"
                     hideLoading(if (found.isEmpty()) "No tracks found. Try another search." else " ")
                 }
@@ -700,7 +700,7 @@ class MusicPage : StackPane(), Disposable {
                         renderRecent()
                         loadRecommendations()
                         playPause.isDisable = false
-                        previousButton.isDisable = queueIndex <= 0
+                        previousButton.isDisable = false
                         nextButton.isDisable = false
                         progressTimer.playFromStart()
                         seek.isDisable = false
@@ -764,10 +764,10 @@ class MusicPage : StackPane(), Disposable {
     private fun loadNextRecommendations() {
         val item = currentItem ?: return
         val generation = queueGeneration.incrementAndGet()
+        val alreadyQueued = queue.mapTo(HashSet()) { it.url }
         showLoading("Finding your next track…")
         recommendationWorker.submit {
             try {
-                val alreadyQueued = queue.mapTo(HashSet()) { it.url }
                 val alreadyPlayed = MusicHistory.all().mapTo(HashSet()) { it.url }
                 val artist = item.uploader.ifBlank { MusicHistory.topArtists(1).firstOrNull().orEmpty() }
                 val queries = buildList {
