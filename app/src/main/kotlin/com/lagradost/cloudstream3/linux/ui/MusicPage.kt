@@ -225,8 +225,8 @@ class MusicPage : StackPane(), Disposable {
     private var shuffleControl: Button? = null
     private var repeatControl: Button? = null
     private val fullArtwork = ImageView().apply {
-        fitWidth = 340.0
-        fitHeight = 340.0
+        fitWidth = 220.0
+        fitHeight = 220.0
         isPreserveRatio = false
         isSmooth = true
     }
@@ -472,17 +472,17 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[2], Priority.ALWAYS)
         }
         val queueView = VBox(16.0, queueHeading, queueTracks)
-        val nowPlayingView = VBox(20.0).apply {
+        val nowPlayingView = VBox(10.0).apply {
             styleClass += "music-now-playing-view"
             alignment = Pos.TOP_CENTER
-            padding = Insets(28.0, 20.0, 34.0, 20.0)
+            padding = Insets(8.0, 12.0, 10.0, 12.0)
             children.addAll(
                 Label("NOW PLAYING").apply { styleClass += "music-eyebrow" },
                 StackPane(fullArtwork).apply {
                     styleClass += "music-full-art"
-                    minWidth = 340.0; prefWidth = 340.0; maxWidth = 340.0
-                    minHeight = 340.0; prefHeight = 340.0; maxHeight = 340.0
-                    clip = Rectangle(340.0, 340.0).apply { arcWidth = 22.0; arcHeight = 22.0 }
+                    minWidth = 220.0; prefWidth = 220.0; maxWidth = 220.0
+                    minHeight = 220.0; prefHeight = 220.0; maxHeight = 220.0
+                    clip = Rectangle(220.0, 220.0).apply { arcWidth = 22.0; arcHeight = 22.0 }
                 },
                 VBox(7.0,
                     Label("").apply { styleClass += "music-full-title"; textProperty().bind(nowTitle.textProperty()) },
@@ -493,7 +493,7 @@ class MusicPage : StackPane(), Disposable {
                     button("Shuffle: Off", null, "music-mode-button") { toggleShuffle() }.also { fullShuffleButton = it },
                     button("Repeat: Off", null, "music-mode-button") { cycleRepeat() }.also { fullRepeatButton = it },
                 ).apply { alignment = Pos.CENTER },
-                HBox(12.0,
+                HBox(8.0,
                     fullElapsed,
                     fullSeek,
                     fullRemaining,
@@ -502,7 +502,7 @@ class MusicPage : StackPane(), Disposable {
                     maxWidth = 620.0
                     HBox.setHgrow(fullSeek, Priority.ALWAYS)
                 },
-                HBox(14.0,
+                HBox(10.0,
                     button("⏮", null, "music-control-secondary") { previousTrack() },
                     fullPlayPause,
                     button("⏭", null, "music-control-secondary") { nextTrack() },
@@ -528,6 +528,9 @@ class MusicPage : StackPane(), Disposable {
         }
         fun selectSection(section: String) {
             activeSection = section
+            // The expanded player is designed to occupy the available viewport, not a
+            // vertically scrolling document. Other Music sections retain normal scrolling.
+            scroll.isFitToHeight = section == "now-playing"
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
                 "library" -> libraryView.also { renderLibrary() }
