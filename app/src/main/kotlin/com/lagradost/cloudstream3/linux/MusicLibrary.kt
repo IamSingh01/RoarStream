@@ -10,6 +10,7 @@ object MusicLibrary {
     private const val KEY_HIDDEN = "hidden_tracks"
     private const val KEY_BLOCKED_ARTISTS = "blocked_artists"
     private const val KEY_QUEUE = "music_queue"
+    private const val KEY_DOWNLOADED = "downloaded_tracks"
 
     private fun prefs() = Platform.context.getSharedPreferences(PREFS, 0)
 
@@ -168,6 +169,36 @@ object MusicLibrary {
     @Synchronized
     fun contains(url: String): Boolean = liked().any { it.url == url }
 
+    @Synchronized
+    fun downloaded(): List<MusicExtractor.SearchItem> {
+        val raw = prefs().getString(KEY_DOWNLOADED, null) ?: return emptyList()
+        val saved = runCatching { readTrackList(raw) }.getOrDefault(emptyList())
+        val valid = saved.filter { MusicExtractor.offlineFile(it.url) != null }
+        if (valid.size != saved.size) writeTrackList(KEY_DOWNLOADED, valid)
+        return valid
+    }
+
+    @Synchronized
+    fun isDownloaded(url: String): Boolean =
+        downloaded().any { it.url == url }
+
+    @Synchronized
+    fun markDownloaded(item: MusicExtractor.SearchItem) {
+        val tracks = downloaded().filterNot { it.url == item.url }.toMutableList()
+        tracks.add(0, item)
+        writeTrackList(KEY_DOWNLOADED, tracks.take(500))
+    }
+
+    @Synchronized
+    fun removeDownloaded(url: String): Boolean {
+        val tracks = downloaded()
+        if (tracks.none { it.url == url }) return false
+        val removed = MusicExtractor.deleteOffline(url)
+        writeTrackList(KEY_DOWNLOADED, tracks.filterNot { it.url == url })
+        return removed
+    }
+
+
 
     /** Tracks hidden by the user; retained with metadata so they can be restored. */
     @Synchronized
@@ -228,6 +259,23 @@ object MusicLibrary {
     @Synchronized
     fun saveQueue(tracks: List<MusicExtractor.SearchItem>) {
         writeTrackList(KEY_QUEUE, tracks)
+    }
+
+    private fun readTrackList(raw: String): List<MusicExtractor.SearchItem> {
+        val array = JSONArray(raw)
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val url = item.optString("url").takeIf { it.isNotBlank() } ?: continue
+                add(MusicExtractor.SearchItem(
+                    title = item.optString("title", "Unknown track"),
+                    url = url,
+                    uploader = item.optString("artist", "Unknown artist"),
+                    durationSeconds = item.optLong("duration", 0L).coerceAtLeast(0L),
+                    thumbnailUrl = item.optString("thumbnail", ""),
+                ))
+            }
+        }
     }
 
     private fun writeTrackList(key: String, tracks: List<MusicExtractor.SearchItem>) {
