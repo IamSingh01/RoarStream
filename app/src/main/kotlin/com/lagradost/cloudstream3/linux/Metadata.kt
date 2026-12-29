@@ -499,7 +499,7 @@ object Metadata {
             val (clean, parsedYear) = cleanTitle(title)
             val wantedYear = year ?: parsedYear
             suspend fun wikidataJson(cacheKeyPart: String, url: String): JSONObject? =
-                cached(cacheKey("wikidata", cacheKeyPart), cacheNull = false) {
+                cached(cacheKey("wikidata-v2", cacheKeyPart), cacheNull = false) {
                     wikidataPermit.withPermit {
                         var result: JSONObject? = null
                         repeat(3) { attempt ->
