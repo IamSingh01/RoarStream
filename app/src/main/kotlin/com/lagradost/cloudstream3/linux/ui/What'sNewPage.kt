@@ -65,21 +65,9 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                         ?: return@async
                     val response = Engine.load(api, entry.url) ?: return@async
                     if (response is MovieLoadResponse && entry.episodeLabel == null && entry.finished) {
-                        val info = Metadata.details(response)
                         val movieYear = response.year
-                        // TMDB remains optional. With no key, use Wikidata's public sequel/series links.
-                        val next = if (Metadata.hasTmdb) {
-                            val movieId = info?.takeIf { it.mediaType == "movie" }?.tmdbId
-                                ?: Metadata.searchCandidates(
-                                    response.name + (movieYear?.let { " $it" } ?: "")
-                                ).firstOrNull { candidate ->
-                                    candidate.mediaType == "movie" &&
-                                        (movieYear == null || candidate.year == null || kotlin.math.abs(candidate.year - movieYear) <= 1)
-                                }?.id
-                            movieId?.let { Metadata.nextMovieInCollection(it) }
-                        } else {
-                            Metadata.nextMovieWithoutKey(response.name, movieYear, info?.imdbId)
-                        }
+                        // This feature is deliberately key-free and must never call TMDB.
+                        val next = Metadata.nextMovieWithoutKey(response.name, movieYear)
                         if (next != null) {
                             val found = Engine.search(next.title).toList().asSequence().flatMap { it.results.asSequence() }
                                 .filterIsInstance<MovieSearchResponse>()
