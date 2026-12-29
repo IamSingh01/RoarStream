@@ -25,6 +25,7 @@ import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import javafx.scene.shape.Rectangle
+import javafx.scene.shape.Circle
 import javafx.animation.KeyFrame
 import javafx.animation.KeyValue
 import javafx.animation.Timeline
@@ -41,7 +42,7 @@ class MusicPage : StackPane(), Disposable {
     private val playbackWorker = Executors.newFixedThreadPool(3) { task ->
         Thread(task, "music-playback").apply { isDaemon = true }
     }
-    private val prefetchWorker = Executors.newFixedThreadPool(3) { task ->
+    private val prefetchWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-audio-prefetch").apply { isDaemon = true }
     }
     private val recommendationWorker = Executors.newSingleThreadExecutor { task ->
@@ -67,6 +68,7 @@ class MusicPage : StackPane(), Disposable {
     private val hiddenTrackRows = VBox(2.0).apply { styleClass += "music-track-list" }
     private val blockedArtistRows = VBox(2.0).apply { styleClass += "music-track-list" }
     private var artistTitleLabel: Label? = null
+    private var artistAvatarView: ImageView? = null
     private var artistBlockButton: Button? = null
     private var activeArtist = ""
     private val artistGeneration = AtomicInteger()
@@ -206,23 +208,8 @@ class MusicPage : StackPane(), Disposable {
         }
         override fun error() {
             if (!isCurrent()) return
-            if (activeMediaIndex + 1 < activeMediaCandidates.size) {
-                System.err.println("W/music-playback: VLC rejected the current audio format for '${currentItem?.title ?: "unknown track"}'; trying an alternate format")
-                retryNextAudioFormat(generation)
-                return
-            }
-            System.err.println("E/music-playback: VLC reported a media error for '${currentItem?.title ?: "unknown track"}' after trying ${activeMediaIndex + 1} audio format(s)")
-            KeepAwake.off()
-            progressTimer.stop()
-            Platform.runLater {
-                if (!isCurrent()) return@runLater
-                hidePlayerLoading("VLC could not play this audio stream. See logs for details.")
-                playPause.isDisable = true
-                fullPlayPause.isDisable = true
-                previousButton.isDisable = false
-                nextButton.isDisable = false
-                setPlayerButtonLoading(false, false)
-            }
+            System.err.println("W/music-playback: VLC media error for '${currentItem?.title ?: "unknown track"}'; trying another format or refreshing the stream")
+            retryNextAudioFormat(generation)
         }
     }
 
@@ -230,6 +217,7 @@ class MusicPage : StackPane(), Disposable {
     @Volatile private var activeMediaCandidates: List<MusicExtractor.ResolvedMedia> = emptyList()
     @Volatile private var activeMediaIndex = 0
     private val audioFallbackPending = AtomicBoolean(false)
+    @Volatile private var audioRefreshAttempted = false
     private var durationMs = 0L
     private var positionMs = 0L
 
@@ -542,18 +530,42 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[2], Priority.ALWAYS)
         }
         val queueView = VBox(16.0, queueHeading, queueTracks)
-        val artistTitle = Label("Artist").apply { styleClass += "music-section-title" }
+        val artistTitle = Label("Artist").apply { styleClass += "music-artist-hero-title" }
         artistTitleLabel = artistTitle
+        val artistAvatar = ImageView().apply {
+            fitWidth = 136.0
+            fitHeight = 136.0
+            isPreserveRatio = false
+            clip = Circle(68.0, 68.0, 68.0)
+        }
+        artistAvatarView = artistAvatar
+        val artistHero = HBox(22.0,
+            StackPane(artistAvatar).apply {
+                minWidth = 136.0; minHeight = 136.0
+                maxWidth = 136.0; maxHeight = 136.0
+                styleClass += "music-artist-avatar-frame"
+            },
+            VBox(9.0,
+                Label("ARTIST").apply { styleClass += "music-artist-eyebrow" },
+                artistTitle,
+                Label("Your music, all in one place").apply { styleClass += "music-artist-description" },
+            ).apply { alignment = Pos.CENTER_LEFT },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            styleClass += "music-artist-hero"
+            padding = Insets(24.0)
+            minHeight = 188.0
+        }
         val artistBlock = button("Blacklist artist", null, "music-mode-button") { toggleArtistBlock(activeArtist) }
         artistBlockButton = artistBlock
         val artistView = VBox(16.0,
             HBox(12.0,
                 button("← Back", null, "music-mode-button") { sectionSelector?.invoke("search") },
-                artistTitle,
                 Region(),
                 artistBlock,
-            ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[2], Priority.ALWAYS) },
-            Label("Songs by this artist").apply { styleClass += "music-library-heading" },
+            ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[1], Priority.ALWAYS) },
+            artistHero,
+            Label("Top songs").apply { styleClass += "music-library-heading" },
             artistTracks,
         )
         val filtersView = VBox(18.0,
@@ -1150,6 +1162,7 @@ class MusicPage : StackPane(), Disposable {
         if (name.isBlank()) return
         activeArtist = name
         artistTitleLabel?.text = name
+        artistAvatarView?.image = null
         artistBlockButton?.text = if (MusicLibrary.isArtistBlocked(name)) "Unblock artist" else "Blacklist artist"
         sectionSelector?.invoke("artist")
         val generation = artistGeneration.incrementAndGet()
@@ -1161,8 +1174,10 @@ class MusicPage : StackPane(), Disposable {
         searchWorker.submit {
             try {
                 val tracks = MusicExtractor.search("$name songs").filter { MusicLibrary.isVisible(it) }
+                val avatar = tracks.firstNotNullOfOrNull { it.uploaderAvatarUrl.takeIf(String::isNotBlank) }
                 Platform.runLater {
                     if (disposed || generation != artistGeneration.get() || activeArtist != name) return@runLater
+                    if (!avatar.isNullOrBlank()) artistAvatarView?.let { Images.load(it, avatar, 136.0, 136.0) }
                     artistTracks.children.setAll(
                         if (tracks.isEmpty()) listOf(musicEmpty("No songs found", "Try opening this artist from another track result."))
                         else tracks.mapIndexed { index, track -> resultRow(index + 1, track, tracks) },
@@ -1256,6 +1271,7 @@ class MusicPage : StackPane(), Disposable {
             shuffleHistory.clear()
         }
         currentItem = item
+        audioRefreshAttempted = false
         renderQueue()
         // Prepare upcoming tracks immediately, alongside the selected track startup.
         prefetchUpcomingTracks()
@@ -1306,7 +1322,7 @@ class MusicPage : StackPane(), Disposable {
                     runCatching { next.setVolume(volumePercent) }
                     val options = buildList {
                         if (prefetched == null) {
-                            add(":network-caching=1000")
+                            add(":network-caching=2500")
                             media.proxyAddress?.let { add(":http-proxy=$it") }
                         }
                     }
@@ -1357,22 +1373,60 @@ class MusicPage : StackPane(), Disposable {
     /** Retry VLC with the next extractor-provided audio rendition after a media error. */
     private fun retryNextAudioFormat(generation: Int) {
         if (disposed || generation != playGeneration.get()) return
+        if (!audioFallbackPending.compareAndSet(false, true)) return
         val nextIndex = activeMediaIndex + 1
         if (nextIndex !in activeMediaCandidates.indices) {
+            if (!audioRefreshAttempted) {
+                audioRefreshAttempted = true
+                val item = currentItem
+                if (item != null) {
+                    System.err.println("I/music-playback: all extracted formats failed; refreshing YouTube stream metadata for '${item.title}'")
+                    playbackWorker.submit {
+                        try {
+                            val refreshed = MusicExtractor.resolveAudio(item.url, forceRefresh = true)
+                            val candidates = listOf(refreshed.copy(fallbacks = emptyList())) + refreshed.fallbacks
+                            Platform.runLater {
+                                audioFallbackPending.set(false)
+                                if (disposed || generation != playGeneration.get()) return@runLater
+                                activeMediaCandidates = candidates
+                                activeMediaIndex = -1
+                                System.err.println("I/music-playback: refreshed stream metadata; retrying with ${candidates.size} candidate(s)")
+                                retryNextAudioFormat(generation)
+                            }
+                        } catch (error: Throwable) {
+                            System.err.println("E/music-playback: stream refresh failed for '${item.title}': ${error.javaClass.simpleName}: ${error.message}")
+                            Platform.runLater {
+                                audioFallbackPending.set(false)
+                                if (disposed || generation != playGeneration.get()) return@runLater
+                                KeepAwake.off()
+                                progressTimer.stop()
+                                hidePlayerLoading("This track is currently unavailable from YouTube. Try again later.")
+                                playPause.isDisable = true
+                                fullPlayPause.isDisable = true
+                                previousButton.isDisable = false
+                                nextButton.isDisable = false
+                                setPlayerButtonLoading(false, false)
+                            }
+                        }
+                    }
+                    return
+                }
+            }
+            audioFallbackPending.set(false)
             KeepAwake.off()
             progressTimer.stop()
             Platform.runLater {
                 if (!disposed && generation == playGeneration.get()) {
-                    hidePlayerLoading("No available audio format could be played. Try the track again later.")
+                    hidePlayerLoading("This track is currently unavailable from YouTube. Try again later.")
                     playPause.isDisable = true
                     fullPlayPause.isDisable = true
                     previousButton.isDisable = false
                     nextButton.isDisable = false
+                    setPlayerButtonLoading(false, false)
                 }
             }
             return
         }
-        if (!audioFallbackPending.compareAndSet(false, true)) return
         Platform.runLater {
             audioFallbackPending.set(false)
             if (disposed || generation != playGeneration.get()) return@runLater
@@ -1387,7 +1441,7 @@ class MusicPage : StackPane(), Disposable {
             player = next
             runCatching { next.setVolume(volumePercent) }
             val options = buildList {
-                add(":network-caching=1000")
+                add(":network-caching=2500")
                 media.proxyAddress?.let { add(":http-proxy=$it") }
             }
             if (next.open(media.url, options, null, media.headers)) {
@@ -1565,7 +1619,7 @@ class MusicPage : StackPane(), Disposable {
 
     private fun prefetchUpcomingTracks() {
         // Keep two upcoming tracks downloaded locally for continuous queue playback.
-        prefetchItems(queue.drop(queueIndex + 1).take(2))
+        prefetchItems(queue.drop(queueIndex + 1).take(1))
     }
 
     /** Keep the queue populated before the current song ends, not after it ends. */

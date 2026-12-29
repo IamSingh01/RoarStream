@@ -29,6 +29,7 @@ object MusicExtractor {
         val uploader: String,
         val durationSeconds: Long,
         val thumbnailUrl: String = "",
+        val uploaderAvatarUrl: String = "",
     )
 
     data class ResolvedMedia(
@@ -130,6 +131,9 @@ object MusicExtractor {
                     thumbnailUrl = (item.thumbnails.maxByOrNull { thumbnail ->
                         thumbnail.width.toLong().coerceAtLeast(0L) * thumbnail.height.toLong().coerceAtLeast(0L)
                     } ?: item.thumbnails.firstOrNull())?.url.orEmpty(),
+                    uploaderAvatarUrl = (item.uploaderAvatars.maxByOrNull { avatar ->
+                        avatar.width.toLong().coerceAtLeast(0L) * avatar.height.toLong().coerceAtLeast(0L)
+                    } ?: item.uploaderAvatars.firstOrNull())?.url.orEmpty(),
                 )
             }
             .distinctBy { it.url }
@@ -138,10 +142,11 @@ object MusicExtractor {
         return found
     }
 
-    fun resolveAudio(url: String): ResolvedMedia {
+    fun resolveAudio(url: String, forceRefresh: Boolean = false): ResolvedMedia {
         ensureInitialized()
+        if (forceRefresh) audioCache.remove(url)
         val now = System.currentTimeMillis()
-        audioCache[url]?.takeIf { it.expiresAt > now }?.let { return it.value }
+        if (!forceRefresh) audioCache[url]?.takeIf { it.expiresAt > now }?.let { return it.value }
         val extractor: StreamExtractor = ServiceList.YouTube.getStreamExtractor(url)
         extractor.fetchPage()
         val headers = mapOf(
