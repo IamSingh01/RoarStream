@@ -2385,3 +2385,149 @@
 .music-queue-remove .icon { -fx-background-color: -cs-text; }
 .music-queue-add:hover,
 .music-queue-remove:hover { -fx-background-color: -cs-surface-3; }
+
+
+/* Roar Music — unified controls, queue access and clearer artwork hierarchy. */
+.music-search-box {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 999px;
+    -fx-border-color: derive(-cs-line, 22%);
+    -fx-border-radius: 999px;
+    -fx-border-width: 1px;
+    -fx-padding: 5px 6px 5px 18px;
+    -fx-spacing: 12px;
+}
+.music-search-box .text-field,
+.music-search-box .text-field:focused,
+.music-search-box .text-field:hover {
+    -fx-background: transparent;
+    -fx-control-inner-background: transparent;
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-effect: none;
+    -fx-padding: 10px 2px;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+}
+.music-control-main,
+.music-control-main:hover,
+.music-control-main:focused,
+.music-control-main:pressed {
+    -fx-alignment: center;
+    -fx-content-display: graphic-only;
+    -fx-graphic-text-gap: 0;
+    -fx-padding: 0;
+    -fx-background-insets: 0;
+    -fx-border-insets: 0;
+}
+.music-control-main .icon {
+    -fx-min-width: 19px;
+    -fx-pref-width: 19px;
+    -fx-max-width: 19px;
+    -fx-min-height: 19px;
+    -fx-pref-height: 19px;
+    -fx-max-height: 19px;
+}
+.music-player-loading {
+    -fx-progress-color: white;
+    -fx-min-width: 19px;
+    -fx-pref-width: 19px;
+    -fx-max-width: 19px;
+    -fx-min-height: 19px;
+    -fx-pref-height: 19px;
+    -fx-max-height: 19px;
+}
+.music-player-status {
+    -fx-font-size: 10px;
+    -fx-text-fill: -cs-muted;
+    -fx-alignment: center;
+}
+.music-player-quality {
+    -fx-font-size: 9px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -cs-muted;
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 999px;
+    -fx-padding: 3px 7px;
+}
+.music-queue-dock-button,
+.music-queue-dock-button:hover,
+.music-queue-dock-button:focused,
+.music-queue-dock-button:pressed {
+    -fx-background-color: -cs-surface-2;
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-background-radius: 999px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 999px;
+    -fx-border-width: 1px;
+    -fx-padding: 0 16px;
+    -fx-alignment: center;
+}
+.music-queue-dock-button:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 10%);
+}
+.music-recommendation-row { -fx-spacing: 14px; -fx-padding: 4px 2px 12px 2px; }
+.music-recommendation-card {
+    -fx-min-width: 168px;
+    -fx-pref-width: 168px;
+    -fx-max-width: 168px;
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 17px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 17px;
+    -fx-padding: 9px;
+    -fx-spacing: 8px;
+}
+.music-recommendation-card:hover {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: derive(-cs-accent, 12%);
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.28), 16, 0.12, 0, 5);
+}
+.music-recommendation-cover {
+    -fx-min-width: 168px;
+    -fx-pref-width: 168px;
+    -fx-max-width: 168px;
+    -fx-min-height: 168px;
+    -fx-pref-height: 168px;
+    -fx-max-height: 168px;
+    -fx-background-color: -cs-surface-3;
+    -fx-background-radius: 13px;
+    -fx-border-radius: 13px;
+}
+.music-card-title {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -cs-text;
+    -fx-line-spacing: 1px;
+}
+.music-card-artist { -fx-font-size: 10.5px; -fx-text-fill: -cs-muted; }
+.music-card-play,
+.music-card-play:hover,
+.music-card-play:focused,
+.music-card-play:pressed {
+    -fx-background-color: -cs-accent;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-padding: 0;
+    -fx-alignment: center;
+    -fx-background-insets: 0;
+    -fx-border-insets: 0;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.36), 12, 0.18, 0, 3);
+}
+.music-card-play .icon { -fx-background-color: white; }
+.music-queue-add,
+.music-queue-remove {
+    -fx-min-width: 36px;
+    -fx-pref-width: 36px;
+    -fx-max-width: 36px;
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-max-height: 36px;
+}
