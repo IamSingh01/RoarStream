@@ -478,8 +478,8 @@ class SettingsPage : StackPane(), Refreshable {
                     "Videos play inside this window using VLC${if (Vlc.isLoaded) " " + Vlc.version.orEmpty() else ""}: every format VLC plays, hardware decoding, source switching, online subtitles, audio languages, speed and zoom.",
                     engineLabel),
                 row("Which player plays a video", if (com.lagradost.cloudstream3.linux.Os.isMac)
-                    "IINA opens streams in the IINA app already installed on this Mac. No separate VLC or mpv installation is needed. Choose Built-in to use RoarStream's embedded player instead."
-                    else "mpv (FFmpeg inside) reads streams itself, like ExoPlayer on Android; VLC is the backup. If one can't play a source, the other is tried.",
+                    "IINA opens streams in the IINA app already installed on this Mac. Choose VLC to use RoarStream's built-in player."
+                    else "VLC is RoarStream's built-in player. If a source fails, RoarStream tries the next available source.",
                     combo(if (com.lagradost.cloudstream3.linux.Os.isMac) listOf("IINA", "AUTO", "VLC") else listOf("AUTO", "VLC"),
                         Settings.playerEngine, { when (it) { "IINA" -> "IINA (external app)"; "VLC" -> "VLC"; else -> "Built-in (mpv / VLC)" } }) {
                         Settings.playerEngine = it
