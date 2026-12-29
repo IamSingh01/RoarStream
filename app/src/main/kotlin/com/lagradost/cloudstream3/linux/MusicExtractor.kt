@@ -13,7 +13,6 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
-import org.schabi.newpipe.extractor.kiosk.KioskInfo
 import org.schabi.newpipe.extractor.stream.StreamExtractor
 import java.io.IOException
 import java.io.File
@@ -184,88 +183,8 @@ object MusicExtractor {
             .toList()
     }
 
-    /** YouTube's music kiosk, used as the discovery fallback when personal history is empty. */
-    fun popularTracks(): List<SearchItem> {
-        ensureInitialized()
-        val service = ServiceList.YouTube
-        val kiosks = service.kioskList
-        val id = kiosks.availableKiosks.firstOrNull { it.contains("music", true) } ?: kiosks.defaultKioskId
-        val url = kiosks.getListLinkHandlerFactoryByType(id).fromId(id).url
-        return KioskInfo.getInfo(service, url).relatedItems
-            .filterIsInstance<StreamInfoItem>()
-            .mapNotNull { item ->
-                val trackUrl = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                    ?: return@mapNotNull null
-                SearchItem(
-                    title = item.name.orEmpty().ifBlank { "Untitled track" },
-                    url = trackUrl,
-                    uploader = item.uploaderName.orEmpty().removeSuffix(" - Topic"),
-                    durationSeconds = item.duration,
-                    thumbnailUrl = item.thumbnails.maxByOrNull { it.width.toLong().coerceAtLeast(0L) * it.height.toLong().coerceAtLeast(0L) }?.url.orEmpty(),
-                    uploaderAvatarUrl = item.uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty(),
-                )
-            }
-            .distinctBy { it.url }
-            .take(40)
-    }
-
-    fun resolveAudio(url: String, forceRefresh: Boolean = false): ResolvedMedia {
-        ensureInitialized()
-        if (forceRefresh) audioCache.remove(url)
-        val now = System.currentTimeMillis()
-        if (!forceRefresh) audioCache[url]?.takeIf { it.expiresAt > now }?.let { return it.value }
-        val extractor: StreamExtractor = ServiceList.YouTube.getStreamExtractor(url)
-        extractor.fetchPage()
-        val headers = mapOf(
-            "User-Agent" to USER_AGENT,
-            "Referer" to "https://www.youtube.com/",
-        )
-        val availableStreams = extractor.audioStreams.filter { it.isUrl }
-        // Prefer a quick-start audio-only rendition. The current VLC pipeline cannot
-        // switch renditions mid-track without interrupting playback, so do not fake
-        // adaptive quality changes in the UI.
-        // Prefer AAC/M4A: it is the most broadly compatible YouTube audio
-        // rendition for the bundled VLC engine. Fall back to other audio formats
-        // only when YouTube does not provide an M4A stream.
-        val m4aStreams = availableStreams.filter {
-            it.format?.name?.equals("M4A", ignoreCase = true) == true
-        }
-        // A single YouTube itag can be rejected while another audio rendition still works.
-        // Try AAC/M4A first for VLC compatibility, then retain other formats for fallback.
-        val orderedStreams = (
-            m4aStreams.sortedByDescending { it.averageBitrate } +
-                availableStreams.filterNot { it in m4aStreams }
-                    .sortedByDescending { it.averageBitrate }
-            ).distinctBy { it.content }
-        val validStreams = orderedStreams.filter { it.averageBitrate in 1..128_000 }
-            .ifEmpty { orderedStreams }
-        if (validStreams.isEmpty()) throw IOException("No audio-only stream was returned by the music service")
-        val proxy = configuredProxyAddress()
-        val resolvedCandidates = validStreams.map { stream ->
-            ResolvedMedia(
-                url = stream.content,
-                headers = headers,
-                averageBitrateKbps = (stream.averageBitrate / 1000).coerceAtLeast(0),
-                proxyAddress = proxy,
-            )
-        }
-        val resolved = resolvedCandidates.first().copy(fallbacks = resolvedCandidates.drop(1))
-        // Signed YouTube media URLs expire; don't reuse an extraction for ten minutes.
-        audioCache[url] = Cached(resolved, now + 90_000L)
-        if (audioCache.size > 80) audioCache.entries.removeIf { it.value.expiresAt <= now }
-        return resolved
-    }
-
-    private fun offlineDirectory(): File =
-        File(Platform.context.filesDir, "music-offline").apply { mkdirs() }
-
-    private fun offlineTarget(url: String): File {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(url.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-        return File(offlineDirectory(), "$digest.audio")
-    }
-
+    /** Search-based chart fallback for first-run discovery when there is no listening history. */
+    fun popularTracks(): List<SearchItem> = search("popular songs")
     /** A validated permanent offline copy, if the user has downloaded this track. */
     fun offlineFile(url: String): File? =
         offlineTarget(url).takeIf { it.isFile && it.length() > 0L }
