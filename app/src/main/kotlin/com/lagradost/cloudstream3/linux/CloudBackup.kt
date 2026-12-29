@@ -29,7 +29,7 @@ import java.security.MessageDigest
  * limited-input devices"): this app shows a code, you enter it at google.com/device on your phone or computer.
  * The same works on phones, Android TV and Windows/Linux.
  *
- * The backup (the same file as Settings → Backup) is kept in a "Stream Goat backups" folder in My Drive (scope
+ * The backup (the same file as Settings → Backup) is kept in a "RoarStream backups" folder in My Drive (scope
  * drive.file: the app sees only the files it created itself, never the rest of the Drive; Google's code sign-in
  * doesn't allow the hidden app folder, drive.appdata). Every device (phone, TV, Windows, Mac, Linux) shares one
  * backup file and keeps it in sync: each merges its changes with the file instead of overwriting it (BackupMerge),
@@ -41,12 +41,12 @@ import java.security.MessageDigest
  * docs/google-drive-setup.md). Builds without it show that Google sign-in isn't set up.
  */
 object CloudBackup {
-    const val FILE_PREFIX = "stream-goat-backup"
+    const val FILE_PREFIX = "roarstream-backup"
     /** The one backup every device shares and keeps in sync (older versions kept one file per device). */
     const val SHARED = "$FILE_PREFIX.json"
     const val SCOPE = "https://www.googleapis.com/auth/drive.file"
     /** The folder in My Drive the backups go to (created with the first backup). */
-    const val FOLDER = "Stream Goat backups"
+    const val FOLDER = "RoarStream backups"
 
     /** Google's addresses; tests point them at a local server. */
     class Endpoints(
@@ -310,7 +310,7 @@ object CloudBackup {
         }.sortedWith(compareByDescending<Remote> { it.shared }.thenByDescending { it.time })
     }
 
-    /** The "Stream Goat backups" folder: the one the app made before (on any device), or a new one. */
+    /** The "RoarStream backups" folder: the one the app made before (on any device), or a new one. */
     private suspend fun folder(): String {
         val q = URLEncoder.encode("mimeType = 'application/vnd.google-apps.folder' and name = '$FOLDER' and trashed = false", "UTF-8")
         val (code, body) = drive(Request.Builder().url("${endpoints.drive}/files?q=$q&pageSize=10&orderBy=createdTime&fields=files(id)"))
