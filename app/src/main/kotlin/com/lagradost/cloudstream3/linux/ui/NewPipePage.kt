@@ -40,16 +40,16 @@ open class NewPipePage(
     }
     private val results = VBox(8.0)
     private val video = VideoView()
-    private val playPause = Button("Pause").apply { setOnAction { togglePlayback() } }
+    private val playPause = Button("Play").apply { setOnAction { togglePlayback() } }
     private val stopButton = Button("Stop").apply { setOnAction { stopPlayback() } }
     private val engineEvents = object : EngineEvents {
         override fun playing() {
             KeepAwake.on()
-            updateStatus("Playing")
+            updatePlaybackState("Playing", playing = true)
         }
         override fun paused() {
             KeepAwake.off()
-            updateStatus("Paused")
+            updatePlaybackState("Paused", playing = false)
         }
         override fun buffering(cache: Float) = updateStatus("Buffering ${cache.toInt()}%")
         override fun timeChanged(ms: Long) = Unit
@@ -58,11 +58,11 @@ open class NewPipePage(
         override fun streamAdded(audio: Boolean) = Unit
         override fun finished() {
             KeepAwake.off()
-            updateStatus("Playback finished")
+            updatePlaybackState("Playback finished", playing = false)
         }
         override fun error() {
             KeepAwake.off()
-            updateStatus("VLC could not play this stream")
+            updatePlaybackState("VLC could not play this stream", playing = false)
         }
     }
     private var player: PlayerEngine? = null
@@ -181,6 +181,7 @@ open class NewPipePage(
                     )
                     if (next.open(proxied, options, null, media.headers)) {
                         status.text = if (audioOnly) "Playing audio: ${item.title}" else "Playing: ${item.title}"
+                        playPause.text = "Pause"
                     } else {
                         next.release()
                         player = null
@@ -209,6 +210,7 @@ open class NewPipePage(
             runCatching { previous.stop() }
             runCatching { previous.release() }
         }
+        playPause.text = "Play"
         status.text = "Stopped"
     }
 
@@ -223,6 +225,15 @@ open class NewPipePage(
 
     private fun updateStatus(value: String) {
         Platform.runLater { if (!disposed) status.text = value }
+    }
+
+    private fun updatePlaybackState(value: String, playing: Boolean) {
+        Platform.runLater {
+            if (!disposed) {
+                status.text = value
+                playPause.text = if (playing) "Pause" else "Play"
+            }
+        }
     }
 
     private fun duration(seconds: Long): String {
