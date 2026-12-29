@@ -68,6 +68,7 @@ application {
         addAll(listOf(
             "-Dstdout.encoding=UTF-8",
             "-Dstderr.encoding=UTF-8",
+            "-Dapple.awt.application.name=RoarStream",
         ))
     }
 }
