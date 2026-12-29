@@ -103,7 +103,6 @@ class DesktopApp : Application() {
 enum class Tab(val label: String, val icon: String, val forKids: Boolean = true) {
     HOME("Home", Icons.HOME),
     LIVE("Live TV", Icons.TV),
-    YOUTUBE("YouTube", Icons.TV),
     MUSIC("Music", Icons.SPARK),
     WHATS_NEW("What's New", Icons.SPARK),
     SEARCH("Search", Icons.SEARCH),
@@ -488,7 +487,6 @@ class AppWindow(val stage: Stage) : StackPane() {
         when (tab) {
             Tab.HOME -> HomePage()
             Tab.LIVE -> LiveTvPage()
-            Tab.YOUTUBE -> YoutubePage()
             Tab.MUSIC -> MusicPage()
             Tab.WHATS_NEW -> WhatsNewPage()
             Tab.SEARCH -> SearchPage()
