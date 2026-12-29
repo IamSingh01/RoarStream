@@ -862,6 +862,8 @@ class MusicPage : StackPane(), Disposable {
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
                         else suggestions.map { recommendationCard(it, suggestions) },
                     )
+                    // Warm the first recommendations so selecting one can start locally.
+                    prefetchItems(suggestions.take(3))
                 }
             } catch (_: Throwable) {
                 Platform.runLater {
