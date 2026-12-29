@@ -238,7 +238,7 @@ class MusicPage : StackPane(), Disposable {
                         progressTimer.playFromStart()
                         seek.isDisable = false
                         status.text = "Playing audio: ${item.title}"
-                        playPause.text = "Pause"
+                        playPause.graphic = icon(Icons.PAUSE, 18.0)
                     } else {
                         next.release()
                         player = null
