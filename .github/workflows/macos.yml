@@ -1,6 +1,6 @@
 name: macOS
 
-# Native macOS builds for Apple Silicon (arm64) and Intel (x86_64). Each DMG bundles matching Java, JavaFX, VLC and mpv.
+# Native macOS builds for Apple Silicon (arm64) and Intel (x86_64). Each DMG bundles matching Java, JavaFX, VLC and FFmpeg.
 # Intel macOS only. Manual runs while the bundled media-library architecture issue is being fixed.
 # No push or pull-request runs: do not spam failed build notifications.
 on:
@@ -85,27 +85,20 @@ jobs:
           du -sh vlc
           echo "VLC_DIR=$PWD/vlc" >> "$GITHUB_ENV"
 
-      - name: mpv for ${{ matrix.arch }}
-        # libmpv (FFmpeg inside), the main player: Homebrew's, with the libraries it needs copied beside it.
+      - name: FFmpeg for ${{ matrix.arch }}
         run: |
-          brew install mpv ffmpeg dylibbundler > /dev/null
-          mkdir -p mpv ffmpeg
-          cp "$(brew --prefix mpv)/lib/libmpv.2.dylib" mpv/
-          chmod u+w mpv/libmpv.2.dylib
-          dylibbundler -of -b -x mpv/libmpv.2.dylib -d mpv/ -p @loader_path/ > /dev/null
-          codesign --force --sign - mpv/*.dylib > /dev/null
+          brew install ffmpeg dylibbundler > /dev/null
+          mkdir -p ffmpeg
           # Bundle FFmpeg CLI as the downloader's HLS/DASH merger; keep all linked dylibs beside it.
           cp "$(brew --prefix ffmpeg)/bin/ffmpeg" ffmpeg/
           chmod u+w ffmpeg/ffmpeg
           dylibbundler -of -b -x ffmpeg/ffmpeg -d ffmpeg/ -p @loader_path/ > /dev/null
           codesign --force --sign - ffmpeg/* > /dev/null
           lipo -verify_arch "$MACOS_ARCH" ffmpeg/ffmpeg
-          ls mpv | head -40
-          du -sh mpv ffmpeg
-          echo "MPV_DIR=$PWD/mpv" >> "$GITHUB_ENV"
+          du -sh ffmpeg
           echo "FFMPEG_DIR=$PWD/ffmpeg" >> "$GITHUB_ENV"
 
-      - name: Verify bundled VLC and mpv architectures
+      - name: Verify bundled VLC and FFmpeg architectures
         run: |
           verify_dylibs() {
             local dir="$1"
@@ -122,7 +115,6 @@ jobs:
             [ "$found" -eq 1 ] || { echo "::error::No dylibs found under $dir"; exit 1; }
           }
           verify_dylibs "$VLC_DIR"
-          verify_dylibs "$MPV_DIR"
           verify_dylibs "$FFMPEG_DIR"
           lipo -verify_arch "$MACOS_ARCH" "$FFMPEG_DIR/ffmpeg"
 
@@ -139,7 +131,7 @@ jobs:
         # The same tests as on Linux and Windows: extensions (.cs3 and .jar), sources, the header proxy, subtitles,
         # downloads, backup and libVLC playback with the bundled VLC.
         run: |
-          if ! ./gradlew :app:test -PvlcDir="$VLC_DIR/lib" -PmpvDir="$MPV_DIR"; then
+          if ! ./gradlew :app:test -PvlcDir="$VLC_DIR/lib"; then
             python - <<'PY'
           import glob, xml.etree.ElementTree as ET
           for f in glob.glob("app/build/test-results/test/*.xml"):
@@ -158,7 +150,7 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
         run: |
-          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PmpvDir="$MPV_DIR" -PffmpegDir="$FFMPEG_DIR"
+          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PffmpegDir="$FFMPEG_DIR"
           app="app/build/jpackage-mac/RoarStream.app"
           icon="app/build/generated/branding/RoarStream.icns"
           test -s "$icon"
@@ -174,10 +166,9 @@ jobs:
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app" && echo "signature OK"
           # Re-pass every native bundle: packageMac rebuilds its input directory for the DMG pass.
-          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PmpvDir="$MPV_DIR" -PffmpegDir="$FFMPEG_DIR" -PjpackageType=dmg
-          test -f "$app/Contents/app/mpv/libmpv.2.dylib"
+          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PffmpegDir="$FFMPEG_DIR" -PjpackageType=dmg
           test -x "$app/Contents/app/ffmpeg/ffmpeg"
-          du -sh "$app/Contents/app/vlc" "$app/Contents/app/mpv" "$app/Contents/app/ffmpeg" "$app/Contents/runtime"
+          du -sh "$app/Contents/app/vlc" "$app/Contents/app/ffmpeg" "$app/Contents/runtime"
           VERSION=$(grep -o 'VERSION = "[^"]*"' app/src/main/kotlin/com/lagradost/cloudstream3/linux/ui/AppWindow.kt | cut -d'"' -f2)
           mkdir -p build/macos
           cp app/build/jpackage-mac/RoarStream-*.dmg "build/macos/roarstream-macos-$MACOS_ARCH-$VERSION.dmg"
@@ -247,7 +238,6 @@ jobs:
             echo "$out" | tail -25 | while IFS= read -r line; do echo "::warning title=doctor::${line:0:300}"; done
             echo "::error::The packaged app didn't find its bundled VLC"; exit 1
           fi
-          echo "$out" | grep -q "libmpv    yes" || { echo "::error::The packaged app didn't find its bundled libmpv"; exit 1; }
 
       - name: Screenshots of the app window
         # Starts the packaged app in screenshot mode (the same tours as on Linux); the pictures are in the artifact.
