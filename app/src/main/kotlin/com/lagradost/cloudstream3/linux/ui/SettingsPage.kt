@@ -481,7 +481,7 @@ class SettingsPage : StackPane(), Refreshable {
                     "IINA opens streams in the IINA app already installed on this Mac. Choose VLC to use RoarStream's built-in player."
                     else "VLC is RoarStream's built-in player. If a source fails, RoarStream tries the next available source.",
                     combo(if (com.lagradost.cloudstream3.linux.Os.isMac) listOf("IINA", "AUTO", "VLC") else listOf("AUTO", "VLC"),
-                        Settings.playerEngine, { when (it) { "IINA" -> "IINA (external app)"; "VLC" -> "VLC"; else -> "Built-in (mpv / VLC)" } }) {
+                        Settings.playerEngine, { when (it) { "IINA" -> "IINA (external app)"; "VLC" -> "VLC"; else -> "Built-in (VLC)" } }) {
                         Settings.playerEngine = it
                     }),
                 row("Battery saver", "For low-end PCs and laptops on battery: skips the H.264 deblocking filter (much less CPU), buffers longer and does no extra processing. Hardware decoding stays on.",
