@@ -40,7 +40,7 @@ class MusicPage : StackPane(), Disposable {
     private val playbackWorker = Executors.newFixedThreadPool(3) { task ->
         Thread(task, "music-playback").apply { isDaemon = true }
     }
-    private val prefetchWorker = Executors.newSingleThreadExecutor { task ->
+    private val prefetchWorker = Executors.newFixedThreadPool(3) { task ->
         Thread(task, "music-audio-prefetch").apply { isDaemon = true }
     }
     private val recommendationWorker = Executors.newSingleThreadExecutor { task ->
@@ -1105,7 +1105,7 @@ class MusicPage : StackPane(), Disposable {
                     player = next
                     runCatching { next.setVolume(volumePercent) }
                     val options = buildList {
-                        add(":network-caching=3000")
+                        add(":network-caching=1000")
                         media.proxyAddress?.let { add(":http-proxy=$it") }
                     }
                     if (next.open(directUrl, options, null, media.headers)) {
@@ -1121,7 +1121,7 @@ class MusicPage : StackPane(), Disposable {
                         seek.isDisable = false
                         playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
                         showPlayerLoading("Buffering audio · ${media.averageBitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
-                        prefetchNextTrack()
+                        prefetchUpcomingTracks()
                     } else {
                         System.err.println("E/music-playback: VLC rejected the resolved audio stream for '${item.title}'")
                         next.release()
@@ -1287,10 +1287,23 @@ class MusicPage : StackPane(), Disposable {
     }
 
 
-    private fun prefetchNextTrack() {
-        val next = queue.getOrNull(queueIndex + 1) ?: return
-        prefetchWorker.submit {
-            if (!disposed) runCatching { MusicExtractor.resolveAudio(next.url) }
+    /**
+     * Resolve several upcoming queue entries while the current track is playing.
+     * NewPipe returns short-lived direct media URLs, so keep this window small and
+     * refresh it as the queue advances instead of resolving only at the last moment.
+     */
+    private fun prefetchUpcomingTracks() {
+        if (disposed) return
+        val upcoming = queue.drop(queueIndex + 1).take(3).distinctBy { it.url }
+        upcoming.forEach { item ->
+            prefetchWorker.submit {
+                if (!disposed) {
+                    runCatching { MusicExtractor.resolveAudio(item.url) }
+                        .onFailure { error ->
+                            System.err.println("W/music-playback: prefetch failed for '${item.title}': ${error.message}")
+                        }
+                }
+            }
         }
     }
 
