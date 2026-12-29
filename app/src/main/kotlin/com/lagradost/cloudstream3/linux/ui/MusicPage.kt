@@ -249,13 +249,21 @@ class MusicPage : StackPane(), Disposable {
             resultCount,
         ).apply { alignment = Pos.CENTER_LEFT }
 
+        val recommendationShelf = ScrollPane(recommendationTracks).apply {
+            isFitToHeight = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            styleClass += "music-discover-shelf"
+            prefViewportHeight = 258.0
+            maxHeight = 258.0
+        }
         val discoverView = VBox(22.0,
             hero,
             HBox(12.0,
                 Label("Picked for you").apply { styleClass += "music-section-title" },
-                Label("Based on your listening").apply { styleClass += "music-result-count" },
+                Label("Fresh picks and artists you enjoy").apply { styleClass += "music-result-count" },
             ).apply { alignment = Pos.CENTER_LEFT },
-            recommendationTracks,
+            recommendationShelf,
             HBox(12.0,
                 Label("Recently played").apply { styleClass += "music-section-title" },
                 Label("Your latest tracks").apply { styleClass += "music-result-count" },
@@ -460,19 +468,16 @@ class MusicPage : StackPane(), Disposable {
 
     private fun loadRecommendations() {
         val artists = MusicHistory.topArtists(3)
+        val queries = if (artists.isEmpty()) listOf("popular songs") else artists.map { "$it songs" }
         val generation = recommendationGeneration.incrementAndGet()
-        if (artists.isEmpty()) {
-            recommendationTracks.children.setAll(musicEmpty("Your picks will appear here", "Play a few songs and Roar Music will suggest more from artists you enjoy."))
-            return
-        }
-        recommendationTracks.children.setAll(musicEmpty("Finding more for you…", "Looking for tracks from artists you listen to."))
+        recommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
         recommendationWorker.submit {
             try {
                 val played = MusicHistory.all().mapTo(HashSet()) { it.url }
                 val picks = mutableListOf<MusicExtractor.SearchItem>()
-                for (artist in artists) {
+                for (query in queries) {
                     if (disposed || generation != recommendationGeneration.get()) return@submit
-                    val found = runCatching { MusicExtractor.search("$artist songs") }.getOrDefault(emptyList())
+                    val found = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
                     picks += found.filterNot { it.url in played || picks.any { picked -> picked.url == it.url } }
                     if (picks.size >= 8) break
                 }
@@ -480,17 +485,91 @@ class MusicPage : StackPane(), Disposable {
                 Platform.runLater {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
                     recommendationTracks.children.setAll(
-                        if (picks.isEmpty()) listOf(musicEmpty("No new picks yet", "Try playing more tracks to refresh your suggestions."))
-                        else suggestions.mapIndexed { index, item -> resultRow(index + 1, item) },
+                        if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
+                        else suggestions.map { recommendationCard(it) },
                     )
                 }
             } catch (_: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == recommendationGeneration.get()) {
-                        recommendationTracks.children.setAll(musicEmpty("Recommendations unavailable", "Try again after playing another song."))
+                        recommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
                     }
                 }
             }
+        }
+    }
+
+    private fun recommendationSkeletonCard(): VBox {
+        val cover = Region().apply {
+            styleClass += "music-card-skeleton"
+            minWidth = 154.0
+            prefWidth = 154.0
+            maxWidth = 154.0
+            minHeight = 154.0
+            prefHeight = 154.0
+            maxHeight = 154.0
+        }
+        val title = Region().apply {
+            styleClass += "music-card-skeleton-line"
+            minWidth = 126.0
+            prefWidth = 126.0
+            minHeight = 10.0
+            maxHeight = 10.0
+        }
+        val artist = Region().apply {
+            styleClass += "music-card-skeleton-line"
+            minWidth = 88.0
+            prefWidth = 88.0
+            minHeight = 8.0
+            maxHeight = 8.0
+        }
+        return VBox(9.0, cover, title, artist).apply {
+            minWidth = 154.0
+            maxWidth = 154.0
+            styleClass += "music-recommendation-card"
+        }
+    }
+
+    private fun recommendationCard(item: MusicExtractor.SearchItem): VBox {
+        val coverImage = ImageView().apply {
+            fitWidth = 154.0
+            fitHeight = 154.0
+            isPreserveRatio = false
+            isSmooth = true
+            Images.load(this, item.thumbnailUrl, 154.0, 154.0)
+        }
+        val cover = StackPane(coverImage).apply {
+            styleClass += "music-recommendation-cover"
+            minWidth = 154.0
+            prefWidth = 154.0
+            maxWidth = 154.0
+            minHeight = 154.0
+            prefHeight = 154.0
+            maxHeight = 154.0
+        }
+        val playButton = button(null, Icons.PLAY, "music-card-play") { play(item) }.apply {
+            tooltip("Play recommended track")
+            setMinSize(38.0, 38.0)
+            setPrefSize(38.0, 38.0)
+            setMaxSize(38.0, 38.0)
+        }
+        cover.children.add(playButton)
+        StackPane.setAlignment(playButton, Pos.BOTTOM_RIGHT)
+        val title = Label(item.title).apply {
+            styleClass += "music-card-title"
+            maxWidth = 154.0
+            isWrapText = false
+        }
+        val artist = Label(item.uploader.ifBlank { "Unknown artist" }).apply {
+            styleClass += "music-card-artist"
+            maxWidth = 154.0
+            isWrapText = false
+        }
+        return VBox(8.0, cover, title, artist).apply {
+            minWidth = 154.0
+            prefWidth = 154.0
+            maxWidth = 154.0
+            styleClass += "music-recommendation-card"
         }
     }
 
