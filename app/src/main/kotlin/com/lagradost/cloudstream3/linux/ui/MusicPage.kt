@@ -2071,7 +2071,10 @@ class MusicPage : StackPane(), Disposable {
                 setPlayerButtonLoading(false, playing)
                 fullPlayPause.graphic = playerButtonGraphic(if (playing) Icons.PAUSE else Icons.PLAY)
                 fullPlayPause.isDisable = false
-                if (playing) visualizerTimeline.play()
+                if (playing) {
+                    progressTimer.playFromStart()
+                    visualizerTimeline.play()
+                }
                 else {
                     visualizerTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
