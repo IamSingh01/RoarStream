@@ -717,14 +717,31 @@ class MusicPage : StackPane(), Disposable {
         }
         currentItem = item
         renderQueue()
-        val previous = player
+        durationMs = 0L
+        positionMs = 0L
+        progressTimer.stop()
         playPause.isDisable = true
         previousButton.isDisable = true
         nextButton.isDisable = true
+        setPlayerButtonLoading(false, false)
+        playerQuality.text = "Audio · preparing"
+        nowTitle.text = item.title
+        nowArtist.text = item.uploader
+        Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
+        seek.value = 0.0
+        seek.isDisable = true
+        val previous = player
+        player = null
         showPlayerLoading("Preparing ${item.title}…")
         playbackWorker.submit {
             try {
                 if (disposed || generation != playGeneration.get()) return@submit
+                previous?.let { old ->
+                    Thread({
+                        runCatching { old.stop() }
+                        runCatching { old.release() }
+                    }, "music-previous-player-release").apply { isDaemon = true }.start()
+                }
                 val media = MusicExtractor.resolveAudio(item.url)
                 if (disposed || generation != playGeneration.get()) return@submit
                 previous?.let { old ->
@@ -734,14 +751,6 @@ class MusicPage : StackPane(), Disposable {
                 val directUrl = media.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
-                    durationMs = 0L
-                    positionMs = 0L
-                    progressTimer.stop()
-                    seek.value = 0.0
-                    seek.isDisable = true
-                    nowTitle.text = item.title
-                    nowArtist.text = item.uploader
-                    Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
                     val next = VlcEngine(video, engineEvents)
                     player = next
                     val options = listOf(
@@ -772,10 +781,9 @@ class MusicPage : StackPane(), Disposable {
                 Platform.runLater {
                     if (!disposed && generation == playGeneration.get()) {
                         hidePlayerLoading("Playback failed: ${error.message ?: error.javaClass.simpleName}")
-                        playPause.isDisable = previous == null
-                        previousButton.isDisable = previous == null
-                        nextButton.isDisable = previous == null
-                        if (previous != null) progressTimer.play()
+                        playPause.isDisable = true
+                        previousButton.isDisable = true
+                        nextButton.isDisable = true
                     }
                 }
             }
