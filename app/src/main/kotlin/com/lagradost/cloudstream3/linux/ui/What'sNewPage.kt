@@ -70,7 +70,7 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                         if (movieId != null) {
                             val next = Metadata.nextMovieInCollection(movieId)
                             if (next != null) {
-                                val found = Engine.search(next.title).toList().asSequence().flatMap { it.items.asSequence() }
+                                val found = Engine.search(next.title).toList().asSequence().flatMap { it.results.asSequence() }
                                     .filterIsInstance<MovieSearchResponse>()
                                     .firstOrNull { it.name.equals(next.title, true) }
                                 synchronized(franchiseNext) { franchiseNext[entry.apiName + "|" + entry.url] = next to found }
