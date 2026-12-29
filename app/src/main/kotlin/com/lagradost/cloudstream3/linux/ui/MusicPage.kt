@@ -19,6 +19,7 @@ import javafx.scene.layout.Priority
 import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
+import javafx.scene.shape.Rectangle
 import javafx.animation.KeyFrame
 import javafx.animation.KeyValue
 import javafx.animation.Timeline
@@ -436,7 +437,7 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = Double.MAX_VALUE
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        dockQueueButton = button("Queue (0)", null, "music-queue-dock-button") {
+        val queueButton = button("Queue (0)", null, "music-queue-dock-button") {
             sectionSelector?.invoke("queue")
         }.apply {
             tooltip("Open listening queue")
@@ -444,7 +445,8 @@ class MusicPage : StackPane(), Disposable {
             setPrefSize(112.0, 38.0)
             setMaxSize(112.0, 38.0)
         }
-        val playerBalance = StackPane(dockQueueButton).apply {
+        dockQueueButton = queueButton
+        val playerBalance = StackPane(queueButton).apply {
             minWidth = 245.0
             maxWidth = 290.0
             alignment = Pos.CENTER_RIGHT
@@ -562,12 +564,12 @@ class MusicPage : StackPane(), Disposable {
     private fun recommendationSkeletonCard(): VBox {
         val cover = Region().apply {
             styleClass += "music-card-skeleton"
-            minWidth = 154.0
-            prefWidth = 154.0
-            maxWidth = 154.0
-            minHeight = 154.0
-            prefHeight = 154.0
-            maxHeight = 154.0
+            minWidth = 168.0
+            prefWidth = 168.0
+            maxWidth = 168.0
+            minHeight = 168.0
+            prefHeight = 168.0
+            maxHeight = 168.0
         }
         val title = Region().apply {
             styleClass += "music-card-skeleton-line"
@@ -584,28 +586,29 @@ class MusicPage : StackPane(), Disposable {
             maxHeight = 8.0
         }
         return VBox(9.0, cover, title, artist).apply {
-            minWidth = 154.0
-            maxWidth = 154.0
+            minWidth = 168.0
+            maxWidth = 168.0
             styleClass += "music-recommendation-card"
         }
     }
 
     private fun recommendationCard(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>): VBox {
         val coverImage = ImageView().apply {
-            fitWidth = 154.0
-            fitHeight = 154.0
+            fitWidth = 168.0
+            fitHeight = 168.0
             isPreserveRatio = false
             isSmooth = true
-            Images.load(this, item.thumbnailUrl, 154.0, 154.0)
+            clip = Rectangle(168.0, 168.0).apply { arcWidth = 20.0; arcHeight = 20.0 }
+            Images.load(this, item.thumbnailUrl, 168.0, 168.0)
         }
         val cover = StackPane(coverImage).apply {
             styleClass += "music-recommendation-cover"
-            minWidth = 154.0
-            prefWidth = 154.0
-            maxWidth = 154.0
-            minHeight = 154.0
-            prefHeight = 154.0
-            maxHeight = 154.0
+            minWidth = 168.0
+            prefWidth = 168.0
+            maxWidth = 168.0
+            minHeight = 168.0
+            prefHeight = 168.0
+            maxHeight = 168.0
         }
         val playButton = button(null, Icons.PLAY, "music-card-play") { play(item, queueItems) }.apply {
             tooltip("Play recommended track")
@@ -622,18 +625,19 @@ class MusicPage : StackPane(), Disposable {
         StackPane.setAlignment(coverActions, Pos.BOTTOM_RIGHT)
         val title = Label(item.title).apply {
             styleClass += "music-card-title"
-            maxWidth = 154.0
-            isWrapText = false
+            maxWidth = 168.0
+            isWrapText = true
+            maxHeight = 34.0
         }
         val artist = Label(item.uploader.ifBlank { "Unknown artist" }).apply {
             styleClass += "music-card-artist"
-            maxWidth = 154.0
+            maxWidth = 168.0
             isWrapText = false
         }
         return VBox(8.0, cover, title, artist).apply {
-            minWidth = 154.0
-            prefWidth = 154.0
-            maxWidth = 154.0
+            minWidth = 168.0
+            prefWidth = 168.0
+            maxWidth = 168.0
             styleClass += "music-recommendation-card"
         }
     }
