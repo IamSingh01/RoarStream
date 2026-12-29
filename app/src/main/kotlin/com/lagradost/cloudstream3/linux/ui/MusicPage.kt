@@ -603,17 +603,20 @@ class MusicPage : StackPane(), Disposable {
             minWidth = 0.0
             VBox.setVgrow(tabContent, Priority.ALWAYS)
             maxWidth = Double.MAX_VALUE
-            HBox.setHgrow(this, Priority.ALWAYS)
         }
-        pageContent = HBox(26.0, navBar, contentColumn).apply {
-            padding = Insets(18.0, 34.0, 42.0, 34.0)
-            maxWidth = Double.MAX_VALUE
-            alignment = Pos.TOP_LEFT
-        }
-        scroll = ScrollPane(pageContent).apply {
+        // Keep Home / Explore / Library navigation stationary. Only the active
+        // section's content scrolls, so the rail never disappears while browsing.
+        scroll = ScrollPane(contentColumn).apply {
             isFitToWidth = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             styleClass += "music-scroll"
+            HBox.setHgrow(this, Priority.ALWAYS)
+        }
+        pageContent = HBox(26.0, navBar, scroll).apply {
+            padding = Insets(18.0, 34.0, 42.0, 34.0)
+            maxWidth = Double.MAX_VALUE
+            alignment = Pos.TOP_LEFT
+            HBox.setHgrow(scroll, Priority.ALWAYS)
         }
         renderHistory()
         renderRecent()
@@ -692,8 +695,8 @@ class MusicPage : StackPane(), Disposable {
 
         playerInfo.setOnMouseClicked { selectSection("now-playing") }
         playerInfo.cursor = Cursor.HAND
-        val layout = VBox(topBar, scroll, playerDock).apply {
-            VBox.setVgrow(scroll, Priority.ALWAYS)
+        val layout = VBox(topBar, pageContent, playerDock).apply {
+            VBox.setVgrow(pageContent, Priority.ALWAYS)
         }
         children.setAll(layout)
     }
