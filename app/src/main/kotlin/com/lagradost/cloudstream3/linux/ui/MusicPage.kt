@@ -484,7 +484,7 @@ class MusicPage : StackPane(), Disposable {
 
     private fun loadRecommendations() {
         val artists = MusicHistory.topArtists(3)
-        val queries = if (artists.isEmpty()) listOf("popular songs") else artists.map { "$it songs" }
+        val queries = artists.map { "$it songs" } + "popular songs"
         val generation = recommendationGeneration.incrementAndGet()
         recommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
         recommendationWorker.submit {
@@ -774,6 +774,7 @@ class MusicPage : StackPane(), Disposable {
                     add("songs like ${item.title} ${artist}".trim())
                     if (artist.isNotBlank()) add("${artist} songs")
                     MusicHistory.topArtists(3).filterNot { it.equals(artist, true) }.forEach { add("$it songs") }
+                    add("popular songs")
                 }.distinct()
                 val found = mutableListOf<MusicExtractor.SearchItem>()
                 for (query in queries) {
