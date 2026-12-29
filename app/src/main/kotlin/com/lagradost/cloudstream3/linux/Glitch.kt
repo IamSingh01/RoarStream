@@ -33,13 +33,13 @@ object Glitch {
 
     /** Remembers one step. Cheap; safe from any thread; kept on disk for after a crash. */
     fun step(text: String) {
-        val line = "${time.format(Date())} ${text.replace('\n', ' ').take(180)}"
+        val line = "${time.format(Date())} ${text.replace('\\n', ' ').take(180)}"
         val all = synchronized(crumbs) {
             crumbs.addLast(line)
             while (crumbs.size > 25) crumbs.removeFirst()
             crumbs.toList()
         }
-        writer.execute { runCatching { stepsFile.writeText(all.joinToString("\n")) } }
+        writer.execute { runCatching { stepsFile.writeText(all.joinToString("\\n")) } }
     }
 
     fun steps(): List<String> = synchronized(crumbs) { crumbs.toList() }
@@ -51,14 +51,14 @@ object Glitch {
     fun install() {
         pending = runCatching { lastRunReport() }.getOrNull()
         runCatching {
-            running.writeText("${ProcessHandle.current().pid()}\n${System.currentTimeMillis()}\n")
+            running.writeText("${ProcessHandle.current().pid()}\\n${System.currentTimeMillis()}\\n")
             freezeFile.delete()
         }
         Runtime.getRuntime().addShutdownHook(Thread { runCatching { running.delete(); freezeFile.delete() } })
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             step("Error in ${thread.name}: ${error.javaClass.simpleName}: ${error.message ?: ""}")
-            lastError = "Thread ${thread.name}\n" + error.stackTraceToString().take(6000)
+            lastError = "Thread ${thread.name}\\n" + error.stackTraceToString().take(6000)
             if (previous != null) previous.uncaughtException(thread, error) else error.printStackTrace()
         }
         watchFreezes()
@@ -79,8 +79,8 @@ object Glitch {
                 if (silent > 10_000 && frozenSince == 0L) {
                     frozenSince = beat.get()
                     val fx = Thread.getAllStackTraces().entries.firstOrNull { it.key.name == "JavaFX Application Thread" }
-                    val stack = fx?.value?.take(40)?.joinToString("\n") { "    at $it" }.orEmpty()
-                    runCatching { freezeFile.writeText("The window stopped responding at ${Date(beat.get())} on:\n$stack\n") }
+                    val stack = fx?.value?.take(40)?.joinToString("\\n") { "    at $it" }.orEmpty()
+                    runCatching { freezeFile.writeText("The window stopped responding at ${Date(beat.get())} on:\\n$stack\\n") }
                     System.err.println("W/glitch: the window hasn't answered for ${silent / 1000} s")
                 } else if (silent < 3000 && frozenSince != 0L) {
                     step("The window froze for ${(System.currentTimeMillis() - frozenSince) / 1000} s")
@@ -100,7 +100,7 @@ object Glitch {
         val jvmCrash = crashLog(pid, started)
         val log = previousRunLog()
         return buildString {
-            appendLine(if (froze != null) "Stream Goat stopped responding and was closed" else "Stream Goat closed unexpectedly")
+            appendLine(if (froze != null) "RoarStream stopped responding and was closed" else "RoarStream closed unexpectedly")
             appendLine(header())
             appendLine("Started: ${Date(started)}")
             froze?.let { appendLine(); append(it) }
@@ -118,33 +118,33 @@ object Glitch {
         // The summary at the top and the frames of the crashing thread.
         val head = lines.take(14)
         val frames = lines.dropWhile { !it.startsWith("Native frames") && !it.startsWith("Java frames") }.take(30)
-        return file.name to (head + listOf("…") + frames).joinToString("\n").take(5000)
+        return file.name to (head + listOf("…") + frames).joinToString("\\n").take(5000)
     }
 
     /** The previous run's last lines in the app's log file (between the last two start lines). */
     private fun previousRunLog(): String = runCatching {
         val lines = Logs.tail(1500)
-        val starts = lines.indices.filter { lines[it].startsWith("---- cloudstream-linux started") }
+        val starts = lines.indices.filter { lines[it].startsWith(Logs.START_MARKER) || lines[it].startsWith("---- cloudstream-linux started") }
         val from = starts.dropLast(1).lastOrNull() ?: return ""
         val to = starts.last()
-        lines.subList(from, to).filter { it.isNotBlank() }.takeLast(30).joinToString("\n") { redact(it).take(300) }
+        lines.subList(from, to).filter { it.isNotBlank() }.takeLast(30).joinToString("\\n") { redact(it).take(300) }
     }.getOrDefault("")
 
     /** This run's last warnings and errors. */
     fun logTail(lines: Int = 30): String = runCatching {
         val all = Logs.tail(800)
-        val start = all.indexOfLast { it.startsWith("---- cloudstream-linux started") }.coerceAtLeast(0)
+        val start = all.indexOfLast { it.startsWith(Logs.START_MARKER) || it.startsWith("---- cloudstream-linux started") }.coerceAtLeast(0)
         all.drop(start).filter { it.startsWith("W/") || it.startsWith("E/") || it.contains("Exception") || it.contains("Error") || it.trimStart().startsWith("at ") }
-            .takeLast(lines).joinToString("\n") { redact(it).take(300) }
+            .takeLast(lines).joinToString("\\n") { redact(it).take(300) }
     }.getOrDefault("")
 
-    fun header(): String = "Stream Goat ${com.lagradost.cloudstream3.linux.ui.AppInfo.VERSION} on ${Os.name} " +
+    fun header(): String = "${com.lagradost.cloudstream3.linux.ui.AppInfo.NAME} ${com.lagradost.cloudstream3.linux.ui.AppInfo.VERSION} on ${Os.name} " +
         "${System.getProperty("os.version")} (${System.getProperty("os.arch")}), Java ${System.getProperty("java.version")}, " +
         "libVLC ${if (com.lagradost.cloudstream3.linux.ui.Vlc.isLoaded) runCatching { com.lagradost.cloudstream3.linux.ui.Vlc.version }.getOrNull() ?: "?" else "not started yet"}"
 
-    private val tokenish = Regex("""(?i)(access_token|refresh_token|id_token|client_secret|api[_-]?key|password|token)(["'=:\s]+)[^\s"'&,]+""")
-    private val auth = Regex("""(?i)(authorization:\s*\w+\s+)\S+""")
-    private val email = Regex("""[\w.+-]+@[\w-]+\.[\w.]+""")
+    private val tokenish = Regex("""(?i)(access_token|refresh_token|id_token|client_secret|api[_-]?key|password|token)(["'=:\\s]+)[^\\s"'&,]+""")
+    private val auth = Regex("""(?i)(authorization:\\s*\\w+\\s+)\\S+""")
+    private val email = Regex("""[\\w.+-]+@[\\w-]+\\.[\\w.]+""")
     private val homeDir = System.getProperty("user.home").orEmpty()
 
     /** Blanks tokens, keys, passwords, email addresses and the user's home folder name. */
@@ -164,7 +164,7 @@ object Glitch {
         if (screenshot != null) appendLine("Screenshot: $screenshot")
         val s = steps()
         if (s.isNotEmpty()) { appendLine(); appendLine("Last steps:"); s.takeLast(12).forEach { appendLine("  $it") } }
-        lastError?.let { appendLine(); appendLine("Last error:"); appendLine(redact(it).lines().take(15).joinToString("\n")) }
+        lastError?.let { appendLine(); appendLine("Last error:"); appendLine(redact(it).lines().take(15).joinToString("\\n")) }
         val log = logTail()
         if (log.isNotBlank()) { appendLine(); appendLine("App log (warnings and errors):"); appendLine(log) }
     }
@@ -182,7 +182,7 @@ object Glitch {
             appendLine(what.ifBlank { "(describe what you saw and what you expected)" })
             appendLine()
             if (screenshotCopied) {
-                appendLine("**Screenshot**: it's copied: click here and paste (${if (Os.isMac) "⌘V" else "Ctrl+V"}), or drag in the file from Downloads → Stream Goat.")
+                appendLine("**Screenshot**: it's copied: click here and paste (${if (Os.isMac) "⌘V" else "Ctrl+V"}), or drag in the file from Downloads → RoarStream.")
                 appendLine()
             }
             appendLine("**Details from the app**")
@@ -191,12 +191,12 @@ object Glitch {
             appendLine("```")
         }
         fun enc(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
-        return "https://github.com/sherazi5110/stream-goat/issues/new?title=${enc(title)}&body=${enc(body)}"
+        return "https://github.com/IamSingh01/RoarStream/issues/new?title=${enc(title)}&body=${enc(body)}"
     }
 
-    /** Where glitch screenshots go: Downloads/Stream Goat. */
+    /** Where glitch screenshots go: Downloads/RoarStream. */
     fun screenshotFile(): File {
-        val folder = File(Os.downloadsDir(), "Stream Goat").apply { mkdirs() }
+        val folder = File(Os.downloadsDir(), "RoarStream").apply { mkdirs() }
         return File(folder, "glitch-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".png")
     }
 
