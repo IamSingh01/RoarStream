@@ -89,7 +89,7 @@ class CloudBackupTest {
                     }
                     id.isEmpty() -> {
                         val q = URLDecoder.decode(x.requestURI.rawQuery, "UTF-8")
-                        require(!q.contains("spaces=appDataFolder") && q.contains("name contains 'stream-goat-backup'"))
+                        require(!q.contains("spaces=appDataFolder") && q.contains("name contains 'roarstream-backup'") && q.contains("name contains 'stream-goat-backup'"))
                         val list = JSONArray()
                         files.forEach { (fid, f) -> list.put(JSONObject().put("id", fid).put("name", f.getString("name"))
                             .put("modifiedTime", java.time.Instant.ofEpochMilli(f.getLong("modified")).toString())
@@ -97,9 +97,13 @@ class CloudBackupTest {
                         send(x, 200, JSONObject().put("files", list).toString())
                     }
                     x.requestMethod == "DELETE" -> { files.remove(id); send(x, 204, "") }
-                    // Moved to the trash: gone from the lists (Google keeps it 30 days).
-                    x.requestMethod == "PATCH" && JSONObject(x.requestBody.readBytes().decodeToString()).optBoolean("trashed") ->
-                        { files.remove(id)?.let { trashed[id] = it }; send(x, 200, """{"id":"$id"}""") }
+                    // Folder rename and moving an old backup to the trash.
+                    x.requestMethod == "PATCH" -> {
+                        val patch = JSONObject(x.requestBody.readBytes().decodeToString())
+                        if (patch.optBoolean("trashed")) files.remove(id)?.let { trashed[id] = it }
+                        patch.optString("name").takeIf { it.isNotBlank() }?.let { folders[id] = it }
+                        send(x, 200, """{"id":"$id"}""")
+                    }
                     x.requestURI.rawQuery == "alt=media" -> send(x, 200, files[id]?.getString("content") ?: "")
                     else -> send(x, 404, "{}")
                 }
