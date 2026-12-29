@@ -865,7 +865,6 @@ class MusicPage : StackPane(), Disposable {
 
     private fun renderPlaylists() {
         val all = MusicLibrary.playlists()
-        if (selectedPlaylistId != null && selected == null) selectedPlaylistId = null
         val active = selectedPlaylistId?.let { id -> all.firstOrNull { it.id == id } }
         playlistRows.isVisible = active == null
         playlistRows.isManaged = active == null
