@@ -5,6 +5,8 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import okhttp3.Headers.Companion.toHeaders
 import okhttp3.Request
+import org.jsoup.Jsoup
+import org.jsoup.parser.Parser
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URI
@@ -25,7 +27,7 @@ import java.util.concurrent.Executors
  */
 object StreamProxy {
     private data class Target(val url: String, val headers: Map<String, String>, val expiredOk: Boolean = false, val inline: String? = null,
-                              val key: Aes? = null)
+                              val key: Aes? = null, val directoryBase: Boolean = false)
 
     /** An AES-128 encrypted segment: the proxy decrypts it, so every player (the Stream Goat player can't) gets plain video. */
     internal class Aes(val keyUrl: String, val iv: ByteArray) {
@@ -168,7 +170,8 @@ object StreamProxy {
             // as a picture is still cleaned below.
             val range = exchange.requestHeaders.getFirst("Range")?.takeIf { it.replace(" ", "") != "bytes=0-" }
             if (target.key == null) range?.let { headers["Range"] = it }
-            val request = Request.Builder().url(target.url).headers(headers.toHeaders())
+            val requestUrl = if (target.directoryBase) directoryRequestUrl(target, id, exchange) else target.url
+            val request = Request.Builder().url(requestUrl).headers(headers.toHeaders())
                 .apply { if (exchange.requestMethod == "HEAD") head() }
                 .build()
             try {
@@ -176,6 +179,23 @@ object StreamProxy {
                     val body = response.body
                     val type = response.header("Content-Type").orEmpty()
                     val stream = java.io.BufferedInputStream(body.byteStream(), 64 * 1024)
+                    // DASH MPDs must proxy their BaseURL/segment requests too, not only the manifest.
+                    if (exchange.requestMethod != "HEAD" && isDash(target.url, type)) {
+                        val text = stream.readBytes().toString(Charsets.UTF_8)
+                        if (text.contains("<MPD", ignoreCase = true)) {
+                            val rewritten = rewriteDash(text, response.request.url.toString(), target.headers, target.expiredOk).toByteArray()
+                            copyHeaders(response, exchange)
+                            exchange.responseHeaders.set("Content-Type", "application/dash+xml")
+                            exchange.sendResponseHeaders(response.code, rewritten.size.toLong())
+                            exchange.responseBody.write(rewritten)
+                            return
+                        }
+                        val bytes = text.toByteArray()
+                        copyHeaders(response, exchange)
+                        exchange.sendResponseHeaders(response.code, bytes.size.toLong())
+                        exchange.responseBody.write(bytes)
+                        return
+                    }
                     // A playlist served from a .php address as text/plain is recognised by its first line too.
                     if (exchange.requestMethod != "HEAD" && (isPlaylist(target.url, type) || startsWithPlaylist(stream))) {
                         val text = stream.readBytes().toString(Charsets.UTF_8)
@@ -292,6 +312,62 @@ object StreamProxy {
         val type = contentType.lowercase()
         return "mpegurl" in type || runCatching { URI(url).path.lowercase().endsWith(".m3u8") }.getOrDefault(false)
     }
+
+    private fun isDash(url: String, contentType: String): Boolean =
+        "dash" in contentType.lowercase() ||
+            runCatching { URI(url).path.lowercase().endsWith(".mpd") }.getOrDefault(false)
+
+    /** A directory proxy lets VLC resolve DASH SegmentTemplate URLs through the same header-aware route. */
+    private fun wrapDirectory(url: String, headers: Map<String, String>, expiredOk: Boolean): String {
+        val s = start()
+        val id = id("$url#dash-directory", headers)
+        targets[id] = Target(url, headers, expiredOk, directoryBase = true)
+        return "http://127.0.0.1:${s.address.port}/s/$id/"
+    }
+
+    private fun directoryRequestUrl(target: Target, id: String, exchange: HttpExchange): String {
+        val prefix = "/s/$id/"
+        val relative = exchange.requestURI.rawPath.removePrefix(prefix)
+        val base = URI(target.url)
+        val resolved = base.resolve(relative).toString().substringBefore('?')
+        val query = exchange.requestURI.rawQuery ?: base.rawQuery
+        return resolved + (query?.let { "?$it" } ?: "")
+    }
+
+    /**
+     * Rewrites DASH BaseURL elements to directory proxy URLs. SegmentTemplate tokens remain intact,
+     * and VLC's subsequent segment requests are resolved by directoryRequestUrl with the same headers.
+     */
+    private fun rewriteDash(xml: String, manifestUrl: String, headers: Map<String, String>, expiredOk: Boolean): String =
+        runCatching {
+            val document = Jsoup.parse(xml, manifestUrl, Parser.xmlParser())
+            document.outputSettings().syntax(org.jsoup.nodes.Document.OutputSettings.Syntax.xml).prettyPrint(false)
+            val root = document.children().firstOrNull() ?: return@runCatching xml
+
+            fun rewriteBases(parent: org.jsoup.nodes.Element, inheritedBase: String) {
+                val baseElement = parent.children().firstOrNull { it.tagName().equals("BaseURL", true) }
+                val effectiveBase = if (baseElement != null) {
+                    val reference = baseElement.text().trim()
+                    val resolved = resolveLoose(URI(inheritedBase), reference) ?: inheritedBase
+                    baseElement.text(wrapDirectory(resolved, headers, expiredOk))
+                    resolved
+                } else inheritedBase
+                parent.children().filter { it !== baseElement }.forEach { rewriteBases(it, effectiveBase) }
+            }
+
+            val rootBase = root.children().firstOrNull { it.tagName().equals("BaseURL", true) }
+            if (rootBase == null) {
+                val directory = URI(manifestUrl).resolve(".").toString()
+                root.prependElement("BaseURL").text(wrapDirectory(directory, headers, expiredOk))
+                root.children().filter { it !== root.child(0) }.forEach { rewriteBases(it, manifestUrl) }
+            } else {
+                rewriteBases(root, manifestUrl)
+            }
+            document.outerHtml()
+        }.getOrElse {
+            android.util.Log.w("proxy", "DASH manifest rewrite failed: ${it.message}")
+            xml
+        }
 
     private val uriAttribute = Regex("URI=\"([^\"]+)\"")
 
