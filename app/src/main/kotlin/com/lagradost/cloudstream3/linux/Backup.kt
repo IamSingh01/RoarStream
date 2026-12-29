@@ -22,7 +22,8 @@ object Backup {
     private val skip = Regex("^(WebView|androidx|com\\.google)|cache|^(cloud_backup|crash)$", RegexOption.IGNORE_CASE)
 
     private fun names(): List<String> = File(AppDirs.data, "prefs").listFiles { f -> f.name.endsWith(".json") }
-        ?.map { it.name.removeSuffix(".json") }.orEmpty().filterNot { skip.containsMatchIn(it) }.sorted()
+        ?.map { it.name.removeSuffix(".json") }.orEmpty()
+        .filterNot { skip.containsMatchIn(it) || BackupMerge.deviceOnly.containsMatchIn(it) }.sorted()
 
     private fun prefs(name: String): SharedPreferences = Platform.context.getSharedPreferences(name, 0)
 
@@ -69,7 +70,8 @@ object Backup {
                 }
             }
         }
-        val allNames = (names() + stores.keys().asSequence().toList()).filterNot { skip.containsMatchIn(it) }.toSortedSet()
+        val allNames = (names() + stores.keys().asSequence().toList())
+            .filterNot { skip.containsMatchIn(it) || BackupMerge.deviceOnly.containsMatchIn(it) }.toSortedSet()
         val before = allNames.associateWith { prefs(it).getAll().toMap() }
         val changed = mutableListOf<String>()
         try {
