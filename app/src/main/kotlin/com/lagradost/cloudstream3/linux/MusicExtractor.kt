@@ -230,20 +230,17 @@ object MusicExtractor {
                 if (copied == 0L) throw IOException("Audio prefetch downloaded no data")
             }
             val completed = PrefetchedAudio(target!!, media)
+            completed.file.deleteOnExit()
             prefetchedAudioCache[url] = Cached(completed, System.currentTimeMillis() + 30 * 60_000L)
             if (prefetchedAudioCache.size > 12) {
-                prefetchedAudioCache.entries
-                    .filter { it.value.expiresAt <= System.currentTimeMillis() }
-                    .forEach { entry ->
-                        if (prefetchedAudioCache.remove(entry.key, entry.value)) entry.value.value.file.delete()
-                    }
+                prefetchedAudioCache.entries.minByOrNull { it.value.expiresAt }?.let { oldest ->
+                    if (prefetchedAudioCache.remove(oldest.key, oldest.value)) oldest.value.value.file.delete()
+                }
             }
             return completed
         } catch (error: Throwable) {
             target?.delete()
             throw error
-        } finally {
-            downloadClient.connectionPool.evictAll()
         }
     }
 
