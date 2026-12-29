@@ -67,7 +67,7 @@ fun backdrop(url: String?, headers: Map<String, String>? = null, darkness: Doubl
  * catalogs. The source picker in the top bar chooses one extension or the combined feed.
  */
 class HomePage : StackPane(), Refreshable, TopBarActions {
-    /** One extension, the combined feed, or the dedicated all-NSFW feed. */
+    /** One extension or the dedicated all-NSFW feed. */
     private data class Source(val key: String, val label: String, val apis: List<MainAPI>, val hasHomePage: Boolean = true)
 
     private val heroHolder = StackPane().apply { minWidth = 0.0 }
@@ -868,7 +868,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         fun reorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
             alignment = Pos.CENTER_RIGHT
             val source = orderedSources.firstOrNull { it.key == key }
-            children += catalogTuneSlot(!Profiles.isKids && source?.hasHomePage == true, source?.apis?.singleOrNull().takeIf { source?.key != FEED }, if (source?.key == FEED) "Choose the feed's extensions and catalogs" else "Choose catalogs")
+            children += catalogTuneSlot(!Profiles.isKids && source?.hasHomePage == true, source?.apis?.singleOrNull(), "Choose catalogs")
             minWidth = 204.0
             prefWidth = 204.0
             maxWidth = 204.0
@@ -907,7 +907,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
         // Resolve custom webpage entries in this scope for source labels and badges.
         orderedSources.forEachIndexed { sourceIndex, src ->
-            val plugin = if (src.key == FEED) null else PluginManager.loaded.values.firstOrNull { loaded ->
+            val plugin = PluginManager.loaded.values.firstOrNull { loaded ->
                 loaded.providers.any { provider -> src.apis.any { it === provider } }
             }
             val repositoryLabel = plugin?.data?.repositoryUrl?.let { url ->
@@ -930,7 +930,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val sourceTitleRow: Node = if (isWebsiteSource) hbox(7.0, sourceTitle, label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" }) else sourceTitle
             val sourceOrigin = label(
                 when {
-                    src.key == FEED -> "${src.apis.size} extensions"
                     !src.hasHomePage -> "LIVE ONLY · available in Live TV"
                     isWebsiteSource -> "Website"
                     else -> repositoryLabel ?: "Extension"
@@ -948,8 +947,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     minWidth = 24.0
                     alignment = Pos.CENTER
                 },
-                if (src.key == FEED) icon(Icons.APPS, 18.0)
-                else if (isWebsiteSource) sourceBadge(src)
+                if (isWebsiteSource) sourceBadge(src)
                 else if (!src.hasHomePage) label("LIVE", "provider-badge", "small-badge").apply {
                     style = "-fx-background-color: rgba(31, 166, 126, 0.24); -fx-text-fill: #75e0bd; -fx-background-radius: 6; -fx-padding: 4 7 4 7;"
                 }
@@ -1080,8 +1078,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     }
 
     private fun restoreSnapshot(entries: List<com.lagradost.cloudstream3.linux.HomeCache.SnapshotEntry>) {
-        // The snapshot may contain several providers (especially for the combined
-        // feed). Never mix unrelated providers into the currently selected source.
+        // Never mix unrelated providers into the currently selected source.
         val activeProviders = current?.apis?.mapTo(mutableSetOf()) { it.name } ?: return
         entries.asSequence()
             .filter { it.provider in activeProviders }
@@ -1093,7 +1090,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             }
         if (sections.isNotEmpty()) {
             sourceButton.text = current?.label ?: entrySourceLabel(Settings.lastHomeProvider)
-            sourceButton.isVisible = sources.size > 1 || current?.key == FEED
+            sourceButton.isVisible = sources.size > 1
             render()
         }
     }
