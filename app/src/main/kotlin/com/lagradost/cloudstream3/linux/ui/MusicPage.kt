@@ -67,6 +67,8 @@ class MusicPage : StackPane(), Disposable {
     private var repeatMode = 0 // 0 = off, 1 = all, 2 = one
     private var volumePercent = 75
     private var fullLikeButton: Button? = null
+    private var fullShuffleButton: Button? = null
+    private var fullRepeatButton: Button? = null
     private var sectionSelector: ((String) -> Unit)? = null
     private var disposed = false
 
@@ -470,8 +472,8 @@ class MusicPage : StackPane(), Disposable {
                 ).apply { alignment = Pos.CENTER },
                 HBox(12.0,
                     button("♡", null, "music-like-button music-full-like") { currentItem?.let { toggleLiked(it) } }.also { fullLikeButton = it },
-                    button("Shuffle", null, "music-mode-button") { toggleShuffle() },
-                    button("Repeat: Off", null, "music-mode-button") { cycleRepeat() },
+                    button("Shuffle: Off", null, "music-mode-button") { toggleShuffle() }.also { fullShuffleButton = it },
+                    button("Repeat: Off", null, "music-mode-button") { cycleRepeat() }.also { fullRepeatButton = it },
                 ).apply { alignment = Pos.CENTER },
                 HBox(12.0,
                     fullElapsed,
@@ -977,6 +979,7 @@ class MusicPage : StackPane(), Disposable {
                         ":http-referrer=${media.headers["Referer"].orEmpty()}",
                     )
                     if (next.open(directUrl, options, null, media.headers)) {
+                        runCatching { next.setVolume(volumePercent) }
                         MusicHistory.record(item)
                         renderHistory()
                         renderRecent()
@@ -1064,6 +1067,7 @@ class MusicPage : StackPane(), Disposable {
     private fun toggleShuffle() {
         shuffleEnabled = !shuffleEnabled
         shuffleControl?.text = if (shuffleEnabled) "⤨ On" else "⤨"
+        fullShuffleButton?.text = if (shuffleEnabled) "Shuffle: On" else "Shuffle: Off"
         Toasts.show(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
     }
 
@@ -1072,6 +1076,7 @@ class MusicPage : StackPane(), Disposable {
         val label = when (repeatMode) { 1 -> "Repeat all"; 2 -> "Repeat one"; else -> "Repeat off" }
         repeatControl?.text = when (repeatMode) { 1 -> "↻ All"; 2 -> "↻ 1"; else -> "↻" }
         repeatControl?.tooltip(label)
+        fullRepeatButton?.text = "Repeat: " + when (repeatMode) { 1 -> "All"; 2 -> "One"; else -> "Off" }
         Toasts.show(label)
     }
 
