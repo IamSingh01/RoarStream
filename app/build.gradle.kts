@@ -102,6 +102,7 @@ val packageMac by tasks.registering(Exec::class) {
     val out = layout.buildDirectory.dir("jpackage-mac")
     val runtime = layout.buildDirectory.dir("jpackage-mac-runtime")
     val javaHome = File(System.getProperty("java.home"))
+    val jpackage = javaHome.resolve("bin/jpackage")
     val runtimeModules = listOf(
         "java.base", "java.desktop", "java.logging", "java.management", "java.naming", "java.net.http",
         "java.prefs", "java.scripting", "java.sql", "java.xml", "jdk.charsets", "jdk.crypto.ec",
@@ -117,7 +118,6 @@ val packageMac by tasks.registering(Exec::class) {
         // Build the runtime explicitly: MacPorts jpackage can omit libjawt.dylib when it invokes jlink internally.
         val runtimeDir = runtime.get().asFile.apply { deleteRecursively() }
         val jlink = javaHome.resolve("bin/jlink")
-        val jpackage = javaHome.resolve("bin/jpackage")
         check(jlink.isFile) { "jlink not found in the active JDK: $jlink" }
         check(jpackage.isFile) { "jpackage not found in the active JDK: $jpackage" }
         // JavaFX modules are supplied by the platform-specific OpenJFX dependencies,
