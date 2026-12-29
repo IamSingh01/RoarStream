@@ -121,6 +121,9 @@ class BackupTest {
 
         extensionPrefs.edit().clear().commit()
         Backup.import(backup)
+        // The Home source picker uses a user-defined sequence, not alphabetical order.
+        // Restore must preserve the exact sequence saved in linux_settings.
+        assertEquals(listOf("ProviderB", "ProviderA"), Settings.homeSourceOrder)
         assertEquals("""[{"internalName":"TestExtension"}]""", extensionPrefs.getString("PLUGINS_KEY", null))
         assertEquals("enabled", extensionPrefs.getString("extension_test_setting", null))
         stores.forEach { (name, values) ->
