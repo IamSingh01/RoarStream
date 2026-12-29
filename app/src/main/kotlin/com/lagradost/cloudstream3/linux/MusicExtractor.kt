@@ -19,6 +19,7 @@ import java.net.Proxy
 import java.net.URI
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CompletableFuture
 
 /** Desktop NewPipe bridge for music search and audio stream resolution. */
 object MusicExtractor {
@@ -86,6 +87,7 @@ object MusicExtractor {
     private val searchCache = ConcurrentHashMap<String, Cached<List<SearchItem>>>()
     private val audioCache = ConcurrentHashMap<String, Cached<ResolvedMedia>>()
     private val prefetchedAudioCache = ConcurrentHashMap<String, Cached<PrefetchedAudio>>()
+    private val prefetchJobs = ConcurrentHashMap<String, CompletableFuture<PrefetchedAudio>>()
     private const val MAX_PREFETCH_BYTES = 32L * 1024L * 1024L
 
     private const val USER_AGENT =
@@ -191,6 +193,23 @@ object MusicExtractor {
      */
     fun prefetchAudio(url: String): PrefetchedAudio {
         getPrefetchedAudio(url)?.let { return it }
+        val pending = CompletableFuture<PrefetchedAudio>()
+        val existing = prefetchJobs.putIfAbsent(url, pending)
+        if (existing != null) return existing.join()
+        try {
+            val completed = downloadPrefetchedAudio(url)
+            pending.complete(completed)
+            return completed
+        } catch (error: Throwable) {
+            pending.completeExceptionally(error)
+            throw error
+        } finally {
+            prefetchJobs.remove(url, pending)
+        }
+    }
+
+    /** Perform one download per URL even when search and queue prefetch overlap. */
+    private fun downloadPrefetchedAudio(url: String): PrefetchedAudio {
         val media = resolveAudio(url)
         val request = okhttp3.Request.Builder().url(media.url).apply {
             media.headers.forEach { (name, value) -> header(name, value) }
