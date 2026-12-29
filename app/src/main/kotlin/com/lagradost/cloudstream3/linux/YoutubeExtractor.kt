@@ -9,6 +9,8 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamExtractor
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.VideoStream
+import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeMusicSearchExtractor
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -39,9 +41,19 @@ object YoutubeExtractor {
         initialized = true
     }
 
-    fun search(query: String): List<SearchItem> {
+    fun search(query: String, music: Boolean = false): List<SearchItem> {
         ensureInitialized()
-        val extractor = ServiceList.YouTube.getSearchExtractor(query)
+        val service = ServiceList.YouTube
+        val extractor = if (music) {
+            val handler = service.getSearchQHFactory().fromQuery(
+                query,
+                listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
+                null,
+            )
+            YoutubeMusicSearchExtractor(service, handler)
+        } else {
+            service.getSearchExtractor(query)
+        }
         extractor.fetchPage()
         return extractor.initialPage.items
             .filterIsInstance<StreamInfoItem>()
