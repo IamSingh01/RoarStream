@@ -1922,17 +1922,22 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun showEqualizerDialog() {
-        val presets = runCatching { Vlc.factory?.equalizer()?.presets().orEmpty() }.getOrDefault(emptyList())
-        val options = listOf("Off") + presets
-        val current = MusicLibrary.equalizerPreset().takeIf { it in options } ?: "Off"
-        val selected = ChoiceDialog(current, options).apply {
-            title = "Sound"
-            headerText = "Shape the sound to your taste"
-            contentText = "Equalizer preset:"
-        }.showAndWait().orElse(null) ?: return
-        applyEqualizerPreset(selected)
+        // Native preset discovery can touch libVLC; never do that work on the JavaFX thread.
+        playbackWorker.submit {
+            val presets = runCatching { Vlc.factory?.equalizer()?.presets().orEmpty() }.getOrDefault(emptyList())
+            Platform.runLater {
+                if (disposed) return@runLater
+                val options = listOf("Off") + presets
+                val current = MusicLibrary.equalizerPreset().takeIf { it in options } ?: "Off"
+                val selected = ChoiceDialog(current, options).apply {
+                    title = "Sound"
+                    headerText = "Shape the sound to your taste"
+                    contentText = "Equalizer preset:"
+                }.showAndWait().orElse(null) ?: return@runLater
+                applyEqualizerPreset(selected)
+            }
+        }
     }
-
     private fun applyEqualizerPreset(preset: String) {
         val equalizer = if (preset == "Off") null else
             runCatching { Vlc.factory?.equalizer()?.newEqualizer(preset) }.getOrNull()
