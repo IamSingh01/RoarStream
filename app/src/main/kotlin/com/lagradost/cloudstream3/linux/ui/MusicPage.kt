@@ -1073,6 +1073,8 @@ class MusicPage : StackPane(), Disposable {
         }
         currentItem = item
         renderQueue()
+        // Prepare upcoming tracks immediately, alongside the selected track startup.
+        prefetchUpcomingTracks()
         durationMs = 0L
         positionMs = 0L
         progressTimer.stop()
@@ -1134,7 +1136,6 @@ class MusicPage : StackPane(), Disposable {
                         seek.isDisable = false
                         playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
                         showPlayerLoading("Buffering audio · ${media.averageBitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
-                        prefetchUpcomingTracks()
                         prefetchQueueRecommendations()
                     } else {
                         System.err.println("E/music-playback: VLC rejected the resolved audio stream for '${item.title}'")
@@ -1321,12 +1322,13 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun prefetchUpcomingTracks() {
-        prefetchItems(queue.drop(queueIndex + 1).take(1))
+        // Keep two upcoming tracks downloaded locally for continuous queue playback.
+        prefetchItems(queue.drop(queueIndex + 1).take(2))
     }
 
     /** Keep the queue populated before the current song ends, not after it ends. */
     private fun prefetchQueueRecommendations() {
-        if (disposed || queueIndex !in queue.indices || queue.size - queueIndex > 2) return
+        if (disposed || queueIndex !in queue.indices || queue.size - queueIndex > 3) return
         if (!queueRecommendationLoading.compareAndSet(false, true)) return
         val generation = queueGeneration.get()
         val playing = currentItem ?: run { queueRecommendationLoading.set(false); return }
