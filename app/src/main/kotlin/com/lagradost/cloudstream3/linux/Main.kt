@@ -34,6 +34,7 @@ fun main(args: Array<String>) {
     // the intent filter in upstream AndroidManifest.xml.
     val repoLink = args.firstOrNull()?.takeIf { it.startsWith("cloudstreamrepo://") || it.startsWith("https://cs.repo") }
     if (args.isEmpty() || args[0] == "gui" || repoLink != null) {
+        if (Os.isMac) System.setProperty("apple.awt.application.name", BrandIdentity.APP_NAME)
         Logs.init()
         Glitch.install()
         Platform.init()
