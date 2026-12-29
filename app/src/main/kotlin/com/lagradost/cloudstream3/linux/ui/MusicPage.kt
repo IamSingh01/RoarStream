@@ -47,11 +47,11 @@ class MusicPage : StackPane(), Disposable {
     private val resultCount = Label().apply { styleClass += "music-result-count" }
     private val results = VBox(2.0).apply { styleClass += "music-track-list" }
     private val video = VideoView()
-    private val playPause = button(null, Icons.PLAY, "music-control music-control-main") { togglePlayback() }.apply {
+    private val playPause = button(null, Icons.PLAY, "music-control-main") { togglePlayback() }.apply {
         tooltip("Play / pause")
         isDisable = true
     }
-    private val stopButton = button(null, Icons.STOP, "music-control music-control-secondary") { stopPlayback() }.apply {
+    private val stopButton = button(null, Icons.STOP, "music-control-secondary") { stopPlayback() }.apply {
         tooltip("Stop")
         isDisable = true
     }
@@ -175,7 +175,8 @@ class MusicPage : StackPane(), Disposable {
             padding = Insets(58.0, 24.0, 58.0, 24.0)
         }
 
-        val content = VBox(24.0, hero, status, resultsHeading, emptyState, results).apply {
+        results.children.setAll(emptyState)
+        val content = VBox(24.0, hero, status, resultsHeading, results).apply {
             padding = Insets(18.0, 34.0, 42.0, 34.0)
             maxWidth = Double.MAX_VALUE
         }
@@ -238,7 +239,7 @@ class MusicPage : StackPane(), Disposable {
                 val found = MusicExtractor.search(query)
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
-                    results.children.setAll(found.mapIndexed { index, item -> resultRow(index + 1, item) })
+                    results.children.setAll(if (found.isEmpty()) listOf(emptySearchState()) else found.mapIndexed { index, item -> resultRow(index + 1, item) })
                     resultCount.text = if (found.isEmpty()) "0 tracks" else "${found.size} tracks"
                     status.text = if (found.isEmpty()) "No tracks found. Try another search." else " "
                 }
@@ -251,6 +252,16 @@ class MusicPage : StackPane(), Disposable {
                 }
             }
         }
+    }
+
+    private fun emptySearchState(): VBox = VBox(10.0,
+        icon(Icons.SEARCH, 30.0).apply { styleClass += "music-empty-icon" },
+        Label("No tracks found").apply { styleClass += "music-empty-title" },
+        Label("Try another song or artist.").apply { styleClass += "music-empty-copy" },
+    ).apply {
+        styleClass += "music-empty-state"
+        alignment = Pos.CENTER
+        padding = Insets(44.0, 24.0, 44.0, 24.0)
     }
 
     private fun resultRow(number: Int, item: MusicExtractor.SearchItem): HBox {
