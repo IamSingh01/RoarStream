@@ -759,6 +759,18 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     select(child)
                 }
             }
+            if (!Profiles.isKids && child.hasHomePage) {
+                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
+                    styleClass += "popover-tune"
+                    tooltip("Choose ${child.label}'s catalogs")
+                    setOnMousePressed { it.consume() }
+                    setOnMouseClicked {
+                        it.consume()
+                        Nav.window.closeOverlay()
+                        Nav.window.showOverlay(HomeManager(providers, child.apis.singleOrNull()))
+                    }
+                }
+            }
             row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
             addReorderControls(row) { nsfwReorderControls(child.key) }
             nsfwRows += row
@@ -942,6 +954,18 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     else {
                         Nav.window.show(Tab.LIVE)
                         Toasts.show("${src.label} is a Live TV provider")
+                    }
+                }
+            }
+            if (!Profiles.isKids && src.hasHomePage) {
+                row.children += StackPane(icon(Icons.TUNE, 16.0)).apply {
+                    styleClass += "popover-tune"
+                    tooltip(if (src.key == FEED) "Choose the feed's extensions and catalogs" else "Choose ${src.label}'s catalogs")
+                    setOnMousePressed { it.consume() }
+                    setOnMouseClicked {
+                        it.consume()
+                        Nav.window.closeOverlay()
+                        Nav.window.showOverlay(HomeManager(providers, src.apis.singleOrNull().takeIf { src.key != FEED }))
                     }
                 }
             }
