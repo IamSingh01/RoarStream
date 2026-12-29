@@ -801,6 +801,11 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.TOP_LEFT
             HBox.setHgrow(scroll, Priority.ALWAYS)
         }
+        pageContent.widthProperty().addListener { _, _, width ->
+            val showContext = width.toDouble() >= 1180.0
+            rightRail.isVisible = showContext
+            rightRail.isManaged = showContext
+        }
         renderHistory()
         renderRecent()
         renderLibrary()
