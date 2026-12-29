@@ -1741,6 +1741,7 @@ class MusicPage : StackPane(), Disposable {
             fullLikeButton?.text = if (MusicLibrary.contains(currentItem!!.url)) "♥" else "♡"
             Images.load(artwork, currentItem!!.thumbnailUrl, 62.0, 62.0)
             Images.load(fullArtwork, currentItem!!.thumbnailUrl, 340.0, 340.0)
+            Images.load(sidebarArtwork, currentItem!!.thumbnailUrl, 188.0, 188.0)
         } else {
             nowTitle.text = "Nothing playing"
             nowArtist.text = "Choose a track to start"
