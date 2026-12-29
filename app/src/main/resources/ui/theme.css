@@ -202,6 +202,30 @@
 .hover-row { -fx-background-radius: 10; -fx-cursor: hand; }
 .hover-row:hover { -fx-background-color: -cs-chip; }
 
+/* ---------- native music player ---------- */
+.music-player-dock {
+    -fx-background-color: -cs-surface;
+    -fx-border-color: -cs-line transparent transparent transparent;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 16, 0.12, 0, -3);
+}
+.music-now-art {
+    -fx-background-color: -cs-surface-3;
+    -fx-background-radius: 9;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 9;
+}
+.music-now-title { -fx-text-fill: -cs-text; -fx-font-size: 13px; -fx-font-weight: bold; }
+.music-now-artist, .music-time { -fx-text-fill: -cs-muted; -fx-font-size: 11px; }
+.music-seek { -fx-pref-width: 380; }
+.music-seek .track { -fx-background-color: -cs-line; -fx-background-radius: 3; }
+.music-seek .thumb { -fx-background-color: -cs-accent; }
+.music-seek .colored-track { -fx-background-color: -cs-accent; }
+.music-track-row { -fx-background-color: transparent; -fx-background-radius: 9; }
+.music-track-row:hover { -fx-background-color: -cs-surface-2; }
+.music-track-row .provider-name { -fx-text-fill: -cs-text; }
+.music-track-row .faint { -fx-text-fill: -cs-muted; }
+.music-track-row .icon { -fx-background-color: -cs-text; }
+
 /* ---------- hero ---------- */
 .hero { -fx-background-radius: 18; }
 .hero-title { -fx-font-size: 34px; -fx-font-weight: bold; -fx-text-fill: -cs-text; }
