@@ -1105,7 +1105,7 @@ class MusicPage : StackPane(), Disposable {
                     player = next
                     runCatching { next.setVolume(volumePercent) }
                     val options = buildList {
-                        add(":network-caching=500")
+                        add(":network-caching=3000")
                         add(":http-user-agent=${media.headers["User-Agent"].orEmpty()}")
                         add(":http-referrer=${media.headers["Referer"].orEmpty()}")
                         media.proxyAddress?.let { add(":http-proxy=$it") }
@@ -1115,7 +1115,6 @@ class MusicPage : StackPane(), Disposable {
                         MusicHistory.record(item)
                         renderHistory()
                         renderRecent()
-                        loadRecommendations()
                         playPause.isDisable = false
                         fullPlayPause.isDisable = false
                         previousButton.isDisable = false
