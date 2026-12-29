@@ -42,6 +42,7 @@ class MusicPage : StackPane(), Disposable {
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val tabContent = StackPane()
     private var activeSection = "discover"
+    private var historySortMode = "Recently played"
     private var sectionSelector: ((String) -> Unit)? = null
     private var disposed = false
 
@@ -239,9 +240,34 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER_LEFT
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
+        val recentSort = button("Recently played", null, "music-tab-active") { }
+        val mostPlayedSort = button("Most played", null, "music-tab") { }
+        val alphabeticalSort = button("A–Z", null, "music-tab") { }
+        fun sortHistory(mode: String) {
+            historySortMode = mode
+            listOf(recentSort, mostPlayedSort, alphabeticalSort).forEach {
+                it.styleClass.remove("music-tab-active")
+                if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
+            }
+            val selected = when (mode) {
+                "Most played" -> mostPlayedSort
+                "A–Z" -> alphabeticalSort
+                else -> recentSort
+            }
+            selected.styleClass.remove("music-tab")
+            if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
+            renderHistory()
+        }
+        recentSort.setOnAction { sortHistory("Recently played") }
+        mostPlayedSort.setOnAction { sortHistory("Most played") }
+        alphabeticalSort.setOnAction { sortHistory("A–Z") }
+        val sortBar = HBox(7.0, recentSort, mostPlayedSort, alphabeticalSort).apply {
+            alignment = Pos.CENTER_LEFT
+        }
         val historyView = VBox(16.0,
             historyHeading,
             Label("Only music played in Roar Music appears here.").apply { styleClass += "music-brand-sub" },
+            sortBar,
             historyTracks,
         )
 
@@ -364,9 +390,14 @@ class MusicPage : StackPane(), Disposable {
  
     private fun renderHistory() {
         val entries = MusicHistory.all()
+        val sorted = when (historySortMode) {
+            "Most played" -> entries.sortedWith(compareByDescending<MusicHistory.Entry> { it.playCount }.thenByDescending { it.lastPlayed })
+            "A–Z" -> entries.sortedBy { it.title.lowercase() }
+            else -> entries
+        }
         historyTracks.children.setAll(
-            if (entries.isEmpty()) listOf(musicEmpty("No listening history yet", "Songs you play will appear here."))
-            else entries.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem()) },
+            if (sorted.isEmpty()) listOf(musicEmpty("No listening history yet", "Songs you play will appear here."))
+            else sorted.mapIndexed { index, entry -> resultRow(index + 1, entry.asSearchItem()) },
         )
     }
 
