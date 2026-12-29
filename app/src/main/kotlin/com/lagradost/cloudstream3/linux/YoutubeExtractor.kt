@@ -11,9 +11,10 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.VideoStream
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeMusicSearchExtractor
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import com.lagradost.cloudstream3.app
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** Minimal desktop NewPipe Extractor bridge shared by YouTube and Music. */
 object YoutubeExtractor {
@@ -97,32 +98,27 @@ object YoutubeExtractor {
 
     private class DesktopDownloader : Downloader() {
         override fun execute(request: Request): Response {
-            val connection = URL(request.url()).openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = true
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 30_000
-            connection.requestMethod = request.httpMethod()
+            val body = request.dataToSend()?.toRequestBody(null)
+            val builder = okhttp3.Request.Builder()
+                .url(request.url())
+                .method(request.httpMethod(), body)
             request.headers()?.forEach { (name, values) ->
-                values.forEach { value -> connection.addRequestProperty(name, value) }
+                values.forEach { value -> builder.addHeader(name, value) }
             }
-            request.dataToSend()?.let { body ->
-                connection.doOutput = true
-                connection.outputStream.use { it.write(body) }
-            }
-
-            try {
-                val status = connection.responseCode
-                if (status == 429) throw IOException("YouTube rate-limited the request (HTTP 429)")
-                val stream = if (status >= 400) connection.errorStream else connection.inputStream
-                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                val headers = connection.headerFields
-                    .filterKeys { it != null }
-                    .mapKeys { it.key!! }
-                    .mapValues { it.value.orEmpty() }
-                return Response(status, connection.responseMessage, headers, body, connection.url.toString())
-            } finally {
-                connection.disconnect()
+            val client = app.baseClient.newBuilder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .callTimeout(35, TimeUnit.SECONDS)
+                .build()
+            client.newCall(builder.build()).execute().use { response ->
+                if (response.code == 429) throw IOException("YouTube rate-limited the request (HTTP 429)")
+                return Response(
+                    response.code,
+                    response.message,
+                    response.headers.toMultimap(),
+                    response.body?.string().orEmpty(),
+                    response.request.url.toString(),
+                )
             }
         }
-    }
-}
+    }}
