@@ -2566,7 +2566,6 @@
     -fx-spacing: 8px;
     -fx-background-insets: 0;
     -fx-border-insets: 0;
-    -fx-background-clip: padding-box;
 }
 .music-recommendation-cover {
     -fx-min-width: 168px;
