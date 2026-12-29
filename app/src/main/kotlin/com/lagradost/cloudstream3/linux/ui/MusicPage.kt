@@ -937,6 +937,7 @@ class MusicPage : StackPane(), Disposable {
             queue.clear()
             queue.add(item)
             queueIndex = 0
+            shuffleHistory.clear()
         }
         currentItem = item
         renderQueue()
@@ -1071,7 +1072,9 @@ class MusicPage : StackPane(), Disposable {
     private fun toggleShuffle() {
         shuffleEnabled = !shuffleEnabled
         shuffleHistory.clear()
-        shuffleControl?.text = if (shuffleEnabled) "⤨ On" else "⤨"
+        shuffleControl?.text = "⤨"
+        if (shuffleEnabled) shuffleControl?.styleClass?.add("music-mode-active")
+        else shuffleControl?.styleClass?.remove("music-mode-active")
         fullShuffleButton?.text = if (shuffleEnabled) "Shuffle: On" else "Shuffle: Off"
         Toasts.show(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
     }
@@ -1079,7 +1082,9 @@ class MusicPage : StackPane(), Disposable {
     private fun cycleRepeat() {
         repeatMode = (repeatMode + 1) % 3
         val label = when (repeatMode) { 1 -> "Repeat all"; 2 -> "Repeat one"; else -> "Repeat off" }
-        repeatControl?.text = when (repeatMode) { 1 -> "↻ All"; 2 -> "↻ 1"; else -> "↻" }
+        repeatControl?.text = if (repeatMode == 2) "↻¹" else "↻"
+        if (repeatMode == 0) repeatControl?.styleClass?.remove("music-mode-active")
+        else repeatControl?.styleClass?.add("music-mode-active")
         repeatControl?.tooltip(label)
         fullRepeatButton?.text = "Repeat: " + when (repeatMode) { 1 -> "All"; 2 -> "One"; else -> "Off" }
         Toasts.show(label)
