@@ -9,6 +9,7 @@ import com.lagradost.cloudstream3.linux.Profiles
 import com.lagradost.cloudstream3.linux.Engine
 import com.lagradost.cloudstream3.linux.Library
 import com.lagradost.cloudstream3.linux.PluginManager
+import com.lagradost.cloudstream3.linux.PluginData
 import com.lagradost.cloudstream3.linux.Settings
 import com.lagradost.cloudstream3.linux.WebExtensions
 import javafx.animation.AnimationTimer
@@ -26,6 +27,7 @@ import javafx.scene.effect.GaussianBlur
 import javafx.scene.image.ImageView
 import javafx.scene.layout.FlowPane
 import javafx.scene.layout.HBox
+import javafx.scene.layout.Pane
 import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
@@ -62,10 +64,10 @@ fun backdrop(url: String?, headers: Map<String, String>? = null, darkness: Doubl
 
 /**
  * Home: a full-width featured banner under the top bar, then Continue Watching and the
- * catalogs. The active source is restored automatically from the saved Home preference.
+ * catalogs. The source picker in the top bar chooses one extension or the combined feed.
  */
 class HomePage : StackPane(), Refreshable, TopBarActions {
-    /** Active Home source: one extension, the combined feed, or the all-NSFW feed. */
+    /** One extension, the combined feed, or the dedicated all-NSFW feed. */
     private data class Source(val key: String, val label: String, val apis: List<MainAPI>, val hasHomePage: Boolean = true)
 
     private val heroHolder = StackPane().apply { minWidth = 0.0 }
@@ -114,6 +116,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private var providers: List<MainAPI> = emptyList()
     private var sources: List<Source> = emptyList()
     private var current: Source? = null
+    // Keep the source picker overlay alive so provider changes can update its rows in place.
+    private var sourceMenuLayer: Pane? = null
+    private var sourceMenuFilterText = ""
+    private var sourceMenuScrollValue = 0.0
+    private var sourceMenuFilterFocused = false
+    private var sourceMenuRefreshInProgress = false
     // Provider registry changes can arrive in bursts while dozens of extensions initialise.
     // Prepare the expensive provider snapshot off the JavaFX thread and discard stale passes.
     private var providerRefreshGeneration = 0L
@@ -138,6 +146,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val line = "I/home-startup: +${elapsed}ms $event"
         System.err.println(line)
         com.lagradost.cloudstream3.linux.Glitch.step(line)
+    }
+
+    private val sourceButton = button("", null, "topbar-source") { showSourceMenu() }.apply {
+        contentDisplay = javafx.scene.control.ContentDisplay.RIGHT
+        graphic = icon(Icons.EXPAND, 12.0)
+        id = "home-source"
     }
 
     init {
@@ -195,6 +209,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 // True debounce waits until registration settles before rebuilding Home.
                 homeTrace("provider registry settled version=$version")
                 refreshProviders()
+                refreshOpenSourceMenu()
             }
         }
         ui.launch {
@@ -250,6 +265,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
     override fun topBarActions(): List<Node> = listOf(
         refreshButton,
+        sourceButton,
         Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) },
         homeSearchRow,
     )
@@ -304,6 +320,765 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         }
     }
 
+    private var sourceMenuOpening = false
+
+    /** Refresh an already-open picker without dismissing it or losing its search/scroll state. */
+    private fun refreshOpenSourceMenu() {
+        val layer = sourceMenuLayer?.takeIf { it.scene != null && sourceButton.scene != null } ?: return
+        if (sourceMenuRefreshInProgress || sourceMenuOpening) return
+        sourceMenuRefreshInProgress = true
+        ui.launch {
+            val installedSnapshot = withContext(Dispatchers.IO) {
+                runCatching { PluginManager.installed() }.getOrDefault(emptyList())
+            }
+            sourceMenuRefreshInProgress = false
+            if (sourceMenuLayer === layer && layer.scene != null) {
+                showSourceMenu(installedSnapshot, updateExisting = true)
+            }
+        }
+    }
+
+    private fun showSourceMenu() {
+        if (sourceMenuOpening) return
+        sourceMenuOpening = true
+        // Reading and decoding the installed-extension registry can be expensive on
+        // machines with large repositories. Never do that work on the JavaFX thread.
+        ui.launch {
+            val installedSnapshot = withContext(Dispatchers.IO) {
+                runCatching { PluginManager.installed() }.getOrDefault(emptyList())
+            }
+            sourceMenuOpening = false
+            showSourceMenu(installedSnapshot)
+        }
+    }
+
+    private fun showSourceMenu(installedSnapshot: List<PluginData>, updateExisting: Boolean = false) {
+        // Fetch lightweight repository type metadata only when the picker is opened.
+        // This classifies older installed extensions without initialising their code.
+        val needsTypeMetadata = installedSnapshot.any {
+            it.isOnline && it.tvTypes == null && it.repositoryUrl != null
+        }
+        if (needsTypeMetadata && !PluginManager.installedTypesRefreshAttempted) {
+            sourceButton.text = "Checking extension types…"
+            ui.launch {
+                runCatching { PluginManager.refreshInstalledTypes() }
+                val refreshedSnapshot = withContext(Dispatchers.IO) {
+                    runCatching { PluginManager.installed() }.getOrDefault(emptyList())
+                }
+                javafx.application.Platform.runLater {
+                    sourceButton.text = current?.label ?: "Sources"
+                    if (!updateExisting || sourceMenuLayer?.scene != null) {
+                        showSourceMenu(refreshedSnapshot, updateExisting = updateExisting)
+                    }
+                }
+            }
+            return
+        }
+        // Open immediately from the current source snapshot. Provider discovery can be
+        // expensive while extensions initialise, so it only runs from explicit refresh.
+
+        // NSFW-capable extensions live in their own section, separate from normal sources.
+        val allNsfwSources = sources.filter { source ->
+            source.apis.any { api -> com.lagradost.cloudstream3.TvType.NSFW in api.supportedTypes }
+        }.sortedBy { it.label.lowercase() }
+        val nsfwSources = if (ContentFilter.nsfwAllowed) allNsfwSources else emptyList()
+        val orderedRegular = (Settings.homeSourceOrder.mapNotNull { key ->
+            sources.firstOrNull { it.key == key && it !in allNsfwSources }
+        } + sources.filter { source ->
+            source !in allNsfwSources && Settings.homeSourceOrder.none { it == source.key }
+        })
+        // The NSFW heading is a divider only; its individual extensions are selected directly.
+        val orderedSources = orderedRegular.toMutableList()
+
+        if (!updateExisting) {
+            sourceMenuFilterText = ""
+            sourceMenuScrollValue = 0.0
+            sourceMenuFilterFocused = false
+        }
+        val preservedQuery = sourceMenuFilterText
+        val preservedScroll = sourceMenuScrollValue
+        val preserveFilterFocus = sourceMenuFilterFocused
+        val filter = TextField().apply {
+            promptText = "Search sources…"
+            styleClass += "popover-search"
+            prefWidth = 460.0
+            minWidth = 460.0
+            isFocusTraversable = true
+            text = preservedQuery
+        }
+        filter.textProperty().addListener { _, _, value -> sourceMenuFilterText = value ?: "" }
+        filter.focusedProperty().addListener { _, _, focused -> sourceMenuFilterFocused = focused }
+        val list = VBox(0.0)
+        val rows = mutableListOf<Node>()
+        val orderedNsfwSources = (Settings.homeSourceOrder.mapNotNull { key ->
+            nsfwSources.firstOrNull { it.key == key }
+        } + nsfwSources.filter { source -> Settings.homeSourceOrder.none { it == source.key } }).toMutableList()
+        val nsfwRows = mutableListOf<Node>()
+        fun sourceBadge(source: Source): Node {
+            val isWebsite = source.apis.any { api ->
+                com.lagradost.cloudstream3.linux.WebExtensions.sites().any {
+                    it.url.trimEnd('/').equals(api.mainUrl.trimEnd('/'), ignoreCase = true)
+                }
+            }
+            if (isWebsite) {
+                return label("WEB", "provider-badge", "small-badge").apply {
+                    minWidth = 42.0
+                    prefWidth = 42.0
+                    maxWidth = 42.0
+                    minHeight = 28.0
+                    prefHeight = 28.0
+                    alignment = Pos.CENTER
+                    style = "-fx-background-color: #0891b2; -fx-text-fill: white; -fx-font-size: 11px; -fx-font-weight: 900; -fx-background-radius: 7; -fx-border-color: #67e8f9; -fx-border-width: 1.5; -fx-border-radius: 7; -fx-padding: 5 8 5 8;"
+                }
+            }
+            return label(source.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge")
+        }
+        // Keep every installed extension visible without loading its code at startup.
+        // A failed previously selected extension can be retried directly from its row.
+        val loadedIds = PluginManager.loaded.values.map { it.data.internalName.lowercase() }.toSet()
+        val installedPending = installedSnapshot
+            .filterNot { it.internalName.lowercase() in loadedIds }
+            .sortedBy { (it.name ?: it.internalName).lowercase() }
+        val pendingRegularRows = mutableListOf<Pair<PluginData, Node>>()
+        val pendingNsfwRows = mutableListOf<Pair<PluginData, Node>>()
+        installedPending.forEach { data ->
+            val isNsfw = data.tvTypes.orEmpty().any { it.equals("NSFW", true) }
+            val row = javafx.scene.layout.HBox(
+                10.0,
+                label("＋", "muted", "small").apply { minWidth = 24.0; alignment = Pos.CENTER },
+                label((data.name ?: data.internalName).filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
+                VBox(3.0,
+                    label(data.name ?: data.internalName, "popover-text"),
+                    label(
+                        if (PluginManager.failures.containsKey(data.internalName)) "Load failed · select to retry"
+                        else "Provider not registered",
+                        "faint", "small"
+                    )
+                ).apply { minWidth = 0.0; HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+            ).apply {
+                alignment = Pos.CENTER_LEFT
+                styleClass += "popover-row"
+                minHeight = 56.0
+                onClick {
+                    Nav.window.closeOverlay()
+                    sourceButton.text = "Loading ${data.name ?: data.internalName}…"
+                    ui.launch {
+                        runCatching { PluginManager.ensureLoaded(data.internalName) }
+                            .onSuccess { plugin ->
+                                refreshProviders(force = true)
+                                val api = plugin.providers.firstOrNull { it.hasMainPage }
+                                if (api != null) {
+                                    val source = sources.firstOrNull { it.key == api.name }
+                                        ?: Source(api.name, api.name, listOf(api), true)
+                                    val pendingOrderKey = "@plugin:${data.internalName}"
+                                    Settings.homeSourceOrder = when {
+                                        pendingOrderKey in Settings.homeSourceOrder ->
+                                            Settings.homeSourceOrder.map { if (it == pendingOrderKey) source.key else it }.distinct()
+                                        source.key in Settings.homeSourceOrder -> Settings.homeSourceOrder
+                                        else -> Settings.homeSourceOrder + source.key
+                                    }
+                                    select(source, force = true)
+                                } else {
+                                    Toasts.show("${data.name ?: data.internalName} has no Home provider")
+                                    showSourceMenu()
+                                }
+                            }
+                            .onFailure {
+                                Toasts.show("Couldn't load ${data.name ?: data.internalName}: ${it.message ?: it}")
+                                showSourceMenu()
+                            }
+                    }
+                }
+            }
+            if (isNsfw && ContentFilter.nsfwAllowed) pendingNsfwRows += data to row
+            else if (!isNsfw) pendingRegularRows += data to row
+        }
+        val orderedPendingRegular = (Settings.homeSourceOrder.mapNotNull { key ->
+            pendingRegularRows.firstOrNull { "@plugin:${it.first.internalName}" == key }
+        } + pendingRegularRows.filter { pair ->
+            Settings.homeSourceOrder.none { it == "@plugin:${pair.first.internalName}" }
+        }).toMutableList()
+        val pendingRows = orderedPendingRegular
+        var movePendingRegular: (PluginData, Int) -> Unit = { _, _ -> }
+
+        val orderedNsfwPlugins = (Settings.homeSourceOrder.mapNotNull { key ->
+            pendingNsfwRows.firstOrNull { "@plugin:${it.first.internalName}" == key }
+        } + pendingNsfwRows.filter { pair -> Settings.homeSourceOrder.none { it == "@plugin:${pair.first.internalName}" } }).toMutableList()
+        fun saveSourceOrder() {
+            // Keep the user's original mixed ordering in storage. The UI displays NSFW
+            // in its own section, but saving a reorder in either section must not move
+            // the other section's entries or hidden NSFW entries.
+            val regularKeys = orderedSources.map { it.key } +
+                orderedPendingRegular.map { "@plugin:${it.first.internalName}" }
+            val nsfwKeys = orderedNsfwSources.map { it.key } +
+                orderedNsfwPlugins.map { "@plugin:${it.first.internalName}" }
+            val regularSet = regularKeys.toSet()
+            val nsfwSet = nsfwKeys.toSet()
+            val regularIterator = regularKeys.iterator()
+            val nsfwIterator = nsfwKeys.iterator()
+            val merged = Settings.homeSourceOrder.map { key ->
+                when {
+                    key in regularSet && regularIterator.hasNext() -> regularIterator.next()
+                    key in nsfwSet && nsfwIterator.hasNext() -> nsfwIterator.next()
+                    else -> key
+                }
+            }.toMutableList()
+            // Append newly discovered sources without disturbing any saved positions.
+            merged += regularIterator.asSequence().toList()
+            merged += nsfwIterator.asSequence().toList()
+            Settings.homeSourceOrder = merged.distinct()
+        }
+
+        // Keep reorder controls mounted on every row so they are immediately available.
+        fun addReorderControls(row: HBox, create: () -> Node) {
+            row.children += create()
+        }
+
+        fun reorderArrowButton(symbol: String, description: String, action: () -> Unit): Node =
+            javafx.scene.layout.StackPane().apply {
+                val upward = symbol.startsWith("↑")
+                val double = symbol.length > 1
+                val arrows = javafx.scene.layout.VBox(if (double) 1.0 else 0.0).apply {
+                    alignment = Pos.CENTER
+                    repeat(if (double) 2 else 1) {
+                        val triangle = javafx.scene.shape.Polygon(
+                            2.0, if (upward) 8.0 else 2.0,
+                            12.0, if (upward) 8.0 else 2.0,
+                            7.0, if (upward) 2.0 else 8.0
+                        )
+                        triangle.fill = javafx.scene.paint.Color.web("#F4F4F7")
+                        children += triangle
+                    }
+                }
+                children += arrows
+                setMinSize(27.0, 28.0)
+                setPrefSize(27.0, 28.0)
+                setMaxSize(27.0, 28.0)
+                style = "-fx-cursor: hand; -fx-background-color: rgba(255,255,255,0.14); -fx-background-radius: 6; -fx-border-color: rgba(255,255,255,0.22); -fx-border-radius: 6;"
+                tooltip(description)
+                setOnMousePressed { it.consume() }
+                setOnMouseClicked { it.consume(); action() }
+            }
+
+        // Reserve one identical slot for catalogue settings in every source row.
+        // Keeping it inside the reorder group prevents the icon drifting with name length.
+        fun catalogTuneSlot(enabled: Boolean, focus: MainAPI?, description: String): Node {
+            if (!enabled) return Region().apply {
+                minWidth = 27.0; prefWidth = 27.0; maxWidth = 27.0
+                minHeight = 28.0; prefHeight = 28.0; maxHeight = 28.0
+            }
+            return javafx.scene.layout.StackPane(icon(Icons.TUNE, 16.0)).apply {
+                minWidth = 27.0; prefWidth = 27.0; maxWidth = 27.0
+                minHeight = 28.0; prefHeight = 28.0; maxHeight = 28.0
+                styleClass += "popover-tune"
+                tooltip(description)
+                setOnMousePressed { it.consume() }
+                setOnMouseClicked {
+                    it.consume()
+                    Nav.window.closeOverlay()
+                    Nav.window.showOverlay(HomeManager(providers, focus))
+                }
+            }
+        }
+
+        orderedPendingRegular.forEachIndexed { index, pair ->
+            val (data, row) = pair
+            val pendingRow = row as HBox
+            pendingRow.children[0] = label("${orderedSources.size + index + 1}", "muted", "small").apply {
+                minWidth = 24.0
+                alignment = Pos.CENTER
+            }
+            pendingRow.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+            addReorderControls(pendingRow) {
+                javafx.scene.layout.HBox(2.0).apply {
+                    alignment = Pos.CENTER_RIGHT
+                    children += catalogTuneSlot(false, null, "")
+                    minWidth = 204.0
+                    prefWidth = 204.0
+                    maxWidth = 204.0
+                    fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                        children += reorderArrowButton(symbol, description) {
+                            val position = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
+                            if (position >= 0) movePendingRegular(data, destination(position))
+                        }
+                    }
+                    control("↑↑", "Move to top") { 0 }
+                    control("↑", "Move up") { it - 1 }
+                    control("↓", "Move down") { it + 1 }
+                    control("↓↓", "Move to bottom") { orderedPendingRegular.lastIndex }
+                    val position = TextField().apply {
+                        promptText = "No."
+                        prefWidth = 42.0
+                        minWidth = 42.0
+                        maxWidth = 42.0
+                        alignment = Pos.CENTER
+                        tooltip("Enter a position (1–" + orderedPendingRegular.size + ") and press Enter")
+                        setOnMousePressed { it.consume() }
+                        setOnMouseClicked { it.consume() }
+                        setOnAction {
+                            val requested = text.trim().toIntOrNull()
+                            if (requested == null || requested !in 1..orderedPendingRegular.size) {
+                                Toasts.show("Enter a position from 1 to " + orderedPendingRegular.size)
+                            } else {
+                                movePendingRegular(data, requested - 1)
+                                clear()
+                            }
+                        }
+                    }
+                    children += position
+                }
+            }
+        }
+
+        val nsfwHeader = javafx.scene.layout.HBox(
+            9.0,
+            label("🔞", "provider-badge", "small-badge"),
+            VBox(2.0,
+                label("NSFW providers", "popover-text"),
+                label("Adult extensions", "faint", "small")
+            ).apply { alignment = Pos.CENTER_LEFT },
+            spacer(),
+            label("${nsfwRows.size + orderedNsfwPlugins.size}", "tag")
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            style = "-fx-padding: 10 12 9 12; -fx-background-color: rgba(244,114,182,0.10); -fx-background-radius: 8;"
+        }
+        val nsfwSection = VBox(5.0, nsfwHeader).apply {
+            style = "-fx-padding: 8 8 8 8; -fx-background-color: rgba(244,114,182,0.045); -fx-background-radius: 10; -fx-border-color: rgba(244,114,182,0.16); -fx-border-radius: 10;"
+        }
+
+        fun renderRows() {
+            val visibleRows = rows.filter { it.isVisible && it.isManaged }
+            val pendingVisibleRows = pendingRows.filter { it.second.isVisible && it.second.isManaged }.map { it.second }
+            val children = mutableListOf<Node>()
+            (visibleRows + pendingVisibleRows).forEachIndexed { index, row ->
+                children += row
+                if (index < visibleRows.size + pendingVisibleRows.size - 1) children += Popover.separator()
+            }
+
+            // Rebuild the NSFW section from its live ordered lists. Updating only the
+            // outer menu left the old child order visible until the dropdown was reopened.
+            val orderedVisibleNsfwRows = nsfwRows.filter { it.isVisible && it.isManaged }
+            val orderedVisibleNsfwPlugins = orderedNsfwPlugins
+                .filter { it.second.isVisible && it.second.isManaged }
+                .map { it.second }
+            val adultRows = orderedVisibleNsfwRows + orderedVisibleNsfwPlugins
+            nsfwSection.children.setAll(listOf(nsfwHeader) + adultRows)
+
+            if (adultRows.isNotEmpty()) {
+                if (children.isNotEmpty()) children += Popover.separator()
+                children += nsfwSection
+            }
+            list.children.setAll(children)
+        }
+
+        movePendingRegular = { data, destination ->
+            val from = orderedPendingRegular.indexOfFirst { it.first.internalName == data.internalName }
+            if (from >= 0 && orderedPendingRegular.isNotEmpty()) {
+                val to = destination.coerceIn(0, orderedPendingRegular.lastIndex)
+                if (from != to) {
+                    val item = orderedPendingRegular.removeAt(from)
+                    orderedPendingRegular.add(to, item)
+                    orderedPendingRegular.forEachIndexed { index, pair ->
+                        (pair.second as? HBox)?.children?.firstOrNull()?.let { number ->
+                            (number as? javafx.scene.control.Label)?.text = (orderedSources.size + index + 1).toString()
+                        }
+                    }
+                    saveSourceOrder()
+                    renderRows()
+                }
+            }
+        }
+
+        fun moveNsfwSource(key: String, destination: Int) {
+            val from = orderedNsfwSources.indexOfFirst { it.key == key }
+            if (from < 0 || orderedNsfwSources.isEmpty()) return
+            val to = destination.coerceIn(0, orderedNsfwSources.lastIndex)
+            if (from == to) return
+            val source = orderedNsfwSources.removeAt(from)
+            orderedNsfwSources.add(to, source)
+            val row = nsfwRows.removeAt(from)
+            nsfwRows.add(to, row)
+            nsfwRows.forEachIndexed { index, item ->
+                (item as? HBox)?.children?.firstOrNull()?.let { number ->
+                    (number as? javafx.scene.control.Label)?.text = (index + 1).toString()
+                }
+            }
+            saveSourceOrder()
+            renderRows()
+        }
+
+        fun nsfwReorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
+            alignment = Pos.CENTER_RIGHT
+            children += catalogTuneSlot(!Profiles.isKids && orderedNsfwSources.firstOrNull { it.key == key }?.hasHomePage == true, orderedNsfwSources.firstOrNull { it.key == key }?.apis?.singleOrNull(), "Choose catalogs")
+            minWidth = 204.0
+            prefWidth = 204.0
+            maxWidth = 204.0
+            fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                children += reorderArrowButton(symbol, description) {
+                    val index = orderedNsfwSources.indexOfFirst { source -> source.key == key }
+                    if (index >= 0) moveNsfwSource(key, destination(index))
+                }
+            }
+            control("↑↑", "Move to top") { 0 }
+            control("↑", "Move up") { it - 1 }
+            control("↓", "Move down") { it + 1 }
+            control("↓↓", "Move to bottom") { orderedNsfwSources.lastIndex }
+
+            val position = TextField().apply {
+                promptText = "No."
+                prefWidth = 42.0
+                minWidth = 42.0
+                maxWidth = 42.0
+                alignment = Pos.CENTER
+                tooltip("Enter a position (1–" + orderedNsfwSources.size + ") and press Enter")
+                setOnMousePressed { it.consume() }
+                setOnMouseClicked { it.consume() }
+                setOnAction {
+                    val requested = text.trim().toIntOrNull()
+                    if (requested == null || requested !in 1..orderedNsfwSources.size) {
+                        Toasts.show("Enter a position from 1 to " + orderedNsfwSources.size)
+                    } else {
+                        moveNsfwSource(key, requested - 1)
+                        clear()
+                    }
+                }
+            }
+            children += position
+        }
+
+        val webSites = com.lagradost.cloudstream3.linux.WebExtensions.sites()
+
+        orderedNsfwSources.forEachIndexed { index, child ->
+            val name = label(child.label, "popover-text").apply {
+                minWidth = 0.0
+                HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+            }
+            val isWebsiteSource = child.apis.any { api ->
+                webSites.any { it.url.trimEnd('/').equals(api.mainUrl.trimEnd('/'), ignoreCase = true) }
+            } == true
+            val nameWithBadge: Node = name
+            val row = javafx.scene.layout.HBox(
+                10.0,
+                label("${index + 1}", "muted", "small").apply {
+                    minWidth = 24.0
+                    alignment = Pos.CENTER
+                },
+                sourceBadge(child),
+                nameWithBadge.apply {
+                    minWidth = 0.0
+                    HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+                }
+            ).apply {
+                alignment = Pos.CENTER_LEFT
+                styleClass += "popover-row"
+                style = "-fx-padding: 8 12 8 12; -fx-background-color: rgba(244,114,182,0.065); -fx-background-radius: 8; -fx-border-color: rgba(244,114,182,0.13); -fx-border-radius: 8;"
+                minHeight = 56.0
+                maxWidth = Double.MAX_VALUE
+                isFocusTraversable = true
+                if (child.key == current?.key) styleClass += "selected"
+                onClick {
+                    Nav.window.closeOverlay()
+                    select(child)
+                }
+            }
+            row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+            addReorderControls(row) { nsfwReorderControls(child.key) }
+            nsfwRows += row
+        }
+        nsfwSection.children.addAll(nsfwRows)
+        fun movePendingNsfw(data: PluginData, destination: Int) {
+            val from = orderedNsfwPlugins.indexOfFirst { it.first.internalName == data.internalName }
+            if (from < 0 || orderedNsfwPlugins.isEmpty()) return
+            val to = destination.coerceIn(0, orderedNsfwPlugins.lastIndex)
+            if (from == to) return
+            val item = orderedNsfwPlugins.removeAt(from)
+            orderedNsfwPlugins.add(to, item)
+            orderedNsfwPlugins.forEachIndexed { index, pair ->
+                (pair.second as? HBox)?.children?.firstOrNull()?.let { number ->
+                    (number as? javafx.scene.control.Label)?.text = (orderedNsfwSources.size + index + 1).toString()
+                }
+            }
+            saveSourceOrder()
+            renderRows()
+        }
+        orderedNsfwPlugins.forEachIndexed { index, pair ->
+            val (data, row) = pair
+            val pendingRow = row as HBox
+            pendingRow.children[0] = label("${orderedNsfwSources.size + index + 1}", "muted", "small").apply {
+                minWidth = 24.0
+                alignment = Pos.CENTER
+            }
+            pendingRow.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+            addReorderControls(pendingRow) {
+                javafx.scene.layout.HBox(2.0).apply {
+                    alignment = Pos.CENTER_RIGHT
+                    children += catalogTuneSlot(false, null, "")
+                    minWidth = 204.0
+                    prefWidth = 204.0
+                    maxWidth = 204.0
+                    fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                        children += reorderArrowButton(symbol, description) {
+                            val position = orderedNsfwPlugins.indexOfFirst { it.first.internalName == data.internalName }
+                            if (position >= 0) movePendingNsfw(data, destination(position))
+                        }
+                    }
+                    control("↑↑", "Move to top") { 0 }
+                    control("↑", "Move up") { it - 1 }
+                    control("↓", "Move down") { it + 1 }
+                    control("↓↓", "Move to bottom") { orderedNsfwPlugins.lastIndex }
+                    val position = TextField().apply {
+                        promptText = "No."
+                        prefWidth = 42.0
+                        minWidth = 42.0
+                        maxWidth = 42.0
+                        alignment = Pos.CENTER
+                        tooltip("Enter a position (1–" + orderedNsfwPlugins.size + ") and press Enter")
+                        setOnMousePressed { it.consume() }
+                        setOnMouseClicked { it.consume() }
+                        setOnAction {
+                            val requested = text.trim().toIntOrNull()
+                            if (requested == null || requested !in 1..orderedNsfwPlugins.size) Toasts.show("Enter a position from 1 to " + orderedNsfwPlugins.size)
+                            else { movePendingNsfw(data, requested - 1); clear() }
+                        }
+                    }
+                    children += position
+                }
+            }
+            nsfwSection.children += pendingRow
+        }
+        fun moveSource(key: String, destination: Int) {
+            val from = orderedSources.indexOfFirst { it.key == key }
+            if (from < 0 || orderedSources.isEmpty()) return
+            val to = destination.coerceIn(0, orderedSources.lastIndex)
+            if (from == to) return
+            val source = orderedSources.removeAt(from)
+            orderedSources.add(to, source)
+            val row = rows.removeAt(from)
+            rows.add(to, row)
+            rows.forEachIndexed { index, item ->
+                (item as? HBox)?.children?.firstOrNull()?.let { number ->
+                    (number as? javafx.scene.control.Label)?.text = (index + 1).toString()
+                }
+            }
+            saveSourceOrder()
+            renderRows()
+        }
+
+        fun reorderControls(key: String): Node = javafx.scene.layout.HBox(2.0).apply {
+            alignment = Pos.CENTER_RIGHT
+            val source = orderedSources.firstOrNull { it.key == key }
+            children += catalogTuneSlot(!Profiles.isKids && source?.hasHomePage == true, source?.apis?.singleOrNull().takeIf { source?.key != FEED }, if (source?.key == FEED) "Choose the feed's extensions and catalogs" else "Choose catalogs")
+            minWidth = 204.0
+            prefWidth = 204.0
+            maxWidth = 204.0
+            fun control(symbol: String, description: String, destination: (Int) -> Int) {
+                children += reorderArrowButton(symbol, description) {
+                    val index = orderedSources.indexOfFirst { source -> source.key == key }
+                    if (index >= 0) moveSource(key, destination(index))
+                }
+            }
+            control("↑↑", "Move to top") { 0 }
+            control("↑", "Move up") { it - 1 }
+            control("↓", "Move down") { it + 1 }
+            control("↓↓", "Move to bottom") { orderedSources.lastIndex }
+
+            val position = TextField().apply {
+                promptText = "No."
+                prefWidth = 42.0
+                minWidth = 42.0
+                maxWidth = 42.0
+                alignment = Pos.CENTER
+                tooltip("Enter a position (1–" + orderedSources.size + ") and press Enter")
+                setOnMousePressed { it.consume() }
+                setOnMouseClicked { it.consume() }
+                setOnAction {
+                    val requested = text.trim().toIntOrNull()
+                    if (requested == null || requested !in 1..orderedSources.size) {
+                        Toasts.show("Enter a position from 1 to " + orderedSources.size)
+                    } else {
+                        moveSource(key, requested - 1)
+                        clear()
+                    }
+                }
+            }
+            children += position
+        }
+
+        // Resolve custom webpage entries in this scope for source labels and badges.
+        orderedSources.forEachIndexed { sourceIndex, src ->
+            val plugin = if (src.key == FEED) null else PluginManager.loaded.values.firstOrNull { loaded ->
+                loaded.providers.any { provider -> src.apis.any { it === provider } }
+            }
+            val repositoryLabel = plugin?.data?.repositoryUrl?.let { url ->
+                runCatching {
+                    val uri = java.net.URI(url)
+                    val segments = uri.path.trim('/').split('/').filter { it.isNotBlank() }
+                    val repoName = if (segments.lastOrNull()?.equals("repo.json", ignoreCase = true) == true) {
+                        segments.getOrNull(1) ?: uri.host ?: url
+                    } else {
+                        segments.lastOrNull() ?: uri.host ?: url
+                    }
+                    repoName.replace('-', ' ').replace('_', ' ')
+                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                }.getOrDefault(url)
+            }
+            val isWebsiteSource = src.apis.any { api ->
+                webSites.any { it.url.trimEnd('/').equals(api.mainUrl.trimEnd('/'), ignoreCase = true) }
+            }
+            val sourceTitle = label(src.label, "popover-text")
+            val sourceTitleRow: Node = if (isWebsiteSource) hbox(7.0, sourceTitle, label("WEB", "provider-badge", "small-badge").apply { style = "-fx-background-color: #0e7490; -fx-text-fill: #ecfeff; -fx-font-size: 10px; -fx-font-weight: bold; -fx-background-radius: 5; -fx-padding: 3 7 3 7; -fx-border-color: #22d3ee; -fx-border-radius: 5; -fx-border-width: 1;" }) else sourceTitle
+            val sourceOrigin = label(
+                when {
+                    src.key == FEED -> "${src.apis.size} extensions"
+                    !src.hasHomePage -> "LIVE ONLY · available in Live TV"
+                    isWebsiteSource -> "Website"
+                    else -> repositoryLabel ?: "Extension"
+                },
+                "faint", "small"
+            )
+            val sourceText = VBox(3.0, sourceTitleRow, sourceOrigin).apply {
+                alignment = Pos.CENTER_LEFT
+                minWidth = 0.0
+                HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS)
+            }
+            val row = javafx.scene.layout.HBox(
+                10.0,
+                label("${sourceIndex + 1}", "muted", "small").apply {
+                    minWidth = 24.0
+                    alignment = Pos.CENTER
+                },
+                if (src.key == FEED) icon(Icons.APPS, 18.0)
+                else if (isWebsiteSource) sourceBadge(src)
+                else if (!src.hasHomePage) label("LIVE", "provider-badge", "small-badge").apply {
+                    style = "-fx-background-color: rgba(31, 166, 126, 0.24); -fx-text-fill: #75e0bd; -fx-background-radius: 6; -fx-padding: 4 7 4 7;"
+                }
+                else label(src.label.filter { it.isLetterOrDigit() }.take(2).uppercase(), "provider-badge", "small-badge"),
+                sourceText
+            ).apply {
+                alignment = Pos.CENTER_LEFT
+                styleClass += "popover-row"
+                isFocusTraversable = true
+                if (src.key == current?.key) styleClass += "selected"
+                if (!src.hasHomePage) style = "-fx-background-color: rgba(31, 166, 126, 0.10); -fx-background-radius: 8;"
+                minHeight = 56.0
+                onClick {
+                    Nav.window.closeOverlay()
+                    if (src.hasHomePage) select(src)
+                    else {
+                        Nav.window.show(Tab.LIVE)
+                        Toasts.show("${src.label} is a Live TV provider")
+                    }
+                }
+            }
+            row.children += Region().apply { HBox.setHgrow(this, javafx.scene.layout.Priority.ALWAYS) }
+            addReorderControls(row) { reorderControls(src.key) }
+            rows += row
+        }
+
+        var listScroll: ScrollPane? = null
+        fun applyFilter() {
+            val previousScroll = listScroll?.vvalue ?: sourceMenuScrollValue
+            val query = filter.text.trim()
+            rows.forEachIndexed { index, row ->
+                val matches = orderedSources[index].label.contains(query, ignoreCase = true)
+                row.isVisible = matches
+                row.isManaged = matches
+            }
+            pendingRows.forEach { (data, row) ->
+                val matches = (data.name ?: data.internalName).contains(query, ignoreCase = true)
+                row.isVisible = matches
+                row.isManaged = matches
+            }
+            orderedNsfwPlugins.forEach { (data, row) ->
+                val matches = (data.name ?: data.internalName).contains(query, ignoreCase = true)
+                row.isVisible = matches
+                row.isManaged = matches
+            }
+            nsfwRows.forEachIndexed { index, row ->
+                val matches = orderedNsfwSources[index].label.contains(query, ignoreCase = true)
+                row.isVisible = matches
+                row.isManaged = matches
+            }
+            nsfwSection.isVisible = nsfwRows.any { it.isVisible && it.isManaged } ||
+                orderedNsfwPlugins.any { it.second.isVisible && it.second.isManaged }
+            nsfwSection.isManaged = nsfwSection.isVisible
+            renderRows()
+            javafx.application.Platform.runLater { listScroll?.vvalue = previousScroll }
+        }
+        val filterDebounce = PauseTransition(Duration.millis(110.0)).apply {
+            setOnFinished { applyFilter() }
+        }
+        filter.textProperty().addListener { _, _, _ -> filterDebounce.playFromStart() }
+        filter.setOnAction { filterDebounce.stop(); applyFilter() }
+        applyFilter()
+
+        listScroll = ScrollPane(list).apply {
+            isFitToWidth = true
+            isPannable = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+            prefViewportHeight = (Nav.window.height - 250.0).coerceIn(180.0, 460.0)
+            maxHeight = prefViewportHeight
+            styleClass += "popover-source-scroll"
+        }
+        listScroll!!.vvalueProperty().addListener { _, _, value -> sourceMenuScrollValue = value.toDouble() }
+        val menuRows = mutableListOf<Node>(filter, listScroll!!)
+        menuRows += Popover.row(icon(Icons.REFRESH, 18.0), "Refresh extension list") {
+            Nav.window.closeOverlay()
+            refreshProviders(force = true)
+            javafx.application.Platform.runLater { showSourceMenu() }
+        }
+        val menuPanel = VBox(8.0, *menuRows.toTypedArray()).apply {
+            styleClass += "popover"
+            padding = javafx.geometry.Insets(10.0)
+            prefWidth = 500.0
+            minWidth = 500.0
+            maxWidth = 500.0
+        }
+        val openLayer = sourceMenuLayer?.takeIf { updateExisting && it.scene != null }
+        if (openLayer != null) {
+            Popover.update(sourceButton, openLayer, menuPanel)
+        } else {
+            sourceMenuLayer = Popover.show(sourceButton, menuPanel)
+        }
+        // Open on the active extension itself. NSFW rows live inside a nested section,
+        // so their local layoutY is not relative to the ScrollPane content; use scene
+        // coordinates to calculate the real position for both regular and NSFW rows.
+        val selectedRegularIndex = orderedSources.indexOfFirst { it.key == current?.key }
+        val selectedNsfwIndex = orderedNsfwSources.indexOfFirst { it.key == current?.key }
+        val selectedRow = when {
+            selectedRegularIndex >= 0 -> rows.getOrNull(selectedRegularIndex)
+            selectedNsfwIndex >= 0 -> nsfwRows.getOrNull(selectedNsfwIndex)
+            else -> null
+        }
+        javafx.application.Platform.runLater {
+            listScroll!!.applyCss()
+            listScroll!!.layout()
+            list.applyCss()
+            list.layout()
+            if (updateExisting) {
+                listScroll!!.vvalue = preservedScroll
+                if (preserveFilterFocus) filter.requestFocus()
+                else selectedRow?.takeIf { it.isVisible && it.isManaged }?.requestFocus()
+            } else if (selectedRow != null && selectedRow.isVisible && selectedRow.isManaged) {
+                val scrollableHeight = (list.height - listScroll!!.viewportBounds.height).coerceAtLeast(0.0)
+                if (scrollableHeight > 0.0) {
+                    val contentTop = list.localToScene(0.0, 0.0).y
+                    val selectedCenter = selectedRow.localToScene(selectedRow.boundsInLocal).centerY - contentTop
+                    val targetTop = (selectedCenter - listScroll!!.viewportBounds.height / 2.0)
+                        .coerceIn(0.0, scrollableHeight)
+                    listScroll!!.vvalue = targetTop / scrollableHeight
+                }
+                // Override the overlay's default first-control focus so keyboard focus
+                // and the visible selection both start on the currently active extension.
+                selectedRow.requestFocus()
+            } else {
+                filter.requestFocus()
+            }
+        }
+    }
+
     private fun restoreSnapshot(entries: List<com.lagradost.cloudstream3.linux.HomeCache.SnapshotEntry>) {
         // The snapshot may contain several providers (especially for the combined
         // feed). Never mix unrelated providers into the currently selected source.
@@ -317,8 +1092,16 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
             }
         if (sections.isNotEmpty()) {
+            sourceButton.text = current?.label ?: entrySourceLabel(Settings.lastHomeProvider)
+            sourceButton.isVisible = sources.size > 1 || current?.key == FEED
             render()
         }
+    }
+
+    private fun entrySourceLabel(provider: String?): String = when (provider) {
+        NSFW_HOME -> "NSFW"
+        FEED, null, "" -> "My feed"
+        else -> provider
     }
 
     /**
@@ -381,10 +1164,14 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
     private fun applyProviderRefresh(all: List<MainAPI>, force: Boolean, reloadActive: Boolean) {
         // Provider registration is incremental: resolve the saved source as soon as it
         // appears instead of waiting for every installed extension to finish loading.
-        // Keep content filtering separate from provider discovery.
+        // The source picker is an installed-provider inventory, not the current profile's
+        // content-filtered provider list. Keep restricted providers visible; content itself
+        // remains filtered by ContentFilter in Engine.home/search.
         val fresh = all.filter { it.hasMainPage }
         homeTrace("refreshProviders force=$force found=${all.size} providers (${fresh.size} Home-capable); sample=${all.take(8).joinToString { it.name }}${if (all.size > 8) " +${all.size - 8} more" else ""} saved=${Settings.lastHomeProvider ?: "<default>"} selected=${current?.key}")
-        // Only expose the combined feed after all configured providers have restored.
+        // Don't expose a partially restored combined feed as the saved Home source.
+        // PluginManager loads its configured providers first and only releases startup
+        // after this complete feed has emitted its initial shelves.
         val configuredFeed = Catalogs.feed
         val feed = Catalogs.feedProviders(fresh).takeIf {
             Catalogs.multiFeed && it.isNotEmpty() && it.size == configuredFeed.size
@@ -401,7 +1188,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         providers = fresh
         sources = fresher
 
-        // Keep already-rendered cards visible as extensions register incrementally.
+        // A newly registered extension changes the source menu, not the user's active
+        // source. Keep already-rendered cards visible instead of restarting its request.
         if (activeKey != null) {
             // A custom webpage can be renamed without changing its URL. Preserve the
             // active source by URL if its display-name-derived key changed.
@@ -425,8 +1213,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 val activeChanged = active != current
                 current = active
                 updateHomeSearchPlaceholder()
+                sourceButton.text = active.label
+                sourceButton.isVisible = sources.size > 1 || active.key == FEED
                 render()
-                // Once startup completes, restart once with the full provider feed.
+                // Incremental provider registration updates the picker without restarting
+                // the active feed. Once startup completes, restart once with the full feed.
                 if (reloadActive || (force && activeChanged)) {
                     homeTrace("reloading active source after provider/catalog registry settled: ${active.key} providers=${active.apis.size}")
                     select(active, force = true, preserveSnapshot = true)
@@ -450,6 +1241,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             wanted.isNullOrBlank() -> sources.firstOrNull()?.let { select(it, force = true) }
                 ?: run {
                     current = null; job?.cancel(); sections.clear(); hero?.stop(); hero = null; loading = false
+                    sourceButton.text = if (PluginManager.installed().isNotEmpty()) "Select extension" else ""
+                    sourceButton.isVisible = PluginManager.installed().isNotEmpty()
                     render()
                 }
             else -> {
@@ -462,6 +1255,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 hero?.stop()
                 hero = null
                 loading = false
+                sourceButton.text = "Restoring saved source"
+                sourceButton.isVisible = true
                 render()
             }
         }
@@ -472,6 +1267,8 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         homeTrace("select source=${source.key} apis=${source.apis.joinToString { it.name }} catalogs=${source.apis.sumOf { Catalogs.enabled(it).size }} force=$force preserveSnapshot=$preserveSnapshot")
         current = source
         updateHomeSearchPlaceholder()
+        sourceButton.text = source.label
+        sourceButton.isVisible = sources.size > 1 || source.key == FEED
         Settings.lastHomeProvider = source.key
         source.apis.singleOrNull()?.let { api ->
             PluginManager.loaded.values.firstOrNull { plugin -> plugin.providers.any { it === api } }
