@@ -96,6 +96,7 @@ object MusicExtractor {
     private const val MAX_PREFETCH_BYTES = 32L * 1024L * 1024L
     private const val MAX_PREFETCH_CACHE_BYTES = 96L * 1024L * 1024L
     private const val MAX_PREFETCH_CACHE_FILES = 6
+    private const val MAX_OFFLINE_DOWNLOAD_BYTES = 256L * 1024L * 1024L
 
     private const val USER_AGENT =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -273,24 +274,62 @@ object MusicExtractor {
      * audio prefetch pipeline as gapless queue playback, then atomically moves
      * the completed file into the app's persistent music directory.
      */
-    @Synchronized
     fun downloadOffline(url: String): File {
         offlineFile(url)?.let { return it }
-        val prefetched = prefetchAudio(url)
         val target = offlineTarget(url)
-        val temporary = File(target.parentFile, target.name + ".part")
-        try {
-            prefetched.file.copyTo(temporary, overwrite = true)
-            if (temporary.length() <= 0L) throw IOException("Downloaded audio is empty")
-            if (!temporary.renameTo(target)) {
-                temporary.copyTo(target, overwrite = true)
-                temporary.delete()
+        var media = resolveAudio(url)
+        var lastError: Throwable? = null
+        repeat(2) { refreshAttempt ->
+            val candidates = listOf(media.copy(fallbacks = emptyList())) + media.fallbacks
+            for ((index, candidate) in candidates.withIndex()) {
+                val temporary = File(target.parentFile, target.name + ".part")
+                try {
+                    val request = okhttp3.Request.Builder().url(candidate.url).apply {
+                        candidate.headers.forEach { (name, value) -> header(name, value) }
+                    }.get().build()
+                    val client = httpClient().newBuilder()
+                        .callTimeout(15, TimeUnit.MINUTES)
+                        .readTimeout(60, TimeUnit.SECONDS)
+                        .build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) throw IOException("Offline download failed (HTTP ${response.code})")
+                        val body = response.body ?: throw IOException("Offline download returned an empty response")
+                        if (body.contentLength() > MAX_OFFLINE_DOWNLOAD_BYTES) {
+                            throw IOException("Track exceeds the 256 MB offline download limit")
+                        }
+                        var copied = 0L
+                        body.byteStream().use { input ->
+                            temporary.outputStream().buffered().use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    copied += count
+                                    if (copied > MAX_OFFLINE_DOWNLOAD_BYTES) {
+                                        throw IOException("Track exceeded the 256 MB offline download limit")
+                                    }
+                                    output.write(buffer, 0, count)
+                                }
+                            }
+                        }
+                        if (copied <= 0L) throw IOException("Offline download returned no audio data")
+                    }
+                    if (!temporary.renameTo(target)) {
+                        temporary.copyTo(target, overwrite = true)
+                        temporary.delete()
+                    }
+                    return target
+                } catch (error: Throwable) {
+                    temporary.delete()
+                    lastError = error
+                    val forbidden = error.message?.contains("HTTP 403", ignoreCase = true) == true
+                    if (!forbidden) throw error
+                    System.err.println("W/music-download: rendition rejected (HTTP 403); trying fallback ${index + 1}/${candidates.size}")
+                }
             }
-            return target
-        } catch (error: Throwable) {
-            temporary.delete()
-            throw error
+            if (refreshAttempt == 0) media = resolveAudio(url, forceRefresh = true)
         }
+        throw IOException("All audio formats were rejected by the source", lastError)
     }
 
     fun deleteOffline(url: String): Boolean {
