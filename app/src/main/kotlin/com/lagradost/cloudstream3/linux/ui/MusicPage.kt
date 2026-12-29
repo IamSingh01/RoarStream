@@ -367,8 +367,8 @@ class MusicPage : StackPane(), Disposable {
         }
         val topBar = HBox(22.0,
             VBox(2.0,
-                Label("ROAR MUSIC").apply { styleClass += "music-brand" },
-                Label("Your soundtrack").apply { styleClass += "music-brand-sub" },
+                Label("Discover").apply { styleClass += "music-brand" },
+                Label("A fresh mix for every mood").apply { styleClass += "music-brand-sub" },
             ),
             Region(),
             searchBox,
@@ -1630,6 +1630,7 @@ class MusicPage : StackPane(), Disposable {
                         MusicHistory.record(item)
                         renderHistory()
                         renderRecent()
+                        if (activeSection == "discover" || activeSection == "explore") loadRecommendations()
                         playPause.isDisable = false
                         fullPlayPause.isDisable = false
                         previousButton.isDisable = false
