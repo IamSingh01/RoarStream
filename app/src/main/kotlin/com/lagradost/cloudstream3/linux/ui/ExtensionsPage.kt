@@ -575,8 +575,10 @@ class ExtensionsPage : StackPane(), Refreshable {
     private fun restoreScrollAfterGridUpdate(previousValue: Double, generation: Long) {
         javafx.application.Platform.runLater {
             if (generation != scrollRestoreGeneration || !::scroll.isInitialized) return@runLater
-            // Preserve the ScrollPane's normalized position. Recomputing from an old
-            // pixel offset is unreliable when installing/uninstalling changes grid height.
+            // Force the new content geometry to settle before restoring the viewport.
+            // This avoids the temporary jump to the top when the grid height changes.
+            scroll.applyCss()
+            scroll.layout()
             scroll.vvalue = previousValue.coerceIn(scroll.vmin, scroll.vmax)
         }
     }
@@ -662,51 +664,62 @@ class ExtensionsPage : StackPane(), Refreshable {
             (if (hiddenAdult > 0) " · $hiddenAdult adult (NSFW) hidden, see Settings → Profiles" else "")
     }
 
+    private fun navigateToPage(page: Int) {
+        val pageCount = (rows.size + pageSize - 1) / pageSize
+        val target = page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        if (target == currentPage) return
+        val previousValue = if (::scroll.isInitialized) scroll.vvalue else 0.0
+        val generation = ++scrollRestoreGeneration
+        currentPage = target
+        renderGrid()
+        renderPageControls()
+        restoreScrollAfterGridUpdate(previousValue, generation)
+    }
+
     private fun renderPageControls() {
         val controls = (grid.parent as? VBox)?.children?.lastOrNull() as? HBox ?: return
-        controls.children.clear()
-        if (rows.isEmpty()) return
+        val pageNodes = mutableListOf<Node>()
+        if (rows.isEmpty()) {
+            controls.children.setAll(pageNodes)
+            return
+        }
 
         val pageCount = (rows.size + pageSize - 1) / pageSize
-        controls.children += label(
+        pageNodes += label(
             if (showAllExtensions) "Showing all ${rows.size} extensions" else
                 "Page ${currentPage + 1} of $pageCount · ${rows.size} extensions",
             "muted", "small"
         )
         if (!showAllExtensions || view.selected != 0) {
-            controls.children += button("‹", null, "btn-ghost", "btn-small") {
-                if (currentPage > 0) {
-                    currentPage--
-                    renderGrid()
-                    renderPageControls()
-                }
+            pageNodes += button("‹", null, "btn-ghost", "btn-small") {
+                if (currentPage > 0) navigateToPage(currentPage - 1)
             }.apply { isDisable = currentPage == 0 }
             val first = (currentPage / 7) * 7
             val last = minOf(first + 7, pageCount)
             for (page in first until last) {
-                controls.children += button((page + 1).toString(), null,
+                pageNodes += button((page + 1).toString(), null,
                     if (page == currentPage) "btn-accent" else "btn-ghost", "btn-small") {
-                    currentPage = page
-                    renderGrid()
-                    renderPageControls()
+                    navigateToPage(page)
                 }
             }
-            controls.children += button("›", null, "btn-ghost", "btn-small") {
-                if (currentPage < pageCount - 1) {
-                    currentPage++
-                    renderGrid()
-                    renderPageControls()
-                }
+            pageNodes += button("›", null, "btn-ghost", "btn-small") {
+                if (currentPage < pageCount - 1) navigateToPage(currentPage + 1)
             }.apply { isDisable = currentPage >= pageCount - 1 }
         }
         if (view.selected == 0) {
-            controls.children += button(if (showAllExtensions) "Show 30" else "Show all", null, "btn-ghost", "btn-small") {
+            pageNodes += button(if (showAllExtensions) "Show 30" else "Show all", null, "btn-ghost", "btn-small") {
+                val previousValue = if (::scroll.isInitialized) scroll.vvalue else 0.0
+                val generation = ++scrollRestoreGeneration
                 showAllExtensions = !showAllExtensions
                 currentPage = 0
                 renderGrid()
                 renderPageControls()
+                restoreScrollAfterGridUpdate(previousValue, generation)
             }
         }
+        // Replace the controls in one list operation rather than clearing and adding
+        // each button separately, which causes a visible footer flicker.
+        controls.children.setAll(pageNodes)
     }
 
     /** Render one page of the catalogue; the All tab can optionally show every result. */
