@@ -6,6 +6,7 @@ import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
 import javafx.scene.control.Label
+import javafx.scene.control.ProgressIndicator
 import javafx.scene.control.ScrollPane
 import javafx.scene.control.Slider
 import javafx.scene.control.TextField
@@ -44,16 +45,37 @@ class MusicPage : StackPane(), Disposable {
         styleClass += "music-status"
         isWrapText = true
     }
+    private val loadingIndicator = ProgressIndicator().apply {
+        styleClass += "music-loading-indicator"
+        setMinSize(17.0, 17.0)
+        setPrefSize(17.0, 17.0)
+        setMaxSize(17.0, 17.0)
+        isVisible = false
+        isManaged = false
+    }
+    private val statusLine = HBox(9.0, loadingIndicator, status).apply {
+        alignment = Pos.CENTER_LEFT
+    }
     private val resultCount = Label().apply { styleClass += "music-result-count" }
     private val results = VBox(2.0).apply { styleClass += "music-track-list" }
     private val video = VideoView()
     private val playPause = button(null, Icons.PLAY, "music-control-main") { togglePlayback() }.apply {
         tooltip("Play / pause")
         isDisable = true
+        setMinSize(46.0, 46.0)
+        setPrefSize(46.0, 46.0)
+        setMaxSize(46.0, 46.0)
+        alignment = Pos.CENTER
+        padding = Insets(0.0)
     }
     private val stopButton = button(null, Icons.STOP, "music-control-secondary") { stopPlayback() }.apply {
         tooltip("Stop")
         isDisable = true
+        setMinSize(36.0, 36.0)
+        setPrefSize(36.0, 36.0)
+        setMaxSize(36.0, 36.0)
+        alignment = Pos.CENTER
+        padding = Insets(0.0)
     }
     private val engineEvents = object : EngineEvents {
         override fun playing() {
@@ -128,7 +150,11 @@ class MusicPage : StackPane(), Disposable {
 
         val searchButton = button(null, Icons.SEARCH, "music-search-button") { search() }.apply {
             tooltip("Search music")
-            setMinSize(46.0, 46.0)
+            setMinSize(44.0, 44.0)
+            setPrefSize(44.0, 44.0)
+            setMaxSize(44.0, 44.0)
+            alignment = Pos.CENTER
+            padding = Insets(0.0)
         }
         val searchBox = HBox(8.0, searchField, searchButton).apply {
             styleClass += "music-search-box"
@@ -176,7 +202,7 @@ class MusicPage : StackPane(), Disposable {
         }
 
         results.children.setAll(emptyState)
-        val content = VBox(24.0, hero, status, resultsHeading, results).apply {
+        val content = VBox(24.0, hero, statusLine, resultsHeading, results).apply {
             padding = Insets(18.0, 34.0, 42.0, 34.0)
             maxWidth = Double.MAX_VALUE
         }
@@ -199,8 +225,9 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = 290.0
         }
 
-        val controls = HBox(12.0, stopButton, playPause).apply {
+        val controls = HBox(14.0, stopButton, playPause).apply {
             alignment = Pos.CENTER
+            minHeight = 48.0
         }
         val timeline = HBox(12.0, elapsed, seek, remaining).apply {
             alignment = Pos.CENTER
@@ -215,7 +242,7 @@ class MusicPage : StackPane(), Disposable {
             styleClass += "music-player-dock"
             alignment = Pos.CENTER_LEFT
             padding = Insets(14.0, 30.0, 14.0, 30.0)
-            minHeight = 108.0
+            minHeight = 118.0
         }
 
         val layout = VBox(topBar, scroll, playerDock).apply {
@@ -231,7 +258,7 @@ class MusicPage : StackPane(), Disposable {
             return
         }
         val generation = searchGeneration.incrementAndGet()
-        status.text = "Searching YouTube Music…"
+        showLoading("Searching YouTube Music…")
         results.children.clear()
         resultCount.text = ""
         searchWorker.submit {
@@ -242,12 +269,12 @@ class MusicPage : StackPane(), Disposable {
                     if (found.isEmpty()) results.children.setAll(emptySearchState())
                     else results.children.setAll(found.mapIndexed { index, item -> resultRow(index + 1, item) })
                     resultCount.text = if (found.isEmpty()) "0 tracks" else "${found.size} tracks"
-                    status.text = if (found.isEmpty()) "No tracks found. Try another search." else " "
+                    hideLoading(if (found.isEmpty()) "No tracks found. Try another search." else " ")
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
-                    status.text = "Search failed: ${error.message ?: error.javaClass.simpleName}"
+                    hideLoading("Search failed: ${error.message ?: error.javaClass.simpleName}")
                     results.children.clear()
                     resultCount.text = ""
                 }
@@ -291,6 +318,11 @@ class MusicPage : StackPane(), Disposable {
             .apply { styleClass += "music-track-duration" }
         val play = button(null, Icons.PLAY, "music-row-play") { play(item) }.apply {
             tooltip("Play ${item.title}")
+            setMinSize(36.0, 36.0)
+            setPrefSize(36.0, 36.0)
+            setMaxSize(36.0, 36.0)
+            alignment = Pos.CENTER
+            padding = Insets(0.0)
         }
         return HBox(16.0, index, cover, text, length, play).apply {
             styleClass += "music-track-row"
@@ -320,7 +352,7 @@ class MusicPage : StackPane(), Disposable {
         seek.isDisable = true
         val previous = player
         player = null
-        status.text = "Preparing ${item.title}…"
+        showLoading("Preparing ${item.title}…")
         playbackWorker.submit {
             try {
                 previous?.let { old ->
@@ -343,18 +375,18 @@ class MusicPage : StackPane(), Disposable {
                         stopButton.isDisable = false
                         progressTimer.playFromStart()
                         seek.isDisable = false
-                        status.text = " "
-                        playPause.graphic = icon(Icons.PAUSE, 19.0)
+                        showLoading("Connecting to audio stream…")
+                        playPause.graphic = icon(Icons.PLAY, 19.0)
                     } else {
                         next.release()
                         player = null
-                        status.text = "VLC could not start this audio stream."
+                        hideLoading("VLC could not start this audio stream.")
                     }
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == playGeneration.get()) {
-                        status.text = "Playback failed: ${error.message ?: error.javaClass.simpleName}"
+                        hideLoading("Playback failed: ${error.message ?: error.javaClass.simpleName}")
                         playPause.isDisable = true
                         stopButton.isDisable = true
                     }
@@ -390,7 +422,7 @@ class MusicPage : StackPane(), Disposable {
         nowTitle.text = "Nothing playing"
         nowArtist.text = "Choose a track to start"
         artwork.image = null
-        status.text = "Playback stopped"
+        hideLoading("Playback stopped")
     }
 
     private fun seekToSlider() {
@@ -419,14 +451,26 @@ class MusicPage : StackPane(), Disposable {
         seek.isDisable = durationMs <= 0L || player?.isSeekable != true
     }
 
+    private fun showLoading(message: String) {
+        status.text = message
+        loadingIndicator.isManaged = true
+        loadingIndicator.isVisible = true
+    }
+
+    private fun hideLoading(message: String = " ") {
+        loadingIndicator.isVisible = false
+        loadingIndicator.isManaged = false
+        status.text = message
+    }
+
     private fun updateStatus(value: String) {
-        Platform.runLater { if (!disposed) status.text = value }
+        Platform.runLater { if (!disposed) showLoading(value) }
     }
 
     private fun updatePlaybackState(value: String, playing: Boolean) {
         Platform.runLater {
             if (!disposed) {
-                status.text = if (value == "Playing" || value == "Paused") " " else value
+                hideLoading(if (value == "Playing" || value == "Paused") " " else value)
                 playPause.graphic = icon(if (playing) Icons.PAUSE else Icons.PLAY, 19.0)
             }
         }
