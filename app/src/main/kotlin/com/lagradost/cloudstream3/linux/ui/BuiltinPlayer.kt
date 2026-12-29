@@ -638,7 +638,9 @@ class BuiltinPlayer(
         val headers = link.getAllHeaders().toMutableMap()
         if (headers.keys.none { it.equals("user-agent", true) }) headers["User-Agent"] = USER_AGENT
         val wrapped = StreamProxy.wrap(url, headers, link.name == com.lagradost.cloudstream3.linux.LiveApi.EXPIRED)
-        return if (isHls(link)) wrapped.substringBeforeLast('/') + "/playlist.m3u8" else wrapped
+        val isHlsStream = link.type == com.lagradost.cloudstream3.utils.ExtractorLinkType.M3U8 ||
+            url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+        return if (isHlsStream) wrapped.substringBeforeLast('/') + "/playlist.m3u8" else wrapped
     }
 
     /** The player menu's choice: plays the current source again on [kind], where it was. */
