@@ -12,6 +12,121 @@ object MusicLibrary {
 
     private fun prefs() = Platform.context.getSharedPreferences(PREFS, 0)
 
+
+    data class Playlist(
+        val id: String,
+        val name: String,
+        val tracks: List<MusicExtractor.SearchItem>,
+        val createdAt: Long,
+        val updatedAt: Long,
+    )
+
+    private const val KEY_PLAYLISTS = "music_playlists"
+
+    /** Playlists are independent of likes and listening history and survive app restarts. */
+    @Synchronized
+    fun playlists(): List<Playlist> {
+        val raw = prefs().getString(KEY_PLAYLISTS, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val value = array.optJSONObject(i) ?: continue
+                    val id = value.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    val name = value.optString("name").trim().takeIf { it.isNotBlank() } ?: continue
+                    val tracksArray = value.optJSONArray("tracks") ?: JSONArray()
+                    val tracks = buildList {
+                        for (j in 0 until tracksArray.length()) {
+                            val track = tracksArray.optJSONObject(j) ?: continue
+                            val url = track.optString("url").takeIf { it.isNotBlank() } ?: continue
+                            add(MusicExtractor.SearchItem(
+                                title = track.optString("title", "Unknown track"),
+                                url = url,
+                                uploader = track.optString("artist", "Unknown artist"),
+                                durationSeconds = track.optLong("duration", 0L).coerceAtLeast(0L),
+                                thumbnailUrl = track.optString("thumbnail", ""),
+                            ))
+                        }
+                    }
+                    add(Playlist(id, name, tracks, value.optLong("createdAt", 0L), value.optLong("updatedAt", 0L)))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun savePlaylists(values: List<Playlist>) {
+        val array = JSONArray()
+        values.forEach { playlist ->
+            val tracks = JSONArray()
+            playlist.tracks.forEach { track ->
+                tracks.put(JSONObject()
+                    .put("title", track.title)
+                    .put("url", track.url)
+                    .put("artist", track.uploader)
+                    .put("duration", track.durationSeconds)
+                    .put("thumbnail", track.thumbnailUrl))
+            }
+            array.put(JSONObject()
+                .put("id", playlist.id)
+                .put("name", playlist.name)
+                .put("tracks", tracks)
+                .put("createdAt", playlist.createdAt)
+                .put("updatedAt", playlist.updatedAt))
+        }
+        prefs().edit().putString(KEY_PLAYLISTS, array.toString()).apply()
+    }
+
+    @Synchronized
+    fun createPlaylist(name: String): Playlist? {
+        val clean = name.trim().take(80)
+        if (clean.isBlank() || playlists().any { it.name.equals(clean, true) }) return null
+        val now = System.currentTimeMillis()
+        val playlist = Playlist(java.util.UUID.randomUUID().toString(), clean, emptyList(), now, now)
+        savePlaylists(playlists() + playlist)
+        return playlist
+    }
+
+    @Synchronized
+    fun renamePlaylist(id: String, name: String): Boolean {
+        val clean = name.trim().take(80)
+        if (clean.isBlank()) return false
+        val values = playlists()
+        if (values.none { it.id == id } || values.any { it.id != id && it.name.equals(clean, true) }) return false
+        savePlaylists(values.map { if (it.id == id) it.copy(name = clean, updatedAt = System.currentTimeMillis()) else it })
+        return true
+    }
+
+    @Synchronized
+    fun deletePlaylist(id: String): Boolean {
+        val values = playlists()
+        if (values.none { it.id == id }) return false
+        savePlaylists(values.filterNot { it.id == id })
+        return true
+    }
+
+    @Synchronized
+    fun addToPlaylist(id: String, item: MusicExtractor.SearchItem): Boolean {
+        val values = playlists()
+        val playlist = values.firstOrNull { it.id == id } ?: return false
+        if (playlist.tracks.any { it.url == item.url }) return false
+        savePlaylists(values.map {
+            if (it.id == id) it.copy(tracks = it.tracks + item, updatedAt = System.currentTimeMillis()) else it
+        })
+        return true
+    }
+
+    @Synchronized
+    fun removeFromPlaylist(id: String, url: String): Boolean {
+        val values = playlists()
+        val playlist = values.firstOrNull { it.id == id } ?: return false
+        if (playlist.tracks.none { it.url == url }) return false
+        savePlaylists(values.map {
+            if (it.id == id) it.copy(tracks = it.tracks.filterNot { track -> track.url == url }, updatedAt = System.currentTimeMillis()) else it
+        })
+        return true
+    }
+
+
     @Synchronized
     fun liked(): List<MusicExtractor.SearchItem> {
         val raw = prefs().getString(KEY_LIKED, null) ?: return emptyList()
