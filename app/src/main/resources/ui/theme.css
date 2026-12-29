@@ -2857,3 +2857,47 @@
     -fx-pref-height: 34px;
     -fx-max-height: 34px;
 }
+
+
+/* Music navigation rail — compact, persistent desktop destinations. */
+.music-nav-rail {
+    -fx-background-color: -cs-rail;
+    -fx-background-radius: 18px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 18px;
+    -fx-padding: 12px 8px;
+}
+.music-nav-rail .music-tab,
+.music-nav-rail .music-tab-active,
+.music-nav-rail .music-tab:hover,
+.music-nav-rail .music-tab-active:hover,
+.music-nav-rail .music-tab:focused,
+.music-nav-rail .music-tab-active:focused {
+    -fx-min-width: 146px;
+    -fx-pref-width: 146px;
+    -fx-max-width: 146px;
+    -fx-min-height: 43px;
+    -fx-pref-height: 43px;
+    -fx-max-height: 43px;
+    -fx-background-radius: 11px;
+    -fx-border-radius: 11px;
+    -fx-padding: 0 15px;
+    -fx-alignment: center-left;
+    -fx-font-size: 12px;
+}
+.music-nav-rail .music-tab {
+    -fx-background-color: transparent;
+    -fx-text-fill: -cs-muted;
+}
+.music-nav-rail .music-tab:hover {
+    -fx-background-color: -cs-surface-2;
+    -fx-text-fill: -cs-text;
+}
+.music-nav-rail .music-tab-active {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 8%);
+    -fx-text-fill: -cs-accent;
+}
+.music-nav-rail .music-tab-active:hover {
+    -fx-background-color: -cs-accent-soft;
+}
