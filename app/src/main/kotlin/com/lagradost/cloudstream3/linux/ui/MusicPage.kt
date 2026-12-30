@@ -966,14 +966,14 @@ class MusicPage : StackPane(), Disposable {
             }
         }
 
-        val discoverTab = button("Home", null, "music-tab-active") { }
-        val searchTab = button("Explore", null, "music-tab") { }
-        val libraryTab = button("Your Space", null, "music-tab") { }
-        val playlistsTab = button("Playlists", null, "music-tab") { }
-        val historyTab = button("History", null, "music-tab") { }
-        val nowPlayingTab = button("Now Playing", null, "music-tab") { }
-        queueTabButton = button("Queue (0)", null, "music-tab") { }
-        val filtersTab = button("Filters", null, "music-tab") { }
+        val discoverTab = button("Home", "M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z", "music-tab-active") { }
+        val searchTab = button("Explore", Icons.SEARCH, "music-tab") { }
+        val libraryTab = button("Your Space", Icons.HEART_OUTLINE, "music-tab") { }
+        val playlistsTab = button("Playlists", "M4 5h16v2H4zm0 5h16v2H4zm0 5h11v2H4z", "music-tab") { }
+        val historyTab = button("History", "M12 4a8 8 0 1 1-7.45 5.1H2l4-4 4 4H7a6 6 0 1 0 5-3V4zm-1 3h2v5l3 2-1 1.7-4-2.7z", "music-tab") { }
+        val nowPlayingTab = button("Now Playing", Icons.PLAY, "music-tab") { }
+        queueTabButton = button("Queue (0)", "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-tab") { }
+        val filtersTab = button("Filters", "M3 5h18M6 12h12M10 19h4", "music-tab") { }
         val navBar = VBox(18.0).apply {
             styleClass += "music-nav-rail"
             minWidth = 226.0
