@@ -1367,6 +1367,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun renderPlaylists() {
+        renderSpaceShortcuts()
         val all = MusicLibrary.playlists()
         val active = selectedPlaylistId?.let { id -> all.firstOrNull { it.id == id } }
         playlistRows.isVisible = active == null
@@ -1565,6 +1566,7 @@ class MusicPage : StackPane(), Disposable {
             if (entries.isEmpty()) listOf(musicEmpty("Your listening starts here", "Play something and it will be waiting here next time."))
             else items.mapIndexed { index, item -> resultRow(index + 1, item, items) },
         )
+        renderSpaceShortcuts()
     }
 
     private fun musicEmpty(title: String, subtitle: String): VBox = VBox(8.0,
