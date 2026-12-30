@@ -927,7 +927,7 @@ class MusicPage : StackPane(), Disposable {
                         button(null, Icons.SKIP_NEXT, "music-control-secondary") { nextTrack() }.apply {
                             setMinSize(48.0, 48.0); setPrefSize(48.0, 48.0); setMaxSize(48.0, 48.0)
                         },
-                    ).apply { alignment = Pos.CENTER_LEFT },
+                    ).apply { alignment = Pos.CENTER },
                 )
             }
             val lyricsHeader = HBox(12.0,
@@ -1147,7 +1147,7 @@ class MusicPage : StackPane(), Disposable {
             tooltip("Equalizer")
             setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
-        val speedButton = button("1×", null, "music-mode-icon") {
+        val speedButton = button("${playbackSpeed}×", null, "music-mode-icon") {
             cyclePlaybackSpeed()
         }.apply {
             tooltip("Playback speed · ${playbackSpeed}×")
@@ -2557,7 +2557,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun fullPlayerSpeedLabel() {
-        // Keep the control icon-only; the current value is available as its tooltip.
+        rootFullSpeedButton?.text = "${playbackSpeed}×"
         rootFullSpeedButton?.tooltip("Playback speed · ${playbackSpeed}×")
     }
 
