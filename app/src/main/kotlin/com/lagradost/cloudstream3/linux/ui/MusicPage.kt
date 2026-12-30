@@ -962,7 +962,7 @@ class MusicPage : StackPane(), Disposable {
 
         val discoverTab = button("Home", null, "music-tab-active") { }
         val searchTab = button("Explore", null, "music-tab") { }
-        val libraryTab = button("Library", null, "music-tab") { }
+        val libraryTab = button("Your Space", null, "music-tab") { }
         val playlistsTab = button("Playlists", null, "music-tab") { }
         val historyTab = button("History", null, "music-tab") { }
         val nowPlayingTab = button("Now Playing", null, "music-tab") { }
@@ -1224,6 +1224,7 @@ class MusicPage : StackPane(), Disposable {
             previousButton.isDisable = queueIndex <= 0
             nextButton.isDisable = queue.size <= 1
             renderQueue()
+            loadSyncedLyrics(lastPlayed)
         }
     }
 
