@@ -881,8 +881,8 @@ class MusicPage : StackPane(), Disposable {
             // squeezed to fit a short viewport; allow scrolling when the window is small.
             scroll.isFitToHeight = false
             scroll.vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
-            pageContent.padding = Insets(18.0, 34.0, 42.0, 34.0)
-            topBar.padding = Insets(10.0, 24.0, 8.0, 24.0)
+            pageContent.padding = Insets(8.0, 18.0, 10.0, 18.0)
+            topBar.padding = Insets(6.0, 18.0, 4.0, 18.0)
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
                 "explore" -> exploreView
