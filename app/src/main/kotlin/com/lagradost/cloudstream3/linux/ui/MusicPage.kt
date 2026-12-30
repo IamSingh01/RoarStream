@@ -729,7 +729,10 @@ class MusicPage : StackPane(), Disposable {
             button("Shuffle", Icons.SHUFFLE, "music-mode-button") {
                 val liked = MusicLibrary.liked().filter { MusicLibrary.isVisible(it) }
                 if (liked.isEmpty()) Toasts.show("Your liked songs are empty")
-                else play(liked.shuffled().first(), liked.shuffled())
+                else {
+                    val shuffled = liked.shuffled()
+                    play(shuffled.first(), shuffled)
+                }
             },
             button("Playlists", null, "music-mode-button") { sectionSelector?.invoke("playlists") },
             button("History", null, "music-mode-button") { sectionSelector?.invoke("history") },
