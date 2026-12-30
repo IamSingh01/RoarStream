@@ -100,6 +100,7 @@ class MusicPage : StackPane(), Disposable {
         minHeight = 280.0
         prefViewportHeight = 460.0
         maxHeight = Double.MAX_VALUE
+        minWidth = 0.0
         VBox.setVgrow(this, Priority.ALWAYS)
     }
     private val lyricsPanel = VBox(10.0, lyricsStatus, lyricsScroll).apply {
@@ -2926,7 +2927,7 @@ class MusicPage : StackPane(), Disposable {
                 lyricsTimedRows.clear()
                 activeLyricIndex = -1
                 if (lines.isEmpty()) {
-                    lyricsStatus.text = "Lyrics aren't available for this track."
+                    lyricsStatus.text = "No matching lyrics found. Try refreshing, or search the track title in Explore."
                     lyricsStatus.isManaged = true
                     lyricsStatus.isVisible = true
                     return@runLater
@@ -2949,7 +2950,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun updateActiveLyric(position: Long) {
-        if (lyricsTimedRows.isEmpty()) return
+        if (lyricsTimedRows.isEmpty() || lyricsTimedRows.first().first < 0L) return
         var low = 0
         var high = lyricsTimedRows.lastIndex
         var found = -1
