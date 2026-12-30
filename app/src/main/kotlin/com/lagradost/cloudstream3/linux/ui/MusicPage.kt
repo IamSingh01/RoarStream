@@ -357,7 +357,6 @@ class MusicPage : StackPane(), Disposable {
         maxWidth = 21.0
     }
     private var ambientTimeline: Timeline? = null
-    private var heroVinylTimeline: Timeline? = null
     private val visualizerTimeline = Timeline(
         KeyFrame(Duration.ZERO, *visualizerBars.mapIndexed { i, bar ->
             KeyValue(bar.scaleYProperty(), listOf(0.25, 0.75, 0.4, 0.9)[i])
@@ -438,11 +437,6 @@ class MusicPage : StackPane(), Disposable {
             prefHeight = 44.0
         }
         val topBar = HBox(18.0,
-            button("← RoarStream", null, "music-mode-button") {
-                Nav.window.showHomeRoot()
-            }.apply {
-                tooltip("Return to RoarStream")
-            },
             VBox(2.0,
                 Label("Discover").apply { styleClass += "music-brand" },
                 Label("A fresh mix for every mood").apply { styleClass += "music-brand-sub" },
@@ -455,31 +449,28 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
-        val heroCopy = VBox(13.0,
-            Label("YOUR PERSONAL SOUNDTRACK").apply { styleClass += "music-eyebrow" },
-            Label("Find your next\nfavourite feeling.").apply {
+        val heroCopy = VBox(12.0,
+            Label("ROARSTREAM MUSIC").apply { styleClass += "music-eyebrow" },
+            Label("Find the sound\nthat feels like you.").apply {
                 styleClass += "music-hero-title"
                 isWrapText = true
             },
-            Label("Fresh discoveries, familiar favourites, all in one place.")
+            Label("Explore fresh finds, familiar favourites and music for every mood.")
                 .apply { styleClass += "music-hero-subtitle"; isWrapText = true },
-            HBox(12.0,
-                button("Explore music  →", null, "music-hero-action") {
-                    sectionSelector?.invoke("explore")
-                },
-                Label("MADE FOR YOUR MOMENT").apply { styleClass += "music-hero-caption" },
-            ).apply { alignment = Pos.CENTER_LEFT },
+            button("Explore music  →", null, "music-hero-action") {
+                sectionSelector?.invoke("explore")
+            },
         ).apply {
             alignment = Pos.CENTER_LEFT
-            maxWidth = 520.0
+            maxWidth = 510.0
         }
         val ambientBars = HBox(6.0, *List(7) { index ->
             Region().apply {
                 styleClass += "music-ambient-bar"
-                minWidth = 5.0
-                prefWidth = 5.0
-                maxWidth = 5.0
-                minHeight = listOf(18.0, 34.0, 52.0, 72.0, 46.0, 29.0, 14.0)[index]
+                minWidth = 8.0
+                prefWidth = 8.0
+                maxWidth = 8.0
+                minHeight = listOf(28.0, 48.0, 72.0, 96.0, 64.0, 42.0, 24.0)[index]
                 prefHeight = minHeight
                 maxHeight = minHeight
             }
@@ -501,39 +492,36 @@ class MusicPage : StackPane(), Disposable {
             cycleCount = Timeline.INDEFINITE
             setAutoReverse(true)
         }
-        val vinyl = StackPane().apply {
-            styleClass += "music-hero-vinyl"
-            minWidth = 190.0; prefWidth = 190.0; maxWidth = 190.0
-            minHeight = 190.0; prefHeight = 190.0; maxHeight = 190.0
-            children.addAll(
-                Circle(88.0).apply { styleClass += "music-hero-vinyl-disc" },
-                Circle(72.0).apply { styleClass += "music-hero-vinyl-groove" },
-                Circle(55.0).apply { styleClass += "music-hero-vinyl-groove-inner" },
-                Circle(31.0).apply { styleClass += "music-hero-vinyl-label" },
-                Circle(5.0).apply { styleClass += "music-hero-vinyl-hole" },
-            )
-        }
-        heroVinylTimeline = Timeline(
-            KeyFrame(Duration.seconds(18.0), KeyValue(vinyl.rotateProperty(), 360.0)),
-        ).apply { cycleCount = Timeline.INDEFINITE }
-        val heroMark = VBox(13.0,
-            vinyl,
+        val heroMark = VBox(18.0,
+            Label("THE SOUND OF NOW").apply { styleClass += "music-ambient-caption" },
             ambientBars,
-            Label("A LITTLE MORE YOU IN EVERY PLAY").apply { styleClass += "music-ambient-caption" },
+            HBox(8.0,
+                Label("DISCOVER").apply { styleClass += "music-hero-visual-tag" },
+                Region(),
+                Label("LISTEN").apply { styleClass += "music-hero-visual-tag" },
+                Region(),
+                Label("REPEAT").apply { styleClass += "music-hero-visual-tag" },
+            ).apply {
+                alignment = Pos.CENTER
+                HBox.setHgrow(children[1], Priority.ALWAYS)
+                HBox.setHgrow(children[3], Priority.ALWAYS)
+            },
         ).apply {
             alignment = Pos.CENTER
             styleClass += "music-ambient-visual"
-            minWidth = 290.0
+            minWidth = 310.0
+            prefWidth = 340.0
+            maxWidth = 360.0
         }
         val hero = StackPane().apply {
             styleClass += "music-hero"
             alignment = Pos.CENTER_LEFT
-            padding = Insets(30.0, 38.0, 30.0, 38.0)
-            minHeight = 246.0
+            padding = Insets(28.0, 34.0, 28.0, 36.0)
+            minHeight = 218.0
             maxWidth = Double.MAX_VALUE
             children.addAll(heroCopy, heroMark)
             StackPane.setAlignment(heroMark, Pos.CENTER_RIGHT)
-            StackPane.setMargin(heroMark, Insets(0.0, 24.0, 0.0, 0.0))
+            StackPane.setMargin(heroMark, Insets(0.0, 12.0, 0.0, 0.0))
         }
 
         val resultsHeading = HBox(12.0,
@@ -891,10 +879,8 @@ class MusicPage : StackPane(), Disposable {
             sidebarNowPlaying.isManaged = section != "now-playing"
             if (section == "discover" || section == "explore") {
                 ambientTimeline?.play()
-                heroVinylTimeline?.play()
             } else {
                 ambientTimeline?.stop()
-                heroVinylTimeline?.pause()
             }
             // The expanded player is designed to occupy the available viewport, not a
             // vertically scrolling document. Other Music sections retain normal scrolling.
@@ -1086,7 +1072,6 @@ class MusicPage : StackPane(), Disposable {
         playerDock.maxHeight = 78.0
         children.setAll(layout)
         ambientTimeline?.play()
-        heroVinylTimeline?.play()
 
         // Rehydrate the last listening context without silently starting audio.
         // The mini-player is immediately useful after relaunch; Play resolves a
@@ -2775,7 +2760,6 @@ class MusicPage : StackPane(), Disposable {
         musicBrandAnimationTimeline.stop()
         lyricsScrollTimeline.stop()
         ambientTimeline?.stop()
-        heroVinylTimeline?.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
         KeepAwake.off()
