@@ -194,7 +194,7 @@ class MusicPage : StackPane(), Disposable {
     }
     private val resultCount = Label().apply { styleClass += "music-result-count" }
     private val playerStatus = Label().apply { styleClass += "music-player-status" }
-    private val playerQuality = Label("Audio · — kbps").apply { styleClass += "music-player-quality" }
+    private val playerQuality = Label("").apply { styleClass += "music-player-quality"; isVisible = false; isManaged = false }
     private val playerLoading = ProgressIndicator().apply {
         styleClass += "music-player-loading"
         setMinSize(15.0, 15.0); setPrefSize(15.0, 15.0); setMaxSize(15.0, 15.0)
@@ -864,6 +864,8 @@ class MusicPage : StackPane(), Disposable {
                         button(null, Icons.REPEAT, "music-mode-icon music-icon-action") {
                             cycleRepeat()
                         }.also { fullRepeatButton = it }.apply { tooltip("Repeat") },
+                        button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon music-icon-action") { cycleSleepTimer() }.also { fullSleepTimerButton = it }.apply { tooltip("Sleep timer off") },
+                        button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon music-icon-action") { sectionSelector?.invoke("queue") }.apply { tooltip("Open queue") },
                     ).apply { alignment = Pos.CENTER_LEFT },
                     HBox(10.0, fullElapsed, waveSeekControl(fullSeek), fullRemaining).apply {
                         alignment = Pos.CENTER
@@ -1024,7 +1026,7 @@ class MusicPage : StackPane(), Disposable {
         renderQueue()
         loadRecommendations()
 
-        val artistLine = HBox(9.0, nowArtist, playerQuality, visualizer).apply {
+        val artistLine = HBox(9.0, nowArtist, visualizer).apply {
             alignment = Pos.CENTER_LEFT
         }
         val artworkFrame = StackPane(artwork).apply {
@@ -1055,7 +1057,14 @@ class MusicPage : StackPane(), Disposable {
         }
         shuffleControl = shuffleButton
         repeatControl = repeatButton
-        val controls = HBox(10.0, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
+        val sleepButton = button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { cycleSleepTimer() }.apply {
+            tooltip("Sleep timer off"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        }
+        fullSleepTimerButton = sleepButton
+        val queueButton = button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon") { sectionSelector?.invoke("queue") }.apply {
+            tooltip("Open queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        }
+        val controls = HBox(10.0, shuffleButton, previousButton, playPause, nextButton, repeatButton, sleepButton, queueButton).apply {
             alignment = Pos.CENTER
             minHeight = 42.0
         }
@@ -1077,7 +1086,7 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = Double.MAX_VALUE
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        val playerBalance = HBox(10.0, volumeSlider).apply {
+        val playerBalance = HBox(10.0, queueButton, sleepButton, volumeSlider).apply {
             minWidth = 88.0
             prefWidth = 112.0
             maxWidth = 132.0
@@ -2028,8 +2037,19 @@ class MusicPage : StackPane(), Disposable {
             queueIndex = queue.indexOfFirst { it.url == item.url }.takeIf { it >= 0 } ?: 0
             if (queue.none { it.url == item.url }) queue.add(0, item)
         } else {
+            // A one-tap play starts the selected track but keeps the saved/upcoming
+            // listening queue behind it. Recommendation cards must not collapse
+            // playback into a one-song session.
+            val previousQueue = queue.toList()
+            val selectedIndex = previousQueue.indexOfFirst { it.url == item.url }
+            val upcoming = if (selectedIndex >= 0) {
+                previousQueue.drop(selectedIndex + 1)
+            } else {
+                previousQueue.drop((queueIndex + 1).coerceAtLeast(0))
+            }
             queue.clear()
             queue.add(item)
+            queue.addAll(upcoming.filterNot { it.url == item.url })
             queueIndex = 0
             shuffleHistory.clear()
         }
@@ -2388,7 +2408,6 @@ class MusicPage : StackPane(), Disposable {
     private fun toggleShuffle() {
         shuffleEnabled = !shuffleEnabled
         shuffleHistory.clear()
-        shuffleControl?.text = "⤨"
         if (shuffleEnabled) shuffleControl?.styleClass?.add("music-mode-active")
         else shuffleControl?.styleClass?.remove("music-mode-active")
         fullShuffleButton?.text = "⤨"
@@ -2506,7 +2525,6 @@ class MusicPage : StackPane(), Disposable {
     private fun cycleRepeat() {
         repeatMode = (repeatMode + 1) % 3
         val label = when (repeatMode) { 1 -> "Repeat all"; 2 -> "Repeat one"; else -> "Repeat off" }
-        repeatControl?.text = if (repeatMode == 2) "↻¹" else "↻"
         if (repeatMode == 0) repeatControl?.styleClass?.remove("music-mode-active")
         else repeatControl?.styleClass?.add("music-mode-active")
         repeatControl?.tooltip(label)
@@ -2816,7 +2834,11 @@ class MusicPage : StackPane(), Disposable {
             )
             val swell = 0.55 + 0.45 * kotlin.math.abs(kotlin.math.sin(x * 0.009 + 0.8))
             val barHeight = (2.5 + shape * swell * (height * 0.78)).coerceAtMost(height - 2.0)
-            gc.fill = if (x / width <= progress) Color.web("#d2f36b") else Color.web("#60705f", 0.72)
+            val playedColor = (slider.lookup(".thumb") as? Region)?.background?.fills?.firstOrNull()?.fill as? Color
+                ?: Color.gray(0.78)
+            val pendingColor = (slider.lookup(".track") as? Region)?.background?.fills?.firstOrNull()?.fill as? Color
+                ?: Color.gray(0.38)
+            gc.fill = if (x / width <= progress) playedColor else pendingColor
             gc.fillRoundRect(x, center - barHeight / 2.0, 2.2, barHeight, 2.2, 2.2)
             x += 4.0
         }
