@@ -4488,3 +4488,55 @@
     -fx-border-color: derive(-cs-text, -90%);
     -fx-border-width: 1px;
 }
+
+
+/* Full Now Playing: larger artwork and a single cohesive glass surface. */
+.music-page .music-now-playing-view {
+    -fx-background-color: linear-gradient(to bottom right, derive(-cs-surface-high, 10%), derive(-cs-surface, -7%));
+    -fx-background-radius: 26px;
+    -fx-border-color: derive(-cs-accent, -70%);
+    -fx-border-radius: 26px;
+    -fx-border-width: 1px;
+    -fx-padding: 22px 24px 24px 24px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.22), 24, 0.16, 0, 7);
+}
+.music-page .music-full-art {
+    -fx-background-color: derive(-cs-surface-high, 10%);
+    -fx-background-radius: 28px;
+    -fx-border-color: derive(-cs-text, -90%);
+    -fx-border-radius: 28px;
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.34), 25, 0.2, 0, 9);
+}
+.music-page .music-full-title {
+    -fx-font-size: 23px;
+    -fx-font-weight: 850;
+    -fx-text-fill: -cs-text;
+}
+.music-page .music-full-artist {
+    -fx-font-size: 14px;
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-now-playing-view .music-icon-action {
+    -fx-min-width: 40px;
+    -fx-pref-width: 40px;
+    -fx-max-width: 40px;
+    -fx-min-height: 40px;
+    -fx-pref-height: 40px;
+    -fx-max-height: 40px;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-padding: 0;
+}
+.music-page .music-now-playing-view .music-control-main {
+    -fx-min-width: 54px;
+    -fx-pref-width: 54px;
+    -fx-max-width: 54px;
+    -fx-min-height: 54px;
+    -fx-pref-height: 54px;
+    -fx-max-height: 54px;
+    -fx-background-radius: 999px;
+}
+.glass .music-page .music-now-playing-view {
+    -fx-border-color: derive(-cs-accent, -58%);
+}
