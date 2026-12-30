@@ -3784,12 +3784,19 @@
 
 /* Now Playing is a complete listening destination, not just an oversized track card. */
 .music-page .music-now-playing-view {
-    -fx-spacing: 18px;
-    -fx-padding: 24px 24px 34px 24px;
+    -fx-spacing: 12px;
+    -fx-padding: 8px 18px 16px 18px;
 }
 .music-page .music-now-playing-view > .music-section-title {
-    -fx-padding: 14px 0 0 0;
-    -fx-font-size: 19px;
+    -fx-padding: 5px 0 0 0;
+    -fx-font-size: 18px;
+}
+.music-page .music-now-playing-view .music-control-secondary {
+    -fx-alignment: center;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-content-display: graphic-only;
+    -fx-padding: 0;
 }
 .music-page .music-now-playing-view .music-recommendation-shelf,
 .music-page .music-now-playing-view .music-recommendation-shelf > .viewport {
