@@ -2714,3 +2714,31 @@
 .music-page .music-now-playing-view .music-lyric-active {
     -fx-text-fill: -cs-text;
 }
+
+
+/* Mini-player utility controls: make speed unmistakable and readable. */
+.music-page .music-player-dock .music-speed-button {
+    -fx-background-color: -cs-surface-3;
+    -fx-background-radius: 12px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 12px;
+    -fx-font-weight: 850;
+    -fx-padding: 6px 9px;
+    -fx-graphic-text-gap: 5px;
+    -fx-content-display: LEFT;
+}
+.music-page .music-player-dock .music-speed-button .text {
+    -fx-fill: -cs-text;
+}
+.music-page .music-player-dock .music-speed-button:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: -cs-accent;
+}
+.music-page .music-player-dock .music-speed-button .svg-icon,
+.music-page .music-player-dock .music-speed-button .ikonli-font-icon {
+    -fx-fill: -cs-text;
+    -fx-icon-color: -cs-text;
+}
