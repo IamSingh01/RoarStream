@@ -798,7 +798,7 @@ class MusicPage : StackPane(), Disposable {
                             setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
                         },
                     ).apply { alignment = Pos.CENTER }
-                    val lyricsButton = button("Lyrics", null, "music-mode-button") {
+                    val lyricsButton = button("♫", null, "music-mode-icon music-icon-action") {
                         lyricsPanel.isVisible = !lyricsPanel.isVisible
                         lyricsPanel.isManaged = lyricsPanel.isVisible
                         if (lyricsPanel.isVisible) {
@@ -2139,6 +2139,9 @@ class MusicPage : StackPane(), Disposable {
         if (disposed) return
         if (stopAfterCurrent) {
             stopAfterCurrent = false
+            sleepTimerStep = -1
+            fullSleepTimerButton?.tooltip("Sleep timer off")
+            updateSleepTimerIconState()
             KeepAwake.off()
             progressTimer.stop()
             updatePlaybackState("Sleep timer finished", playing = false)
