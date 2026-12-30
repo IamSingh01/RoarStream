@@ -718,7 +718,7 @@ class MusicPage : StackPane(), Disposable {
         }
         val sidebarQueueExpand = button("View all", null, "music-sidebar-link") {
             sidebarQueueExpanded = !sidebarQueueExpanded
-            text = if (sidebarQueueExpanded) "Show less" else "View all"
+            sidebarQueueExpand.text = if (sidebarQueueExpanded) "Show less" else "View all"
             val height = if (sidebarQueueExpanded) 390.0 else 168.0
             sidebarQueueScroll.prefViewportHeight = height
             sidebarQueueScroll.maxHeight = height
@@ -813,13 +813,13 @@ class MusicPage : StackPane(), Disposable {
                 StackPane().apply {
                     maxWidth = 620.0
                     val transport = HBox(18.0,
-                        button("⏮", null, "music-control-secondary").apply {
+                        button("⏮", null, "music-control-secondary") { previousTrack() }.apply {
                             setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
-                        }.also { it.setOnAction { previousTrack() } },
+                        },
                         fullPlayPause,
-                        button("⏭", null, "music-control-secondary").apply {
+                        button("⏭", null, "music-control-secondary") { nextTrack() }.apply {
                             setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
-                        }.also { it.setOnAction { nextTrack() } },
+                        },
                     ).apply { alignment = Pos.CENTER }
                     val lyricsButton = button("Lyrics", null, "music-mode-button") {
                         lyricsPanel.isVisible = !lyricsPanel.isVisible
