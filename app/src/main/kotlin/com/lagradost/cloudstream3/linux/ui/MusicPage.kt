@@ -819,64 +819,63 @@ class MusicPage : StackPane(), Disposable {
             Label("Blocked artists").apply { styleClass += "music-library-heading" },
             blockedArtistRows,
         )
-        val nowPlayingView = VBox(10.0).apply {
+        val nowPlayingView = HBox(44.0).apply {
             styleClass += "music-now-playing-view"
-            alignment = Pos.TOP_CENTER
-            padding = Insets(8.0, 12.0, 10.0, 12.0)
-            children.addAll(
-                Label("NOW PLAYING").apply { styleClass += "music-eyebrow" },
-                StackPane(fullArtwork).apply {
-                    styleClass += "music-full-art"
-                    minWidth = 320.0; prefWidth = 320.0; maxWidth = 320.0
-                    minHeight = 320.0; prefHeight = 320.0; maxHeight = 320.0
-                    clip = Rectangle(320.0, 320.0).apply { arcWidth = 28.0; arcHeight = 28.0 }
-                },
-                VBox(7.0,
-                    Label("").apply { styleClass += "music-full-title"; textProperty().bind(nowTitle.textProperty()) },
-                    Label("").apply { styleClass += "music-full-artist"; textProperty().bind(nowArtist.textProperty()) },
-                ).apply { alignment = Pos.CENTER },
-                HBox(14.0,
-                    button(null, Icons.HEART_OUTLINE, "music-like-button music-full-like music-icon-action") { currentItem?.let { toggleLiked(it) } }.also { fullLikeButton = it },
-                    button(null, Icons.SHUFFLE, "music-mode-icon music-icon-action") { toggleShuffle() }.also { fullShuffleButton = it }.apply { tooltip("Shuffle") },
-                    button(null, Icons.REPEAT, "music-mode-icon music-icon-action") { cycleRepeat() }.also { fullRepeatButton = it }.apply { tooltip("Repeat") },
-                    button(null, Icons.SLEEP_TIMER, "music-mode-icon music-icon-action") { cycleSleepTimer() }.also { fullSleepTimerButton = it }.apply { tooltip("Sleep timer") },
-                    button(null, Icons.EQUALIZER, "music-mode-icon music-icon-action") { cycleEqualizerPreset() }.apply { tooltip("Sound preset") },
-                    button(null, Icons.SPEED, "music-mode-icon music-icon-action") { cyclePlaybackSpeed() }.also { rootFullSpeedButton = it }.apply { tooltip("Playback speed") },
-                ).apply { alignment = Pos.CENTER },
-                HBox(8.0,
-                    fullElapsed,
-                    waveSeekControl(fullSeek),
-                    fullRemaining,
-                ).apply {
-                    alignment = Pos.CENTER
-                    maxWidth = 620.0
-                    HBox.setHgrow(children[1], Priority.ALWAYS)
-                },
-                StackPane().apply {
-                    maxWidth = 620.0
-                    val transport = HBox(18.0,
+            alignment = Pos.CENTER
+            padding = Insets(34.0, 42.0, 34.0, 42.0)
+            val art = StackPane(fullArtwork).apply {
+                styleClass += "music-full-art"
+                minWidth = 390.0; prefWidth = 390.0; maxWidth = 390.0
+                minHeight = 390.0; prefHeight = 390.0; maxHeight = 390.0
+                clip = Rectangle(390.0, 390.0).apply { arcWidth = 28.0; arcHeight = 28.0 }
+            }
+            val trackDetails = VBox(18.0).apply {
+                alignment = Pos.CENTER_LEFT
+                maxWidth = 560.0
+                HBox.setHgrow(this, Priority.ALWAYS)
+                children.addAll(
+                    Label("NOW PLAYING").apply { styleClass += "music-eyebrow" },
+                    VBox(7.0,
+                        Label("").apply { styleClass += "music-full-title"; textProperty().bind(nowTitle.textProperty()); isWrapText = true },
+                        Label("").apply { styleClass += "music-full-artist"; textProperty().bind(nowArtist.textProperty()) },
+                    ),
+                    HBox(12.0,
+                        button(null, Icons.HEART_OUTLINE, "music-like-button music-full-like music-icon-action") {
+                            currentItem?.let { toggleLiked(it) }
+                        }.also { fullLikeButton = it },
+                        button(null, Icons.SHUFFLE, "music-mode-icon music-icon-action") {
+                            toggleShuffle()
+                        }.also { fullShuffleButton = it }.apply { tooltip("Shuffle") },
+                        button(null, Icons.REPEAT, "music-mode-icon music-icon-action") {
+                            cycleRepeat()
+                        }.also { fullRepeatButton = it }.apply { tooltip("Repeat") },
+                    ).apply { alignment = Pos.CENTER_LEFT },
+                    HBox(10.0, fullElapsed, waveSeekControl(fullSeek), fullRemaining).apply {
+                        alignment = Pos.CENTER
+                        maxWidth = Double.MAX_VALUE
+                        HBox.setHgrow(children[1], Priority.ALWAYS)
+                    },
+                    HBox(20.0,
                         button(null, Icons.SKIP_PREVIOUS, "music-control-secondary") { previousTrack() }.apply {
-                            setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
+                            setMinSize(46.0, 46.0); setPrefSize(46.0, 46.0); setMaxSize(46.0, 46.0)
                         },
                         fullPlayPause,
                         button(null, Icons.SKIP_NEXT, "music-control-secondary") { nextTrack() }.apply {
-                            setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
+                            setMinSize(46.0, 46.0); setPrefSize(46.0, 46.0); setMaxSize(46.0, 46.0)
                         },
-                    ).apply { alignment = Pos.CENTER }
-                    val lyricsButton = button(null, Icons.LYRICS, "music-mode-icon music-icon-action") {
+                    ).apply { alignment = Pos.CENTER_LEFT },
+                    button("Show lyrics", Icons.LYRICS, "music-mode-button") {
                         lyricsPanel.isVisible = !lyricsPanel.isVisible
                         lyricsPanel.isManaged = lyricsPanel.isVisible
                         if (lyricsPanel.isVisible) {
                             activeLyricIndex = -1
                             updateActiveLyric(positionMs)
                         }
-                    }.apply { tooltip("Show or hide lyrics") }
-                    children.addAll(transport, lyricsButton)
-                    StackPane.setAlignment(transport, Pos.CENTER)
-                    StackPane.setAlignment(lyricsButton, Pos.CENTER_RIGHT)
-                },
-                lyricsPanel,
-            )
+                    },
+                    lyricsPanel,
+                )
+            }
+            children.addAll(art, trackDetails)
         }
 
         val discoverTab = button("Home", null, "music-tab-active") { }
