@@ -96,6 +96,8 @@ class MusicPage : StackPane(), Disposable {
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val exploreRecommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val nowPlayingRecommendations = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val nowPlayingRecommendationStatus = Label("Finding music with a similar sound…").apply { styleClass += "music-brand-sub" }
     private val exploreRecentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val libraryTracks = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -626,6 +628,7 @@ class MusicPage : StackPane(), Disposable {
                 "A–Z" -> alphabeticalSort
                 else -> recentSort
             }
+            if (section == "now-playing") loadNowPlayingRecommendations()
             selected.styleClass.remove("music-tab")
             if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
             renderHistory()
@@ -800,6 +803,17 @@ class MusicPage : StackPane(), Disposable {
                     }.apply { tooltip("Show or hide lyrics") },
                 ).apply { alignment = Pos.CENTER },
                 lyricsPanel,
+                Label("UP NEXT FOR YOU").apply { styleClass += "music-section-title" },
+                Label("More music with a similar sound, based on the track playing now.").apply { styleClass += "music-brand-sub" },
+                nowPlayingRecommendationStatus,
+                ScrollPane(nowPlayingRecommendations).apply {
+                    isFitToHeight = true
+                    hbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+                    vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+                    styleClass += "music-recommendation-shelf"
+                    prefHeight = 258.0
+                    maxHeight = 258.0
+                },
                 Label("").apply { styleClass += "music-player-status"; textProperty().bind(playerStatus.textProperty()) },
             )
         }
@@ -2243,9 +2257,44 @@ class MusicPage : StackPane(), Disposable {
     }
 
     /**
-     * Queue recommendations must come from the current song, not generic charts
-     * or unrelated artists from listening history. If the targeted search cannot
-     * find enough matches, keep the queue short rather than padding it with noise.
+     * Build the Now Playing shelf from the current track's related feed only.
+     * Never substitute arbitrary search results or charts when relevance is weak.
+     */
+    private fun loadNowPlayingRecommendations() {
+        val playing = currentItem
+        if (playing == null) {
+            nowPlayingRecommendationStatus.text = "Play a track to get recommendations in the same style."
+            nowPlayingRecommendations.children.clear()
+            return
+        }
+        val generation = recommendationGeneration.incrementAndGet()
+        nowPlayingRecommendationStatus.text = "Finding tracks related to " + playing.title + "…"
+        nowPlayingRecommendations.children.setAll(List(4) { recommendationSkeletonCard() })
+        recommendationWorker.submit {
+            val excluded = (queue.map { it.url } + MusicHistory.all().map { it.url } + playing.url).toHashSet()
+            val found = runCatching { MusicExtractor.relatedTracks(playing.url) }
+                .getOrDefault(emptyList())
+                .asSequence()
+                .filterNot { it.url in excluded }
+                .filter { MusicLibrary.isVisible(it) }
+                .distinctBy { it.url }
+                .take(12)
+                .toList()
+            Platform.runLater {
+                if (disposed || generation != recommendationGeneration.get() || currentItem?.url != playing.url) return@runLater
+                nowPlayingRecommendations.children.setAll(
+                    if (found.isEmpty()) listOf(musicEmpty("No close matches found", "RoarStream will not fill this with unrelated search results. Try another track and recommendations will follow its sound."))
+                    else found.map { recommendationCard(it) },
+                )
+                nowPlayingRecommendationStatus.text = if (found.isEmpty()) "No similar tracks available right now" else "Based on the music you are listening to"
+            }
+        }
+    }
+
+    /**
+     * Queue recommendations come only from the active track's related feed.
+     * If the source has too few close matches, leave the queue short rather than
+     * padding it with title searches, generic charts, or unrelated history.
      */
     private fun findRelevantQueueTracks(
         playing: MusicExtractor.SearchItem,
@@ -2253,27 +2302,13 @@ class MusicPage : StackPane(), Disposable {
         limit: Int,
     ): List<MusicExtractor.SearchItem> {
         if (limit <= 0) return emptyList()
-        val related = runCatching { MusicExtractor.relatedTracks(playing.url) }.getOrDefault(emptyList())
+        return runCatching { MusicExtractor.relatedTracks(playing.url) }.getOrDefault(emptyList())
             .asSequence()
             .filterNot { it.url in excludedUrls }
             .filter { MusicLibrary.isVisible(it) }
             .distinctBy { it.url }
             .take(limit)
             .toList()
-        if (related.size >= minOf(limit, 4)) return related
-
-        val artist = playing.uploader.trim()
-        val query = listOf(playing.title, artist, "similar songs").filter { it.isNotBlank() }.joinToString(" ")
-        if (query.isBlank()) return related
-        val fallback = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
-            .asSequence()
-            .filterNot { it.url in excludedUrls || related.any { match -> match.url == it.url } }
-            .filter { MusicLibrary.isVisible(it) }
-            .filterNot { it.title.trim().equals(playing.title.trim(), ignoreCase = true) }
-            .distinctBy { it.url }
-            .take(limit - related.size)
-            .toList()
-        return related + fallback
     }
 
     /**
