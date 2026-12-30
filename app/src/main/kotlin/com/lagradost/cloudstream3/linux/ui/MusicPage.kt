@@ -446,15 +446,24 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
-        val heroCopy = VBox(10.0,
+        val heroCopy = VBox(13.0,
             Label("YOUR PERSONAL SOUNDTRACK").apply { styleClass += "music-eyebrow" },
-            Label("Good music.\nGreat moments.").apply { styleClass += "music-hero-title"; isWrapText = true },
-            Label("A listening space shaped around what you love.").apply { styleClass += "music-hero-subtitle" },
-            HBox(9.0,
-                button("Explore new music", null, "music-hero-action") { sectionSelector?.invoke("explore") },
-                Label("DISCOVER · PLAY · REPEAT").apply { styleClass += "music-hero-caption" },
+            Label("Find your next\nfavourite feeling.").apply {
+                styleClass += "music-hero-title"
+                isWrapText = true
+            },
+            Label("Fresh discoveries, familiar favourites, all in one place.")
+                .apply { styleClass += "music-hero-subtitle"; isWrapText = true },
+            HBox(12.0,
+                button("Explore music  →", null, "music-hero-action") {
+                    sectionSelector?.invoke("explore")
+                },
+                Label("MADE FOR YOUR MOMENT").apply { styleClass += "music-hero-caption" },
             ).apply { alignment = Pos.CENTER_LEFT },
-        ).apply { alignment = Pos.CENTER_LEFT }
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            maxWidth = 520.0
+        }
         val ambientBars = HBox(6.0, *List(7) { index ->
             Region().apply {
                 styleClass += "music-ambient-bar"
@@ -465,9 +474,7 @@ class MusicPage : StackPane(), Disposable {
                 prefHeight = minHeight
                 maxHeight = minHeight
             }
-        }.toTypedArray()).apply {
-            alignment = Pos.CENTER
-        }
+        }.toTypedArray()).apply { alignment = Pos.CENTER }
         ambientBars.children.forEachIndexed { index, node ->
             node.scaleY = listOf(0.35, 0.62, 0.88, 0.48, 0.76, 0.42, 0.28)[index]
         }
@@ -485,19 +492,32 @@ class MusicPage : StackPane(), Disposable {
             cycleCount = Timeline.INDEFINITE
             setAutoReverse(true)
         }
-        val heroMark = VBox(10.0,
-            Label("♫").apply { styleClass += "music-hero-mark" },
+        val vinyl = StackPane().apply {
+            styleClass += "music-hero-vinyl"
+            minWidth = 190.0; prefWidth = 190.0; maxWidth = 190.0
+            minHeight = 190.0; prefHeight = 190.0; maxHeight = 190.0
+            children.addAll(
+                Circle(88.0).apply { styleClass += "music-hero-vinyl-disc" },
+                Circle(72.0).apply { styleClass += "music-hero-vinyl-groove" },
+                Circle(55.0).apply { styleClass += "music-hero-vinyl-groove-inner" },
+                Circle(31.0).apply { styleClass += "music-hero-vinyl-label" },
+                Circle(5.0).apply { styleClass += "music-hero-vinyl-hole" },
+            )
+        }
+        val heroMark = VBox(13.0,
+            vinyl,
             ambientBars,
-            Label("LET THE MUSIC TAKE OVER").apply { styleClass += "music-ambient-caption" },
+            Label("A LITTLE MORE YOU IN EVERY PLAY").apply { styleClass += "music-ambient-caption" },
         ).apply {
             alignment = Pos.CENTER
             styleClass += "music-ambient-visual"
+            minWidth = 250.0
         }
         val hero = StackPane().apply {
             styleClass += "music-hero"
             alignment = Pos.CENTER_LEFT
-            padding = Insets(34.0, 42.0, 36.0, 36.0)
-            minHeight = 190.0
+            padding = Insets(30.0, 38.0, 30.0, 38.0)
+            minHeight = 246.0
             maxWidth = Double.MAX_VALUE
             children.addAll(heroCopy, heroMark)
             StackPane.setAlignment(heroMark, Pos.CENTER_RIGHT)
