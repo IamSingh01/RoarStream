@@ -259,4 +259,47 @@ val updateConfig = tasks.register("updateConfig") {
         cert.get().takeIf { it.isNotBlank() }?.let(::file)?.takeIf { it.isFile }?.copyTo(dir.resolve("roarstream-update.pem"))
     }
 }
-sourceSets.main { resources.srcDir(cloudConfig); resources.srcDir(updateConfig) }
+// Build the optional Rust discovery ranker on macOS and embed it as a resource.
+val rustCargo = listOf(
+    File(System.getProperty("user.home"), ".cargo/bin/cargo"),
+    File("/opt/homebrew/bin/cargo"),
+    File("/usr/local/bin/cargo"),
+).firstOrNull { it.isFile }?.absolutePath ?: "cargo"
+val rustAvailable = listOf(
+    File(System.getProperty("user.home"), ".cargo/bin/cargo"),
+    File("/opt/homebrew/bin/cargo"),
+    File("/usr/local/bin/cargo"),
+).any { it.isFile } || (System.getenv("PATH") ?: "").split(File.pathSeparator)
+    .any { File(it, "cargo").isFile }
+val compileMusicEngine by tasks.registering {
+    val manifest = rootProject.file("music-engine/Cargo.toml")
+    val source = rootProject.file("music-engine/src/main.rs")
+    val target = layout.buildDirectory.dir("rust-music-engine")
+    val resource = layout.buildDirectory.file("generated/music-engine-resources/native/roar-music-engine")
+    inputs.files(manifest, source)
+    outputs.file(resource)
+    onlyIf { System.getProperty("os.name").startsWith("Mac", ignoreCase = true) && rustAvailable }
+    doLast {
+        val targetDir = target.get().asFile
+        val result = ProcessBuilder(
+            rustCargo, "build", "--release",
+            "--manifest-path", manifest.absolutePath,
+            "--target-dir", targetDir.absolutePath,
+        ).inheritIO().start().waitFor()
+        check(result == 0) { "Rust Music recommendation engine compilation failed" }
+        val binary = targetDir.resolve("release/roar-music-engine")
+        check(binary.isFile) { "Cargo did not produce the Music recommendation engine binary" }
+        val destination = resource.get().asFile
+        destination.parentFile.mkdirs()
+        binary.copyTo(destination, overwrite = true)
+        check(destination.setExecutable(true, true)) { "Could not mark the Music recommendation engine executable" }
+    }
+}
+sourceSets.main {
+    resources.srcDir(cloudConfig)
+    resources.srcDir(updateConfig)
+    resources.srcDir(layout.buildDirectory.dir("generated/music-engine-resources"))
+}
+tasks.named("processResources") {
+    dependsOn(compileMusicEngine)
+}
