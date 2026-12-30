@@ -2626,3 +2626,35 @@
     -fx-text-alignment: center;
     -fx-alignment: center;
 }
+
+
+/* Your Space collection shortcuts — compact artwork-led library cards. */
+.music-page .music-space-shortcut {
+    -fx-background-color: linear-gradient(to bottom right, -cs-chip, -cs-surface);
+    -fx-background-radius: 17px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 17px;
+    -fx-border-width: 1px;
+    -fx-padding: 10px;
+    -fx-spacing: 8px;
+}
+.music-page .music-space-shortcut:hover {
+    -fx-background-color: linear-gradient(to bottom right, -cs-accent-soft, -cs-surface-2);
+    -fx-border-color: -cs-accent-soft;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 14, 0.14, 0, 3);
+}
+.music-page .music-space-shortcut-art {
+    -fx-background-color: -cs-surface-3;
+    -fx-background-radius: 13px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 13px;
+}
+.music-page .music-space-shortcut-title {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 12px;
+    -fx-font-weight: 850;
+}
+.music-page .music-space-shortcut-subtitle {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 10px;
+}
