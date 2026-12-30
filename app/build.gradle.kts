@@ -189,10 +189,18 @@ val packageMac by tasks.registering(Exec::class) {
         check(iconResult == 0 && iconFile.get().asFile.isFile) { "Could not create the RoarStream .icns icon" }
         // VLC's lib/ and plugins/ go into RoarStream.app/Contents/app/vlc; see Os.bundledVlcDir.
         val configuredVlcDir = (findProperty("vlcDir") as String?)?.let { file(it) }
-        val discoveredVlcDir = configuredVlcDir ?: listOf(
-            File("/Applications/VLC.app/Contents/MacOS"),
-            File(System.getProperty("user.home"), "Applications/VLC.app/Contents/MacOS"),
-        ).firstOrNull { it.resolve("lib/libvlc.dylib").isFile && it.resolve("plugins").isDirectory }
+        val discoveredVlcDir = configuredVlcDir ?: (
+            listOf(
+                File("/Applications/VLC.app/Contents/MacOS"),
+                File(System.getProperty("user.home"), "Applications/VLC.app/Contents/MacOS"),
+            ).firstOrNull { it.resolve("lib/libvlc.dylib").isFile && it.resolve("plugins").isDirectory }
+                ?: runCatching {
+                    ProcessBuilder("/usr/bin/mdfind", "kMDItemCFBundleIdentifier == 'org.videolan.vlc'")
+                        .start().inputStream.bufferedReader().readLines()
+                        .map { File(it).resolve("Contents/MacOS") }
+                        .firstOrNull { it.resolve("lib/libvlc.dylib").isFile && it.resolve("plugins").isDirectory }
+                }.getOrNull()
+            )
         if (configuredVlcDir != null) {
             check(configuredVlcDir.resolve("lib/libvlc.dylib").isFile && configuredVlcDir.resolve("plugins").isDirectory) {
                 "Invalid -PvlcDir: $configuredVlcDir must contain lib/libvlc.dylib and plugins/. Point it to VLC.app/Contents/MacOS."
