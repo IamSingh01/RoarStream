@@ -462,7 +462,7 @@ class MusicPage : StackPane(), Disposable {
             },
         ).apply {
             alignment = Pos.CENTER_LEFT
-            maxWidth = 510.0
+            maxWidth = 430.0
         }
         val ambientBars = HBox(6.0, *List(7) { index ->
             Region().apply {
@@ -509,9 +509,9 @@ class MusicPage : StackPane(), Disposable {
         ).apply {
             alignment = Pos.CENTER
             styleClass += "music-ambient-visual"
-            minWidth = 310.0
-            prefWidth = 340.0
-            maxWidth = 360.0
+            minWidth = 280.0
+            prefWidth = 300.0
+            maxWidth = 320.0
         }
         val hero = StackPane().apply {
             styleClass += "music-hero"
