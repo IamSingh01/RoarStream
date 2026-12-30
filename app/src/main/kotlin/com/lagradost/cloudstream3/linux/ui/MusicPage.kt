@@ -1317,8 +1317,8 @@ class MusicPage : StackPane(), Disposable {
                 if (all.isEmpty()) listOf(musicEmpty("Create your first playlist", "Build collections for every mood, moment or genre."))
                 else all.map { playlist ->
                     val cover = ImageView().apply {
-                        fitWidth = 54.0; fitHeight = 54.0; isPreserveRatio = false; isSmooth = true
-                        playlist.tracks.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { Images.load(this, it, 54.0, 54.0) }
+                        fitWidth = 82.0; fitHeight = 82.0; isPreserveRatio = false; isSmooth = true
+                        playlist.tracks.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { Images.load(this, it, 82.0, 82.0) }
                     }
                     val details = VBox(5.0,
                         Label(playlist.name).apply { styleClass += "music-track-title" },
