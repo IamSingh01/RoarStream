@@ -705,7 +705,7 @@ class MusicPage : StackPane(), Disposable {
         ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[1], Priority.ALWAYS) }
         val rightRail = VBox(18.0, sidebarNowPlaying,
             VBox(8.0, sidebarQueueHeading, sidebarQueueScroll).apply { styleClass += "music-sidebar-queue-card"; padding = Insets(12.0) },
-        ).apply { styleClass += "music-right-rail"; minWidth = 224.0; prefWidth = 224.0; maxWidth = 224.0 }
+        ).apply { styleClass += "music-right-rail"; minWidth = 240.0; prefWidth = 240.0; maxWidth = 240.0 }
         val artistTitle = Label("Artist").apply { styleClass += "music-artist-hero-title" }
         artistTitleLabel = artistTitle
         val artistAvatar = ImageView().apply {
@@ -817,10 +817,10 @@ class MusicPage : StackPane(), Disposable {
                     styleClass += "music-recommendation-shelf"
                     // A recommendation card is ~225px tall including artwork,
                     // title, artist and its Material surface padding. Never crop it.
-                    minHeight = 304.0
-                    prefViewportHeight = 304.0
-                    prefHeight = 304.0
-                    maxHeight = 304.0
+                    minHeight = 360.0
+                    prefViewportHeight = 360.0
+                    prefHeight = 360.0
+                    maxHeight = 360.0
                     isPannable = true
                 },
             )
