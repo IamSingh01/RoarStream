@@ -833,83 +833,98 @@ class MusicPage : StackPane(), Disposable {
             Label("Blocked artists").apply { styleClass += "music-library-heading" },
             blockedArtistRows,
         )
-        val nowPlayingView = HBox(30.0).apply {
+        val nowPlayingView = HBox(28.0).apply {
             styleClass += "music-now-playing-view"
-            alignment = Pos.CENTER
-            padding = Insets(32.0, 32.0, 32.0, 32.0)
+            alignment = Pos.TOP_CENTER
+            padding = Insets(28.0)
             val art = StackPane(fullArtwork).apply {
                 styleClass += "music-full-art"
-                minWidth = 220.0; prefWidth = 340.0; maxWidth = 390.0
-                minHeight = 220.0; prefHeight = 340.0; maxHeight = 390.0
-                clip = Rectangle(340.0, 340.0).apply { arcWidth = 28.0; arcHeight = 28.0 }
+                minWidth = 230.0; prefWidth = 360.0; maxWidth = 440.0
+                minHeight = 230.0; prefHeight = 360.0; maxHeight = 440.0
+                clip = Rectangle(360.0, 360.0).apply { arcWidth = 24.0; arcHeight = 24.0 }
             }
-            val trackDetails = VBox(18.0).apply {
+            val trackDetails = VBox(15.0).apply {
                 alignment = Pos.CENTER_LEFT
                 minWidth = 0.0
-                prefWidth = 360.0
-                maxWidth = 560.0
-                HBox.setHgrow(this, Priority.ALWAYS)
+                prefWidth = 500.0
+                maxWidth = Double.MAX_VALUE
                 children.addAll(
                     Label("NOW PLAYING").apply { styleClass += "music-eyebrow" },
-                    VBox(7.0,
+                    VBox(6.0,
                         Label("").apply { styleClass += "music-full-title"; textProperty().bind(nowTitle.textProperty()); isWrapText = true },
                         Label("").apply { styleClass += "music-full-artist"; textProperty().bind(nowArtist.textProperty()) },
                     ),
-                    HBox(12.0,
+                    HBox(10.0,
                         button(null, Icons.HEART_OUTLINE, "music-like-button music-full-like music-icon-action") {
                             currentItem?.let { toggleLiked(it) }
-                        }.also { fullLikeButton = it },
+                        }.also { fullLikeButton = it }.apply { tooltip("Save to library") },
                         button(null, Icons.SHUFFLE, "music-mode-icon music-icon-action") {
                             toggleShuffle()
                         }.also { fullShuffleButton = it }.apply { tooltip("Shuffle") },
                         button(null, Icons.REPEAT, "music-mode-icon music-icon-action") {
                             cycleRepeat()
                         }.also { fullRepeatButton = it }.apply { tooltip("Repeat") },
-                        button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon music-icon-action") { cycleSleepTimer() }.also { fullSleepTimerButton = it }.apply { tooltip("Sleep timer off") },
-                        button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon music-icon-action") { sectionSelector?.invoke("queue") }.apply { tooltip("Open queue") },
+                        button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon music-icon-action") {
+                            cycleSleepTimer()
+                        }.also { fullSleepTimerButton = it }.apply { tooltip("Sleep timer off") },
+                        button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon music-icon-action") {
+                            sectionSelector?.invoke("queue")
+                        }.apply { tooltip("Open queue") },
                     ).apply { alignment = Pos.CENTER_LEFT },
                     HBox(10.0, fullElapsed, waveSeekControl(fullSeek), fullRemaining).apply {
                         alignment = Pos.CENTER
                         maxWidth = Double.MAX_VALUE
                         HBox.setHgrow(children[1], Priority.ALWAYS)
                     },
-                    HBox(20.0,
+                    HBox(22.0,
                         button(null, Icons.SKIP_PREVIOUS, "music-control-secondary") { previousTrack() }.apply {
-                            setMinSize(46.0, 46.0); setPrefSize(46.0, 46.0); setMaxSize(46.0, 46.0)
+                            setMinSize(48.0, 48.0); setPrefSize(48.0, 48.0); setMaxSize(48.0, 48.0)
                         },
                         fullPlayPause,
                         button(null, Icons.SKIP_NEXT, "music-control-secondary") { nextTrack() }.apply {
-                            setMinSize(46.0, 46.0); setPrefSize(46.0, 46.0); setMaxSize(46.0, 46.0)
+                            setMinSize(48.0, 48.0); setPrefSize(48.0, 48.0); setMaxSize(48.0, 48.0)
                         },
                     ).apply { alignment = Pos.CENTER_LEFT },
-                    button("Show lyrics", Icons.LYRICS, "music-mode-button") {
-                        lyricsPanel.isVisible = !lyricsPanel.isVisible
-                        lyricsPanel.isManaged = lyricsPanel.isVisible
-                        if (lyricsPanel.isVisible) {
-                            activeLyricIndex = -1
-                            updateActiveLyric(positionMs)
-                        }
-                    },
-                    lyricsPanel,
                 )
             }
-            children.addAll(art, trackDetails)
-            // Keep the two-column Now Playing layout inside the music content viewport.
-            // At the minimum app width the sidebar leaves ~750px for content, so fixed
-            // 390px artwork + 560px controls would push the controls off-screen.
+            val lyricsHeader = HBox(12.0,
+                VBox(3.0,
+                    Label("LYRICS").apply { styleClass += "music-eyebrow" },
+                    Label("Sing along").apply { styleClass += "music-lyrics-heading" },
+                ),
+                Region(),
+                button(null, Icons.REFRESH, "music-mode-icon music-icon-action") {
+                    currentItem?.let { loadSyncedLyrics(it) }
+                }.apply { tooltip("Find lyrics again") },
+            ).apply {
+                alignment = Pos.CENTER_LEFT
+                HBox.setHgrow(children[1], Priority.ALWAYS)
+            }
+            lyricsPanel.apply {
+                isVisible = true
+                isManaged = true
+                maxWidth = Double.MAX_VALUE
+                minWidth = 0.0
+                VBox.setVgrow(this, Priority.ALWAYS)
+            }
+            val rightColumn = VBox(18.0, trackDetails, lyricsHeader, lyricsPanel).apply {
+                minWidth = 300.0
+                prefWidth = 560.0
+                maxWidth = Double.MAX_VALUE
+                VBox.setVgrow(lyricsPanel, Priority.ALWAYS)
+                HBox.setHgrow(this, Priority.ALWAYS)
+            }
+            children.addAll(art, rightColumn)
             widthProperty().addListener { _, _, width ->
                 if (width.toDouble() <= 0.0) return@addListener
-                val innerWidth = (width.toDouble() - 64.0 - 30.0).coerceAtLeast(500.0)
-                val artSize = (innerWidth * 0.43).coerceIn(220.0, 390.0)
-                val detailsWidth = (innerWidth - artSize).coerceAtLeast(280.0)
+                val innerWidth = (width.toDouble() - 56.0 - 28.0).coerceAtLeast(500.0)
+                val artSize = (innerWidth * 0.40).coerceIn(230.0, 440.0)
                 art.minWidth = artSize; art.prefWidth = artSize; art.maxWidth = artSize
                 art.minHeight = artSize; art.prefHeight = artSize; art.maxHeight = artSize
                 fullArtwork.fitWidth = artSize
                 fullArtwork.fitHeight = artSize
-                art.clip = Rectangle(artSize, artSize).apply { arcWidth = 28.0; arcHeight = 28.0 }
-                trackDetails.minWidth = 0.0
-                trackDetails.prefWidth = detailsWidth
-                trackDetails.maxWidth = detailsWidth
+                art.clip = Rectangle(artSize, artSize).apply { arcWidth = 24.0; arcHeight = 24.0 }
+                rightColumn.prefWidth = (innerWidth - artSize).coerceAtLeast(300.0)
             }
         }
 
@@ -935,11 +950,17 @@ class MusicPage : StackPane(), Disposable {
                 ),
                 musicBrandBars,
             ).apply { alignment = Pos.CENTER_LEFT }
-            val menuLabel = Label("YOUR SPACE").apply { styleClass += "music-nav-heading" }
+            val browseLabel = Label("BROWSE").apply { styleClass += "music-nav-heading" }
+            val spaceLabel = Label("YOUR SPACE").apply { styleClass += "music-nav-heading" }
             val spacer = Region()
-            children.addAll(brand, menuLabel, discoverTab, searchTab, libraryTab, spacer)
+            children.addAll(
+                brand,
+                browseLabel, discoverTab, searchTab,
+                spaceLabel, libraryTab, playlistsTab, historyTab, queueTabButton, filtersTab,
+                spacer, nowPlayingTab,
+                Label("MADE FOR YOUR EARS").apply { styleClass += "music-sidebar-footnote"; isWrapText = true },
+            )
             VBox.setVgrow(spacer, Priority.ALWAYS)
-            children.add(Label("MADE FOR YOUR EARS").apply { styleClass += "music-sidebar-footnote"; isWrapText = true })
         }
         lateinit var scroll: ScrollPane
         lateinit var pageContent: HBox
