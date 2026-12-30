@@ -394,6 +394,7 @@ class MusicPage : StackPane(), Disposable {
             minHeight = 44.0
             prefHeight = 44.0
         }
+        var musicThemeButton: Button? = null
         val topBar = HBox(18.0,
             button("← RoarStream", null, "music-mode-button") {
                 Nav.window.showHomeRoot()
@@ -409,9 +410,10 @@ class MusicPage : StackPane(), Disposable {
                 useRoarStreamMusicTheme = !useRoarStreamMusicTheme
                 Settings.profilePrefs.edit().putBoolean("music_roarstream_theme", useRoarStreamMusicTheme).apply()
                 applyMusicTheme()
-                (it as? Button)?.text = if (useRoarStreamMusicTheme) "RoarStream theme" else "Default theme"
-                (it as? Button)?.tooltip(if (useRoarStreamMusicTheme) "Music follows your RoarStream appearance" else "Use the classic Music appearance")
+                musicThemeButton?.text = if (useRoarStreamMusicTheme) "RoarStream theme" else "Default theme"
+                musicThemeButton?.tooltip(if (useRoarStreamMusicTheme) "Music follows your RoarStream appearance" else "Use the classic Music appearance")
             }.apply {
+                musicThemeButton = this
                 tooltip(if (useRoarStreamMusicTheme) "Music follows your RoarStream appearance" else "Use the classic Music appearance")
             },
             searchBox,
