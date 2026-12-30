@@ -188,6 +188,9 @@ class MusicPage : StackPane(), Disposable {
     private val searchArtistCollections = HBox(12.0)
     private val searchAlbumCollections = HBox(12.0)
     private val searchPlaylistCollections = HBox(12.0)
+    private var searchArtistsSection: VBox? = null
+    private var searchAlbumsSection: VBox? = null
+    private var searchPlaylistsSection: VBox? = null
     private val video = VideoView()
     private val playPause = button(null, Icons.PLAY, "music-control-main") { togglePlayback() }.apply {
         tooltip("Play / pause")
@@ -638,13 +641,16 @@ class MusicPage : StackPane(), Disposable {
         val searchPlaylistShelf = collectionShelf(searchPlaylistCollections)
         val searchArtistsSection = VBox(8.0,
             Label("Artists").apply { styleClass += "music-section-title" }, searchArtistShelf,
-        )
+        ).apply { isVisible = false; isManaged = false }
         val searchAlbumsSection = VBox(8.0,
             Label("Albums").apply { styleClass += "music-section-title" }, searchAlbumShelf,
-        )
+        ).apply { isVisible = false; isManaged = false }
         val searchPlaylistsSection = VBox(8.0,
             Label("Playlists").apply { styleClass += "music-section-title" }, searchPlaylistShelf,
-        )
+        ).apply { isVisible = false; isManaged = false }
+        this.searchArtistsSection = searchArtistsSection
+        this.searchAlbumsSection = searchAlbumsSection
+        this.searchPlaylistsSection = searchPlaylistsSection
         val searchView = VBox(18.0, resultsHeading, results, searchArtistsSection, searchAlbumsSection, searchPlaylistsSection)
         val historyHeading = HBox(12.0,
             Label("Listening history").apply { styleClass += "music-section-title" },
@@ -1152,6 +1158,9 @@ class MusicPage : StackPane(), Disposable {
                     searchArtistCollections.children.setAll(artists.take(10).map { collectionCard(it) })
                     searchAlbumCollections.children.setAll(albums.take(10).map { collectionCard(it) })
                     searchPlaylistCollections.children.setAll(playlists.take(10).map { collectionCard(it) })
+                    searchArtistsSection?.let { it.isVisible = artists.isNotEmpty(); it.isManaged = artists.isNotEmpty() }
+                    searchAlbumsSection?.let { it.isVisible = albums.isNotEmpty(); it.isManaged = albums.isNotEmpty() }
+                    searchPlaylistsSection?.let { it.isVisible = playlists.isNotEmpty(); it.isManaged = playlists.isNotEmpty() }
                     resultCount.text = "${found.size} songs · ${artists.size} artists · ${albums.size} albums · ${playlists.size} playlists"
                     hideLoading(if (found.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty()) "No results found. Try another search." else " ")
                 }
