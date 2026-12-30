@@ -2848,3 +2848,72 @@
     -fx-alignment: CENTER;
     -fx-padding: 6px 10px;
 }
+
+
+/* High-contrast playback speed control: explicit light foreground avoids theme inheritance turning it black. */
+.music-page .music-speed-button {
+    -fx-background-color: #302b40;
+    -fx-background-insets: 0;
+    -fx-border-color: rgba(255,255,255,0.22);
+    -fx-border-width: 1px;
+    -fx-border-radius: 12px;
+    -fx-background-radius: 12px;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 13px;
+    -fx-font-weight: 900;
+    -fx-padding: 7px 12px;
+    -fx-graphic-text-gap: 9px;
+    -fx-content-display: LEFT;
+}
+.music-page .music-speed-button .text { -fx-fill: #ffffff; }
+.music-page .music-speed-button .icon,
+.music-page .music-speed-button .svg-icon,
+.music-page .music-speed-button .ikonli-font-icon {
+    -fx-background-color: #ffffff;
+    -fx-fill: #ffffff;
+    -fx-icon-color: #ffffff;
+}
+.music-page .music-speed-button:hover {
+    -fx-background-color: #51436f;
+    -fx-border-color: -cs-accent;
+}
+.music-page .music-player-dock .music-speed-button {
+    -fx-min-width: 104px; -fx-pref-width: 104px; -fx-max-width: 104px;
+    -fx-min-height: 38px; -fx-pref-height: 38px; -fx-max-height: 38px;
+}
+.music-page .music-now-playing-view .music-speed-button {
+    -fx-min-width: 104px; -fx-pref-width: 104px; -fx-max-width: 104px;
+    -fx-min-height: 46px; -fx-pref-height: 46px; -fx-max-height: 46px;
+}
+
+/* Animated Daily Rotation equalizer and compact current-track navigation card. */
+.music-page .music-hero-visualizer {
+    -fx-background-color: rgba(12,10,22,0.22);
+    -fx-background-radius: 18px;
+    -fx-padding: 12px 16px;
+}
+.music-page .music-hero-visualizer-bar {
+    -fx-background-color: linear-gradient(to top, -cs-accent, #f2d8ff);
+    -fx-background-radius: 99px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 10, 0.25, 0, 0);
+}
+.music-page .music-nav-rail .music-tab-now-playing {
+    -fx-background-color: linear-gradient(to right, -cs-surface-2, -cs-surface);
+    -fx-border-color: -cs-line;
+    -fx-border-width: 1px;
+    -fx-border-radius: 14px;
+    -fx-background-radius: 14px;
+    -fx-padding: 8px;
+}
+.music-page .music-nav-rail .music-tab-now-playing .image-view {
+    -fx-background-radius: 9px;
+}
+.music-page .music-nav-rail .music-nav-now-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 11px;
+    -fx-font-weight: 850;
+}
+.music-page .music-nav-rail .music-nav-now-artist {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 10px;
+}
