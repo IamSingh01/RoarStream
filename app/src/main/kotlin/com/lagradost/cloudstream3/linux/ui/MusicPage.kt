@@ -768,13 +768,13 @@ class MusicPage : StackPane(), Disposable {
                     Label("").apply { styleClass += "music-full-title"; textProperty().bind(nowTitle.textProperty()) },
                     Label("").apply { styleClass += "music-full-artist"; textProperty().bind(nowArtist.textProperty()) },
                 ).apply { alignment = Pos.CENTER },
-                HBox(12.0,
-                    button("♡", null, "music-like-button music-full-like") { currentItem?.let { toggleLiked(it) } }.also { fullLikeButton = it },
-                    button("Shuffle: Off", null, "music-mode-button") { toggleShuffle() }.also { fullShuffleButton = it },
-                    button("Repeat: Off", null, "music-mode-button") { cycleRepeat() }.also { fullRepeatButton = it },
-                    button("Sleep timer", null, "music-mode-button") { showSleepTimerDialog() },
-                    button("Sound", null, "music-mode-button") { showEqualizerDialog() },
-                    button("Speed", null, "music-mode-button") { showPlaybackSpeedDialog() },
+                HBox(14.0,
+                    button("♡", null, "music-like-button music-full-like music-icon-action") { currentItem?.let { toggleLiked(it) } }.also { fullLikeButton = it },
+                    button("⤨", null, "music-mode-icon music-icon-action") { toggleShuffle() }.also { fullShuffleButton = it }.apply { tooltip("Shuffle") },
+                    button("↻", null, "music-mode-icon music-icon-action") { cycleRepeat() }.also { fullRepeatButton = it }.apply { tooltip("Repeat") },
+                    button("◷", null, "music-mode-icon music-icon-action") { cycleSleepTimer() }.also { fullSleepTimerButton = it }.apply { tooltip("Sleep timer") },
+                    button("≋", null, "music-mode-icon music-icon-action") { cycleEqualizerPreset() }.apply { tooltip("Sound preset") },
+                    button("1×", null, "music-mode-icon music-icon-action") { cyclePlaybackSpeed() }.also { rootFullSpeedButton = it }.apply { tooltip("Playback speed") },
                 ).apply { alignment = Pos.CENTER },
                 HBox(8.0,
                     fullElapsed,
@@ -2168,8 +2168,10 @@ class MusicPage : StackPane(), Disposable {
         shuffleControl?.text = "⤨"
         if (shuffleEnabled) shuffleControl?.styleClass?.add("music-mode-active")
         else shuffleControl?.styleClass?.remove("music-mode-active")
-        fullShuffleButton?.text = if (shuffleEnabled) "Shuffle: On" else "Shuffle: Off"
-        Toasts.show(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
+        fullShuffleButton?.text = "⤨"
+        if (shuffleEnabled) fullShuffleButton?.styleClass?.add("music-mode-active")
+        else fullShuffleButton?.styleClass?.remove("music-mode-active")
+        fullShuffleButton?.tooltip(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
     }
 
     private fun showEqualizerDialog() {
@@ -2201,54 +2203,81 @@ class MusicPage : StackPane(), Disposable {
         MusicLibrary.saveEqualizerPreset(preset)
         Toasts.show(if (preset == "Off") "Equalizer off" else "Sound · " + preset)
     }
-    private fun showPlaybackSpeedDialog() {
-        val rates = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
-        val labels = rates.map { "${it}×" }
-        val current = rates.minByOrNull { kotlin.math.abs(it - playbackSpeed) } ?: 1.0f
-        val selected = ChoiceDialog("${current}×", labels).apply {
-            title = "Playback speed"
-            headerText = "Choose your listening speed"
-            contentText = "Speed:"
-        }.showAndWait().orElse(null) ?: return
-        val rate = rates[labels.indexOf(selected).coerceAtLeast(0)]
-        playbackSpeed = rate
-        MusicLibrary.savePlaybackSpeed(rate)
-        runCatching { player?.setRate(rate) }
-        Toasts.show("Playback speed · " + selected)
-    }
-    private fun showSleepTimerDialog() {
-        val options = listOf("15 minutes", "30 minutes", "45 minutes", "60 minutes", "End of current track", "Cancel timer")
-        val choice = ChoiceDialog(options.first(), options).apply {
-            title = "Sleep timer"
-            headerText = "Choose when Roar Music should stop"
-            contentText = "Stop playback:"
-        }.showAndWait().orElse(null) ?: return
+    private var equalizerPresets: List<String> = listOf("Off")
+    private var equalizerPresetIndex = 0
+    private var sleepTimerStep = -1
+    private val playbackRates = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
+    private fun cyclePlaybackSpeed() {
+        val current = playbackRates.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.01f }
+        playbackSpeed = playbackRates[(current + 1).mod(playbackRates.size)]
+        MusicLibrary.savePlaybackSpeed(playbackSpeed)
+        runCatching { player?.setRate(playbackSpeed) }
+        fullPlayerSpeedLabel()
+    }
+
+    private fun fullPlayerSpeedLabel() {
+        // Keep the control icon-only; the current value is available as its tooltip.
+        rootFullSpeedButton?.tooltip("Playback speed · ${playbackSpeed}×")
+    }
+
+    private var rootFullSpeedButton: Button? = null
+
+    private fun cycleEqualizerPreset() {
+        if (equalizerPresets.size > 1) {
+            equalizerPresetIndex = (equalizerPresetIndex + 1) % equalizerPresets.size
+            applyEqualizerPreset(equalizerPresets[equalizerPresetIndex])
+            return
+        }
+        playbackWorker.submit {
+            val presets = (listOf("Off") + runCatching { Vlc.factory?.equalizer()?.presets().orEmpty() }.getOrDefault(emptyList())).distinct()
+            Platform.runLater {
+                if (disposed) return@runLater
+                equalizerPresets = presets
+                equalizerPresetIndex = presets.indexOf(MusicLibrary.equalizerPreset()).takeIf { it >= 0 } ?: 0
+                equalizerPresetIndex = (equalizerPresetIndex + 1) % equalizerPresets.size
+                applyEqualizerPreset(equalizerPresets[equalizerPresetIndex])
+            }
+        }
+    }
+
+    private fun cycleSleepTimer() {
+        val steps = listOf(15, 30, 45, 60)
         sleepTimer?.stop()
         sleepTimer = null
         stopAfterCurrent = false
-        when (choice) {
-            "Cancel timer" -> Toasts.show("Sleep timer cancelled")
-            "End of current track" -> {
-                stopAfterCurrent = true
-                Toasts.show("Playback will stop after this track")
-            }
-            else -> {
-                val minutes = choice.substringBefore(' ').toLongOrNull() ?: return
+        sleepTimerStep = (sleepTimerStep + 1) % 6
+        when (sleepTimerStep) {
+            in 0..3 -> {
+                val minutes = steps[sleepTimerStep]
                 sleepTimer = Timeline(KeyFrame(Duration.minutes(minutes.toDouble()), {
-                    stopAfterCurrent = false
                     sleepTimer = null
+                    stopAfterCurrent = false
                     player?.pause()
                     KeepAwake.off()
                     progressTimer.stop()
                     updatePlaybackState("Sleep timer finished", playing = false)
-                    Toasts.show("Sleep timer finished")
-                })).apply {
-                    cycleCount = 1
-                    play()
-                }
-                Toasts.show("Sleep timer set · $choice")
+                })).apply { cycleCount = 1; play() }
+                fullSleepTimerButton?.tooltip("Sleep timer · ${minutes} minutes")
             }
+            4 -> {
+                stopAfterCurrent = true
+                fullSleepTimerButton?.tooltip("Sleep timer · end of track")
+            }
+            else -> {
+                sleepTimerStep = -1
+                fullSleepTimerButton?.tooltip("Sleep timer off")
+            }
+        }
+        updateSleepTimerIconState()
+    }
+
+    private var fullSleepTimerButton: Button? = null
+
+    private fun updateSleepTimerIconState() {
+        val active = sleepTimer != null || stopAfterCurrent
+        fullSleepTimerButton?.styleClass?.let {
+            if (active) it.add("music-mode-active") else it.remove("music-mode-active")
         }
     }
 
@@ -2259,8 +2288,10 @@ class MusicPage : StackPane(), Disposable {
         if (repeatMode == 0) repeatControl?.styleClass?.remove("music-mode-active")
         else repeatControl?.styleClass?.add("music-mode-active")
         repeatControl?.tooltip(label)
-        fullRepeatButton?.text = "Repeat: " + when (repeatMode) { 1 -> "All"; 2 -> "One"; else -> "Off" }
-        Toasts.show(label)
+        fullRepeatButton?.text = if (repeatMode == 2) "↻¹" else "↻"
+        if (repeatMode == 0) fullRepeatButton?.styleClass?.remove("music-mode-active")
+        else fullRepeatButton?.styleClass?.add("music-mode-active")
+        fullRepeatButton?.tooltip(label)
     }
 
     private fun moveQueue(from: Int, to: Int) {
