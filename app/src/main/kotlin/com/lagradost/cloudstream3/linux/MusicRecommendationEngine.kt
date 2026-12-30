@@ -33,7 +33,8 @@ object MusicRecommendationEngine {
         if (unique.isEmpty()) return emptyList()
 
         val native = runNative(unique, history, liked, seed, blockedArtists, limit)
-        val rankedIndices = native ?: rankInKotlin(unique, history, liked, seed, blockedArtists, limit)
+        val rankedIndices = native?.takeIf { it.isNotEmpty() }
+            ?: rankInKotlin(unique, history, liked, seed, blockedArtists, limit)
         return rankedIndices.mapNotNull { unique.getOrNull(it)?.item }
     }
 
