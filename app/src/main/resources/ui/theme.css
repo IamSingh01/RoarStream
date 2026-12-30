@@ -4252,3 +4252,49 @@
     -fx-background-color: rgba(255,255,255,0.10);
     -fx-border-color: rgba(255,255,255,0.16);
 }
+
+
+/* Full-player transport: quiet icon controls, consistent circular hit targets. */
+.music-page .music-now-playing-view .music-icon-action {
+    -fx-min-width: 42px;
+    -fx-pref-width: 42px;
+    -fx-max-width: 42px;
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
+    -fx-padding: 0;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-border-width: 1px;
+    -fx-background-color: rgba(255,255,255,0.055);
+    -fx-border-color: rgba(255,255,255,0.11);
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 17px;
+    -fx-font-weight: 700;
+    -fx-cursor: hand;
+}
+.music-page .music-now-playing-view .music-icon-action:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 12%);
+    -fx-text-fill: -cs-accent;
+    -fx-scale-x: 1.07;
+    -fx-scale-y: 1.07;
+}
+.music-page .music-now-playing-view .music-icon-action:pressed {
+    -fx-scale-x: 0.94;
+    -fx-scale-y: 0.94;
+}
+.music-page .music-now-playing-view .music-icon-action.music-mode-active {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 18%);
+    -fx-text-fill: -cs-accent;
+}
+.glass .music-page .music-now-playing-view .music-icon-action {
+    -fx-background-color: rgba(255,255,255,0.075);
+    -fx-border-color: rgba(255,255,255,0.17);
+}
+.glass .music-page .music-now-playing-view .music-icon-action:hover,
+.glass .music-page .music-now-playing-view .music-icon-action.music-mode-active {
+    -fx-background-color: rgba(255,255,255,0.17);
+    -fx-border-color: derive(-cs-accent, 24%);
+}
