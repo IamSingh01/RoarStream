@@ -345,6 +345,31 @@ class MusicPage : StackPane(), Disposable {
         setAutoReverse(true)
     }
 
+    private val musicBrandNote = Label("♫").apply {
+        styleClass += "music-brand-note"
+        isVisible = false
+        isManaged = false
+    }
+    private val musicBrandNoteTimeline = Timeline(
+        KeyFrame(Duration.ZERO,
+            KeyValue(musicBrandNote.translateYProperty(), 0.0),
+            KeyValue(musicBrandNote.rotateProperty(), -9.0),
+            KeyValue(musicBrandNote.opacityProperty(), 0.78),
+        ),
+        KeyFrame(Duration.millis(420.0),
+            KeyValue(musicBrandNote.translateYProperty(), -3.0),
+            KeyValue(musicBrandNote.rotateProperty(), 9.0),
+            KeyValue(musicBrandNote.opacityProperty(), 1.0),
+        ),
+        KeyFrame(Duration.millis(840.0),
+            KeyValue(musicBrandNote.translateYProperty(), 0.0),
+            KeyValue(musicBrandNote.rotateProperty(), -9.0),
+            KeyValue(musicBrandNote.opacityProperty(), 0.78),
+        ),
+    ).apply {
+        cycleCount = Timeline.INDEFINITE
+    }
+
     init {
         styleClass += "music-page"
         video.isVisible = false
@@ -732,10 +757,10 @@ class MusicPage : StackPane(), Disposable {
             children.addAll(
                 HBox(10.0,
                     Logo(38.0),
-                    VBox(1.0,
-                        Label("ROAR").apply { styleClass += "music-sidebar-brand" },
-                        Label("M U S I C").apply { styleClass += "music-sidebar-subbrand" },
-                    ),
+                    HBox(6.0,
+                        Label("Music").apply { styleClass += "music-sidebar-brand" },
+                        musicBrandNote,
+                    ).apply { alignment = Pos.CENTER_LEFT },
                 ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(2.0, 4.0, 18.0, 4.0) },
                 Label("YOUR SPACE").apply { styleClass += "music-nav-heading" },
                 discoverTab, searchTab, libraryTab, playlistsTab,
@@ -2402,10 +2427,18 @@ class MusicPage : StackPane(), Disposable {
                 if (playing) {
                     progressTimer.playFromStart()
                     visualizerTimeline.play()
-                }
-                else {
+                    musicBrandNote.isManaged = true
+                    musicBrandNote.isVisible = true
+                    musicBrandNoteTimeline.play()
+                } else {
                     visualizerTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
+                    musicBrandNoteTimeline.stop()
+                    musicBrandNote.isVisible = false
+                    musicBrandNote.isManaged = false
+                    musicBrandNote.translateY = 0.0
+                    musicBrandNote.rotate = 0.0
+                    musicBrandNote.opacity = 1.0
                 }
             }
         }
@@ -2427,6 +2460,7 @@ class MusicPage : StackPane(), Disposable {
         sleepTimer?.stop()
         sleepTimer = null
         visualizerTimeline.stop()
+        musicBrandNoteTimeline.stop()
         ambientTimeline?.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
