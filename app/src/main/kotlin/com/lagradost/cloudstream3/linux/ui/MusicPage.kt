@@ -49,6 +49,7 @@ private data class MusicRecommendationSnapshot(
     val artistMix: List<MusicExtractor.SearchItem>,
     val trending: List<MusicExtractor.SearchItem>,
     val fresh: List<MusicExtractor.SearchItem>,
+    val seedUrl: String?,
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
@@ -1421,7 +1422,7 @@ class MusicPage : StackPane(), Disposable {
                 homeTrendingTracks, homeFreshTracks, exploreTrendingTracks, exploreFreshTracks,
             ).forEach { row -> row.children.setAll(List(5) { recommendationSkeletonCard() }) }
         }
-        if (cached != null && System.currentTimeMillis() - cached.updatedAt < 3 * 60_000L) return
+        if (cached != null && cached.seedUrl == seed?.url && System.currentTimeMillis() - cached.updatedAt < 3 * 60_000L) return
 
         recommendationWorker.submit {
             try {
@@ -1483,6 +1484,7 @@ class MusicPage : StackPane(), Disposable {
                     artistMix = artistMix,
                     trending = trending.distinctBy { it.url }.take(12),
                     fresh = fresh.distinctBy { it.url }.take(12),
+                    seedUrl = seed?.url,
                 )
                 MusicRecommendationCache.snapshot = snapshot
 
