@@ -2754,3 +2754,45 @@
     -fx-fill: -cs-text;
     -fx-icon-color: -cs-text;
 }
+
+
+/* Playback controls: persistent timestamps, readable speed selector and larger lyrics. */
+.music-page .music-time {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 12px;
+    -fx-font-weight: 750;
+    -fx-alignment: center;
+    -fx-padding: 0 2px;
+}
+.music-page .music-player-dock .music-time {
+    -fx-font-size: 11px;
+    -fx-text-fill: -cs-text;
+}
+.music-page .music-speed-button {
+    -fx-background-color: -cs-surface-3;
+    -fx-background-insets: 0;
+    -fx-background-radius: 11px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 11px;
+    -fx-border-width: 1px;
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 12px;
+    -fx-font-weight: 900;
+    -fx-padding: 6px 9px;
+    -fx-graphic-text-gap: 6px;
+    -fx-content-display: LEFT;
+}
+.music-page .music-speed-button .text { -fx-fill: -cs-text; }
+.music-page .music-speed-button .icon { -fx-background-color: -cs-text; }
+.music-page .music-speed-button:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: -cs-accent;
+}
+.music-page .music-now-playing-view .music-lyric-line {
+    -fx-font-size: 18px;
+    -fx-padding: 9px 12px;
+}
+.music-page .music-now-playing-view .music-lyric-active {
+    -fx-font-size: 24px;
+    -fx-font-weight: 900;
+}
