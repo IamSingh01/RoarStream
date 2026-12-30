@@ -1568,7 +1568,7 @@ class MusicPage : StackPane(), Disposable {
             // independent so queue, more-menu and artist actions still work.
             addEventFilter(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { event ->
                 if (event.button == MouseButton.PRIMARY) {
-                    var target = event.target as? Node
+                    var target = event.pickResult?.intersectedNode ?: (event.target as? Node)
                     var handledByChildControl = false
                     while (target != null && target !== this) {
                         if (target is Button || target === artist) {
