@@ -993,7 +993,7 @@ class MusicPage : StackPane(), Disposable {
                 player?.setVolume(volumePercent)
             }
         }
-        val timeline = HBox(12.0, elapsed, seek, remaining).apply {
+        val timeline = HBox(12.0, elapsed, waveSeekControl(seek), remaining).apply {
             alignment = Pos.CENTER
             HBox.setHgrow(seek, Priority.ALWAYS)
         }
@@ -2567,6 +2567,52 @@ class MusicPage : StackPane(), Disposable {
                 Platform.runLater { if (!disposed) renderProgress() }
             }
         }
+    }
+
+    private fun waveSeekControl(slider: Slider): StackPane {
+        slider.styleClass += "music-wave-slider"
+        val canvas = Canvas(320.0, 20.0).apply {
+            isMouseTransparent = true
+            widthProperty().bind(slider.widthProperty())
+        }
+        waveCanvases += canvas to slider
+        slider.valueProperty().addListener { _, _, _ -> drawWave(canvas, slider) }
+        slider.widthProperty().addListener { _, _, _ -> drawWave(canvas, slider) }
+        return StackPane(canvas, slider).apply {
+            alignment = Pos.CENTER
+            minHeight = 24.0
+            prefHeight = 24.0
+            maxHeight = 24.0
+            slider.maxHeight = 24.0
+            Platform.runLater { drawWave(canvas, slider) }
+        }
+    }
+
+    private fun drawWave(canvas: Canvas, slider: Slider) {
+        val width = canvas.width
+        val height = canvas.height
+        if (width <= 0.0 || height <= 0.0) return
+        val gc = canvas.graphicsContext2D
+        gc.clearRect(0.0, 0.0, width, height)
+        val center = height / 2.0
+        val progress = (slider.value / 1000.0).coerceIn(0.0, 1.0)
+        fun strokeWave(endX: Double, color: Color, amplitude: Double, phase: Double, lineWidth: Double) {
+            if (endX <= 0.0) return
+            gc.stroke = color
+            gc.lineWidth = lineWidth
+            gc.beginPath()
+            var x = 0.0
+            gc.moveTo(0.0, center + kotlin.math.sin(phase) * amplitude)
+            while (x < endX) {
+                x += 2.0
+                val y = center + kotlin.math.sin(x * 0.055 + phase) * amplitude +
+                    kotlin.math.sin(x * 0.021 - phase * 0.7) * amplitude * 0.32
+                gc.lineTo(x.coerceAtMost(endX), y)
+            }
+            gc.stroke()
+        }
+        strokeWave(width, Color.web("#777783", 0.72), 2.1, wavePhase, 1.5)
+        strokeWave(width * progress, Color.web("#a78bfa"), 2.8, wavePhase, 2.0)
     }
 
     private fun renderProgress() {
