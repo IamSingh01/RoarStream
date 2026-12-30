@@ -467,10 +467,18 @@ class MusicPage : StackPane(), Disposable {
             minHeight = 48.0
             prefHeight = 48.0
         }
-        val topBar = HBox(18.0, Region(), searchBox).apply {
+        val topBrand = HBox(10.0,
+            Logo(34.0),
+            VBox(2.0,
+                Label("ROAR MUSIC").apply { styleClass += "music-top-brand" },
+                Label("YOUR SOUND. YOUR SPACE.").apply { styleClass += "music-top-tagline" },
+            ),
+            musicBrandBars,
+        ).apply { alignment = Pos.CENTER_LEFT }
+        val topBar = HBox(24.0, topBrand, Region(), searchBox).apply {
             alignment = Pos.CENTER_LEFT
-            padding = Insets(8.0, 18.0, 6.0, 18.0)
-            HBox.setHgrow(children[0], Priority.ALWAYS)
+            padding = Insets(8.0, 24.0, 6.0, 24.0)
+            HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
         val heroCopy = VBox(12.0,
