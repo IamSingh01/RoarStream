@@ -874,6 +874,7 @@ class MusicPage : StackPane(), Disposable {
             HBox(12.0,
                 button("← Back", null, "music-mode-button") { sectionSelector?.invoke("search") },
                 Region(),
+                button("Start artist radio", Icons.PLAY, "music-space-primary") { startArtistRadio(activeArtist) },
                 artistBlock,
             ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[1], Priority.ALWAYS) },
             artistHero,
@@ -1277,8 +1278,8 @@ class MusicPage : StackPane(), Disposable {
             Images.load(sidebarArtwork, lastPlayed.thumbnailUrl, 188.0, 188.0)
             playPause.isDisable = false
             fullPlayPause.isDisable = false
-            previousButton.isDisable = queueIndex <= 0
-            nextButton.isDisable = queue.size <= 1
+            previousButton.isDisable = false
+            nextButton.isDisable = false
             renderQueue()
             loadSyncedLyrics(lastPlayed)
         }
@@ -2075,6 +2076,44 @@ class MusicPage : StackPane(), Disposable {
                         artistTracks.children.setAll(musicEmpty("Couldn't load artist", error.message ?: "Please try again."))
                         artistAlbumCollections.children.clear()
                         artistRelatedCollections.children.clear()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startArtistRadio(artist: String) {
+        val name = artist.trim()
+        if (name.isBlank() || MusicLibrary.isArtistBlocked(name)) return
+        val generation = artistGeneration.get()
+        Toasts.show("Building a radio for $name…")
+        searchWorker.submit {
+            try {
+                val base = MusicExtractor.search("$name songs")
+                    .filter { MusicLibrary.isVisible(it) }
+                val related = base.take(5).flatMap { track ->
+                    runCatching { MusicExtractor.relatedTracks(track.url) }.getOrDefault(emptyList())
+                }.filter { MusicLibrary.isVisible(it) }
+                val ranked = MusicRecommendationEngine.rank(
+                    candidates = buildList {
+                        base.forEach { add(MusicRecommendationEngine.Candidate(it, 100)) }
+                        related.forEach { add(MusicRecommendationEngine.Candidate(it, 86)) }
+                    },
+                    history = MusicHistory.all(),
+                    liked = MusicLibrary.liked(),
+                    seed = base.firstOrNull(),
+                    blockedArtists = MusicLibrary.blockedArtists(),
+                    limit = 40,
+                ).filter { MusicLibrary.isVisible(it) }.distinctBy { it.url }
+                Platform.runLater {
+                    if (disposed || generation != artistGeneration.get() || activeArtist != name) return@runLater
+                    if (ranked.isEmpty()) Toasts.show("Couldn't build a radio for $name")
+                    else play(ranked.first(), ranked)
+                }
+            } catch (error: Throwable) {
+                Platform.runLater {
+                    if (!disposed && generation == artistGeneration.get()) {
+                        Toasts.show("Artist radio unavailable · ${error.message ?: "try again"}")
                     }
                 }
             }
