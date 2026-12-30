@@ -832,10 +832,10 @@ class MusicPage : StackPane(), Disposable {
             Label("Blocked artists").apply { styleClass += "music-library-heading" },
             blockedArtistRows,
         )
-        val nowPlayingView = HBox(28.0).apply {
+        val nowPlayingView = HBox(30.0).apply {
             styleClass += "music-now-playing-view"
             alignment = Pos.CENTER
-            padding = Insets(24.0, 28.0, 24.0, 28.0)
+            padding = Insets(32.0, 32.0, 32.0, 32.0)
             val art = StackPane(fullArtwork).apply {
                 styleClass += "music-full-art"
                 minWidth = 220.0; prefWidth = 340.0; maxWidth = 390.0
@@ -896,7 +896,7 @@ class MusicPage : StackPane(), Disposable {
             // 390px artwork + 560px controls would push the controls off-screen.
             widthProperty().addListener { _, _, width ->
                 if (width.toDouble() <= 0.0) return@addListener
-                val innerWidth = (width.toDouble() - 56.0 - 28.0).coerceAtLeast(500.0)
+                val innerWidth = (width.toDouble() - 64.0 - 30.0).coerceAtLeast(500.0)
                 val artSize = (innerWidth * 0.43).coerceIn(220.0, 390.0)
                 val detailsWidth = (innerWidth - artSize).coerceAtLeast(280.0)
                 art.minWidth = artSize; art.prefWidth = artSize; art.maxWidth = artSize
