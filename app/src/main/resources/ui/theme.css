@@ -3375,11 +3375,19 @@
     -fx-border-color: derive(-cs-accent, 8%);
     -fx-text-fill: -cs-accent;
 }
-.music-page .music-brand-disc {
-    -fx-text-fill: -cs-accent;
-    -fx-font-size: 22px;
-    -fx-font-weight: 900;
-    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 8, 0.22, 0, 0);
+.music-page .music-brand-equalizer {
+    -fx-min-width: 27px;
+    -fx-pref-width: 27px;
+    -fx-max-width: 27px;
+    -fx-min-height: 22px;
+    -fx-pref-height: 22px;
+    -fx-max-height: 22px;
+    -fx-padding: 0 1px;
+}
+.music-page .music-brand-equalizer-bar {
+    -fx-background-color: linear-gradient(to top, -cs-accent, derive(-cs-accent, 38%));
+    -fx-background-radius: 999px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 5, 0.16, 0, 0);
 }
 .music-page .music-sidebar-brand {
     -fx-text-fill: -cs-text;
