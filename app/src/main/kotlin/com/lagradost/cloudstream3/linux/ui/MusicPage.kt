@@ -920,7 +920,7 @@ class MusicPage : StackPane(), Disposable {
                             currentItem?.let { toggleLiked(it) }
                         }.also { fullLikeButton = it }.apply { tooltip("Save to library") },
                         button(playbackRateLabel(playbackSpeed), null, "music-mode-icon music-icon-action music-speed-button") {
-                            showPlaybackSpeedMenu(this)
+                            fullSpeedButton?.let { showPlaybackSpeedMenu(it) }
                         }.also { fullSpeedButton = it }.apply {
                             tooltip("Playback speed")
                             minWidth = 72.0; prefWidth = 72.0; maxWidth = 72.0
@@ -1167,7 +1167,7 @@ class MusicPage : StackPane(), Disposable {
         }
         dockLikeButton = dockLike
         val speedButton = button(playbackRateLabel(playbackSpeed), "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-speed-button") {
-            showPlaybackSpeedMenu(this)
+            dockSpeedButton?.let { showPlaybackSpeedMenu(it) }
         }.apply {
             tooltip("Playback speed")
             setMinSize(68.0, 36.0); setPrefSize(68.0, 36.0); setMaxSize(68.0, 36.0)
