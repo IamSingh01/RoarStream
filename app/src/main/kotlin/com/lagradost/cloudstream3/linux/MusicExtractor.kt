@@ -11,6 +11,8 @@ import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeMusicSear
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamExtractor
 import java.io.IOException
 import java.io.File
@@ -29,6 +31,7 @@ object MusicExtractor {
         val uploader: String,
         val durationSeconds: Long,
         val thumbnailUrl: String = "",
+        val uploaderAvatarUrl: String = "",
     )
 
     data class ResolvedMedia(
@@ -89,7 +92,11 @@ object MusicExtractor {
     private val audioCache = ConcurrentHashMap<String, Cached<ResolvedMedia>>()
     private val prefetchedAudioCache = ConcurrentHashMap<String, Cached<PrefetchedAudio>>()
     private val prefetchJobs = ConcurrentHashMap<String, CompletableFuture<PrefetchedAudio>>()
+    private val offlineJobs = ConcurrentHashMap<String, CompletableFuture<File>>()
     private const val MAX_PREFETCH_BYTES = 32L * 1024L * 1024L
+    private const val MAX_PREFETCH_CACHE_BYTES = 96L * 1024L * 1024L
+    private const val MAX_PREFETCH_CACHE_FILES = 6
+    private const val MAX_OFFLINE_DOWNLOAD_BYTES = 256L * 1024L * 1024L
 
     private const val USER_AGENT =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -117,31 +124,73 @@ object MusicExtractor {
         )
         val extractor = YoutubeMusicSearchExtractor(service, handler)
         extractor.fetchPage()
-        val found = extractor.initialPage.items
-            .filterIsInstance<StreamInfoItem>()
-            .mapNotNull { item ->
-                val url = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                    ?: return@mapNotNull null
-                SearchItem(
-                    title = item.name.orEmpty().ifBlank { "Untitled track" },
-                    url = url,
-                    uploader = item.uploaderName.orEmpty(),
-                    durationSeconds = item.duration,
-                    thumbnailUrl = (item.thumbnails.maxByOrNull { thumbnail ->
-                        thumbnail.width.toLong().coerceAtLeast(0L) * thumbnail.height.toLong().coerceAtLeast(0L)
-                    } ?: item.thumbnails.firstOrNull())?.url.orEmpty(),
-                )
-            }
-            .distinctBy { it.url }
+        fun mapItems(items: List<org.schabi.newpipe.extractor.InfoItem>): List<SearchItem> =
+            items.filterIsInstance<StreamInfoItem>()
+                .mapNotNull { item ->
+                    val url = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                        ?: return@mapNotNull null
+                    SearchItem(
+                        title = item.name.orEmpty().ifBlank { "Untitled track" },
+                        url = url,
+                        uploader = item.uploaderName.orEmpty().removeSuffix(" - Topic"),
+                        durationSeconds = item.duration,
+                        thumbnailUrl = (item.thumbnails.maxByOrNull { thumbnail ->
+                            thumbnail.width.toLong().coerceAtLeast(0L) * thumbnail.height.toLong().coerceAtLeast(0L)
+                        } ?: item.thumbnails.firstOrNull())?.url.orEmpty(),
+                        uploaderAvatarUrl = (item.uploaderAvatars.maxByOrNull { avatar ->
+                            avatar.width.toLong().coerceAtLeast(0L) * avatar.height.toLong().coerceAtLeast(0L)
+                        } ?: item.uploaderAvatars.firstOrNull())?.url.orEmpty(),
+                    )
+                }
+                .distinctBy { it.url }
+        val musicResults = mapItems(extractor.initialPage.items)
+        val found = if (musicResults.isNotEmpty()) musicResults else runCatching {
+            val videoHandler = service.getSearchQHFactory().fromQuery(
+                normalized,
+                listOf(YoutubeSearchQueryHandlerFactory.VIDEOS),
+                null,
+            )
+            mapItems(SearchInfo.getInfo(service, videoHandler).relatedItems)
+        }.getOrDefault(emptyList())
         searchCache[normalized] = Cached(found, now + 45_000L)
         if (searchCache.size > 80) searchCache.entries.removeIf { it.value.expiresAt <= now }
         return found
     }
 
-    fun resolveAudio(url: String): ResolvedMedia {
+    /** YouTube Music's own related-video feed for a track; much more relevant than title-only search. */
+    fun relatedTracks(url: String): List<SearchItem> {
         ensureInitialized()
+        val info = StreamInfo.getInfo(ServiceList.YouTube, url)
+        return info.relatedItems
+            .filterIsInstance<StreamInfoItem>()
+            .asSequence()
+            .filter { it.url != url && it.duration in 60L..1800L }
+            .mapNotNull { item ->
+                val trackUrl = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                    ?: return@mapNotNull null
+                SearchItem(
+                    title = item.name.orEmpty().ifBlank { "Untitled track" },
+                    url = trackUrl,
+                    uploader = item.uploaderName.orEmpty().removeSuffix(" - Topic"),
+                    durationSeconds = item.duration,
+                    thumbnailUrl = (item.thumbnails.maxByOrNull { it.width.toLong().coerceAtLeast(0L) * it.height.toLong().coerceAtLeast(0L) }
+                        ?: item.thumbnails.firstOrNull())?.url.orEmpty(),
+                    uploaderAvatarUrl = item.uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty(),
+                )
+            }
+            .distinctBy { it.url }
+            .take(30)
+            .toList()
+    }
+
+    /** Search-based chart fallback for first-run discovery when there is no listening history. */
+    fun popularTracks(): List<SearchItem> = search("popular songs")
+
+    fun resolveAudio(url: String, forceRefresh: Boolean = false): ResolvedMedia {
+        ensureInitialized()
+        if (forceRefresh) audioCache.remove(url)
         val now = System.currentTimeMillis()
-        audioCache[url]?.takeIf { it.expiresAt > now }?.let { return it.value }
+        if (!forceRefresh) audioCache[url]?.takeIf { it.expiresAt > now }?.let { return it.value }
         val extractor: StreamExtractor = ServiceList.YouTube.getStreamExtractor(url)
         extractor.fetchPage()
         val headers = mapOf(
@@ -149,17 +198,9 @@ object MusicExtractor {
             "Referer" to "https://www.youtube.com/",
         )
         val availableStreams = extractor.audioStreams.filter { it.isUrl }
-        // Prefer a quick-start audio-only rendition. The current VLC pipeline cannot
-        // switch renditions mid-track without interrupting playback, so do not fake
-        // adaptive quality changes in the UI.
-        // Prefer AAC/M4A: it is the most broadly compatible YouTube audio
-        // rendition for the bundled VLC engine. Fall back to other audio formats
-        // only when YouTube does not provide an M4A stream.
         val m4aStreams = availableStreams.filter {
             it.format?.name?.equals("M4A", ignoreCase = true) == true
         }
-        // A single YouTube itag can be rejected while another audio rendition still works.
-        // Try AAC/M4A first for VLC compatibility, then retain other formats for fallback.
         val orderedStreams = (
             m4aStreams.sortedByDescending { it.averageBitrate } +
                 availableStreams.filterNot { it in m4aStreams }
@@ -178,10 +219,108 @@ object MusicExtractor {
             )
         }
         val resolved = resolvedCandidates.first().copy(fallbacks = resolvedCandidates.drop(1))
-        // Signed YouTube media URLs expire; don't reuse an extraction for ten minutes.
         audioCache[url] = Cached(resolved, now + 90_000L)
         if (audioCache.size > 80) audioCache.entries.removeIf { it.value.expiresAt <= now }
         return resolved
+    }
+
+    private fun offlineDirectory(): File =
+        File(AppDirs.data, "music-offline").apply { mkdirs() }
+
+    private fun offlineTarget(url: String): File {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(url.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(offlineDirectory(), "$digest.audio")
+    }
+
+    /** A validated permanent offline copy, if the user has downloaded this track. */
+    fun offlineFile(url: String): File? =
+        offlineTarget(url).takeIf { it.isFile && it.length() > 0L }
+
+    /**
+     * Save a track for offline playback. Uses the same bounded, de-duplicated
+     * audio prefetch pipeline as gapless queue playback, then atomically moves
+     * the completed file into the app's persistent music directory.
+     */
+    fun downloadOffline(url: String): File {
+        offlineFile(url)?.let { return it }
+        val pending = CompletableFuture<File>()
+        val existing = offlineJobs.putIfAbsent(url, pending)
+        if (existing != null) return existing.join()
+        try {
+            val file = downloadOfflineNow(url)
+            pending.complete(file)
+            return file
+        } catch (error: Throwable) {
+            pending.completeExceptionally(error)
+            throw error
+        } finally {
+            offlineJobs.remove(url, pending)
+        }
+    }
+
+    private fun downloadOfflineNow(url: String): File {
+        offlineFile(url)?.let { return it }
+        val target = offlineTarget(url)
+        var media = resolveAudio(url)
+        var lastError: Throwable? = null
+        repeat(2) { refreshAttempt ->
+            val candidates = listOf(media.copy(fallbacks = emptyList())) + media.fallbacks
+            for ((index, candidate) in candidates.withIndex()) {
+                val temporary = File(target.parentFile, target.name + ".part")
+                try {
+                    val request = okhttp3.Request.Builder().url(candidate.url).apply {
+                        candidate.headers.forEach { (name, value) -> header(name, value) }
+                    }.get().build()
+                    val client = httpClient().newBuilder()
+                        .callTimeout(15, TimeUnit.MINUTES)
+                        .readTimeout(60, TimeUnit.SECONDS)
+                        .build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) throw IOException("Offline download failed (HTTP ${response.code})")
+                        val body = response.body ?: throw IOException("Offline download returned an empty response")
+                        if (body.contentLength() > MAX_OFFLINE_DOWNLOAD_BYTES) {
+                            throw IOException("Track exceeds the 256 MB offline download limit")
+                        }
+                        var copied = 0L
+                        body.byteStream().use { input ->
+                            temporary.outputStream().buffered().use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    copied += count
+                                    if (copied > MAX_OFFLINE_DOWNLOAD_BYTES) {
+                                        throw IOException("Track exceeded the 256 MB offline download limit")
+                                    }
+                                    output.write(buffer, 0, count)
+                                }
+                            }
+                        }
+                        if (copied <= 0L) throw IOException("Offline download returned no audio data")
+                    }
+                    if (!temporary.renameTo(target)) {
+                        temporary.copyTo(target, overwrite = true)
+                        temporary.delete()
+                    }
+                    return target
+                } catch (error: Throwable) {
+                    temporary.delete()
+                    lastError = error
+                    val forbidden = error.message?.contains("HTTP 403", ignoreCase = true) == true
+                    if (!forbidden) throw error
+                    System.err.println("W/music-download: rendition rejected (HTTP 403); trying fallback ${index + 1}/${candidates.size}")
+                }
+            }
+            if (refreshAttempt == 0) media = resolveAudio(url, forceRefresh = true)
+        }
+        throw IOException("All audio formats were rejected by the source", lastError)
+    }
+
+    fun deleteOffline(url: String): Boolean {
+        val target = offlineTarget(url)
+        return !target.exists() || target.delete()
     }
 
     /** Return a completed local copy when the next track has already been downloaded. */
@@ -193,6 +332,7 @@ object MusicExtractor {
             cached.value.file.delete()
             return null
         }
+        prefetchedAudioCache[url] = cached.copy(expiresAt = now + 30 * 60_000L)
         return cached.value
     }
 
@@ -290,9 +430,16 @@ object MusicExtractor {
             val completed = PrefetchedAudio(target!!, media)
             completed.file.deleteOnExit()
             prefetchedAudioCache[url] = Cached(completed, System.currentTimeMillis() + 30 * 60_000L)
-            if (prefetchedAudioCache.size > 12) {
-                prefetchedAudioCache.entries.minByOrNull { it.value.expiresAt }?.let { oldest ->
-                    if (prefetchedAudioCache.remove(oldest.key, oldest.value)) oldest.value.value.file.delete()
+            synchronized(prefetchedAudioCache) {
+                var entries = prefetchedAudioCache.entries.toList()
+                var cachedBytes = entries.sumOf { it.value.value.file.length().coerceAtLeast(0L) }
+                while (entries.size > MAX_PREFETCH_CACHE_FILES || cachedBytes > MAX_PREFETCH_CACHE_BYTES) {
+                    val oldest = entries.minByOrNull { it.value.expiresAt } ?: break
+                    if (prefetchedAudioCache.remove(oldest.key, oldest.value)) {
+                        cachedBytes -= oldest.value.value.file.length().coerceAtLeast(0L)
+                        oldest.value.value.file.delete()
+                    }
+                    entries = prefetchedAudioCache.entries.toList()
                 }
             }
             return completed
@@ -300,6 +447,118 @@ object MusicExtractor {
             target?.delete()
             throw error
         }
+    }
+
+
+    data class LyricLine(val timeMs: Long, val text: String)
+
+    /**
+     * Fetch time-synchronised lyrics from LRCLIB. Search results are matched
+     * against the active track instead of blindly taking the first result.
+     */
+    fun syncedLyrics(item: SearchItem): List<LyricLine> {
+        val query = java.net.URLEncoder.encode("${item.title} ${item.uploader}", Charsets.UTF_8.name())
+        val request = okhttp3.Request.Builder()
+            .url("https://lrclib.net/api/search?q=$query")
+            .header("User-Agent", "RoarStream/1.0 (desktop music player)")
+            .get()
+            .build()
+        val client = app.baseClient.newBuilder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(18, TimeUnit.SECONDS)
+            .build()
+        val json = client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Lyrics lookup failed (HTTP ${response.code})")
+            response.body?.string().orEmpty()
+        }
+        val objects = Regex("\\{[^{}]*\\}").findAll(json).map { it.value }.toList()
+        fun field(obj: String, name: String): String? {
+            val raw = Regex("\"$name\"\\s*:\\s*(null|\"(?:\\\\.|[^\"\\\\])*\")")
+                .find(obj)?.groupValues?.getOrNull(1) ?: return null
+            if (raw == "null") return null
+            return decodeJsonString(raw.substring(1, raw.length - 1))
+        }
+        fun number(obj: String, name: String): Double? =
+            Regex("\"$name\"\\s*:\\s*(-?[0-9]+(?:\\.[0-9]+)?)")
+                .find(obj)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+
+        val wantedTitle = item.title.trim().lowercase()
+        val wantedArtist = item.uploader.trim().lowercase().removeSuffix(" - topic")
+        val candidate = objects.mapNotNull { obj ->
+            val title = field(obj, "trackName") ?: return@mapNotNull null
+            val artist = field(obj, "artistName").orEmpty()
+            val synced = field(obj, "syncedLyrics")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val titleNorm = title.trim().lowercase()
+            val artistNorm = artist.trim().lowercase().removeSuffix(" - topic")
+            val titleScore = when {
+                titleNorm == wantedTitle -> 4
+                titleNorm.contains(wantedTitle) || wantedTitle.contains(titleNorm) -> 2
+                else -> 0
+            }
+            val artistScore = when {
+                artistNorm == wantedArtist -> 3
+                artistNorm.contains(wantedArtist) || wantedArtist.contains(artistNorm) -> 1
+                else -> 0
+            }
+            val duration = number(obj, "duration")
+            val durationScore = if (duration != null && item.durationSeconds > 0 &&
+                kotlin.math.abs(duration - item.durationSeconds) <= 8.0) 2 else 0
+            Triple(titleScore + artistScore + durationScore, synced, durationScore)
+        }.maxByOrNull { it.first } ?: return emptyList()
+
+        if (candidate.first < 4) return emptyList()
+        val timestamp = Regex("\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]")
+        return candidate.second.lineSequence().flatMap { line ->
+            val matches = timestamp.findAll(line).toList()
+            if (matches.isEmpty()) emptySequence()
+            else {
+                val text = line.replace(timestamp, "").trim()
+                if (text.isBlank()) emptySequence()
+                else matches.asSequence().map { match ->
+                    val minutes = match.groupValues[1].toLongOrNull() ?: 0L
+                    val seconds = match.groupValues[2].toLongOrNull() ?: 0L
+                    val fraction = match.groupValues[3]
+                    val millis = when (fraction.length) {
+                        1 -> (fraction.toLongOrNull() ?: 0L) * 100L
+                        2 -> (fraction.toLongOrNull() ?: 0L) * 10L
+                        3 -> fraction.toLongOrNull() ?: 0L
+                        else -> 0L
+                    }
+                    LyricLine((minutes * 60_000L) + (seconds * 1_000L) + millis, text)
+                }
+            }
+        }.sortedBy { it.timeMs }.toList()
+    }
+
+    private fun decodeJsonString(value: String): String {
+        val out = StringBuilder(value.length)
+        var index = 0
+        while (index < value.length) {
+            val char = value[index++]
+            if (char != '\\' || index >= value.length) {
+                out.append(char)
+                continue
+            }
+            when (val escaped = value[index++]) {
+                '"' -> out.append('"')
+                '\\' -> out.append('\\')
+                '/' -> out.append('/')
+                'b' -> out.append('\b')
+                'f' -> out.append('\u000C')
+                'n' -> out.append('\n')
+                'r' -> out.append('\r')
+                't' -> out.append('\t')
+                'u' -> {
+                    if (index + 4 <= value.length) {
+                        value.substring(index, index + 4).toIntOrNull(16)?.let { out.append(it.toChar()) }
+                        index += 4
+                    }
+                }
+                else -> out.append(escaped)
+            }
+        }
+        return out.toString()
     }
 
     private class DesktopDownloader : Downloader() {

@@ -352,7 +352,12 @@ class AppWindow(val stage: Stage) : StackPane() {
                     (pages[Tab.HOME] as? HomePage)?.refresh()
                     e.consume()
                 }
-                e.code == KeyCode.ESCAPE -> { if (closeOverlay() || back()) e.consume() }
+                e.code == KeyCode.ESCAPE -> {
+                    if (currentTab == Tab.MUSIC && stage.isFullScreen) {
+                        stage.isFullScreen = false
+                        e.consume()
+                    } else if (closeOverlay() || back()) e.consume()
+                }
                 e.code == KeyCode.TAB && !e.isShortcutDown && overlay.children.isNotEmpty() &&
                     scene?.focusOwner !is javafx.scene.control.TextArea -> {
                     if (tabInOverlay(e.isShiftDown)) e.consume()

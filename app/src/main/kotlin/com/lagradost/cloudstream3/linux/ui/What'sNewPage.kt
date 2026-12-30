@@ -16,16 +16,23 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.toList
+import com.lagradost.cloudstream3.MovieLoadResponse
+import com.lagradost.cloudstream3.LoadResponse.Companion.getImdbId
+import com.lagradost.cloudstream3.imdbUrlToIdNullable
+import com.lagradost.cloudstream3.MovieSearchResponse
+import com.lagradost.cloudstream3.linux.Metadata
 
 /** Continue and next-up episodes for shows in watch history, plus newly detected episodes. */
 class WhatsNewPage : StackPane(), Refreshable, Disposable {
     private val body = VBox(22.0)
     private var refreshJob: Job? = null
+    private val franchiseNext = linkedMapOf<String, Pair<Metadata.FranchiseMovie, com.lagradost.cloudstream3.SearchResponse?>>()
     private val unsubscribe: () -> Unit
 
     init {
         children += pageScroll(vbox(22.0,
-            vbox(5.0, label("What's New", "h2"), label("Continue watching and find the next episodes in your shows", "muted")),
+            vbox(5.0, label("What's New", "h2"), label("Continue watching, next episodes, and the next movie in a series", "muted")),
             body,
         ).pad(24.0, 36.0, 44.0, 36.0))
         // Keep this page's queue in sync even while another page (for example a title
@@ -49,6 +56,7 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
     }
 
     private suspend fun refreshCatalogues() = coroutineScope {
+        synchronized(franchiseNext) { franchiseNext.clear() }
         val entries = Library.history().distinctBy { it.apiName.lowercase() + "|" + it.url }
         entries.map { entry ->
             async(Engine.dispatcher) {
@@ -58,6 +66,26 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                     val api = Engine.allProviders().firstOrNull { it.name.equals(entry.apiName, ignoreCase = true) }
                         ?: return@async
                     val response = Engine.load(api, entry.url) ?: return@async
+                    if (response is MovieLoadResponse && entry.episodeLabel == null && entry.finished) {
+                        val movieYear = response.year
+                        // This feature is deliberately key-free and must never call TMDB.
+                        val imdbId = runCatching { response.getImdbId() ?: imdbUrlToIdNullable(response.url) }.getOrNull()
+                        val next = Metadata.nextMovieWithoutKey(response.name, movieYear, imdbId)
+                        if (next != null) {
+                            val found = Engine.search(next.title).toList().asSequence().flatMap { it.results.asSequence() }
+                                .filterIsInstance<MovieSearchResponse>()
+                                .firstOrNull { result ->
+                                    result.name.equals(next.title, true) ||
+                                        result.name.replace(Regex("[^A-Za-z0-9]"), "").equals(
+                                            next.title.replace(Regex("[^A-Za-z0-9]"), ""), true
+                                        )
+                                }
+                            synchronized(franchiseNext) { franchiseNext[entry.apiName + "|" + entry.url] = next to found }
+                            javafx.application.Platform.runLater { if (scene != null) render() }
+                        } else {
+                            System.err.println("I/What'sNew: no sequel/series relationship found for ${response.name} using ${if (Metadata.hasTmdb) "TMDB" else "Wikidata"}")
+                        }
+                    }
                     val episodes = when (response) {
                         is TvSeriesLoadResponse -> Engine.playables(response)
                         is AnimeLoadResponse -> Engine.playables(response)
@@ -83,7 +111,8 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
 
     private fun render() {
         val queue = Library.nextEpisodeUpdates()
-        if (queue.isEmpty()) {
+        val movies = synchronized(franchiseNext) { franchiseNext.values.toList() }
+        if (queue.isEmpty() && movies.isEmpty()) {
             body.children.setAll(emptyState(Icons.TV, "Your watchlist is clear",
                 "Your in-progress movies and shows will appear here."))
         } else {
@@ -92,11 +121,41 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                     hbox(10.0,
                         vbox(4.0, label("Your Watchlist", "h3"), label("Pick up where you left off or continue with the next episode", "muted", "small")),
                         spacer(),
-                        label(queue.size.toString() + (if (queue.size == 1) " ITEM" else " ITEMS"), "tag"),
+                        label((queue.size + movies.size).toString() + (if (queue.size + movies.size == 1) " ITEM" else " ITEMS"), "tag"),
                     ),
-                    VBox(12.0, *queue.map { nextCard(it) }.toTypedArray()),
+                    VBox(12.0, *(
+                        queue.map { nextCard(it) } +
+                        movies.map { (movie, result) -> franchiseCard(movie, result) }
+                    ).toTypedArray()),
                 )
             )
+        }
+    }
+
+    private fun franchiseCard(movie: Metadata.FranchiseMovie, result: com.lagradost.cloudstream3.SearchResponse?): Node {
+        val image = ImageView()
+        Images.load(image, movie.poster, 112.0, 158.0)
+        val art = StackPane(image).apply {
+            styleClass += "poster-frame"
+            setMinSize(112.0, 158.0); setMaxSize(112.0, 158.0)
+            roundedClip(this, 12.0)
+            if (result != null) onClick { Nav.open(result.apiName, result.url, result.name, result.posterUrl) }
+        }
+        val year = movie.releaseDate?.take(4).orEmpty()
+        val actions = vbox(8.0,
+            if (result != null) button("Watch next movie", Icons.PLAY, "btn-primary") {
+                Nav.open(result.apiName, result.url, result.name, result.posterUrl)
+            } else button("Find movie", Icons.SEARCH, "btn-primary") {
+                Toasts.show("No matching provider result found for " + movie.title)
+            },
+        ).apply { alignment = Pos.CENTER_RIGHT }
+        return hbox(20.0, art, vbox(8.0,
+            label(movie.title, "h3"),
+            label(listOfNotNull(movie.collection, year.takeIf { it.isNotBlank() }).joinToString(" · "), "muted", "small"),
+            label("NEXT IN MOVIE SERIES", "tag accent"),
+            label(if (result == null) "Next instalment found; search providers to watch it." else "Next instalment in the collection", "muted"),
+        ), spacer(), actions).apply {
+            alignment = Pos.CENTER_LEFT; styleClass += "card"; maxWidth = Double.MAX_VALUE; pad(18.0)
         }
     }
 

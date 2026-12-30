@@ -66,6 +66,9 @@ class SettingsPage : StackPane(), Refreshable {
     private var indexBuilt = false
     private val nav = VBox()
     private val body = VBox(18.0)
+    // Keep category controls mounted between visits; rebuilding complex sections on every tap
+    // was causing avoidable UI-thread work and visible navigation lag.
+    private val categoryContent = mutableMapOf<String, List<Node>>()
     private val search = TextField().apply { promptText = "Search settings" }
     private var current = "appearance"
 
@@ -90,7 +93,16 @@ class SettingsPage : StackPane(), Refreshable {
             label(c.title, "settings-nav-item").apply {
                 graphic = icon(c.icon, 18.0)
                 if (c.id == current || c.id == parentOf[current]) styleClass += "active"
-                onClick { search.clear(); open(c.id) }
+                // Fire on press rather than waiting for click synthesis. This makes a
+                // single trackpad tap navigate immediately, including the first tap when
+                // the row is not already focused.
+                setOnMousePressed { event ->
+                    if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
+                        event.consume()
+                        search.clear()
+                        open(c.id)
+                    }
+                }
             }
         })
     }
@@ -103,7 +115,8 @@ class SettingsPage : StackPane(), Refreshable {
         val title: Node = if (parent == null) label(c.title, "h2") else hbox(12.0,
             button("Back", Icons.BACK, "btn-ghost", "btn-small") { open(parent.id) },
             vbox(0.0, label(parent.title, "faint", "small"), label(c.title, "h2")))
-        body.children.setAll(listOf(title) + safeBuild(c))
+        val content = categoryContent.getOrPut(c.id) { safeBuild(c) }
+        body.children.setAll(listOf(title) + content)
     }
 
     /** One broken section (an unusual extension, a bad setting) must never keep Settings from opening. */

@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -82,6 +83,8 @@ object Metadata {
 
     private val cacheDir get() = File(AppDirs.data, "cache/metadata").apply { mkdirs() }
     private val permits = Semaphore(4)
+    // Wikimedia asks clients to avoid bursts; serialize and retry throttled requests.
+    private val wikidataPermit = Semaphore(1)
     private val memory = object : LinkedHashMap<String, JSONObject>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JSONObject>) = size > 2000
     }
@@ -133,16 +136,29 @@ object Metadata {
     private fun cacheKey(vararg parts: Any?) = MessageDigest.getInstance("SHA-1")
         .digest(parts.joinToString("|").toByteArray()).joinToString("") { "%02x".format(it) }
 
-    private suspend fun cached(key: String, compute: suspend () -> JSONObject?): JSONObject? {
-        synchronized(memory) { memory[key] }?.let { return it.takeIf { j -> !j.optBoolean("_none") } }
+    private suspend fun cached(key: String, cacheNull: Boolean = true, compute: suspend () -> JSONObject?): JSONObject? {
+        synchronized(memory) { memory[key] }?.let { cached ->
+            if (!cached.optBoolean("_none")) return cached
+            if (cacheNull) return null
+            synchronized(memory) { memory.remove(key) }
+        }
         val file = File(cacheDir, "$key.json")
         if (file.isFile && System.currentTimeMillis() - file.lastModified() < 7 * 24 * 3600_000L) {
-            runCatching { JSONObject(file.readText()) }.getOrNull()?.let { j ->
-                synchronized(memory) { memory[key] = j }
-                return j.takeIf { !it.optBoolean("_none") }
+            runCatching { JSONObject(file.readText()) }.getOrNull()?.let { cached ->
+                if (!cached.optBoolean("_none")) {
+                    synchronized(memory) { memory[key] = cached }
+                    return cached
+                }
+                if (cacheNull) {
+                    synchronized(memory) { memory[key] = cached }
+                    return null
+                }
+                // A previous transient failure must not block a fresh lookup.
+                runCatching { file.delete() }
             }
         }
         val value = withContext(Dispatchers.IO) { permits.withPermit { runCatching { compute() }.onFailure { System.err.println("W/metadata: $it") }.getOrNull() } }
+        if (value == null && !cacheNull) return null
         val stored = value ?: JSONObject().put("_none", true)
         synchronized(memory) { memory[key] = stored }
         runCatching { file.writeText(stored.toString()) }
@@ -440,6 +456,195 @@ object Metadata {
         }
         info.takeIf { it.tmdbId != null || it.imdbRating != null || it.anilistScore != null }
     }
+
+
+    data class FranchiseMovie(
+        val tmdbId: Int,
+        val title: String,
+        val releaseDate: String?,
+        val poster: String?,
+        val collection: String,
+        val sourceId: String? = null,
+    )
+
+    /**
+     * Finds the next released/unreleased instalment in the TMDB collection containing [movieId].
+     * Collection ordering is based on release date, not popularity or similar-title recommendations.
+     */
+    suspend fun nextMovieInCollection(movieId: Int): FranchiseMovie? = withContext(Dispatchers.IO) {
+        if (!hasTmdb || movieId <= 0) return@withContext null
+        val movie = cached(cacheKey("franchise-movie", movieId)) {
+            tmdb("/movie/$movieId", mapOf("language" to language))
+        } ?: return@withContext null
+        val collection = movie.optJSONObject("belongs_to_collection") ?: return@withContext null
+        val collectionId = collection.optInt("id").takeIf { it > 0 } ?: return@withContext null
+        val details = cached(cacheKey("franchise-collection", collectionId, language)) {
+            tmdb("/collection/$collectionId", mapOf("language" to language))
+        } ?: return@withContext null
+        val parts = details.optJSONArray("parts") ?: return@withContext null
+        val ordered = (0 until parts.length()).mapNotNull { parts.optJSONObject(it) }
+            .filter { it.optInt("id") > 0 && it.optString("release_date").isNotBlank() }
+            .sortedBy { it.optString("release_date") }
+        val currentIndex = ordered.indexOfFirst { it.optInt("id") == movieId }
+        val next = if (currentIndex >= 0) ordered.getOrNull(currentIndex + 1) else {
+            val currentDate = movie.optString("release_date")
+            ordered.firstOrNull { it.optString("release_date") > currentDate }
+        } ?: return@withContext null
+        FranchiseMovie(
+            next.optInt("id"),
+            next.optString("title").ifBlank { "Untitled movie" },
+            next.optString("release_date").ifBlank { null },
+            image(next.optString("poster_path"), "w342"),
+            collection.optString("name").ifBlank { "Movie collection" },
+        )
+    }
+
+    /**
+     * Key-free sequel lookup using Wikidata. Cinemeta already supplies IMDb IDs without a key,
+     * but IMDb does not expose sequel relationships through its public datasets. Wikidata's
+     * public entity API provides "followed by" and "part of series" relationships.
+     *
+     * This is a best-effort fallback: coverage depends on community-maintained Wikidata links.
+     */
+    suspend fun nextMovieWithoutKey(title: String, year: Int?, imdbId: String? = null): FranchiseMovie? =
+        withContext(Dispatchers.IO) {
+            val (clean, parsedYear) = cleanTitle(title)
+            val wantedYear = year ?: parsedYear
+            // The shared app client has a persistent HTTP cache. Wikidata sends conditional
+            // 304 responses through that cache, which this JSON parser cannot use reliably.
+            // Reuse the same dispatcher/connection pool, but disable HTTP caching for this API.
+            val wikidataClient = app.baseClient.newBuilder().cache(null).build()
+            suspend fun wikidataJson(cacheKeyPart: String, url: String): JSONObject? =
+                cached(cacheKey("wikidata-v3", cacheKeyPart), cacheNull = false) {
+                    wikidataPermit.withPermit {
+                        var result: JSONObject? = null
+                        repeat(3) { attempt ->
+                            delay(1100)
+                            val request = Request.Builder().url(url)
+                                .header("Accept", "application/json")
+                                .header("User-Agent", "RoarStream/14.1 (https://github.com/IamSingh01/RoarStream)")
+                                .build()
+                            wikidataClient.newCall(request).execute().use { response ->
+                                if (response.isSuccessful) {
+                                    result = runCatching { JSONObject(response.body.string()) }.getOrNull()
+                                } else if (response.code == 429 && attempt < 2) {
+                                    val retrySeconds = response.header("Retry-After")?.toLongOrNull()
+                                        ?.coerceIn(3L, 30L) ?: (5L shl attempt)
+                                    System.err.println("W/What'sNew: Wikidata rate limited; retrying in ${retrySeconds}s")
+                                    delay(retrySeconds * 1000L)
+                                } else {
+                                    System.err.println("W/What'sNew: Wikidata HTTP ${response.code} for $cacheKeyPart")
+                                }
+                            }
+                            if (result != null) return@withPermit result
+                        }
+                        result
+                    }
+                }
+            suspend fun entity(qid: String): JSONObject? =
+                wikidataJson("entity:$qid", "https://www.wikidata.org/wiki/Special:EntityData/$qid.json")
+                    ?.optJSONObject("entities")?.optJSONObject(qid)
+            fun claimIds(claims: JSONObject, property: String): List<String> =
+                claims.optJSONArray(property)?.let { values ->
+                    (0 until values.length()).mapNotNull { i ->
+                        values.optJSONObject(i)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+                            ?.optJSONObject("value")?.optString("id")
+                            ?.takeIf { it.matches(Regex("Q\\d+")) }
+                    }.distinct()
+                }.orEmpty()
+            fun dateOf(claims: JSONObject): String? =
+                claims.optJSONArray("P577")?.let { values ->
+                    (0 until values.length()).firstNotNullOfOrNull { i ->
+                        values.optJSONObject(i)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+                            ?.optJSONObject("value")?.optString("time")?.removePrefix("+")?.take(10)
+                            ?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
+                    }
+                }
+            fun labelOf(item: JSONObject): String =
+                item.optJSONObject("labels")?.optJSONObject("en")?.optString("value").orEmpty()
+
+            val encoded = URLEncoder.encode(clean, "UTF-8")
+            val search = wikidataJson(
+                "search:${normalize(clean)}",
+                "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=$encoded&language=en&format=json&type=item&limit=5"
+            )?.optJSONArray("search") ?: return@withContext null
+
+            val wanted = normalize(clean)
+            val candidates = mutableListOf<Triple<String, JSONObject, Int>>()
+            for (i in 0 until search.length()) {
+                val row = search.optJSONObject(i) ?: continue
+                val resultLabel = normalize(row.optString("label"))
+                if (resultLabel != wanted && !resultLabel.contains(wanted) && !wanted.contains(resultLabel)) continue
+                val qid = row.optString("id").takeIf { it.matches(Regex("Q\\d+")) } ?: continue
+                val item = entity(qid) ?: continue
+                val label = labelOf(item)
+                val claims = item.optJSONObject("claims") ?: JSONObject()
+                val isFilm = claimIds(claims, "P31").contains("Q11424")
+                val imdb = claims.optJSONArray("P345")?.let { values ->
+                    (0 until values.length()).mapNotNull { n ->
+                        values.optJSONObject(n)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+                            ?.optString("value")
+                    }.firstOrNull()
+                }
+                var score = 0
+                if (normalize(label) == wanted) score += 5
+                else if (normalize(label).contains(wanted) || wanted.contains(normalize(label))) score += 1
+                if (wantedYear != null) {
+                    val candidateYear = dateOf(claims)?.take(4)?.toIntOrNull()
+                    if (candidateYear != null && kotlin.math.abs(candidateYear - wantedYear) <= 1) score += 4
+                }
+                // A franchise/trilogy can have the same title and year as its first film.
+                // Prefer an actual film entity, and prefer an exact IMDb identifier above all.
+                if (isFilm) score += 12 else score -= 8
+                if (!imdbId.isNullOrBlank() && imdb == imdbId) score += 20
+                candidates += Triple(qid, item, score)
+                if ((!imdbId.isNullOrBlank() && imdb == imdbId) ||
+                    (isFilm && normalize(label) == wanted &&
+                        (wantedYear == null || dateOf(claims)?.take(4)?.toIntOrNull()?.let { kotlin.math.abs(it - wantedYear) <= 1 } != false))
+                ) break
+            }
+            val current = candidates.maxByOrNull { it.third }?.takeIf { it.third >= 5 }?.second
+                ?: return@withContext null
+            val currentClaims = current.optJSONObject("claims") ?: JSONObject()
+
+            // The direct "followed by" relationship is the strongest signal.
+            for (directNext in claimIds(currentClaims, "P156")) {
+                val nextEntity = entity(directNext) ?: continue
+                val nextClaims = nextEntity.optJSONObject("claims") ?: JSONObject()
+                val nextTitle = labelOf(nextEntity)
+                if (nextTitle.isNotBlank()) return@withContext FranchiseMovie(
+                    0, nextTitle, dateOf(nextClaims), null, "Movie series", directNext
+                )
+            }
+
+            // Some films only point to their franchise/series. Check every linked series,
+            // not just the first one; the first relationship may not contain ordered parts.
+            for (seriesId in claimIds(currentClaims, "P179")) {
+                val series = entity(seriesId) ?: continue
+                val members = series.optJSONObject("claims")?.optJSONArray("P527") ?: continue
+                val ids = (0 until members.length()).mapNotNull { i ->
+                    members.optJSONObject(i)?.optJSONObject("mainsnak")?.optJSONObject("datavalue")
+                        ?.optJSONObject("value")?.optString("id")?.takeIf { it.matches(Regex("Q\\d+")) }
+                }.distinct().take(20)
+                val ordered = mutableListOf<Triple<String, String, String>>()
+                for (id in ids) {
+                    val item = entity(id) ?: continue
+                    val claims = item.optJSONObject("claims") ?: JSONObject()
+                    val date = dateOf(claims) ?: continue
+                    val memberTitle = labelOf(item)
+                    if (memberTitle.isNotBlank()) ordered += Triple(id, memberTitle, date)
+                }
+                ordered.sortBy { it.third }
+                val currentId = candidates.firstOrNull { it.second === current }?.first
+                val index = ordered.indexOfFirst { it.first == currentId }
+                val next = if (index >= 0) ordered.getOrNull(index + 1)
+                    else ordered.firstOrNull { wantedYear != null && it.third.take(4).toIntOrNull()?.let { y -> y > wantedYear } == true }
+                if (next != null) return@withContext FranchiseMovie(
+                    0, next.second, next.third, null, labelOf(series).ifBlank { "Movie series" }, next.first
+                )
+            }
+            null
+        }
 
     /** AniList's entry for an anime title (score, banner, description, MyAnimeList id). */
     internal suspend fun anilistMedia(title: String): JSONObject? = cached(cacheKey("anilist2", title)) {
