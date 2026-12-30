@@ -3438,3 +3438,41 @@
 .glass .music-page .music-player-dock { -fx-background-radius: 22; -fx-border-radius: 22; }
 .glass .music-page .music-track-row:hover,
 .glass .music-page .music-sidebar-queue-row:hover { -fx-background-color: rgba(255,255,255,0.075); }
+
+
+/* Synchronized lyrics in the full Now Playing view. */
+.music-lyrics-panel {
+    -fx-padding: 16 20 18 20;
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 20;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 20;
+}
+.music-lyrics-status {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-letter-spacing: 1.5px;
+}
+.music-lyrics-scroll,
+.music-lyrics-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+.music-lyrics-line {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 14px;
+    -fx-font-weight: normal;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+}
+.music-lyrics-active {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 12, 0.25, 0, 0);
+}
+.glass .music-page .music-lyrics-panel {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.12), rgba(255,255,255,0.04));
+    -fx-border-color: rgba(255,255,255,0.18);
+}
