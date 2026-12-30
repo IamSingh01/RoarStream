@@ -2446,3 +2446,44 @@
     -fx-text-fill: -cs-muted;
     -fx-font-size: 13px;
 }
+
+
+.music-page .music-space-header {
+    -fx-background-color: linear-gradient(to bottom right, -cs-accent-soft, -cs-surface 58%, -cs-surface-2);
+    -fx-background-radius: 18px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 18px;
+}
+.music-page .music-space-view .music-library-heading {
+    -fx-font-size: 17px;
+    -fx-font-weight: 800;
+}
+.music-page .music-playlist-row {
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 15px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 15px;
+    -fx-padding: 12px 15px;
+}
+.music-page .music-playlist-row:hover {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: -cs-accent-soft;
+}
+.music-page .music-queue-row {
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 12px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 12px;
+}
+.music-page .music-queue-row:hover {
+    -fx-background-color: -cs-surface-2;
+}
+.music-page .music-nav-rail {
+    -fx-spacing: 10px;
+}
+.music-page .music-nav-rail .music-tab,
+.music-page .music-nav-rail .music-tab-active {
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
+}
