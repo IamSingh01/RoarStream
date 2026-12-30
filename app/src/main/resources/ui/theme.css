@@ -1924,11 +1924,11 @@
     -fx-spacing: 12px;
 }
 .music-page .music-nav-heading {
-    -fx-padding: 18px 10px 4px 10px;
-    -fx-text-fill: -cs-faint;
-    -fx-font-size: 9px;
-    -fx-font-weight: 850;
-    -fx-letter-spacing: 1.7px;
+    -fx-padding: 18px 10px 5px 10px;
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 12px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: 1.8px;
 }
 .music-page .music-nav-rail .music-tab,
 .music-page .music-nav-rail .music-tab-active {
@@ -1961,36 +1961,53 @@
     -fx-background-color: -cs-accent;
 }
 .music-page .music-search-box {
-    -fx-background-color: -cs-surface;
+    -fx-background-color: -cs-surface-2;
     -fx-border-color: -cs-line;
     -fx-border-width: 1px;
-    -fx-border-radius: 14px;
-    -fx-background-radius: 14px;
-    -fx-padding: 2px 9px 2px 15px;
-    -fx-min-width: 320px;
-    -fx-pref-width: 430px;
-    -fx-max-width: 520px;
-    -fx-min-height: 48px;
-    -fx-pref-height: 48px;
+    -fx-border-radius: 18px;
+    -fx-background-radius: 18px;
+    -fx-padding: 5px 6px 5px 20px;
+    -fx-min-width: 360px;
+    -fx-pref-width: 620px;
+    -fx-max-width: 680px;
+    -fx-min-height: 58px;
+    -fx-pref-height: 58px;
+}
+.music-page .music-search-box:focused-within {
+    -fx-border-color: -cs-accent;
+    -fx-background-color: -cs-surface-3;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 16, 0.16, 0, 3);
 }
 .music-page .music-search-field {
     -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 10px 0 10px 0;
     -fx-text-fill: -cs-text;
     -fx-prompt-text-fill: -cs-muted;
-    -fx-font-size: 13px;
+    -fx-font-size: 15px;
+    -fx-highlight-fill: -cs-accent-soft;
+    -fx-highlight-text-fill: -cs-text;
+}
+.music-page .music-search-field:focused {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
 }
 .music-page .music-search-button {
     -fx-background-color: -cs-accent;
-    -fx-background-radius: 10px;
+    -fx-background-radius: 14px;
     -fx-border-color: transparent;
-    -fx-min-width: 36px;
-    -fx-pref-width: 36px;
-    -fx-max-width: 36px;
-    -fx-min-height: 36px;
-    -fx-pref-height: 36px;
-    -fx-max-height: 36px;
+    -fx-min-width: 46px;
+    -fx-pref-width: 46px;
+    -fx-max-width: 46px;
+    -fx-min-height: 46px;
+    -fx-pref-height: 46px;
+    -fx-max-height: 46px;
+    -fx-cursor: hand;
 }
 .music-page .music-search-button .icon { -fx-background-color: -cs-bg; }
+.music-page .music-search-button:hover { -fx-background-color: -cs-accent-hover; }
 .music-page .music-home-view,
 .music-page .music-explore-view {
     -fx-spacing: 27px;
