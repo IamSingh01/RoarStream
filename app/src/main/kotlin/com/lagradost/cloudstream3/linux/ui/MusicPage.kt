@@ -204,7 +204,7 @@ class MusicPage : StackPane(), Disposable {
         graphicTextGap = 0.0
         graphic = playerButtonGraphic(Icons.PLAY)
     }
-    private val previousButton = button("⏮", null, "music-control-secondary") { previousTrack() }.apply {
+    private val previousButton = button(null, Icons.SKIP_PREVIOUS, "music-control-secondary") { previousTrack() }.apply {
         tooltip("Previous track")
         isDisable = true
         setMinSize(36.0, 36.0)
@@ -213,7 +213,7 @@ class MusicPage : StackPane(), Disposable {
         alignment = Pos.CENTER
         padding = Insets(0.0)
     }
-    private val nextButton = button("⏭", null, "music-control-secondary") { nextTrack() }.apply {
+    private val nextButton = button(null, Icons.SKIP_NEXT, "music-control-secondary") { nextTrack() }.apply {
         tooltip("Next track")
         isDisable = true
         setMinSize(36.0, 36.0)
@@ -835,12 +835,12 @@ class MusicPage : StackPane(), Disposable {
                     Label("").apply { styleClass += "music-full-artist"; textProperty().bind(nowArtist.textProperty()) },
                 ).apply { alignment = Pos.CENTER },
                 HBox(14.0,
-                    button("♡", null, "music-like-button music-full-like music-icon-action") { currentItem?.let { toggleLiked(it) } }.also { fullLikeButton = it },
-                    button("⤨", null, "music-mode-icon music-icon-action") { toggleShuffle() }.also { fullShuffleButton = it }.apply { tooltip("Shuffle") },
-                    button("↻", null, "music-mode-icon music-icon-action") { cycleRepeat() }.also { fullRepeatButton = it }.apply { tooltip("Repeat") },
-                    button("◷", null, "music-mode-icon music-icon-action") { cycleSleepTimer() }.also { fullSleepTimerButton = it }.apply { tooltip("Sleep timer") },
-                    button("≋", null, "music-mode-icon music-icon-action") { cycleEqualizerPreset() }.apply { tooltip("Sound preset") },
-                    button("⏩", null, "music-mode-icon music-icon-action") { cyclePlaybackSpeed() }.also { rootFullSpeedButton = it }.apply { tooltip("Playback speed") },
+                    button(null, Icons.HEART_OUTLINE, "music-like-button music-full-like music-icon-action") { currentItem?.let { toggleLiked(it) } }.also { fullLikeButton = it },
+                    button(null, Icons.SHUFFLE, "music-mode-icon music-icon-action") { toggleShuffle() }.also { fullShuffleButton = it }.apply { tooltip("Shuffle") },
+                    button(null, Icons.REPEAT, "music-mode-icon music-icon-action") { cycleRepeat() }.also { fullRepeatButton = it }.apply { tooltip("Repeat") },
+                    button(null, Icons.SLEEP_TIMER, "music-mode-icon music-icon-action") { cycleSleepTimer() }.also { fullSleepTimerButton = it }.apply { tooltip("Sleep timer") },
+                    button(null, Icons.EQUALIZER, "music-mode-icon music-icon-action") { cycleEqualizerPreset() }.apply { tooltip("Sound preset") },
+                    button(null, Icons.SPEED, "music-mode-icon music-icon-action") { cyclePlaybackSpeed() }.also { rootFullSpeedButton = it }.apply { tooltip("Playback speed") },
                 ).apply { alignment = Pos.CENTER },
                 HBox(8.0,
                     fullElapsed,
@@ -854,15 +854,15 @@ class MusicPage : StackPane(), Disposable {
                 StackPane().apply {
                     maxWidth = 620.0
                     val transport = HBox(18.0,
-                        button("⏮", null, "music-control-secondary") { previousTrack() }.apply {
+                        button(null, Icons.SKIP_PREVIOUS, "music-control-secondary") { previousTrack() }.apply {
                             setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
                         },
                         fullPlayPause,
-                        button("⏭", null, "music-control-secondary") { nextTrack() }.apply {
+                        button(null, Icons.SKIP_NEXT, "music-control-secondary") { nextTrack() }.apply {
                             setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
                         },
                     ).apply { alignment = Pos.CENTER }
-                    val lyricsButton = button("♫", null, "music-mode-icon music-icon-action") {
+                    val lyricsButton = button(null, Icons.LYRICS, "music-mode-icon music-icon-action") {
                         lyricsPanel.isVisible = !lyricsPanel.isVisible
                         lyricsPanel.isManaged = lyricsPanel.isVisible
                         if (lyricsPanel.isVisible) {
@@ -1017,10 +1017,10 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = 250.0
         }
 
-        val shuffleButton = button("⤨", null, "music-mode-icon") { toggleShuffle() }.apply {
+        val shuffleButton = button(null, Icons.SHUFFLE, "music-mode-icon") { toggleShuffle() }.apply {
             tooltip("Shuffle queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
-        val repeatButton = button("↻", null, "music-mode-icon") { cycleRepeat() }.apply {
+        val repeatButton = button(null, Icons.REPEAT, "music-mode-icon") { cycleRepeat() }.apply {
             tooltip("Repeat: off"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
         shuffleControl = shuffleButton
@@ -1118,7 +1118,7 @@ class MusicPage : StackPane(), Disposable {
             nowTitle.text = lastPlayed.title
             nowArtist.text = lastPlayed.uploader
             playerQuality.text = "Last played"
-            fullLikeButton?.text = if (MusicLibrary.contains(lastPlayed.url)) "♥" else "♡"
+            fullLikeButton?.graphic = icon(if (MusicLibrary.contains(lastPlayed.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
             Images.load(artwork, lastPlayed.thumbnailUrl, 62.0, 62.0)
             Images.load(fullArtwork, lastPlayed.thumbnailUrl, 800.0, 800.0)
             Images.load(sidebarArtwork, lastPlayed.thumbnailUrl, 188.0, 188.0)
@@ -1311,7 +1311,7 @@ class MusicPage : StackPane(), Disposable {
 
     private fun toggleLiked(item: MusicExtractor.SearchItem) {
         val added = MusicLibrary.toggle(item)
-        if (currentItem?.url == item.url) fullLikeButton?.text = if (added) "♥" else "♡"
+        if (currentItem?.url == item.url) fullLikeButton?.graphic = icon(if (added) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
         renderLibrary()
         Toasts.show(if (added) "Saved to your library" else "Removed from your library")
     }
@@ -1970,7 +1970,7 @@ class MusicPage : StackPane(), Disposable {
         nowTitle.text = item.title
         nowArtist.text = item.uploader
         loadSyncedLyrics(item)
-        fullLikeButton?.text = if (MusicLibrary.contains(item.url)) "♥" else "♡"
+        fullLikeButton?.graphic = icon(if (MusicLibrary.contains(item.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
         Images.load(fullArtwork, item.thumbnailUrl, 800.0, 800.0)
         Images.load(sidebarArtwork, item.thumbnailUrl, 188.0, 188.0)
@@ -2105,7 +2105,7 @@ class MusicPage : StackPane(), Disposable {
         if (currentItem != null) {
             nowTitle.text = currentItem?.title.orEmpty()
             nowArtist.text = currentItem?.uploader.orEmpty()
-            fullLikeButton?.text = if (MusicLibrary.contains(currentItem!!.url)) "♥" else "♡"
+            fullLikeButton?.graphic = icon(if (MusicLibrary.contains(currentItem!!.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
             Images.load(artwork, currentItem!!.thumbnailUrl, 62.0, 62.0)
             Images.load(fullArtwork, currentItem!!.thumbnailUrl, 800.0, 800.0)
             Images.load(sidebarArtwork, currentItem!!.thumbnailUrl, 188.0, 188.0)
