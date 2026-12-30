@@ -376,16 +376,40 @@ class MusicPage : StackPane(), Disposable {
         setAutoReverse(true)
     }
 
-    private val musicBrandDisc = Label("◉").apply {
-        styleClass += "music-brand-disc"
-        isVisible = false
-        isManaged = false
+    // Compact "Let the music take over" equalizer beside the Music brand.
+    // It stays visible and pauses in-place whenever playback pauses or stops.
+    private val musicBrandBars = HBox(2.5).apply {
+        styleClass += "music-brand-equalizer"
+        alignment = Pos.CENTER
+        children.addAll(List(5) { index ->
+            Region().apply {
+                styleClass += "music-brand-equalizer-bar"
+                minWidth = 3.0
+                prefWidth = 3.0
+                maxWidth = 3.0
+                minHeight = listOf(7.0, 13.0, 10.0, 16.0, 8.0)[index]
+                prefHeight = minHeight
+                maxHeight = minHeight
+                scaleY = listOf(0.55, 0.82, 0.68, 0.95, 0.60)[index]
+            }
+        })
     }
-    private val musicBrandDiscTimeline = Timeline(
-        KeyFrame(Duration.ZERO, KeyValue(musicBrandDisc.rotateProperty(), 0.0)),
-        KeyFrame(Duration.seconds(2.4), KeyValue(musicBrandDisc.rotateProperty(), 360.0)),
+    private val musicBrandAnimationTimeline = Timeline(
+        KeyFrame(Duration.ZERO, *musicBrandBars.children.mapIndexed { index, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.55, 0.82, 0.68, 0.95, 0.60)[index])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(380.0), *musicBrandBars.children.mapIndexed { index, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.95, 0.42, 0.88, 0.52, 0.82)[index])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(760.0), *musicBrandBars.children.mapIndexed { index, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.38, 0.92, 0.48, 0.98, 0.44)[index])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(1140.0), *musicBrandBars.children.mapIndexed { index, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.72, 0.58, 0.96, 0.40, 0.90)[index])
+        }.toTypedArray()),
     ).apply {
         cycleCount = Timeline.INDEFINITE
+        setAutoReverse(true)
     }
 
     init {
@@ -814,7 +838,7 @@ class MusicPage : StackPane(), Disposable {
                     Logo(38.0),
                     HBox(6.0,
                         Label("Music").apply { styleClass += "music-sidebar-brand" },
-                        musicBrandDisc,
+                        musicBrandBars,
                     ).apply { alignment = Pos.CENTER_LEFT },
                 ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(2.0, 4.0, 18.0, 4.0) },
                 Label("YOUR SPACE").apply { styleClass += "music-nav-heading" },
@@ -1917,16 +1941,11 @@ class MusicPage : StackPane(), Disposable {
         if (restoredPlaying) {
             KeepAwake.on()
             visualizerTimeline.play()
-            musicBrandDisc.isManaged = true
-            musicBrandDisc.isVisible = true
-            musicBrandDiscTimeline.play()
+            musicBrandAnimationTimeline.play()
         } else {
             KeepAwake.off()
             visualizerTimeline.stop()
-            musicBrandDiscTimeline.stop()
-            musicBrandDisc.isVisible = false
-            musicBrandDisc.isManaged = false
-            musicBrandDisc.rotate = 0.0
+            musicBrandAnimationTimeline.pause()
         }
         hidePlayerLoading(message)
     }
@@ -2607,16 +2626,11 @@ class MusicPage : StackPane(), Disposable {
                 if (playing) {
                     progressTimer.playFromStart()
                     visualizerTimeline.play()
-                    musicBrandDisc.isManaged = true
-                    musicBrandDisc.isVisible = true
-                    musicBrandDiscTimeline.play()
+                    musicBrandAnimationTimeline.play()
                 } else {
                     visualizerTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
-                    musicBrandDiscTimeline.stop()
-                    musicBrandDisc.isVisible = false
-                    musicBrandDisc.isManaged = false
-                    musicBrandDisc.rotate = 0.0
+                    musicBrandAnimationTimeline.pause()
                 }
             }
         }
@@ -2638,7 +2652,7 @@ class MusicPage : StackPane(), Disposable {
         sleepTimer?.stop()
         sleepTimer = null
         visualizerTimeline.stop()
-        musicBrandDiscTimeline.stop()
+        musicBrandAnimationTimeline.pause()
         ambientTimeline?.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
