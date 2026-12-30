@@ -151,6 +151,7 @@ class MusicPage : StackPane(), Disposable {
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
     private val sidebarQueueTracks = VBox(8.0)
     private val sidebarArtwork = ImageView().apply { fitWidth = 188.0; fitHeight = 188.0; isPreserveRatio = false; isSmooth = true }
+    private val navNowArtwork = ImageView().apply { fitWidth = 42.0; fitHeight = 42.0; isPreserveRatio = false; isSmooth = true }
     private val artistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val artistAlbumCollections = HBox(12.0)
     private val artistRelatedCollections = HBox(12.0)
@@ -1040,9 +1041,6 @@ class MusicPage : StackPane(), Disposable {
         val libraryTab = button("Your Space", Icons.HEART_OUTLINE, "music-tab") { }
         val playlistsTab = button("Playlists", "M4 5h16v2H4zm0 5h16v2H4zm0 5h11v2H4z", "music-tab") { }
         val historyTab = button("History", "M12 4a8 8 0 1 1-7.45 5.1H2l4-4 4 4H7a6 6 0 1 0 5-3V4zm-1 3h2v5l3 2-1 1.7-4-2.7z", "music-tab") { }
-        val navNowArtwork = ImageView().apply {
-            fitWidth = 42.0; fitHeight = 42.0; isPreserveRatio = false; isSmooth = true
-        }
         val navNowTitle = Label("").apply {
             textProperty().bind(nowTitle.textProperty())
             styleClass += "music-nav-now-title"
@@ -2783,11 +2781,11 @@ class MusicPage : StackPane(), Disposable {
     private fun fullPlayerSpeedLabel() {
         val label = playbackRateLabel(playbackSpeed)
         val tooltip = "Playback speed · $label"
-        rootFullSpeedButton?.text = "Speed"
+        rootFullSpeedButton?.text = label
         rootFullSpeedButton?.tooltip(tooltip)
-        dockSpeedButton?.text = "Speed"
+        dockSpeedButton?.text = label
         dockSpeedButton?.tooltip(tooltip)
-        fullSpeedButton?.text = "Speed"
+        fullSpeedButton?.text = label
         fullSpeedButton?.tooltip(tooltip)
     }
 
