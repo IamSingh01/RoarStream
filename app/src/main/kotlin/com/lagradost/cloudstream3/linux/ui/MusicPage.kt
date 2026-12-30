@@ -716,13 +716,16 @@ class MusicPage : StackPane(), Disposable {
             maxHeight = 168.0
             styleClass += "music-sidebar-queue-scroll"
         }
-        val sidebarQueueExpand = button("View all", null, "music-sidebar-link") {
-            sidebarQueueExpanded = !sidebarQueueExpanded
-            sidebarQueueExpand.text = if (sidebarQueueExpanded) "Show less" else "View all"
-            val height = if (sidebarQueueExpanded) 390.0 else 168.0
-            sidebarQueueScroll.prefViewportHeight = height
-            sidebarQueueScroll.maxHeight = height
-            renderSidebarQueue()
+        val sidebarQueueExpand = Button("View all").apply {
+            styleClass.setAll("btn", "music-sidebar-link")
+            setOnAction {
+                sidebarQueueExpanded = !sidebarQueueExpanded
+                text = if (sidebarQueueExpanded) "Show less" else "View all"
+                val height = if (sidebarQueueExpanded) 390.0 else 168.0
+                sidebarQueueScroll.prefViewportHeight = height
+                sidebarQueueScroll.maxHeight = height
+                renderSidebarQueue()
+            }
         }
         val sidebarQueueHeading = HBox(8.0,
             Label("UP NEXT").apply { styleClass += "music-nav-heading" }, Region(),
