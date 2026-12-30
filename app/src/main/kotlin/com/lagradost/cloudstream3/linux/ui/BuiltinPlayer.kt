@@ -349,11 +349,16 @@ class BuiltinPlayer(
             }
         }
         addEventFilter(MouseEvent.MOUSE_RELEASED) { pipDragStarted = false }
-        video.setOnMouseClicked { e ->
-            if (e.button != MouseButton.PRIMARY) return@setOnMouseClicked
-            if (pipDragMoved) { pipDragMoved = false; e.consume(); return@setOnMouseClicked }
-            if (menu.isVisible) { menu.close(); return@setOnMouseClicked }
-            if (e.clickCount == 2) toggleFullscreen() else togglePause()
+        video.addEventFilter(MouseEvent.MOUSE_CLICKED) { e ->
+            if (e.button != MouseButton.PRIMARY) return@addEventFilter
+            if (pipDragMoved) { pipDragMoved = false; e.consume(); return@addEventFilter }
+            if (menu.isVisible) { menu.close(); e.consume(); return@addEventFilter }
+            if (e.clickCount >= 2) {
+                toggleFullscreen()
+                e.consume()
+            } else {
+                togglePause()
+            }
         }
         video.setOnScroll { e: ScrollEvent -> setVolume(volume.value.toInt() + if (e.deltaY > 0) 5 else -5) }
         menu.onClosed = { if (pipStage != null) showPipChrome() else scheduleHide() }
@@ -780,8 +785,10 @@ class BuiltinPlayer(
     }
 
     private fun toggleFullscreen() {
-        Nav.window.stage.fullScreenExitHint = ""
-        Nav.window.stage.isFullScreen = !Nav.window.stage.isFullScreen
+        val stage = Nav.window.stage
+        stage.fullScreenExitHint = ""
+        stage.isFullScreen = !stage.isFullScreen
+        requestFocus()
     }
 
     private fun buildPipControls() {
