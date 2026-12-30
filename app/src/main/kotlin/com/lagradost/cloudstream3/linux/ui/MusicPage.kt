@@ -832,8 +832,13 @@ class MusicPage : StackPane(), Disposable {
                     hbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
                     vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
                     styleClass += "music-recommendation-shelf"
-                    prefHeight = 172.0
-                    maxHeight = 172.0
+                    // A recommendation card is ~225px tall including artwork,
+                    // title, artist and its Material surface padding. Never crop it.
+                    minHeight = 258.0
+                    prefViewportHeight = 258.0
+                    prefHeight = 258.0
+                    maxHeight = 258.0
+                    isPannable = true
                 },
             )
         }
