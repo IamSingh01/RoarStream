@@ -4602,7 +4602,6 @@
 .music-page .music-player-dock .music-player-status,
 .music-page .music-player-dock .music-wave-slider {
     -fx-opacity: 0;
-    -fx-managed: false;
 }
 .music-page .music-player-dock .music-control-secondary {
     -fx-background-color: transparent;
@@ -4653,4 +4652,50 @@
 .music-page .music-now-playing-view .music-wave-slider .thumb {
     -fx-pref-width: 9px;
     -fx-pref-height: 9px;
+}
+
+.music-page .music-top-brand {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 15px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: 1.1px;
+}
+.music-page .music-top-tagline {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 8px;
+    -fx-font-weight: 750;
+    -fx-letter-spacing: 1.3px;
+}
+.music-page .music-search-box {
+    -fx-min-width: 320px;
+    -fx-pref-width: 420px;
+    -fx-max-width: 520px;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-padding: 3px 14px;
+}
+.music-page .music-home-view,
+.music-page .music-explore-view {
+    -fx-spacing: 24px;
+}
+.music-page .music-home-view .music-hero {
+    -fx-background-radius: 28px;
+    -fx-padding: 30px 34px;
+}
+.music-page .music-home-view .music-recommendation-card,
+.music-page .music-explore-view .music-recommendation-card {
+    -fx-background-radius: 20px;
+    -fx-border-radius: 20px;
+    -fx-padding: 9px;
+}
+.music-page .music-now-playing-view {
+    -fx-min-height: 540px;
+}
+.music-page .music-now-playing-view .music-full-art {
+    -fx-min-width: 390px;
+    -fx-pref-width: 390px;
+    -fx-max-width: 390px;
+    -fx-min-height: 390px;
+    -fx-pref-height: 390px;
+    -fx-max-height: 390px;
 }
