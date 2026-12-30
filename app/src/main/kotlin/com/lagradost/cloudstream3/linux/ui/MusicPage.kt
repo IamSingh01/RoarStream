@@ -109,8 +109,7 @@ class MusicPage : StackPane(), Disposable {
     private var selectedPlaylistId: String? = null
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
     private val sidebarQueueTracks = VBox(8.0)
-    private var sidebarQueueExpanded = false
-    private val sidebarArtwork = ImageView().apply { fitWidth = 188.0; fitHeight = 188.0; isPreserveRatio = false; isSmooth = true }
+        private val sidebarArtwork = ImageView().apply { fitWidth = 188.0; fitHeight = 188.0; isPreserveRatio = false; isSmooth = true }
     private val artistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val hiddenTrackRows = VBox(2.0).apply { styleClass += "music-track-list" }
     private val blockedArtistRows = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -310,8 +309,8 @@ class MusicPage : StackPane(), Disposable {
     private var shuffleControl: Button? = null
     private var repeatControl: Button? = null
     private val fullArtwork = ImageView().apply {
-        fitWidth = 220.0
-        fitHeight = 220.0
+        fitWidth = 280.0
+        fitHeight = 280.0
         isPreserveRatio = false
         isSmooth = true
     }
@@ -435,17 +434,10 @@ class MusicPage : StackPane(), Disposable {
             minHeight = 48.0
             prefHeight = 48.0
         }
-        val topBar = HBox(18.0,
-            VBox(2.0,
-                Label("Discover").apply { styleClass += "music-brand" },
-                Label("A fresh mix for every mood").apply { styleClass += "music-brand-sub" },
-            ),
-            Region(),
-            searchBox,
-        ).apply {
+        val topBar = HBox(18.0, Region(), searchBox).apply {
             alignment = Pos.CENTER_LEFT
-            padding = Insets(10.0, 24.0, 8.0, 24.0)
-            HBox.setHgrow(children[1], Priority.ALWAYS)
+            padding = Insets(8.0, 18.0, 6.0, 18.0)
+            HBox.setHgrow(children[0], Priority.ALWAYS)
         }
 
         val heroCopy = VBox(12.0,
@@ -699,20 +691,13 @@ class MusicPage : StackPane(), Disposable {
             isFitToWidth = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
-            prefViewportHeight = 168.0
-            maxHeight = 168.0
+            prefViewportHeight = 250.0
+            maxHeight = 250.0
             styleClass += "music-sidebar-queue-scroll"
         }
         val sidebarQueueExpand = Button("View all").apply {
             styleClass.setAll("btn", "music-sidebar-link")
-            setOnAction {
-                sidebarQueueExpanded = !sidebarQueueExpanded
-                text = if (sidebarQueueExpanded) "Show less" else "View all"
-                val height = if (sidebarQueueExpanded) 390.0 else 168.0
-                sidebarQueueScroll.prefViewportHeight = height
-                sidebarQueueScroll.maxHeight = height
-                renderSidebarQueue()
-            }
+            setOnAction { sectionSelector?.invoke("queue") }
         }
         val sidebarQueueHeading = HBox(8.0,
             Label("UP NEXT").apply { styleClass += "music-nav-heading" }, Region(),
@@ -775,9 +760,9 @@ class MusicPage : StackPane(), Disposable {
                 Label("NOW PLAYING").apply { styleClass += "music-eyebrow" },
                 StackPane(fullArtwork).apply {
                     styleClass += "music-full-art"
-                    minWidth = 220.0; prefWidth = 220.0; maxWidth = 220.0
-                    minHeight = 220.0; prefHeight = 220.0; maxHeight = 220.0
-                    clip = Rectangle(220.0, 220.0).apply { arcWidth = 22.0; arcHeight = 22.0 }
+                    minWidth = 280.0; prefWidth = 280.0; maxWidth = 280.0
+                    minHeight = 280.0; prefHeight = 280.0; maxHeight = 280.0
+                    clip = Rectangle(280.0, 280.0).apply { arcWidth = 26.0; arcHeight = 26.0 }
                 },
                 VBox(7.0,
                     Label("").apply { styleClass += "music-full-title"; textProperty().bind(nowTitle.textProperty()) },
@@ -824,9 +809,7 @@ class MusicPage : StackPane(), Disposable {
                     StackPane.setAlignment(lyricsButton, Pos.CENTER_RIGHT)
                 },
                 lyricsPanel,
-                Label("UP NEXT FOR YOU").apply { styleClass += "music-section-title" },
-                Label("More music with a similar sound, based on the track playing now.").apply { styleClass += "music-brand-sub" },
-                nowPlayingRecommendationStatus,
+                Label("Up next").apply { styleClass += "music-section-title" },
                 ScrollPane(nowPlayingRecommendations).apply {
                     isFitToHeight = true
                     hbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
@@ -834,10 +817,10 @@ class MusicPage : StackPane(), Disposable {
                     styleClass += "music-recommendation-shelf"
                     // A recommendation card is ~225px tall including artwork,
                     // title, artist and its Material surface padding. Never crop it.
-                    minHeight = 258.0
-                    prefViewportHeight = 258.0
-                    prefHeight = 258.0
-                    maxHeight = 258.0
+                    minHeight = 304.0
+                    prefViewportHeight = 304.0
+                    prefHeight = 304.0
+                    maxHeight = 304.0
                     isPannable = true
                 },
             )
@@ -851,12 +834,12 @@ class MusicPage : StackPane(), Disposable {
         val nowPlayingTab = button("Now Playing", null, "music-tab") { }
         queueTabButton = button("Queue (0)", null, "music-tab") { }
         val filtersTab = button("Filters", null, "music-tab") { }
-        val navBar = VBox(10.0).apply {
+        val navBar = VBox(6.0).apply {
             styleClass += "music-nav-rail"
             minWidth = 204.0
             prefWidth = 204.0
             maxWidth = 204.0
-            padding = Insets(18.0, 12.0, 12.0, 12.0)
+            padding = Insets(10.0, 10.0, 10.0, 10.0)
             children.addAll(
                 HBox(10.0,
                     Logo(38.0),
@@ -865,13 +848,9 @@ class MusicPage : StackPane(), Disposable {
                         musicBrandBars,
                     ).apply { alignment = Pos.CENTER_LEFT },
                 ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(2.0, 4.0, 18.0, 4.0) },
-                Label("YOUR SPACE").apply { styleClass += "music-nav-heading" },
                 discoverTab, searchTab, libraryTab, playlistsTab,
-                Label("YOUR ACTIVITY").apply { styleClass += "music-nav-heading" },
                 historyTab, nowPlayingTab, queueTabButton,
-                Region().apply { VBox.setVgrow(this, Priority.ALWAYS) },
                 filtersTab,
-                Label("MUSIC FOR EVERY MOMENT").apply { styleClass += "music-sidebar-footer" },
             )
         }
         lateinit var scroll: ScrollPane
@@ -906,6 +885,7 @@ class MusicPage : StackPane(), Disposable {
                 "now-playing" -> nowPlayingView
                 else -> discoverView
             })
+            Platform.runLater { if (section == activeSection) scroll.vvalue = 0.0 }
             listOf(discoverTab, searchTab, libraryTab, playlistsTab, historyTab, nowPlayingTab, queueTabButton, filtersTab).forEach {
                 it.styleClass.remove("music-tab-active")
                 if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
@@ -1425,24 +1405,26 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun recommendationCard(item: MusicExtractor.SearchItem): VBox {
+    private fun recommendationCard(item: MusicExtractor.SearchItem, coverSize: Double = 168.0): VBox {
+        val cardWidth = coverSize + 20.0
+        val corner = (coverSize * 0.14).coerceAtLeast(18.0)
         val coverImage = ImageView().apply {
-            fitWidth = 168.0
-            fitHeight = 168.0
+            fitWidth = coverSize
+            fitHeight = coverSize
             isPreserveRatio = false
             isSmooth = true
-            clip = Rectangle(168.0, 168.0).apply { arcWidth = 20.0; arcHeight = 20.0 }
-            Images.load(this, item.thumbnailUrl, 168.0, 168.0)
+            clip = Rectangle(coverSize, coverSize).apply { arcWidth = corner; arcHeight = corner }
+            Images.load(this, item.thumbnailUrl, coverSize, coverSize)
         }
         val cover = StackPane(coverImage).apply {
             styleClass += "music-recommendation-cover"
-            minWidth = 168.0
-            prefWidth = 168.0
-            maxWidth = 168.0
-            minHeight = 168.0
-            prefHeight = 168.0
-            maxHeight = 168.0
-            clip = Rectangle(168.0, 168.0).apply { arcWidth = 24.0; arcHeight = 24.0 }
+            minWidth = coverSize
+            prefWidth = coverSize
+            maxWidth = coverSize
+            minHeight = coverSize
+            prefHeight = coverSize
+            maxHeight = coverSize
+            clip = Rectangle(coverSize, coverSize).apply { arcWidth = corner; arcHeight = corner }
         }
         val playButton = button(null, Icons.PLAY, "music-card-play") { play(item) }.apply {
             tooltip("Play recommended track")
@@ -1471,13 +1453,13 @@ class MusicPage : StackPane(), Disposable {
         StackPane.setAlignment(coverActions, Pos.BOTTOM_RIGHT)
         val title = Label(item.title).apply {
             styleClass += "music-card-title"
-            maxWidth = 168.0
+            maxWidth = coverSize
             isWrapText = true
             maxHeight = 34.0
         }
         val artist = Label(item.uploader.ifBlank { "Unknown artist" }).apply {
             styleClass += "music-card-artist"
-            maxWidth = 168.0
+            maxWidth = coverSize
             isWrapText = false
             cursor = Cursor.HAND
             setOnMouseClicked { event -> event.consume(); openArtist(item.uploader) }
@@ -1487,9 +1469,9 @@ class MusicPage : StackPane(), Disposable {
         StackPane.setAlignment(more, Pos.TOP_RIGHT)
         StackPane.setMargin(more, Insets(7.0))
         return VBox(8.0, cover, title, artist).apply {
-            minWidth = 188.0
-            prefWidth = 188.0
-            maxWidth = 188.0
+            minWidth = cardWidth
+            prefWidth = cardWidth
+            maxWidth = cardWidth
             styleClass += "music-recommendation-card"
         }
     }
@@ -2356,7 +2338,7 @@ class MusicPage : StackPane(), Disposable {
                             if (relatedResult.isFailure) "Recommendations couldn't load" else "No related tracks returned",
                             if (relatedResult.isFailure) "Check your YouTube connection or proxy, then select Now Playing again." else "YouTube did not provide related tracks for this song. Try another track to refresh the recommendations.",
                         ),
-                    ) else found.map { recommendationCard(it) },
+                    ) else found.map { recommendationCard(it, 240.0) },
                 )
                 nowPlayingRecommendationStatus.text = when {
                     relatedResult.isFailure -> "Couldn't reach the related-music feed"
