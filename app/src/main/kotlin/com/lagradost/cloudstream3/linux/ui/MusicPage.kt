@@ -1049,7 +1049,7 @@ class MusicPage : StackPane(), Disposable {
         }
         shuffleControl = shuffleButton
         repeatControl = repeatButton
-        val controls = HBox(12.0, previousButton, playPause, nextButton).apply {
+        val controls = HBox(10.0, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
             alignment = Pos.CENTER
             minHeight = 42.0
         }
