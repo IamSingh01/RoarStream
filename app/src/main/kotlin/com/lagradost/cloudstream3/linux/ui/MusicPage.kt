@@ -109,7 +109,7 @@ class MusicPage : StackPane(), Disposable {
     private var selectedPlaylistId: String? = null
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
     private val sidebarQueueTracks = VBox(8.0)
-        private val sidebarArtwork = ImageView().apply { fitWidth = 188.0; fitHeight = 188.0; isPreserveRatio = false; isSmooth = true }
+    private val sidebarArtwork = ImageView().apply { fitWidth = 188.0; fitHeight = 188.0; isPreserveRatio = false; isSmooth = true }
     private val artistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val hiddenTrackRows = VBox(2.0).apply { styleClass += "music-track-list" }
     private val blockedArtistRows = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -815,8 +815,7 @@ class MusicPage : StackPane(), Disposable {
                     hbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
                     vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
                     styleClass += "music-recommendation-shelf"
-                    // A recommendation card is ~225px tall including artwork,
-                    // title, artist and its Material surface padding. Never crop it.
+                    // Full-player recommendation cards use 240px artwork plus labels and padding.
                     minHeight = 360.0
                     prefViewportHeight = 360.0
                     prefHeight = 360.0
@@ -847,7 +846,7 @@ class MusicPage : StackPane(), Disposable {
                         Label("Music").apply { styleClass += "music-sidebar-brand" },
                         musicBrandBars,
                     ).apply { alignment = Pos.CENTER_LEFT },
-                ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(2.0, 4.0, 18.0, 4.0) },
+                ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(2.0, 4.0, 8.0, 4.0) },
                 discoverTab, searchTab, libraryTab, playlistsTab,
                 historyTab, nowPlayingTab, queueTabButton,
                 filtersTab,
