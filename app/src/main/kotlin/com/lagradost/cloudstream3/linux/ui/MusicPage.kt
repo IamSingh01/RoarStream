@@ -1192,12 +1192,6 @@ class MusicPage : StackPane(), Disposable {
             setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
         dockLikeButton = dockLike
-        val equalizerButton = button(null, "M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 4h6", "music-mode-icon") {
-            cycleEqualizerPreset()
-        }.apply {
-            tooltip("Equalizer")
-            setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
-        }
         val speedButton = button("${playbackSpeed}×", "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-speed-button") {
             cyclePlaybackSpeed()
         }.apply {
