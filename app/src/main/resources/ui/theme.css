@@ -1973,11 +1973,6 @@
     -fx-min-height: 58px;
     -fx-pref-height: 58px;
 }
-.music-page .music-search-box:focused-within {
-    -fx-border-color: -cs-accent;
-    -fx-background-color: -cs-surface-3;
-    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 16, 0.16, 0, 3);
-}
 .music-page .music-search-field {
     -fx-background-color: transparent;
     -fx-background-insets: 0;
