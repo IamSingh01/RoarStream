@@ -11,7 +11,9 @@ import javafx.geometry.Pos
 import javafx.scene.Cursor
 import javafx.scene.Node
 import javafx.scene.input.KeyCode
+import javafx.scene.input.KeyEvent
 import javafx.scene.input.MouseButton
+import javafx.scene.control.TextInputControl
 import javafx.scene.control.Label
 import javafx.scene.control.Button
 import javafx.scene.control.ContentDisplay
@@ -22,7 +24,6 @@ import javafx.scene.control.TextField
 import javafx.scene.control.Alert
 import javafx.scene.control.ButtonType
 import javafx.scene.control.TextInputDialog
-import javafx.scene.control.ChoiceDialog
 import javafx.scene.image.ImageView
 import javafx.scene.canvas.Canvas
 import javafx.scene.paint.Color
@@ -178,6 +179,7 @@ class MusicPage : StackPane(), Disposable {
     private var fullSleepTimerButton: Button? = null
     private var dockSleepTimerButton: Button? = null
     private var dockSpeedButton: Button? = null
+    private var dockVolumeSlider: Slider? = null
     private var rootFullSpeedButton: Button? = null
     private var fullSpeedButton: Button? = null
     private var sectionSelector: ((String) -> Unit)? = null
@@ -486,6 +488,7 @@ class MusicPage : StackPane(), Disposable {
 
     init {
         styleClass += "music-page"
+        addEventFilter(KeyEvent.KEY_PRESSED, ::handleMusicShortcut)
         video.isVisible = false
         video.isManaged = false
         video.minHeight = 0.0
@@ -932,7 +935,7 @@ class MusicPage : StackPane(), Disposable {
                             cycleRepeat()
                         }.also { fullRepeatButton = it }.apply { tooltip("Repeat") },
                         button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon music-icon-action") {
-                            showSleepTimerDialog()
+                            fullSleepTimerButton?.let { showSleepTimerDialog(it) }
                         }.also { fullSleepTimerButton = it }.apply { tooltip("Sleep timer off") },
                         button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon music-icon-action") {
                             sectionSelector?.invoke("queue")
@@ -1152,7 +1155,7 @@ class MusicPage : StackPane(), Disposable {
         }
         shuffleControl = shuffleButton
         repeatControl = repeatButton
-        val sleepButton = button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { showSleepTimerDialog() }.apply {
+        val sleepButton = button(null, "M12 3a9 9 1 0 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { showSleepTimerDialog(this) }.apply {
             tooltip("Sleep timer · Off"); setMinSize(38.0, 36.0); setPrefSize(38.0, 36.0); setMaxSize(38.0, 36.0)
         }
         dockSleepTimerButton = sleepButton
@@ -1187,6 +1190,7 @@ class MusicPage : StackPane(), Disposable {
                 player?.setVolume(volumePercent)
             }
         }
+        dockVolumeSlider = volumeSlider
         val timeline = HBox(12.0, elapsed, waveSeekControl(seek), remaining).apply {
             alignment = Pos.CENTER
             elapsed.minWidth = 44.0; elapsed.prefWidth = 44.0
@@ -2702,12 +2706,13 @@ class MusicPage : StackPane(), Disposable {
         (if (rate % 1f == 0f) rate.toInt().toString() else rate.toString()) + "x"
 
     private fun showPlaybackSpeedMenu(anchor: Button) {
-        val menu = javafx.scene.control.ContextMenu()
+        val menu = javafx.scene.control.ContextMenu().apply { styleClass += "music-compact-menu" }
         playbackRates.forEach { rate ->
             val label = playbackRateLabel(rate)
             val item = javafx.scene.control.MenuItem(
                 if (kotlin.math.abs(rate - playbackSpeed) < 0.01f) "✓  $label" else label
             )
+            item.styleClass += "music-compact-menu-item"
             item.setOnAction {
                 playbackSpeed = rate
                 MusicLibrary.savePlaybackSpeed(rate)
@@ -2716,7 +2721,7 @@ class MusicPage : StackPane(), Disposable {
             }
             menu.items += item
         }
-        menu.show(anchor, javafx.geometry.Side.TOP, 0.0, 0.0)
+        menu.show(anchor, javafx.geometry.Side.TOP, 0.0, 5.0)
     }
 
     private fun fullPlayerSpeedLabel() {
@@ -2748,25 +2753,32 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun showSleepTimerDialog() {
-        val current = when {
-            stopAfterCurrent -> "At the end of this song"
-            sleepTimer != null -> "In ${sleepTimerStep} minutes"
-            else -> "Off"
+    private fun showSleepTimerDialog(anchor: Button? = null) {
+        val options = listOf("Off", "15 minutes", "30 minutes", "45 minutes", "60 minutes", "End of current song")
+        val menu = javafx.scene.control.ContextMenu().apply { styleClass += "music-compact-menu" }
+        options.forEach { option ->
+            val selected = when (option) {
+                "Off" -> sleepTimer == null && !stopAfterCurrent
+                "End of current song" -> stopAfterCurrent
+                else -> sleepTimer != null && sleepTimerStep == option.substringBefore(" ").toIntOrNull()
+            }
+            val item = javafx.scene.control.MenuItem(if (selected) "✓  $option" else option)
+            item.styleClass += "music-compact-menu-item"
+            item.setOnAction { applySleepTimerOption(option) }
+            menu.items += item
         }
-        val options = listOf("Off", "In 15 minutes", "In 30 minutes", "In 45 minutes", "In 60 minutes", "At the end of this song")
-        val selected = ChoiceDialog(current, options).apply {
-            title = "Sleep timer"
-            headerText = "When should RoarStream stop playback?"
-            contentText = "Stop music:"
-        }.showAndWait().orElse(null) ?: return
+        val target = anchor ?: dockSleepTimerButton ?: fullSleepTimerButton ?: return
+        menu.show(target, javafx.geometry.Side.TOP, 0.0, 5.0)
+    }
+
+    private fun applySleepTimerOption(option: String) {
         sleepTimer?.stop()
         sleepTimer = null
         stopAfterCurrent = false
         sleepTimerStep = -1
-        when (selected) {
-            "In 15 minutes", "In 30 minutes", "In 45 minutes", "In 60 minutes" -> {
-                val minutes = selected.substringAfter("In ").substringBefore(" minutes").toInt()
+        when (option) {
+            "15 minutes", "30 minutes", "45 minutes", "60 minutes" -> {
+                val minutes = option.substringBefore(" ").toInt()
                 sleepTimerStep = minutes
                 sleepTimer = Timeline(KeyFrame(Duration.minutes(minutes.toDouble()), {
                     sleepTimer = null
@@ -2780,10 +2792,10 @@ class MusicPage : StackPane(), Disposable {
                     updatePlaybackState("Sleep timer finished", playing = false)
                     Toasts.show("Sleep timer finished · playback stopped")
                 })).apply { cycleCount = 1; play() }
-                updateSleepTimerLabels("In ${minutes} minutes")
-                Toasts.show("Sleep timer set · ${minutes} minutes")
+                updateSleepTimerLabels("In $minutes minutes")
+                Toasts.show("Sleep timer set · $minutes minutes")
             }
-            "At the end of this song" -> {
+            "End of current song" -> {
                 stopAfterCurrent = true
                 updateSleepTimerLabels("At the end of this song")
                 Toasts.show("Playback will stop at the end of this song")
@@ -2807,6 +2819,38 @@ class MusicPage : StackPane(), Disposable {
         listOfNotNull(fullSleepTimerButton, dockSleepTimerButton).forEach { button ->
             if (active) button.styleClass.add("music-mode-active") else button.styleClass.remove("music-mode-active")
         }
+    }
+
+    private fun handleMusicShortcut(event: KeyEvent) {
+        if (disposed || !isVisible || currentItem == null) return
+        val focus = scene?.focusOwner
+        if (focus is TextInputControl || focus is Slider) return
+        if (focus is Button && event.code in setOf(KeyCode.SPACE, KeyCode.ENTER)) return
+        when (event.code) {
+            KeyCode.SPACE, KeyCode.K -> togglePlayback()
+            KeyCode.LEFT -> {
+                val target = (positionMs - 5_000L).coerceAtLeast(0L)
+                if (player?.isSeekable == true) runCatching { player?.setTime(target) }
+            }
+            KeyCode.RIGHT -> {
+                val target = (positionMs + 5_000L).let { if (durationMs > 0L) it.coerceAtMost(durationMs) else it }
+                if (player?.isSeekable == true) runCatching { player?.setTime(target) }
+            }
+            KeyCode.UP -> {
+                volumePercent = (volumePercent + 5).coerceAtMost(100)
+                runCatching { player?.setVolume(volumePercent) }
+                dockVolumeSlider?.value = volumePercent.toDouble()
+            }
+            KeyCode.DOWN -> {
+                volumePercent = (volumePercent - 5).coerceAtLeast(0)
+                runCatching { player?.setVolume(volumePercent) }
+                dockVolumeSlider?.value = volumePercent.toDouble()
+            }
+            KeyCode.N -> nextTrack()
+            KeyCode.P -> previousTrack()
+            else -> return
+        }
+        event.consume()
     }
 
     private fun cycleRepeat() {
