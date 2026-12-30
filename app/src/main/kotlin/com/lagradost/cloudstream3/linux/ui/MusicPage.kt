@@ -932,7 +932,7 @@ class MusicPage : StackPane(), Disposable {
             // squeezed to fit a short viewport; allow scrolling when the window is small.
             scroll.isFitToHeight = false
             scroll.vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
-            pageContent.padding = Insets(8.0, 18.0, 10.0, 18.0)
+            pageContent.padding = Insets(0.0)
             topBar.padding = Insets(6.0, 18.0, 4.0, 18.0)
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
@@ -1027,7 +1027,7 @@ class MusicPage : StackPane(), Disposable {
         }
         shuffleControl = shuffleButton
         repeatControl = repeatButton
-        val controls = HBox(10.0, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
+        val controls = HBox(12.0, previousButton, playPause, nextButton).apply {
             alignment = Pos.CENTER
             minHeight = 42.0
         }
@@ -2735,25 +2735,21 @@ class MusicPage : StackPane(), Disposable {
         if (width <= 0.0 || height <= 0.0) return
         val gc = canvas.graphicsContext2D
         gc.clearRect(0.0, 0.0, width, height)
-        val center = height / 2.0
         val progress = (slider.value / 1000.0).coerceIn(0.0, 1.0)
-        fun strokeWave(endX: Double, color: Color, amplitude: Double, phase: Double, lineWidth: Double) {
-            if (endX <= 0.0) return
-            gc.stroke = color
-            gc.lineWidth = lineWidth
-            gc.beginPath()
-            var x = 0.0
-            gc.moveTo(0.0, center + kotlin.math.sin(phase) * amplitude)
-            while (x < endX) {
-                x += 2.0
-                val y = center + kotlin.math.sin(x * 0.055 + phase) * amplitude +
-                    kotlin.math.sin(x * 0.021 - phase * 0.7) * amplitude * 0.32
-                gc.lineTo(x.coerceAtMost(endX), y)
-            }
-            gc.stroke()
+        val center = height / 2.0
+        var x = 1.0
+        while (x < width - 1.0) {
+            val shape = kotlin.math.abs(
+                kotlin.math.sin(x * 0.137 + 0.4) * 0.62 +
+                kotlin.math.sin(x * 0.047 + 1.7) * 0.28 +
+                kotlin.math.sin(x * 0.311 + 0.9) * 0.10
+            )
+            val swell = 0.55 + 0.45 * kotlin.math.abs(kotlin.math.sin(x * 0.009 + 0.8))
+            val barHeight = (2.5 + shape * swell * (height * 0.78)).coerceAtMost(height - 2.0)
+            gc.fill = if (x / width <= progress) Color.web("#d2f36b") else Color.web("#60705f", 0.72)
+            gc.fillRoundRect(x, center - barHeight / 2.0, 2.2, barHeight, 2.2, 2.2)
+            x += 4.0
         }
-        strokeWave(width, Color.web("#777783", 0.72), 2.1, wavePhase, 1.5)
-        strokeWave(width * progress, Color.web("#a78bfa"), 2.8, wavePhase, 2.0)
     }
 
     private fun renderProgress() {
