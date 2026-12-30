@@ -150,7 +150,7 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
         run: |
-          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PffmpegDir="$FFMPEG_DIR"
+          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PffmpegDir="$FFMPEG_DIR" -PjpackageType=app-image
           app="app/build/jpackage-mac/RoarStream.app"
           icon="app/build/generated/branding/RoarStream.icns"
           test -s "$icon"
