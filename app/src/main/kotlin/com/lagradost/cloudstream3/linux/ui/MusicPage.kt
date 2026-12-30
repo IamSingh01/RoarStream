@@ -97,13 +97,17 @@ class MusicPage : StackPane(), Disposable {
         hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
         vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
         styleClass += "music-lyrics-scroll"
-        prefViewportHeight = 190.0
-        maxHeight = 190.0
+        minHeight = 280.0
+        prefViewportHeight = 460.0
+        maxHeight = Double.MAX_VALUE
+        VBox.setVgrow(this, Priority.ALWAYS)
     }
     private val lyricsPanel = VBox(10.0, lyricsStatus, lyricsScroll).apply {
         styleClass += "music-lyrics-panel"
         alignment = Pos.CENTER
-        maxWidth = 700.0
+        maxWidth = Double.MAX_VALUE
+        minWidth = 0.0
+        VBox.setVgrow(lyricsScroll, Priority.ALWAYS)
         isVisible = false
         isManaged = false
     }
@@ -710,17 +714,41 @@ class MusicPage : StackPane(), Disposable {
             sortBar,
             historyTracks,
         )
-        val libraryHeading = HBox(12.0,
-            Label("Your library").apply { styleClass += "music-section-title" },
-            Label("Songs you have saved").apply { styleClass += "music-result-count" },
+        val spaceHeading = VBox(7.0,
+            Label("YOUR SPACE").apply { styleClass += "music-eyebrow" },
+            Label("Your music, your way").apply { styleClass += "music-space-title" },
+            Label("Everything you save, play and come back to.").apply { styleClass += "music-brand-sub" },
+        ).apply { padding = Insets(8.0, 0.0, 8.0, 0.0) }
+        val spaceActions = HBox(10.0,
+            button("Play liked songs", Icons.PLAY, "music-space-primary") {
+                val liked = MusicLibrary.liked().filter { MusicLibrary.isVisible(it) }
+                if (liked.isEmpty()) Toasts.show("Like a song to start your collection")
+                else play(liked.first(), liked)
+            },
+            button("Shuffle", Icons.SHUFFLE, "music-mode-button") {
+                val liked = MusicLibrary.liked().filter { MusicLibrary.isVisible(it) }
+                if (liked.isEmpty()) Toasts.show("Your liked songs are empty")
+                else play(liked.shuffled().first(), liked.shuffled())
+            },
+            button("Playlists", null, "music-mode-button") { sectionSelector?.invoke("playlists") },
+            button("History", null, "music-mode-button") { sectionSelector?.invoke("history") },
         ).apply { alignment = Pos.CENTER_LEFT }
-        val libraryView = VBox(16.0,
-            libraryHeading,
+        val libraryHeading = HBox(12.0,
             Label("Liked songs").apply { styleClass += "music-library-heading" },
+            Label("Your saved tracks").apply { styleClass += "music-result-count" },
+        ).apply { alignment = Pos.CENTER_LEFT }
+        val libraryView = VBox(22.0,
+            spaceHeading,
+            spaceActions,
+            libraryHeading,
             libraryTracks,
-            Label("Available offline").apply { styleClass += "music-library-heading" },
+            HBox(12.0,
+                Label("Available offline").apply { styleClass += "music-library-heading" },
+                Region(),
+                button("Open queue", null, "music-mode-button") { sectionSelector?.invoke("queue") },
+            ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[1], Priority.ALWAYS) },
             downloadedTracks,
-        )
+        ).apply { styleClass += "music-space-view" }
         val playlistsHeading = HBox(12.0,
             Label("Your playlists").apply { styleClass += "music-section-title" },
             Region(),
