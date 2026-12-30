@@ -345,27 +345,14 @@ class MusicPage : StackPane(), Disposable {
         setAutoReverse(true)
     }
 
-    private val musicBrandNote = Label("♫").apply {
-        styleClass += "music-brand-note"
+    private val musicBrandDisc = Label("◉").apply {
+        styleClass += "music-brand-disc"
         isVisible = false
         isManaged = false
     }
-    private val musicBrandNoteTimeline = Timeline(
-        KeyFrame(Duration.ZERO,
-            KeyValue(musicBrandNote.translateYProperty(), 0.0),
-            KeyValue(musicBrandNote.rotateProperty(), -9.0),
-            KeyValue(musicBrandNote.opacityProperty(), 0.78),
-        ),
-        KeyFrame(Duration.millis(420.0),
-            KeyValue(musicBrandNote.translateYProperty(), -3.0),
-            KeyValue(musicBrandNote.rotateProperty(), 9.0),
-            KeyValue(musicBrandNote.opacityProperty(), 1.0),
-        ),
-        KeyFrame(Duration.millis(840.0),
-            KeyValue(musicBrandNote.translateYProperty(), 0.0),
-            KeyValue(musicBrandNote.rotateProperty(), -9.0),
-            KeyValue(musicBrandNote.opacityProperty(), 0.78),
-        ),
+    private val musicBrandDiscTimeline = Timeline(
+        KeyFrame(Duration.ZERO, KeyValue(musicBrandDisc.rotateProperty(), 0.0)),
+        KeyFrame(Duration.seconds(2.4), KeyValue(musicBrandDisc.rotateProperty(), 360.0)),
     ).apply {
         cycleCount = Timeline.INDEFINITE
     }
@@ -759,7 +746,7 @@ class MusicPage : StackPane(), Disposable {
                     Logo(38.0),
                     HBox(6.0,
                         Label("Music").apply { styleClass += "music-sidebar-brand" },
-                        musicBrandNote,
+                        musicBrandDisc,
                     ).apply { alignment = Pos.CENTER_LEFT },
                 ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(2.0, 4.0, 18.0, 4.0) },
                 Label("YOUR SPACE").apply { styleClass += "music-nav-heading" },
@@ -849,13 +836,14 @@ class MusicPage : StackPane(), Disposable {
         val artistLine = HBox(9.0, nowArtist, playerQuality, visualizer).apply {
             alignment = Pos.CENTER_LEFT
         }
+        val artworkFrame = StackPane(artwork).apply {
+            styleClass += "music-now-art"
+            setMinSize(54.0, 54.0)
+            setPrefSize(54.0, 54.0)
+            setMaxSize(54.0, 54.0)
+        }
         val playerInfo = HBox(12.0,
-            StackPane(artwork).apply {
-                styleClass += "music-now-art"
-                setMinSize(54.0, 54.0)
-                setPrefSize(54.0, 54.0)
-                setMaxSize(54.0, 54.0)
-            },
+            artworkFrame,
             VBox(5.0, nowTitle, artistLine).apply { alignment = Pos.CENTER_LEFT },
         ).apply {
             alignment = Pos.CENTER_LEFT
@@ -902,9 +890,13 @@ class MusicPage : StackPane(), Disposable {
             setMaxSize(112.0, 38.0)
         }
         dockQueueButton = queueButton
-        val playerBalance = HBox(12.0, volumeSlider, queueButton).apply {
+        val compactToggle = button("⌄", null, "music-mode-icon") { }.apply {
+            tooltip("Minimise player")
+            setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
+        }
+        val playerBalance = HBox(12.0, volumeSlider, queueButton, compactToggle).apply {
             minWidth = 245.0
-            maxWidth = 290.0
+            maxWidth = 320.0
             alignment = Pos.CENTER_RIGHT
         }
         val playerDock = HBox(26.0, playerInfo, playerCenter, playerBalance).apply {
@@ -913,6 +905,22 @@ class MusicPage : StackPane(), Disposable {
             padding = Insets(8.0, 22.0, 8.0, 22.0)
             minHeight = 88.0
             HBox.setHgrow(playerCenter, Priority.ALWAYS)
+        }
+        var compactPlayer = false
+        compactToggle.setOnAction {
+            compactPlayer = !compactPlayer
+            val expanded = !compactPlayer
+            listOf(shuffleButton, repeatButton, playerStatusLine, timeline, volumeSlider, queueButton).forEach {
+                it.isVisible = expanded
+                it.isManaged = expanded
+            }
+            artworkFrame.setMinSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
+            artworkFrame.setPrefSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
+            artworkFrame.setMaxSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
+            playerDock.minHeight = if (compactPlayer) 58.0 else 88.0
+            playerDock.padding = Insets(if (compactPlayer) 5.0 else 8.0, 18.0, if (compactPlayer) 5.0 else 8.0, 18.0)
+            compactToggle.text = if (compactPlayer) "⌃" else "⌄"
+            compactToggle.tooltip = tooltip(if (compactPlayer) "Expand player" else "Minimise player")
         }
 
         playerInfo.setOnMouseClicked { selectSection("now-playing") }
@@ -1810,15 +1818,16 @@ class MusicPage : StackPane(), Disposable {
         if (restoredPlaying) {
             KeepAwake.on()
             visualizerTimeline.play()
-            musicBrandNote.isManaged = true
-            musicBrandNote.isVisible = true
-            musicBrandNoteTimeline.play()
+            musicBrandDisc.isManaged = true
+            musicBrandDisc.isVisible = true
+            musicBrandDiscTimeline.play()
         } else {
             KeepAwake.off()
             visualizerTimeline.stop()
-            musicBrandNoteTimeline.stop()
-            musicBrandNote.isVisible = false
-            musicBrandNote.isManaged = false
+            musicBrandDiscTimeline.stop()
+            musicBrandDisc.isVisible = false
+            musicBrandDisc.isManaged = false
+            musicBrandDisc.rotate = 0.0
         }
         hidePlayerLoading(message)
     }
@@ -2433,18 +2442,16 @@ class MusicPage : StackPane(), Disposable {
                 if (playing) {
                     progressTimer.playFromStart()
                     visualizerTimeline.play()
-                    musicBrandNote.isManaged = true
-                    musicBrandNote.isVisible = true
-                    musicBrandNoteTimeline.play()
+                    musicBrandDisc.isManaged = true
+                    musicBrandDisc.isVisible = true
+                    musicBrandDiscTimeline.play()
                 } else {
                     visualizerTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
-                    musicBrandNoteTimeline.stop()
-                    musicBrandNote.isVisible = false
-                    musicBrandNote.isManaged = false
-                    musicBrandNote.translateY = 0.0
-                    musicBrandNote.rotate = 0.0
-                    musicBrandNote.opacity = 1.0
+                    musicBrandDiscTimeline.stop()
+                    musicBrandDisc.isVisible = false
+                    musicBrandDisc.isManaged = false
+                    musicBrandDisc.rotate = 0.0
                 }
             }
         }
@@ -2466,7 +2473,7 @@ class MusicPage : StackPane(), Disposable {
         sleepTimer?.stop()
         sleepTimer = null
         visualizerTimeline.stop()
-        musicBrandNoteTimeline.stop()
+        musicBrandDiscTimeline.stop()
         ambientTimeline?.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
