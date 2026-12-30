@@ -1139,6 +1139,9 @@ class MusicPage : StackPane(), Disposable {
             try {
                 if (disposed || generation != searchGeneration.get()) return@submit
                 val found = MusicExtractor.search(query).filter { MusicLibrary.isVisible(it) }
+                val artists = runCatching { MusicExtractor.searchCollections(query, MusicExtractor.CollectionKind.ARTIST) }.getOrDefault(emptyList())
+                val albums = runCatching { MusicExtractor.searchCollections(query, MusicExtractor.CollectionKind.ALBUM) }.getOrDefault(emptyList())
+                val playlists = runCatching { MusicExtractor.searchCollections(query, MusicExtractor.CollectionKind.PLAYLIST) }.getOrDefault(emptyList())
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
                     if (found.isEmpty()) results.children.setAll(emptySearchState())
@@ -1146,8 +1149,11 @@ class MusicPage : StackPane(), Disposable {
                         results.children.setAll(found.mapIndexed { index, item -> resultRow(index + 1, item, found) })
                         prefetchItems(found.take(3))
                     }
-                    resultCount.text = if (found.isEmpty()) "0 tracks" else "${found.size} tracks"
-                    hideLoading(if (found.isEmpty()) "No tracks found. Try another search." else " ")
+                    searchArtistCollections.children.setAll(artists.take(10).map { collectionCard(it) })
+                    searchAlbumCollections.children.setAll(albums.take(10).map { collectionCard(it) })
+                    searchPlaylistCollections.children.setAll(playlists.take(10).map { collectionCard(it) })
+                    resultCount.text = "${found.size} songs · ${artists.size} artists · ${albums.size} albums · ${playlists.size} playlists"
+                    hideLoading(if (found.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty()) "No results found. Try another search." else " ")
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
@@ -1530,6 +1536,66 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
+    private fun collectionCard(item: MusicExtractor.CollectionItem): VBox {
+        val cover = ImageView().apply {
+            fitWidth = 64.0
+            fitHeight = 64.0
+            isPreserveRatio = false
+            isSmooth = true
+            isCache = true
+        }
+        if (item.thumbnailUrl.isNotBlank()) Images.load(cover, item.thumbnailUrl, 160.0, 160.0)
+        val subtitle = when (item.kind) {
+            MusicExtractor.CollectionKind.ARTIST -> "Artist"
+            MusicExtractor.CollectionKind.ALBUM -> listOfNotNull("Album", item.creator.takeIf { it.isNotBlank() }).joinToString(" · ")
+            MusicExtractor.CollectionKind.PLAYLIST -> listOfNotNull("Playlist", item.creator.takeIf { it.isNotBlank() }).joinToString(" · ")
+        }
+        return VBox(7.0,
+            StackPane(cover).apply {
+                styleClass += "music-collection-cover"
+                setMinSize(64.0, 64.0); setPrefSize(64.0, 64.0); setMaxSize(64.0, 64.0)
+            },
+            Label(item.title).apply { styleClass += "music-card-title"; maxWidth = 142.0; isWrapText = false; textOverrun = javafx.scene.control.OverrunStyle.ELLIPSIS },
+            Label(subtitle).apply { styleClass += "music-card-artist"; maxWidth = 142.0 },
+        ).apply {
+            styleClass += "music-collection-card"
+            minWidth = 150.0; prefWidth = 150.0; maxWidth = 150.0
+            alignment = Pos.CENTER_LEFT
+            cursor = Cursor.HAND
+            setOnMouseClicked { openCollection(item) }
+        }
+    }
+
+    private fun openCollection(item: MusicExtractor.CollectionItem) {
+        if (item.kind == MusicExtractor.CollectionKind.ARTIST) {
+            openArtist(item.title)
+            return
+        }
+        activeArtist = item.title
+        artistTitleLabel?.text = item.title
+        artistAvatarView?.let { view ->
+            view.image = null
+            if (item.thumbnailUrl.isNotBlank()) Images.load(view, item.thumbnailUrl, 136.0, 136.0)
+        }
+        artistBlockButton?.isVisible = false
+        artistBlockButton?.isManaged = false
+        sectionSelector?.invoke("artist")
+        val generation = artistGeneration.incrementAndGet()
+        artistTracks.children.setAll(musicEmpty("Loading ${item.kind.name.lowercase()}…", "Fetching the tracks from YouTube Music."))
+        searchWorker.submit {
+            val tracks = runCatching { MusicExtractor.collectionTracks(item) }
+                .getOrDefault(emptyList())
+                .filter { MusicLibrary.isVisible(it) }
+            Platform.runLater {
+                if (disposed || generation != artistGeneration.get() || activeArtist != item.title) return@runLater
+                artistTracks.children.setAll(
+                    if (tracks.isEmpty()) listOf(musicEmpty("No tracks available", "This collection may be private, unavailable or temporarily blocked."))
+                    else tracks.mapIndexed { index, track -> resultRow(index + 1, track, tracks) },
+                )
+            }
+        }
+    }
+
     private fun emptySearchState(): VBox = VBox(10.0,
         icon(Icons.SEARCH, 30.0).apply { styleClass += "music-empty-icon" },
         Label("No tracks found").apply { styleClass += "music-empty-title" },
@@ -1735,6 +1801,8 @@ class MusicPage : StackPane(), Disposable {
         activeArtist = name
         artistTitleLabel?.text = name
         artistAvatarView?.image = null
+        artistBlockButton?.isVisible = true
+        artistBlockButton?.isManaged = true
         artistBlockButton?.text = if (MusicLibrary.isArtistBlocked(name)) "Unblock artist" else "Blacklist artist"
         sectionSelector?.invoke("artist")
         val generation = artistGeneration.incrementAndGet()
