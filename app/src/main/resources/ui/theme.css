@@ -3353,3 +3353,36 @@
     -fx-text-fill: #85859a;
     -fx-font-size: 9px;
 }
+
+/* Music navigation and controls follow the user's selected application accent. */
+.music-page .music-nav-rail .music-tab:hover,
+.music-page .music-track-row:hover,
+.music-page .music-recommendation-card:hover,
+.music-page .music-sidebar-queue-row:hover,
+.music-page .music-playlist-row:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 8%);
+}
+.music-page .music-nav-rail .music-tab:hover {
+    -fx-text-fill: -cs-accent;
+}
+.music-page .music-mode-button:hover,
+.music-page .music-control-secondary:hover,
+.music-page .music-mode-icon:hover,
+.music-page .music-like-button:hover,
+.music-page .music-queue-dock-button:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 8%);
+    -fx-text-fill: -cs-accent;
+}
+.music-page .music-brand-note {
+    -fx-text-fill: -cs-accent;
+    -fx-font-size: 19px;
+    -fx-font-weight: 900;
+}
+.music-page .music-sidebar-brand {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 16px;
+    -fx-font-weight: 850;
+    -fx-letter-spacing: 0.2px;
+}
