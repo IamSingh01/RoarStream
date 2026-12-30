@@ -2487,3 +2487,14 @@
     -fx-pref-height: 42px;
     -fx-max-height: 42px;
 }
+
+.music-page .music-nav-rail .music-tab .icon,
+.music-page .music-nav-rail .music-tab-active .icon {
+    -fx-background-color: -cs-muted;
+}
+.music-page .music-nav-rail .music-tab-active .icon {
+    -fx-background-color: -cs-accent;
+}
+.music-page .music-nav-rail .music-tab:hover .icon {
+    -fx-background-color: -cs-text;
+}
