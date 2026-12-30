@@ -344,8 +344,14 @@ class MusicPage : StackPane(), Disposable {
 
     @Volatile private var transitionSnapshot: PlaybackSnapshot? = null
 
-    private val fullElapsed = Label("0:00").apply { styleClass += "music-time" }
-    private val fullRemaining = Label("0:00").apply { styleClass += "music-time" }
+    private val fullElapsed = Label("0:00").apply {
+        styleClass += "music-time"
+        minWidth = 48.0; prefWidth = 48.0
+    }
+    private val fullRemaining = Label("0:00").apply {
+        styleClass += "music-time"
+        minWidth = 54.0; prefWidth = 54.0
+    }
     private val fullSeek = Slider(0.0, 1000.0, 0.0).apply {
         styleClass += "music-seek"
         isDisable = true
@@ -392,8 +398,14 @@ class MusicPage : StackPane(), Disposable {
         styleClass += "music-now-artist"
         maxWidth = 220.0
     }
-    private val elapsed = Label("0:00").apply { styleClass += "music-time" }
-    private val remaining = Label("0:00").apply { styleClass += "music-time" }
+    private val elapsed = Label("0:00").apply {
+        styleClass += "music-time"
+        minWidth = 44.0; prefWidth = 44.0
+    }
+    private val remaining = Label("0:00").apply {
+        styleClass += "music-time"
+        minWidth = 50.0; prefWidth = 50.0
+    }
     private val seek = Slider(0.0, 1000.0, 0.0).apply {
         styleClass += "music-seek"
         isDisable = true
@@ -421,7 +433,6 @@ class MusicPage : StackPane(), Disposable {
         prefWidth = 21.0
         maxWidth = 21.0
     }
-    private var ambientTimeline: Timeline? = null
     private val visualizerTimeline = Timeline(
         KeyFrame(Duration.ZERO, *visualizerBars.mapIndexed { i, bar ->
             KeyValue(bar.scaleYProperty(), listOf(0.25, 0.75, 0.4, 0.9)[i])
@@ -523,54 +534,20 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER_LEFT
             maxWidth = 460.0
         }
-        val ambientBars = HBox(6.0, *List(7) { index ->
-            Region().apply {
-                styleClass += "music-ambient-bar"
-                minWidth = 8.0
-                prefWidth = 8.0
-                maxWidth = 8.0
-                minHeight = listOf(28.0, 48.0, 72.0, 96.0, 64.0, 42.0, 24.0)[index]
-                prefHeight = minHeight
-                maxHeight = minHeight
-            }
-        }.toTypedArray()).apply { alignment = Pos.CENTER }
-        ambientBars.children.forEachIndexed { index, node ->
-            node.scaleY = listOf(0.35, 0.62, 0.88, 0.48, 0.76, 0.42, 0.28)[index]
-        }
-        ambientTimeline = Timeline(
-            KeyFrame(Duration.ZERO, *ambientBars.children.mapIndexed { index, node ->
-                KeyValue(node.scaleYProperty(), listOf(0.35, 0.62, 0.88, 0.48, 0.76, 0.42, 0.28)[index])
-            }.toTypedArray()),
-            KeyFrame(Duration.millis(520.0), *ambientBars.children.mapIndexed { index, node ->
-                KeyValue(node.scaleYProperty(), listOf(0.82, 0.38, 0.52, 0.94, 0.34, 0.72, 0.46)[index])
-            }.toTypedArray()),
-            KeyFrame(Duration.millis(1040.0), *ambientBars.children.mapIndexed { index, node ->
-                KeyValue(node.scaleYProperty(), listOf(0.48, 0.90, 0.32, 0.68, 0.50, 0.94, 0.36)[index])
-            }.toTypedArray()),
-        ).apply {
-            cycleCount = Timeline.INDEFINITE
-            setAutoReverse(true)
-        }
-        val heroMark = VBox(18.0,
-            Label("THE SOUND OF NOW").apply { styleClass += "music-ambient-caption" },
-            ambientBars,
+        // Keep the hero editorial and uncluttered; no equalizer artwork here.
+        val heroMark = VBox(14.0,
+            Label("MADE FOR YOUR MOMENT").apply { styleClass += "music-ambient-caption" },
             HBox(8.0,
                 Label("DISCOVER").apply { styleClass += "music-hero-visual-tag" },
-                Region(),
                 Label("LISTEN").apply { styleClass += "music-hero-visual-tag" },
-                Region(),
                 Label("REPEAT").apply { styleClass += "music-hero-visual-tag" },
-            ).apply {
-                alignment = Pos.CENTER
-                HBox.setHgrow(children[1], Priority.ALWAYS)
-                HBox.setHgrow(children[3], Priority.ALWAYS)
-            },
+            ).apply { alignment = Pos.CENTER },
         ).apply {
             alignment = Pos.CENTER
             styleClass += "music-ambient-visual"
-            minWidth = 280.0
-            prefWidth = 300.0
-            maxWidth = 320.0
+            minWidth = 240.0
+            prefWidth = 280.0
+            maxWidth = 300.0
         }
         val hero = StackPane().apply {
             styleClass += "music-hero"
@@ -923,9 +900,9 @@ class MusicPage : StackPane(), Disposable {
             padding = Insets(28.0)
             val art = StackPane(fullArtwork).apply {
                 styleClass += "music-full-art"
-                minWidth = 230.0; prefWidth = 360.0; maxWidth = 440.0
-                minHeight = 230.0; prefHeight = 360.0; maxHeight = 440.0
-                clip = Rectangle(360.0, 360.0).apply { arcWidth = 24.0; arcHeight = 24.0 }
+                minWidth = 200.0; prefWidth = 300.0; maxWidth = 340.0
+                minHeight = 200.0; prefHeight = 300.0; maxHeight = 340.0
+                clip = Rectangle(300.0, 300.0).apply { arcWidth = 24.0; arcHeight = 24.0 }
             }
             val trackDetails = VBox(15.0).apply {
                 alignment = Pos.TOP_CENTER
@@ -942,12 +919,12 @@ class MusicPage : StackPane(), Disposable {
                         button(null, Icons.HEART_OUTLINE, "music-like-button music-full-like music-icon-action") {
                             currentItem?.let { toggleLiked(it) }
                         }.also { fullLikeButton = it }.apply { tooltip("Save to library") },
-                        button(null, "M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 4h6", "music-mode-icon music-icon-action") {
-                            cycleEqualizerPreset()
-                        }.apply { tooltip("Equalizer") },
-                        button("${playbackSpeed}×", null, "music-mode-icon music-icon-action") {
-                            cyclePlaybackSpeed()
-                        }.also { fullSpeedButton = it }.apply { tooltip("Playback speed · ${playbackSpeed}×") },
+                        button(playbackRateLabel(playbackSpeed), null, "music-mode-icon music-icon-action music-speed-button") {
+                            showPlaybackSpeedMenu(this)
+                        }.also { fullSpeedButton = it }.apply {
+                            tooltip("Playback speed")
+                            minWidth = 72.0; prefWidth = 72.0; maxWidth = 72.0
+                        },
                         button(null, Icons.SHUFFLE, "music-mode-icon music-icon-action") {
                             toggleShuffle()
                         }.also { fullShuffleButton = it }.apply { tooltip("Shuffle") },
@@ -964,6 +941,8 @@ class MusicPage : StackPane(), Disposable {
                     HBox(10.0, fullElapsed, waveSeekControl(fullSeek), fullRemaining).apply {
                         alignment = Pos.CENTER
                         maxWidth = Double.MAX_VALUE
+                        fullElapsed.minWidth = 48.0; fullElapsed.prefWidth = 48.0
+                        fullRemaining.minWidth = 54.0; fullRemaining.prefWidth = 54.0
                         HBox.setHgrow(children[1], Priority.ALWAYS)
                     },
                     HBox(22.0,
@@ -1015,7 +994,7 @@ class MusicPage : StackPane(), Disposable {
             widthProperty().addListener { _, _, width ->
                 if (width.toDouble() <= 0.0) return@addListener
                 val innerWidth = (width.toDouble() - 56.0 - 28.0).coerceAtLeast(500.0)
-                val artSize = (innerWidth * 0.40).coerceIn(230.0, 440.0)
+                val artSize = (innerWidth * 0.34).coerceIn(200.0, 340.0)
                 art.minWidth = artSize; art.prefWidth = artSize; art.maxWidth = artSize
                 art.minHeight = artSize; art.prefHeight = artSize; art.maxHeight = artSize
                 fullArtwork.fitWidth = artSize
@@ -1070,11 +1049,6 @@ class MusicPage : StackPane(), Disposable {
             }
             sidebarNowPlaying.isVisible = section != "now-playing"
             sidebarNowPlaying.isManaged = section != "now-playing"
-            if (section == "discover" || section == "explore") {
-                ambientTimeline?.play()
-            } else {
-                ambientTimeline?.stop()
-            }
             // The expanded player is designed to occupy the available viewport, not a
             // vertically scrolling document. Other Music sections retain normal scrolling.
             // Keep the content at its natural size. The expanded player must not be
@@ -1192,11 +1166,11 @@ class MusicPage : StackPane(), Disposable {
             setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
         dockLikeButton = dockLike
-        val speedButton = button("${playbackSpeed}×", "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-speed-button") {
-            cyclePlaybackSpeed()
+        val speedButton = button(playbackRateLabel(playbackSpeed), "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-speed-button") {
+            showPlaybackSpeedMenu(this)
         }.apply {
-            tooltip("Playback speed · ${playbackSpeed}×")
-            setMinSize(62.0, 36.0); setPrefSize(62.0, 36.0); setMaxSize(62.0, 36.0)
+            tooltip("Playback speed")
+            setMinSize(68.0, 36.0); setPrefSize(68.0, 36.0); setMaxSize(68.0, 36.0)
         }
         dockSpeedButton = speedButton
         rootFullSpeedButton = speedButton
@@ -1215,6 +1189,8 @@ class MusicPage : StackPane(), Disposable {
         }
         val timeline = HBox(12.0, elapsed, waveSeekControl(seek), remaining).apply {
             alignment = Pos.CENTER
+            elapsed.minWidth = 44.0; elapsed.prefWidth = 44.0
+            remaining.minWidth = 50.0; remaining.prefWidth = 50.0
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
         val playerCenter = VBox(7.0, controls, timeline).apply {
@@ -1286,7 +1262,6 @@ class MusicPage : StackPane(), Disposable {
         playerDock.prefHeight = 92.0
         playerDock.maxHeight = 92.0
         children.setAll(layout)
-        ambientTimeline?.play()
         recommendationRefreshTimeline.play()
 
         // Rehydrate the last listening context without silently starting audio.
@@ -2723,17 +2698,30 @@ class MusicPage : StackPane(), Disposable {
     private var sleepTimerStep = -1
     private val playbackRates = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 
-    private fun cyclePlaybackSpeed() {
-        val current = playbackRates.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.01f }
-        playbackSpeed = playbackRates[(current + 1).mod(playbackRates.size)]
-        MusicLibrary.savePlaybackSpeed(playbackSpeed)
-        runCatching { player?.setRate(playbackSpeed) }
-        fullPlayerSpeedLabel()
+    private fun playbackRateLabel(rate: Float): String =
+        (if (rate % 1f == 0f) rate.toInt().toString() else rate.toString()) + "x"
+
+    private fun showPlaybackSpeedMenu(anchor: Button) {
+        val menu = javafx.scene.control.ContextMenu()
+        playbackRates.forEach { rate ->
+            val label = playbackRateLabel(rate)
+            val item = javafx.scene.control.MenuItem(
+                if (kotlin.math.abs(rate - playbackSpeed) < 0.01f) "✓  $label" else label
+            )
+            item.setOnAction {
+                playbackSpeed = rate
+                MusicLibrary.savePlaybackSpeed(rate)
+                runCatching { player?.setRate(rate) }
+                fullPlayerSpeedLabel()
+            }
+            menu.items += item
+        }
+        menu.show(anchor, javafx.geometry.Side.TOP, 0.0, 0.0)
     }
 
     private fun fullPlayerSpeedLabel() {
-        val label = "${playbackSpeed}×"
-        val tooltip = "Playback speed · ${playbackSpeed}×"
+        val label = playbackRateLabel(playbackSpeed)
+        val tooltip = "Playback speed · $label"
         rootFullSpeedButton?.text = label
         rootFullSpeedButton?.tooltip(tooltip)
         dockSpeedButton?.text = label
@@ -3385,7 +3373,6 @@ class MusicPage : StackPane(), Disposable {
         waveTimeline.stop()
         musicBrandAnimationTimeline.stop()
         lyricsScrollTimeline.stop()
-        ambientTimeline?.stop()
         recommendationRefreshTimeline.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
