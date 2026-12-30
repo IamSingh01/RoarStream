@@ -109,6 +109,7 @@ class MusicPage : StackPane(), Disposable {
     private var selectedPlaylistId: String? = null
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
     private val sidebarQueueTracks = VBox(8.0)
+    private var sidebarQueueExpanded = false
     private val sidebarArtwork = ImageView().apply { fitWidth = 188.0; fitHeight = 188.0; isPreserveRatio = false; isSmooth = true }
     private val artistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val hiddenTrackRows = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -707,12 +708,28 @@ class MusicPage : StackPane(), Disposable {
             sidebarNowTitle, sidebarNowArtist,
             button("Open full player", null, "music-sidebar-player-action") { sectionSelector?.invoke("now-playing") },
         ).apply { styleClass += "music-sidebar-now-card"; padding = Insets(14.0) }
+        val sidebarQueueScroll = ScrollPane(sidebarQueueTracks).apply {
+            isFitToWidth = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+            prefViewportHeight = 168.0
+            maxHeight = 168.0
+            styleClass += "music-sidebar-queue-scroll"
+        }
+        val sidebarQueueExpand = button("View all", null, "music-sidebar-link") {
+            sidebarQueueExpanded = !sidebarQueueExpanded
+            text = if (sidebarQueueExpanded) "Show less" else "View all"
+            val height = if (sidebarQueueExpanded) 390.0 else 168.0
+            sidebarQueueScroll.prefViewportHeight = height
+            sidebarQueueScroll.maxHeight = height
+            renderSidebarQueue()
+        }
         val sidebarQueueHeading = HBox(8.0,
             Label("UP NEXT").apply { styleClass += "music-nav-heading" }, Region(),
-            button("View all", null, "music-sidebar-link") { sectionSelector?.invoke("queue") },
+            sidebarQueueExpand,
         ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[1], Priority.ALWAYS) }
         val rightRail = VBox(18.0, sidebarNowPlaying,
-            VBox(8.0, sidebarQueueHeading, sidebarQueueTracks).apply { styleClass += "music-sidebar-queue-card"; padding = Insets(12.0) },
+            VBox(8.0, sidebarQueueHeading, sidebarQueueScroll).apply { styleClass += "music-sidebar-queue-card"; padding = Insets(12.0) },
         ).apply { styleClass += "music-right-rail"; minWidth = 224.0; prefWidth = 224.0; maxWidth = 224.0 }
         val artistTitle = Label("Artist").apply { styleClass += "music-artist-hero-title" }
         artistTitleLabel = artistTitle
@@ -866,6 +883,7 @@ class MusicPage : StackPane(), Disposable {
         lateinit var pageContent: HBox
         fun selectSection(section: String) {
             activeSection = section
+            if (section == "now-playing") loadNowPlayingRecommendations()
             sidebarNowPlaying.isVisible = section != "now-playing"
             sidebarNowPlaying.isManaged = section != "now-playing"
             if (section == "discover" || section == "explore") {
@@ -2307,8 +2325,8 @@ class MusicPage : StackPane(), Disposable {
         nowPlayingRecommendations.children.setAll(List(4) { recommendationSkeletonCard() })
         recommendationWorker.submit {
             val excluded = (queue.map { it.url } + MusicHistory.all().map { it.url } + playing.url).toHashSet()
-            val found = runCatching { MusicExtractor.relatedTracks(playing.url) }
-                .getOrDefault(emptyList())
+            val relatedResult = runCatching { MusicExtractor.relatedTracks(playing.url) }
+            val found = relatedResult.getOrDefault(emptyList())
                 .asSequence()
                 .filterNot { it.url in excluded }
                 .filter { MusicLibrary.isVisible(it) }
@@ -2318,10 +2336,18 @@ class MusicPage : StackPane(), Disposable {
             Platform.runLater {
                 if (disposed || generation != recommendationGeneration.get() || currentItem?.url != playing.url) return@runLater
                 nowPlayingRecommendations.children.setAll(
-                    if (found.isEmpty()) listOf(musicEmpty("No close matches found", "RoarStream will not fill this with unrelated search results. Try another track and recommendations will follow its sound."))
-                    else found.map { recommendationCard(it) },
+                    if (found.isEmpty()) listOf(
+                        musicEmpty(
+                            if (relatedResult.isFailure) "Recommendations couldn't load" else "No related tracks returned",
+                            if (relatedResult.isFailure) "Check your YouTube connection or proxy, then select Now Playing again." else "YouTube did not provide related tracks for this song. Try another track to refresh the recommendations.",
+                        ),
+                    ) else found.map { recommendationCard(it) },
                 )
-                nowPlayingRecommendationStatus.text = if (found.isEmpty()) "No similar tracks available right now" else "Based on the music you are listening to"
+                nowPlayingRecommendationStatus.text = when {
+                    relatedResult.isFailure -> "Couldn't reach the related-music feed"
+                    found.isEmpty() -> "No related music was returned for this track"
+                    else -> "Based on the music you are listening to · ${found.size} picks"
+                }
             }
         }
     }
@@ -2459,7 +2485,9 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun renderSidebarQueue() {
-        val upcoming = queue.drop((queueIndex + 1).coerceAtLeast(0)).take(4)
+        val upcoming = queue.drop((queueIndex + 1).coerceAtLeast(0)).let { items ->
+            if (sidebarQueueExpanded) items else items.take(4)
+        }
         sidebarQueueTracks.children.setAll(
             if (upcoming.isEmpty()) listOf(Label("Nothing queued yet").apply { styleClass += "music-sidebar-empty" })
             else upcoming.map { item ->
