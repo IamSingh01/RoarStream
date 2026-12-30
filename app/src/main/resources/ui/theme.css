@@ -3476,3 +3476,92 @@
     -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.12), rgba(255,255,255,0.04));
     -fx-border-color: rgba(255,255,255,0.18);
 }
+
+
+/* Music Discover hero refresh: editorial copy, dimensional vinyl artwork and a clearer CTA. */
+.music-page .music-hero {
+    -fx-min-height: 246px;
+    -fx-background-color:
+        radial-gradient(center 86% 34%, radius 58%, rgba(147,119,255,0.30), transparent),
+        linear-gradient(to bottom right, #25233b 0%, #1b1b2c 52%, #141722 100%);
+    -fx-background-radius: 26px;
+    -fx-border-color: rgba(210,198,255,0.19);
+    -fx-border-radius: 26px;
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.30), 28, 0.14, 0, 9);
+}
+.music-page .music-hero-title {
+    -fx-font-size: 34px;
+    -fx-font-weight: 900;
+    -fx-text-fill: #ffffff;
+    -fx-line-spacing: -1px;
+}
+.music-page .music-hero-subtitle {
+    -fx-text-fill: #c5c1d5;
+    -fx-font-size: 12px;
+}
+.music-page .music-hero-action {
+    -fx-background-color: #d0c2ff;
+    -fx-background-radius: 999px;
+    -fx-padding: 11px 19px;
+    -fx-text-fill: #171322;
+    -fx-font-size: 11px;
+    -fx-font-weight: 900;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(174,151,255,0.22), 12, 0.12, 0, 3);
+}
+.music-page .music-hero-action:hover {
+    -fx-background-color: #e2d9ff;
+    -fx-translate-y: -1px;
+}
+.music-page .music-hero-caption {
+    -fx-text-fill: #a7a0c1;
+    -fx-font-size: 8px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: 1.3px;
+}
+.music-page .music-hero-vinyl {
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.42), 22, 0.22, 0, 8);
+}
+.music-page .music-hero-vinyl-disc {
+    -fx-fill: linear-gradient(to bottom right, #39364e, #11121b 68%, #29263a);
+    -fx-stroke: rgba(255,255,255,0.19);
+    -fx-stroke-width: 1.2px;
+}
+.music-page .music-hero-vinyl-groove {
+    -fx-fill: transparent;
+    -fx-stroke: rgba(255,255,255,0.13);
+    -fx-stroke-width: 1px;
+}
+.music-page .music-hero-vinyl-groove-inner {
+    -fx-fill: transparent;
+    -fx-stroke: rgba(255,255,255,0.10);
+    -fx-stroke-width: 1px;
+}
+.music-page .music-hero-vinyl-label {
+    -fx-fill: linear-gradient(to bottom right, #d5c6ff, #8068c5);
+    -fx-stroke: rgba(255,255,255,0.42);
+    -fx-stroke-width: 1px;
+}
+.music-page .music-hero-vinyl-hole {
+    -fx-fill: #171522;
+    -fx-stroke: rgba(255,255,255,0.36);
+    -fx-stroke-width: 1px;
+}
+.music-page .music-ambient-bar {
+    -fx-background-color: linear-gradient(to top, #8f7bd4, #e0d5ff);
+    -fx-background-radius: 999px;
+    -fx-effect: dropshadow(gaussian, rgba(172,150,255,0.30), 9, 0.12, 0, 0);
+}
+.music-page .music-ambient-caption {
+    -fx-text-fill: #a9a2c2;
+    -fx-font-size: 8px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: 1.2px;
+}
+.glass .music-page .music-hero {
+    -fx-background-color:
+        radial-gradient(center 86% 34%, radius 58%, rgba(170,148,255,0.34), transparent),
+        linear-gradient(to bottom right, rgba(63,55,91,0.88), rgba(24,25,40,0.90));
+    -fx-border-color: rgba(224,215,255,0.24);
+}
