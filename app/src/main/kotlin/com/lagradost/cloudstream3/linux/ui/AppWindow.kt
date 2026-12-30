@@ -145,6 +145,9 @@ class AppWindow(val stage: Stage) : StackPane() {
     private val backStacks = mutableMapOf<Tab, ArrayDeque<Node>>()
     private var splash: Node? = null
     private val pageFocus = java.util.WeakHashMap<Node, Node>()
+    // A catalogue refresh may replace the focused card while a details page is open.
+    // Keep its position in the page's keyboard focus order as a fallback.
+    private val pageFocusIndex = java.util.WeakHashMap<Node, Int>()
 
     // A single cancellable transition prevents overlapping animations when users switch
     // tabs rapidly. Layout bounds are never animated, so page scrolling stays independent.
@@ -184,20 +187,25 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     private fun savePageFocus(page: Node?) {
         val owner = scene?.focusOwner ?: return
-        if (page != null && isInside(owner, page)) pageFocus[page] = owner
+        if (page != null && isInside(owner, page)) {
+            pageFocus[page] = owner
+            pageFocusIndex[page] = focusables(page).indexOf(owner).takeIf { it >= 0 } ?: 0
+        }
     }
 
     private fun restorePageFocus(page: Node?) {
-        val target = page?.let { pageFocus[it] } ?: return
-        // Reattach/layout the retained page before restoring focus. A single runLater can
-        // run while the outgoing page is still being detached, causing JavaFX to move the
-        // focus owner to the first control (or clear it) and lose the user's catalogue cursor.
+        if (page == null) return
+        // A Home shelf can be rebuilt by an asynchronous catalog update while its
+        // details page is open. Prefer the exact original card, but fall back to the
+        // same keyboard-focus position when that card has been replaced.
         Platform.runLater {
             Platform.runLater {
-                if (page === content.children.firstOrNull() &&
-                    target.scene === scene && target.isVisible && !target.isDisabled &&
-                    isInside(target, page)
-                ) {
+                if (page !== content.children.firstOrNull()) return@runLater
+                val remembered = pageFocus[page]
+                val target = remembered?.takeIf {
+                    it.scene === scene && it.isVisible && !it.isDisabled && isInside(it, page)
+                } ?: focusables(page).getOrNull(pageFocusIndex[page] ?: 0)
+                if (target != null && target.scene === scene && target.isVisible && !target.isDisabled) {
                     target.requestFocus()
                     // If the remembered card is outside the viewport, bring it back into
                     // view without changing the page's previously saved scroll position.
