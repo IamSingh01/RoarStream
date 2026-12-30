@@ -192,9 +192,10 @@ class AppWindow(val stage: Stage) : StackPane() {
         if (page != null && isInside(owner, page)) {
             pageFocus[page] = owner
             pageFocusIndex[page] = focusables(page).indexOf(owner).takeIf { it >= 0 } ?: 0
-            pageFocusKey[page] = generateSequence(owner as Node?) { it.parent }
+            val stableKey = generateSequence(owner as Node?) { it.parent }
                 .takeWhile { it !== page }
-                .firstNotNullOfOrNull { it.properties["roar.homeFocusKey"] as? String } ?: pageFocusKey[page]
+                .firstNotNullOfOrNull { it.properties["roar.homeFocusKey"] as? String }
+            if (stableKey == null) pageFocusKey.remove(page) else pageFocusKey[page] = stableKey
         }
     }
 
