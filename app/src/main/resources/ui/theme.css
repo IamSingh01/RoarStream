@@ -2228,7 +2228,25 @@
 .music-page .music-seek .track { -fx-background-color: -cs-surface-3; -fx-background-radius: 99px; }
 .music-page .music-seek .thumb,
 .music-page .music-seek .colored-track { -fx-background-color: -cs-accent; }
-.music-page .music-wave-slider .thumb { -fx-background-color: -cs-accent; }
+.music-page .music-wave-slider .track,
+.music-page .music-wave-slider .colored-track {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-pref-height: 1px;
+}
+.music-page .music-wave-slider .thumb {
+    -fx-background-color: -cs-accent;
+    -fx-pref-width: 7px;
+    -fx-pref-height: 7px;
+}
+.music-page .music-player-dock .music-mode-icon {
+    -fx-min-width: 34px;
+    -fx-pref-width: 34px;
+    -fx-max-width: 34px;
+    -fx-min-height: 34px;
+    -fx-pref-height: 34px;
+    -fx-max-height: 34px;
+}
 .music-page .music-now-playing-view {
     -fx-background-color: radial-gradient(center 16% 18%, radius 78%, -cs-accent-soft, transparent 72%),
                           linear-gradient(to bottom right, -cs-surface-2, -cs-surface 48%, -cs-bg);
