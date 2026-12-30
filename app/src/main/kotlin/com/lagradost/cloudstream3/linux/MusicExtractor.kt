@@ -185,6 +185,55 @@ object MusicExtractor {
 
     /** Search-based chart fallback for first-run discovery when there is no listening history. */
     fun popularTracks(): List<SearchItem> = search("popular songs")
+
+    fun resolveAudio(url: String, forceRefresh: Boolean = false): ResolvedMedia {
+        ensureInitialized()
+        if (forceRefresh) audioCache.remove(url)
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) audioCache[url]?.takeIf { it.expiresAt > now }?.let { return it.value }
+        val extractor: StreamExtractor = ServiceList.YouTube.getStreamExtractor(url)
+        extractor.fetchPage()
+        val headers = mapOf(
+            "User-Agent" to USER_AGENT,
+            "Referer" to "https://www.youtube.com/",
+        )
+        val availableStreams = extractor.audioStreams.filter { it.isUrl }
+        val m4aStreams = availableStreams.filter {
+            it.format?.name?.equals("M4A", ignoreCase = true) == true
+        }
+        val orderedStreams = (
+            m4aStreams.sortedByDescending { it.averageBitrate } +
+                availableStreams.filterNot { it in m4aStreams }
+                    .sortedByDescending { it.averageBitrate }
+            ).distinctBy { it.content }
+        val validStreams = orderedStreams.filter { it.averageBitrate in 1..128_000 }
+            .ifEmpty { orderedStreams }
+        if (validStreams.isEmpty()) throw IOException("No audio-only stream was returned by the music service")
+        val proxy = configuredProxyAddress()
+        val resolvedCandidates = validStreams.map { stream ->
+            ResolvedMedia(
+                url = stream.content,
+                headers = headers,
+                averageBitrateKbps = (stream.averageBitrate / 1000).coerceAtLeast(0),
+                proxyAddress = proxy,
+            )
+        }
+        val resolved = resolvedCandidates.first().copy(fallbacks = resolvedCandidates.drop(1))
+        audioCache[url] = Cached(resolved, now + 90_000L)
+        if (audioCache.size > 80) audioCache.entries.removeIf { it.value.expiresAt <= now }
+        return resolved
+    }
+
+    private fun offlineDirectory(): File =
+        File(Platform.context.filesDir, "music-offline").apply { mkdirs() }
+
+    private fun offlineTarget(url: String): File {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(url.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(offlineDirectory(), "$digest.audio")
+    }
+
     /** A validated permanent offline copy, if the user has downloaded this track. */
     fun offlineFile(url: String): File? =
         offlineTarget(url).takeIf { it.isFile && it.length() > 0L }
