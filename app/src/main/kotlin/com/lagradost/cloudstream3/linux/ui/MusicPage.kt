@@ -963,15 +963,13 @@ class MusicPage : StackPane(), Disposable {
             minHeight = 0.0
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        pageContent = HBox(scroll).apply {
-            padding = Insets(8.0, 28.0, 10.0, 28.0)
+        pageContent = HBox(18.0, navBar, scroll).apply {
+            padding = Insets(8.0, 24.0, 10.0, 24.0)
             minHeight = 0.0
             maxWidth = Double.MAX_VALUE
             alignment = Pos.TOP_LEFT
             HBox.setHgrow(scroll, Priority.ALWAYS)
         }
-        navBar.isVisible = false
-        navBar.isManaged = false
         rightRail.isVisible = false
         rightRail.isManaged = false
         renderHistory()
