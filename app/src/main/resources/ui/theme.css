@@ -4298,3 +4298,51 @@
     -fx-background-color: rgba(255,255,255,0.17);
     -fx-border-color: derive(-cs-accent, 24%);
 }
+
+
+/* Floating mini-player and animated waveform seek track. */
+.music-player-dock {
+    -fx-background-radius: 18px;
+    -fx-border-radius: 18px;
+    -fx-border-width: 1px;
+    -fx-border-color: -cs-line;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.28), 22, 0.16, 0, 5);
+}
+.glass .music-player-dock {
+    -fx-background-radius: 18px;
+    -fx-border-radius: 18px;
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.16), rgba(255,255,255,0.075));
+    -fx-border-color: rgba(255,255,255,0.20);
+}
+.music-wave-slider {
+    -fx-background-color: transparent;
+    -fx-padding: 0 0 0 0;
+}
+.music-wave-slider .track,
+.music-wave-slider .colored-track {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-pref-height: 12px;
+}
+.music-wave-slider .thumb {
+    -fx-background-color: -cs-accent;
+    -fx-background-radius: 999px;
+    -fx-pref-width: 8px;
+    -fx-pref-height: 8px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 7, 0.24, 0, 0);
+}
+.music-wave-slider:disabled .thumb {
+    -fx-opacity: 0.35;
+}
+.music-full-art {
+    -fx-background-radius: 22px;
+    -fx-border-radius: 22px;
+    -fx-border-width: 1px;
+}
+.music-recommendation-card {
+    -fx-spacing: 6px;
+    -fx-padding: 7px;
+}
+.music-recommendation-row {
+    -fx-padding: 4px 3px 8px 3px;
+}
