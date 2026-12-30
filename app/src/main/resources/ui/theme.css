@@ -2175,6 +2175,23 @@
     -fx-max-height: 46px;
 }
 .music-page .music-control-main .icon { -fx-background-color: #172014; }
+.music-page .music-control-secondary .icon,
+.music-page .music-mode-icon .icon,
+.music-page .music-like-button .icon,
+.music-page .music-queue-dock-button .icon,
+.music-page .music-queue-move .icon,
+.music-page .music-queue-remove .icon,
+.music-page .music-row-play .icon,
+.music-page .music-now-playing-view .music-mode-button .icon {
+    -fx-background-color: #dce8d8;
+}
+.music-page .music-control-secondary:hover .icon,
+.music-page .music-mode-icon:hover .icon,
+.music-page .music-like-button:hover .icon,
+.music-page .music-now-playing-view .music-mode-button:hover .icon,
+.music-page .music-mode-active .icon {
+    -fx-background-color: #d2f36b;
+}
 .music-page .music-control-secondary,
 .music-page .music-mode-icon,
 .music-page .music-like-button,
@@ -2246,8 +2263,8 @@
     -fx-background-radius: 26px;
     -fx-border-color: rgba(210,243,107,0.14);
     -fx-border-radius: 26px;
-    -fx-padding: 42px;
-    -fx-spacing: 24px;
+    -fx-padding: 24px 28px;
+    -fx-spacing: 28px;
 }
 .music-page .music-now-playing-view .music-full-art {
     -fx-background-radius: 22px;
