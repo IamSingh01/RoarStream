@@ -1088,9 +1088,9 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(this, Priority.ALWAYS)
         }
         val playerBalance = HBox(10.0, queueButton, sleepButton, volumeSlider).apply {
-            minWidth = 88.0
-            prefWidth = 112.0
-            maxWidth = 132.0
+            minWidth = 166.0
+            prefWidth = 176.0
+            maxWidth = 190.0
             alignment = Pos.CENTER_RIGHT
         }
         val miniTransport = HBox(8.0, previousButton, playPause, nextButton).apply {
@@ -2412,7 +2412,6 @@ class MusicPage : StackPane(), Disposable {
         shuffleHistory.clear()
         if (shuffleEnabled) shuffleControl?.styleClass?.add("music-mode-active")
         else shuffleControl?.styleClass?.remove("music-mode-active")
-        fullShuffleButton?.text = "⤨"
         if (shuffleEnabled) fullShuffleButton?.styleClass?.add("music-mode-active")
         else fullShuffleButton?.styleClass?.remove("music-mode-active")
         fullShuffleButton?.tooltip(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
@@ -2514,6 +2513,7 @@ class MusicPage : StackPane(), Disposable {
             else -> {
                 sleepTimerStep = -1
                 fullSleepTimerButton?.tooltip("Sleep timer off")
+                dockSleepTimerButton?.tooltip("Sleep timer off")
             }
         }
         updateSleepTimerIconState()
@@ -2532,7 +2532,6 @@ class MusicPage : StackPane(), Disposable {
         if (repeatMode == 0) repeatControl?.styleClass?.remove("music-mode-active")
         else repeatControl?.styleClass?.add("music-mode-active")
         repeatControl?.tooltip(label)
-        fullRepeatButton?.text = if (repeatMode == 2) "↻¹" else "↻"
         if (repeatMode == 0) fullRepeatButton?.styleClass?.remove("music-mode-active")
         else fullRepeatButton?.styleClass?.add("music-mode-active")
         fullRepeatButton?.tooltip(label)
@@ -2829,6 +2828,9 @@ class MusicPage : StackPane(), Disposable {
         gc.clearRect(0.0, 0.0, width, height)
         val progress = (slider.value / 1000.0).coerceIn(0.0, 1.0)
         val center = height / 2.0
+        val playedColor = (slider.lookup(".thumb") as? Region)?.background?.fills?.firstOrNull()?.fill as? Color
+            ?: Color.gray(0.78)
+        val pendingColor = playedColor.deriveColor(0.0, 0.35, 0.75, 0.45)
         var x = 1.0
         while (x < width - 1.0) {
             val shape = kotlin.math.abs(
@@ -2838,10 +2840,7 @@ class MusicPage : StackPane(), Disposable {
             )
             val swell = 0.55 + 0.45 * kotlin.math.abs(kotlin.math.sin(x * 0.009 + 0.8))
             val barHeight = (2.5 + shape * swell * (height * 0.78)).coerceAtMost(height - 2.0)
-            val playedColor = (slider.lookup(".thumb") as? Region)?.background?.fills?.firstOrNull()?.fill as? Color
-            ?: Color.gray(0.78)
-        val pendingColor = playedColor.deriveColor(0.0, 0.35, 0.75, 0.45)
-        gc.fill = if (x / width <= progress) playedColor else pendingColor
+            gc.fill = if (x / width <= progress) playedColor else pendingColor
             gc.fillRoundRect(x, center - barHeight / 2.0, 2.2, barHeight, 2.2, 2.2)
             x += 4.0
         }
