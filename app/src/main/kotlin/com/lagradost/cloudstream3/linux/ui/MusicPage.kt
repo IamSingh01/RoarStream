@@ -800,12 +800,12 @@ class MusicPage : StackPane(), Disposable {
                 ).apply { alignment = Pos.CENTER },
                 HBox(8.0,
                     fullElapsed,
-                    fullSeek,
+                    waveSeekControl(fullSeek),
                     fullRemaining,
                 ).apply {
                     alignment = Pos.CENTER
                     maxWidth = 620.0
-                    HBox.setHgrow(fullSeek, Priority.ALWAYS)
+                    HBox.setHgrow(children[1], Priority.ALWAYS)
                 },
                 StackPane().apply {
                     maxWidth = 620.0
@@ -863,14 +863,14 @@ class MusicPage : StackPane(), Disposable {
         }
         lateinit var scroll: ScrollPane
         lateinit var pageContent: HBox
-        lateinit var dockRow: HBox
+        var dockRow: HBox? = null
         fun selectSection(section: String) {
             activeSection = section
-            if (::dockRow.isInitialized) {
-                dockRow.isVisible = section != "now-playing"
-                dockRow.isManaged = section != "now-playing"
+            dockRow?.let {
+                it.isVisible = section != "now-playing"
+                it.isManaged = section != "now-playing"
             }
-                sidebarNowPlaying.isVisible = section != "now-playing"
+            sidebarNowPlaying.isVisible = section != "now-playing"
             sidebarNowPlaying.isManaged = section != "now-playing"
             if (section == "discover" || section == "explore") {
                 ambientTimeline?.play()
@@ -995,7 +995,7 @@ class MusicPage : StackPane(), Disposable {
         }
         val timeline = HBox(12.0, elapsed, waveSeekControl(seek), remaining).apply {
             alignment = Pos.CENTER
-            HBox.setHgrow(seek, Priority.ALWAYS)
+            HBox.setHgrow(children[1], Priority.ALWAYS)
         }
         val playerCenter = VBox(5.0, controls, playerStatusLine, timeline).apply {
             alignment = Pos.CENTER
@@ -1077,7 +1077,7 @@ class MusicPage : StackPane(), Disposable {
         }
         // Insets belong to the outer layout so the top bar and dock never touch
         // the screen edges when the native title bar is hidden.
-        val layout = VBox(7.0, topBar, pageContent, dockRow).apply {
+        val layout = VBox(7.0, topBar, pageContent, dockRow!!).apply {
             padding = Insets(6.0, 12.0, 18.0, 12.0)
             minHeight = 0.0
             VBox.setVgrow(pageContent, Priority.ALWAYS)
@@ -2009,10 +2009,16 @@ class MusicPage : StackPane(), Disposable {
         if (restoredPlaying) {
             KeepAwake.on()
             visualizerTimeline.play()
+            fullArtworkRotation.play()
+            dockArtworkRotation.play()
+            waveTimeline.play()
             musicBrandAnimationTimeline.play()
         } else {
             KeepAwake.off()
             visualizerTimeline.stop()
+            fullArtworkRotation.stop()
+            dockArtworkRotation.stop()
+            waveTimeline.stop()
             musicBrandAnimationTimeline.pause()
         }
         hidePlayerLoading(message)
