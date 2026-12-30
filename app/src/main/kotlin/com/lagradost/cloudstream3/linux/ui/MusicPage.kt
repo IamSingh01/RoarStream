@@ -177,6 +177,7 @@ class MusicPage : StackPane(), Disposable {
     private var fullRepeatButton: Button? = null
     private var fullSleepTimerButton: Button? = null
     private var dockSleepTimerButton: Button? = null
+    private var dockSpeedButton: Button? = null
     private var rootFullSpeedButton: Button? = null
     private var fullSpeedButton: Button? = null
     private var sectionSelector: ((String) -> Unit)? = null
@@ -1177,8 +1178,8 @@ class MusicPage : StackPane(), Disposable {
         }
         shuffleControl = shuffleButton
         repeatControl = repeatButton
-        val sleepButton = button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { cycleSleepTimer() }.apply {
-            tooltip("Sleep timer off"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        val sleepButton = button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { showSleepTimerDialog() }.apply {
+            tooltip("Sleep timer · Off"); setMinSize(38.0, 36.0); setPrefSize(38.0, 36.0); setMaxSize(38.0, 36.0)
         }
         dockSleepTimerButton = sleepButton
         val queueButton = button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon") { sectionSelector?.invoke("queue") }.apply {
@@ -1197,12 +1198,13 @@ class MusicPage : StackPane(), Disposable {
             tooltip("Equalizer")
             setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
-        val speedButton = button("${playbackSpeed}×", null, "music-mode-icon") {
+        val speedButton = button("${playbackSpeed}×", "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-speed-button") {
             cyclePlaybackSpeed()
         }.apply {
             tooltip("Playback speed · ${playbackSpeed}×")
-            setMinSize(38.0, 34.0); setPrefSize(38.0, 34.0); setMaxSize(38.0, 34.0)
+            setMinSize(62.0, 36.0); setPrefSize(62.0, 36.0); setMaxSize(62.0, 36.0)
         }
+        dockSpeedButton = speedButton
         rootFullSpeedButton = speedButton
         val controls = HBox(9.0, dockLike, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
             alignment = Pos.CENTER
@@ -1226,7 +1228,7 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = Double.MAX_VALUE
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        val playerBalance = HBox(7.0, equalizerButton, speedButton, queueButton, sleepButton, volumeSlider).apply {
+        val playerBalance = HBox(9.0, speedButton, queueButton, sleepButton, volumeSlider).apply {
             minWidth = 248.0
             prefWidth = 270.0
             maxWidth = 300.0
@@ -2656,8 +2658,7 @@ class MusicPage : StackPane(), Disposable {
         if (stopAfterCurrent) {
             stopAfterCurrent = false
             sleepTimerStep = -1
-            fullSleepTimerButton?.tooltip("Sleep timer off")
-            dockSleepTimerButton?.tooltip("Sleep timer off")
+            updateSleepTimerLabels("Off")
             updateSleepTimerIconState()
             KeepAwake.off()
             progressTimer.stop()
@@ -2741,6 +2742,8 @@ class MusicPage : StackPane(), Disposable {
         val tooltip = "Playback speed · ${playbackSpeed}×"
         rootFullSpeedButton?.text = label
         rootFullSpeedButton?.tooltip(tooltip)
+        dockSpeedButton?.text = label
+        dockSpeedButton?.tooltip(tooltip)
         fullSpeedButton?.text = label
         fullSpeedButton?.tooltip(tooltip)
     }
@@ -2763,42 +2766,58 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun cycleSleepTimer() {
-        val steps = listOf(15, 30, 45, 60)
+    private fun showSleepTimerDialog() {
+        val current = when {
+            stopAfterCurrent -> "At the end of this song"
+            sleepTimer != null -> "In ${sleepTimerStep} minutes"
+            else -> "Off"
+        }
+        val options = listOf("Off", "In 15 minutes", "In 30 minutes", "In 45 minutes", "In 60 minutes", "At the end of this song")
+        val selected = ChoiceDialog(current, options).apply {
+            title = "Sleep timer"
+            headerText = "When should RoarStream stop playback?"
+            contentText = "Stop music:"
+        }.showAndWait().orElse(null) ?: return
         sleepTimer?.stop()
         sleepTimer = null
         stopAfterCurrent = false
-        sleepTimerStep = (sleepTimerStep + 1) % 6
-        when (sleepTimerStep) {
-            in 0..3 -> {
-                val minutes = steps[sleepTimerStep]
+        sleepTimerStep = -1
+        when (selected) {
+            "In 15 minutes", "In 30 minutes", "In 45 minutes", "In 60 minutes" -> {
+                val minutes = selected.substringAfter("In ").substringBefore(" minutes").toInt()
+                sleepTimerStep = minutes
                 sleepTimer = Timeline(KeyFrame(Duration.minutes(minutes.toDouble()), {
                     sleepTimer = null
                     stopAfterCurrent = false
                     sleepTimerStep = -1
-                    fullSleepTimerButton?.tooltip("Sleep timer off")
-                    dockSleepTimerButton?.tooltip("Sleep timer off")
+                    updateSleepTimerLabels("Off")
                     updateSleepTimerIconState()
                     player?.pause()
                     KeepAwake.off()
                     progressTimer.stop()
                     updatePlaybackState("Sleep timer finished", playing = false)
+                    Toasts.show("Sleep timer finished · playback stopped")
                 })).apply { cycleCount = 1; play() }
-                fullSleepTimerButton?.tooltip("Sleep timer · ${minutes} minutes")
-                dockSleepTimerButton?.tooltip("Sleep timer · ${minutes} minutes")
+                updateSleepTimerLabels("In ${minutes} minutes")
+                Toasts.show("Sleep timer set · ${minutes} minutes")
             }
-            4 -> {
+            "At the end of this song" -> {
                 stopAfterCurrent = true
-                fullSleepTimerButton?.tooltip("Sleep timer · end of track")
-                dockSleepTimerButton?.tooltip("Sleep timer · end of track")
+                updateSleepTimerLabels("At the end of this song")
+                Toasts.show("Playback will stop at the end of this song")
             }
             else -> {
-                sleepTimerStep = -1
-                fullSleepTimerButton?.tooltip("Sleep timer off")
-                dockSleepTimerButton?.tooltip("Sleep timer off")
+                updateSleepTimerLabels("Off")
+                Toasts.show("Sleep timer turned off")
             }
         }
         updateSleepTimerIconState()
+    }
+
+    private fun updateSleepTimerLabels(label: String) {
+        val tooltip = "Sleep timer · ${label}"
+        fullSleepTimerButton?.tooltip(tooltip)
+        dockSleepTimerButton?.tooltip(tooltip)
     }
 
     private fun updateSleepTimerIconState() {
