@@ -1060,14 +1060,37 @@ class MusicPage : StackPane(), Disposable {
 
         playerInfo.setOnMouseClicked { selectSection("now-playing") }
         playerInfo.cursor = Cursor.HAND
-        // Keep a visible, inset player dock in both windowed and macOS full-screen
-        // modes. Insets belong to the outer layout so the top bar and dock never
-        // touch the screen edges when the native title bar is hidden.
-        val layout = VBox(7.0, topBar, pageContent, playerDock).apply {
+        // Align the dock with the central, scrollable content column.
+        // The navigation rail and fixed right context rail keep their own space,
+        // so the dock never stretches underneath either one.
+        fun setDockSpacerWidth(spacer: Region, width: Double) {
+            val safeWidth = width.coerceAtLeast(0.0)
+            spacer.minWidth = safeWidth
+            spacer.prefWidth = safeWidth
+            spacer.maxWidth = safeWidth
+        }
+        val dockLeftSpacer = Region()
+        val dockRightSpacer = Region()
+        fun updateDockSideWidths() {
+            setDockSpacerWidth(dockLeftSpacer, navBar.width + pageContent.padding.left + pageContent.spacing)
+            val rightWidth = if (rightRail.isManaged) rightRail.width else 0.0
+            setDockSpacerWidth(dockRightSpacer, rightWidth + pageContent.padding.right + pageContent.spacing)
+        }
+        navBar.widthProperty().addListener { _, _, _ -> updateDockSideWidths() }
+        rightRail.widthProperty().addListener { _, _, _ -> updateDockSideWidths() }
+        rightRail.managedProperty().addListener { _, _, _ -> updateDockSideWidths() }
+        val dockRow = HBox(0.0, dockLeftSpacer, playerDock, dockRightSpacer).apply {
+            minWidth = 0.0
+            HBox.setHgrow(playerDock, Priority.ALWAYS)
+        }
+        // Insets belong to the outer layout so the top bar and dock never touch
+        // the screen edges when the native title bar is hidden.
+        val layout = VBox(7.0, topBar, pageContent, dockRow).apply {
             padding = Insets(6.0, 12.0, 8.0, 12.0)
             minHeight = 0.0
             VBox.setVgrow(pageContent, Priority.ALWAYS)
         }
+        updateDockSideWidths()
         topBar.minHeight = 48.0
         topBar.prefHeight = 48.0
         topBar.maxHeight = 48.0
