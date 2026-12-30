@@ -1572,7 +1572,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             trailing = if (mixed) label(api.name, "tag") else null).apply {
             list.list.forEach { item ->
                 add(PosterCard.of(item, api, showDownloadInMenu = false) { Nav.open(api, item) }.apply {
-                    properties["roar.homeFocusKey"] = "${api.name}\\u0000${item.url}"
+                    properties["roar.homeFocusKey"] = "${api.name}|${item.url}"
                 })
             }
         }
