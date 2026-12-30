@@ -975,9 +975,12 @@ class MusicPage : StackPane(), Disposable {
                     Label("Sing along").apply { styleClass += "music-lyrics-heading" },
                 ),
                 Region(),
+                button(null, Icons.SEARCH, "music-mode-icon music-icon-action") {
+                    searchLyricsManually()
+                }.apply { tooltip("Search lyrics by title") },
                 button(null, "M20 11a8 8 0 0 0-14.9-3H2l4-4 4 4H7.4A6 6 0 1 1 6 13H4a8 8 0 1 0 16-2z", "music-mode-icon music-icon-action") {
                     currentItem?.let { loadSyncedLyrics(it, forceRefresh = true) }
-                }.apply { tooltip("Find lyrics again") },
+                }.apply { tooltip("Refresh lyrics") },
             ).apply {
                 alignment = Pos.CENTER_LEFT
                 HBox.setHgrow(children[1], Priority.ALWAYS)
@@ -3141,7 +3144,21 @@ class MusicPage : StackPane(), Disposable {
     }
 
 
-    private fun loadSyncedLyrics(item: MusicExtractor.SearchItem, forceRefresh: Boolean = false) {
+    private fun searchLyricsManually() {
+        val item = currentItem ?: return
+        val query = TextInputDialog(item.title).apply {
+            title = "Find lyrics"
+            headerText = "Search lyrics for ${item.uploader}"
+            contentText = "Song title:"
+        }.showAndWait().orElse("").trim()
+        if (query.isNotBlank()) loadSyncedLyrics(item, forceRefresh = true, queryOverride = query)
+    }
+
+    private fun loadSyncedLyrics(
+        item: MusicExtractor.SearchItem,
+        forceRefresh: Boolean = false,
+        queryOverride: String? = null,
+    ) {
         val request = lyricsGeneration.incrementAndGet()
         lyricsTimedRows.clear()
         activeLyricIndex = -1
@@ -3150,7 +3167,7 @@ class MusicPage : StackPane(), Disposable {
         lyricsStatus.isManaged = true
         lyricsStatus.isVisible = true
         lyricsWorker.submit {
-            val lines = runCatching { MusicExtractor.syncedLyrics(item, forceRefresh) }.getOrDefault(emptyList())
+            val lines = runCatching { MusicExtractor.syncedLyrics(item, forceRefresh, queryOverride) }.getOrDefault(emptyList())
             Platform.runLater {
                 if (disposed || request != lyricsGeneration.get() || currentItem?.url != item.url) return@runLater
                 lyricsRows.children.clear()
