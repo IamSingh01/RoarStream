@@ -1155,7 +1155,7 @@ class MusicPage : StackPane(), Disposable {
         }
         shuffleControl = shuffleButton
         repeatControl = repeatButton
-        val sleepButton = button(null, "M12 3a9 9 1 0 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { showSleepTimerDialog(this) }.apply {
+        val sleepButton = button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { showSleepTimerDialog(this) }.apply {
             tooltip("Sleep timer · Off"); setMinSize(38.0, 36.0); setPrefSize(38.0, 36.0); setMaxSize(38.0, 36.0)
         }
         dockSleepTimerButton = sleepButton
@@ -2712,7 +2712,6 @@ class MusicPage : StackPane(), Disposable {
             val item = javafx.scene.control.MenuItem(
                 if (kotlin.math.abs(rate - playbackSpeed) < 0.01f) "✓  $label" else label
             )
-            item.styleClass += "music-compact-menu-item"
             item.setOnAction {
                 playbackSpeed = rate
                 MusicLibrary.savePlaybackSpeed(rate)
@@ -2763,7 +2762,6 @@ class MusicPage : StackPane(), Disposable {
                 else -> sleepTimer != null && sleepTimerStep == option.substringBefore(" ").toIntOrNull()
             }
             val item = javafx.scene.control.MenuItem(if (selected) "✓  $option" else option)
-            item.styleClass += "music-compact-menu-item"
             item.setOnAction { applySleepTimerOption(option) }
             menu.items += item
         }
