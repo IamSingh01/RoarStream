@@ -553,7 +553,7 @@ object MusicExtractor {
      * LRCLIB lookup with title/artist fallbacks and proper JSON parsing.
      * Prefer time-synced lyrics, but keep plain lyrics as a useful fallback.
      */
-    fun syncedLyrics(item: SearchItem, forceRefresh: Boolean = false): List<LyricLine> {
+    fun syncedLyrics(item: SearchItem, forceRefresh: Boolean = false, queryOverride: String? = null): List<LyricLine> {
         val cached = lyricCache[item.url]
         if (!forceRefresh && cached != null && System.currentTimeMillis() - cached.first < 6 * 60 * 60_000L) {
             return cached.second
@@ -569,13 +569,14 @@ object MusicExtractor {
         val cleanTitle = item.title
             .replace(Regex("\\s*[-–|]\\s*(official.*|lyrics?.*|audio.*|video.*)$", RegexOption.IGNORE_CASE), "")
             .trim()
-        val wantedTitle = normalise(cleanTitle)
-        val wantedArtist = normalise(item.uploader.removeSuffix(" - Topic"))
-        val queries = listOf(
+        val manualTitle = queryOverride?.trim()?.takeIf { it.isNotBlank() }
+        val wantedTitle = normalise(manualTitle ?: cleanTitle)
+        val wantedArtist = if (manualTitle != null) "" else normalise(item.uploader.removeSuffix(" - Topic"))
+        val queries = (listOfNotNull(manualTitle) + listOf(
             "${cleanTitle} ${item.uploader}",
             cleanTitle,
             "${cleanTitle} ${item.uploader.removeSuffix(" - Topic")}",
-        ).distinct().filter { it.isNotBlank() }
+        )).distinct().filter { it.isNotBlank() }
 
         val client = app.baseClient.newBuilder()
             .connectTimeout(6, TimeUnit.SECONDS)
