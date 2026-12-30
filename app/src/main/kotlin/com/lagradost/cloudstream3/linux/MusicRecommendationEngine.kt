@@ -106,8 +106,8 @@ object MusicRecommendationEngine {
         val likedArtists = liked.mapTo(HashSet()) { it.uploader.normalized() }
         val blocked = blockedArtists.mapTo(HashSet()) { it.normalized() }
         val recent = history.associateBy { it.url }
-        val seedArtist = seed?.uploader?.normalized().orEmpty()
-        val seedWords = seed?.title?.tokens().orEmpty()
+        val seedArtist = seed?.uploader.orEmpty().normalized()
+        val seedWords = seed?.title.orEmpty().tokens()
         val scored = candidates.mapIndexed { index, candidate ->
             val item = candidate.item
             val artist = item.uploader.normalized()
