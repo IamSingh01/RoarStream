@@ -2498,3 +2498,131 @@
 .music-page .music-nav-rail .music-tab:hover .icon {
     -fx-background-color: -cs-text;
 }
+
+
+/* Roar Music — Liquid Glass transport and balanced Now Playing layout. */
+.music-page .music-player-dock {
+    -fx-background-color: linear-gradient(to bottom, -cs-surface-2 0%, -cs-rail 100%);
+    -fx-background-radius: 20px 20px 0 0;
+    -fx-border-color: -cs-line transparent transparent transparent;
+    -fx-border-width: 1px 0 0 0;
+    -fx-border-radius: 20px 20px 0 0;
+    -fx-background-insets: 0;
+    -fx-padding: 10px 24px 12px 24px;
+    -fx-effect: dropshadow(gaussian, -cs-scrim, 22, 0.18, 0, -5);
+}
+.music-page .music-player-dock .music-now-art {
+    -fx-background-color: -cs-chip;
+    -fx-background-radius: 11px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 11px;
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 12, 0.10, 0, 2);
+}
+.music-page .music-player-dock .music-now-title {
+    -fx-font-size: 12px;
+    -fx-font-weight: 800;
+}
+.music-page .music-player-dock .music-now-artist {
+    -fx-font-size: 10px;
+}
+.music-page .music-player-dock .music-mode-icon,
+.music-page .music-player-dock .music-like-button {
+    -fx-background-color: -cs-chip;
+    -fx-background-radius: 999px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 999px;
+}
+.music-page .music-player-dock .music-mode-icon:hover,
+.music-page .music-player-dock .music-like-button:hover,
+.music-page .music-player-dock .music-mode-icon.music-mode-active {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: -cs-line;
+}
+.music-page .music-player-dock .music-control-main {
+    -fx-background-color: -cs-accent;
+    -fx-background-radius: 999px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 14, 0.22, 0, 2);
+}
+.music-page .music-player-dock .music-control-main:hover {
+    -fx-background-color: -cs-accent-hover;
+}
+.music-page .music-player-dock .music-control-main .icon {
+    -fx-background-color: -cs-bg;
+}
+.music-page .music-player-dock .music-control-secondary .icon,
+.music-page .music-player-dock .music-mode-icon .icon,
+.music-page .music-player-dock .music-like-button .icon {
+    -fx-background-color: -cs-text;
+}
+.music-page .music-player-dock .music-volume {
+    -fx-pref-width: 88px;
+    -fx-accent: -cs-accent;
+}
+.music-page .music-now-playing-view {
+    -fx-background-color:
+        radial-gradient(center 18% 12%, radius 76%, -cs-accent-soft, transparent 72%),
+        linear-gradient(to bottom right, -cs-surface-2 0%, -cs-surface 52%, -cs-bg 100%);
+    -fx-background-radius: 26px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 26px;
+    -fx-border-width: 1px;
+    -fx-padding: 24px;
+    -fx-spacing: 26px;
+}
+.music-page .music-now-playing-view .music-full-art {
+    -fx-background-color: -cs-chip;
+    -fx-background-radius: 24px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 24px;
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 30, 0.20, 0, 10);
+}
+.music-page .music-now-playing-view .music-control-main {
+    -fx-alignment: center;
+    -fx-padding: 0;
+    -fx-background-color: -cs-accent;
+    -fx-background-radius: 999px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 16, 0.24, 0, 3);
+}
+.music-page .music-now-playing-view .music-control-main .icon {
+    -fx-background-color: -cs-bg;
+}
+.music-page .music-now-playing-view .music-lyrics-panel {
+    -fx-background-color: linear-gradient(to bottom, -cs-chip, -cs-surface);
+    -fx-background-radius: 20px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 20px;
+    -fx-border-width: 1px;
+    -fx-padding: 14px 18px;
+    -fx-min-height: 210px;
+}
+.music-page .music-now-playing-view .music-lyrics-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-padding: 0;
+}
+.music-page .music-now-playing-view .music-lyrics-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+.music-page .music-now-playing-view .music-lyrics-scroll .content {
+    -fx-background-color: transparent;
+}
+.music-page .music-now-playing-view .music-lyric-line {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 15px;
+    -fx-font-weight: 600;
+    -fx-text-alignment: center;
+    -fx-alignment: center;
+    -fx-padding: 8px 12px;
+}
+.music-page .music-now-playing-view .music-lyric-active {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 21px;
+    -fx-font-weight: 900;
+}
+.music-page .music-now-playing-view .music-lyrics-status {
+    -fx-text-fill: -cs-muted;
+    -fx-text-alignment: center;
+    -fx-alignment: center;
+}
