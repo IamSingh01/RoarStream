@@ -14,6 +14,8 @@ kotlin {
     }
 }
 
+val isMacHost = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
+
 dependencies {
     implementation(project(":android-shim"))
     // Translates Dalvik bytecode (classes.dex inside .cs3) to JVM bytecode.
@@ -24,7 +26,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-javafx:1.11.0")
     // Resolve the host platform before selecting platform-specific native runtimes.
     val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-    val mac = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
+    val mac = isMacHost
     val arm = System.getProperty("os.arch") == "aarch64"
     // NewPipe Extractor, which the official app ships: extensions such as YoutubeProvider (official repository) use it.
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
@@ -249,7 +251,7 @@ val packageMac by tasks.registering(Exec::class) {
 
 // On macOS, the normal app build also produces the distributable DMG.
 // Other platforms keep the standard Gradle application distribution tasks.
-if (mac) {
+if (isMacHost) {
     tasks.named("build") {
         dependsOn(packageMac)
     }
