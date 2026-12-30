@@ -920,7 +920,7 @@ class MusicPage : StackPane(), Disposable {
             playerDock.minHeight = if (compactPlayer) 58.0 else 88.0
             playerDock.padding = Insets(if (compactPlayer) 5.0 else 8.0, 18.0, if (compactPlayer) 5.0 else 8.0, 18.0)
             compactToggle.text = if (compactPlayer) "⌃" else "⌄"
-            compactToggle.tooltip = tooltip(if (compactPlayer) "Expand player" else "Minimise player")
+            compactToggle.tooltip(if (compactPlayer) "Expand player" else "Minimise player")
         }
 
         playerInfo.setOnMouseClicked { selectSection("now-playing") }
