@@ -110,7 +110,7 @@ val packageMac by tasks.registering(Exec::class) {
     )
     val version = file("src/main/kotlin/com/lagradost/cloudstream3/linux/ui/AppWindow.kt").readText()
         .let { Regex("VERSION = \"([0-9.]+)").find(it)!!.groupValues[1] }
-    val type = (findProperty("jpackageType") as String?) ?: "app-image"
+    val type = (findProperty("jpackageType") as String?) ?: "dmg"
     val iconFile = layout.buildDirectory.file("generated/branding/RoarStream.icns")
     doFirst {
         val inDir = input.get().asFile.apply { deleteRecursively(); mkdirs() }
@@ -186,9 +186,26 @@ val packageMac by tasks.registering(Exec::class) {
             .inheritIO().start().waitFor()
         check(iconResult == 0 && iconFile.get().asFile.isFile) { "Could not create the RoarStream .icns icon" }
         // VLC's lib/ and plugins/ go into RoarStream.app/Contents/app/vlc; see Os.bundledVlcDir.
-        (findProperty("vlcDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("vlc")) }
+        val configuredVlcDir = (findProperty("vlcDir") as String?)?.let { file(it) }
+        val discoveredVlcDir = configuredVlcDir ?: listOf(
+            File("/Applications/VLC.app/Contents/MacOS"),
+            File(System.getProperty("user.home"), "Applications/VLC.app/Contents/MacOS"),
+        ).firstOrNull { it.resolve("lib/libvlc.dylib").isFile && it.resolve("plugins").isDirectory }
+        if (configuredVlcDir != null) {
+            check(configuredVlcDir.resolve("lib/libvlc.dylib").isFile && configuredVlcDir.resolve("plugins").isDirectory) {
+                "Invalid -PvlcDir: $configuredVlcDir must contain lib/libvlc.dylib and plugins/. Point it to VLC.app/Contents/MacOS."
+            }
+        }
+        discoveredVlcDir?.copyRecursively(inDir.resolve("vlc"))
+            ?: logger.warn("VLC.app was not found; the DMG will be created without bundled VLC. Install VLC or pass -PvlcDir=/path/to/VLC.app/Contents/MacOS.")
         // FFmpeg CLI is used by yt-dlp to merge separate audio/video tracks and process HLS/DASH.
-        (findProperty("ffmpegDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("ffmpeg")) }
+        (findProperty("ffmpegDir") as String?)?.let {
+            val dir = file(it)
+            check(dir.isDirectory && dir.resolve("ffmpeg").isFile) {
+                "Invalid -PffmpegDir: $dir must be a folder containing the ffmpeg executable."
+            }
+            dir.copyRecursively(inDir.resolve("ffmpeg"))
+        }
         if (type == "app-image") {
             out.get().asFile.deleteRecursively()
         } else if (type == "dmg") {
@@ -228,6 +245,14 @@ val packageMac by tasks.registering(Exec::class) {
             addAll(listOf("--app-image", out.get().asFile.resolve("RoarStream.app").path))
         }
     })
+}
+
+// On macOS, the normal app build also produces the distributable DMG.
+// Other platforms keep the standard Gradle application distribution tasks.
+if (mac) {
+    tasks.named("build") {
+        dependsOn(packageMac)
+    }
 }
 
 // Google Drive backup: client credentials are supplied by the build environment (GitHub Actions secrets).
