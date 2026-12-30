@@ -2490,13 +2490,18 @@ class MusicPage : StackPane(), Disposable {
         limit: Int,
     ): List<MusicExtractor.SearchItem> {
         if (limit <= 0) return emptyList()
-        return runCatching { MusicExtractor.relatedTracks(playing.url) }.getOrDefault(emptyList())
-            .asSequence()
+        val related = runCatching { MusicExtractor.relatedTracks(playing.url) }.getOrDefault(emptyList())
             .filterNot { it.url in excludedUrls }
             .filter { MusicLibrary.isVisible(it) }
             .distinctBy { it.url }
-            .take(limit)
-            .toList()
+        return MusicRecommendationEngine.rank(
+            candidates = related.map { MusicRecommendationEngine.Candidate(it, 100) },
+            history = MusicHistory.all(),
+            liked = MusicLibrary.liked(),
+            seed = playing,
+            blockedArtists = MusicLibrary.blockedArtists(),
+            limit = limit,
+        )
     }
 
     /**
