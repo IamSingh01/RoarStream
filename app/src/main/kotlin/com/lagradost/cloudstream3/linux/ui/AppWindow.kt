@@ -189,8 +189,24 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     private fun restorePageFocus(page: Node?) {
         val target = page?.let { pageFocus[it] } ?: return
+        // Reattach/layout the retained page before restoring focus. A single runLater can
+        // run while the outgoing page is still being detached, causing JavaFX to move the
+        // focus owner to the first control (or clear it) and lose the user's catalogue cursor.
         Platform.runLater {
-            if (target.scene === scene && target.isVisible && !target.isDisabled) target.requestFocus()
+            Platform.runLater {
+                if (page === content.children.firstOrNull() &&
+                    target.scene === scene && target.isVisible && !target.isDisabled &&
+                    isInside(target, page)
+                ) {
+                    target.requestFocus()
+                    // If the remembered card is outside the viewport, bring it back into
+                    // view without changing the page's previously saved scroll position.
+                    generateSequence(target.parent) { it.parent }
+                        .takeWhile { it !== page }
+                        .filterIsInstance<ScrollPane>()
+                        .forEach { it.reveal(target) }
+                }
+            }
         }
     }
 
