@@ -3780,3 +3780,27 @@
     -fx-background-color: rgba(255,255,255,0.17);
     -fx-border-color: rgba(255,255,255,0.28);
 }
+
+
+/* Now Playing is a complete listening destination, not just an oversized track card. */
+.music-page .music-now-playing-view {
+    -fx-spacing: 18px;
+    -fx-padding: 24px 24px 34px 24px;
+}
+.music-page .music-now-playing-view > .music-section-title {
+    -fx-padding: 14px 0 0 0;
+    -fx-font-size: 19px;
+}
+.music-page .music-now-playing-view .music-recommendation-shelf,
+.music-page .music-now-playing-view .music-recommendation-shelf > .viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+.music-page .music-now-playing-view .music-recommendation-shelf > .scroll-bar:horizontal {
+    -fx-pref-height: 7px;
+    -fx-background-color: transparent;
+}
+.glass .music-page .music-now-playing-view .music-full-art {
+    -fx-border-color: rgba(255,255,255,0.22);
+    -fx-border-width: 1px;
+}
