@@ -23,6 +23,8 @@ import javafx.scene.control.ButtonType
 import javafx.scene.control.TextInputDialog
 import javafx.scene.control.ChoiceDialog
 import javafx.scene.image.ImageView
+import javafx.scene.canvas.Canvas
+import javafx.scene.paint.Color
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
 import javafx.scene.layout.Region
@@ -33,6 +35,7 @@ import javafx.scene.shape.Circle
 import javafx.animation.KeyFrame
 import javafx.animation.KeyValue
 import javafx.animation.Timeline
+import javafx.animation.RotateTransition
 import javafx.util.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
@@ -96,8 +99,7 @@ class MusicPage : StackPane(), Disposable {
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val exploreRecommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
-    private val nowPlayingRecommendations = HBox(14.0).apply { styleClass += "music-recommendation-row" }
-    private val nowPlayingRecommendationStatus = Label("Finding music with a similar sound…").apply { styleClass += "music-brand-sub" }
+
     private val exploreRecentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val libraryTracks = VBox(2.0).apply { styleClass += "music-track-list" }
@@ -313,15 +315,33 @@ class MusicPage : StackPane(), Disposable {
     private val fullArtwork = ImageView().apply {
         fitWidth = 280.0
         fitHeight = 280.0
-        isPreserveRatio = false
+        isPreserveRatio = true
         isSmooth = true
+        isCache = true
     }
     private val artwork = ImageView().apply {
         fitWidth = 62.0
         fitHeight = 62.0
-        isPreserveRatio = false
+        isPreserveRatio = true
         isSmooth = true
+        isCache = true
     }
+    private val fullArtworkRotation = RotateTransition(Duration.seconds(28.0), fullArtwork).apply {
+        byAngle = 360.0
+        cycleCount = Timeline.INDEFINITE
+        interpolator = javafx.animation.Interpolator.LINEAR
+    }
+    private val dockArtworkRotation = RotateTransition(Duration.seconds(28.0), artwork).apply {
+        byAngle = 360.0
+        cycleCount = Timeline.INDEFINITE
+        interpolator = javafx.animation.Interpolator.LINEAR
+    }
+    private val waveCanvases = mutableListOf<Pair<Canvas, Slider>>()
+    private var wavePhase = 0.0
+    private val waveTimeline = Timeline(KeyFrame(Duration.millis(45.0), {
+        wavePhase += 0.18
+        waveCanvases.forEach { (canvas, slider) -> drawWave(canvas, slider) }
+    })).apply { cycleCount = Timeline.INDEFINITE }
     private val nowTitle = Label("Nothing playing").apply {
         styleClass += "music-now-title"
         maxWidth = 220.0
@@ -811,19 +831,6 @@ class MusicPage : StackPane(), Disposable {
                     StackPane.setAlignment(lyricsButton, Pos.CENTER_RIGHT)
                 },
                 lyricsPanel,
-                Label("Up next").apply { styleClass += "music-section-title" },
-                ScrollPane(nowPlayingRecommendations).apply {
-                    isFitToHeight = true
-                    hbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
-                    vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
-                    styleClass += "music-recommendation-shelf"
-                    // Full-player recommendation cards use 240px artwork plus labels and padding.
-                    minHeight = 360.0
-                    prefViewportHeight = 360.0
-                    prefHeight = 360.0
-                    maxHeight = 360.0
-                    isPannable = true
-                },
             )
         }
 
@@ -856,10 +863,14 @@ class MusicPage : StackPane(), Disposable {
         }
         lateinit var scroll: ScrollPane
         lateinit var pageContent: HBox
+        lateinit var dockRow: HBox
         fun selectSection(section: String) {
             activeSection = section
-            if (section == "now-playing") loadNowPlayingRecommendations()
-            sidebarNowPlaying.isVisible = section != "now-playing"
+            if (::dockRow.isInitialized) {
+                dockRow.isVisible = section != "now-playing"
+                dockRow.isManaged = section != "now-playing"
+            }
+                sidebarNowPlaying.isVisible = section != "now-playing"
             sidebarNowPlaying.isManaged = section != "now-playing"
             if (section == "discover" || section == "explore") {
                 ambientTimeline?.play()
@@ -1060,14 +1071,14 @@ class MusicPage : StackPane(), Disposable {
         navBar.widthProperty().addListener { _, _, _ -> updateDockSideWidths() }
         rightRail.widthProperty().addListener { _, _, _ -> updateDockSideWidths() }
         rightRail.managedProperty().addListener { _, _, _ -> updateDockSideWidths() }
-        val dockRow = HBox(0.0, dockLeftSpacer, playerDock, dockRightSpacer).apply {
+        dockRow = HBox(0.0, dockLeftSpacer, playerDock, dockRightSpacer).apply {
             minWidth = 0.0
             HBox.setHgrow(playerDock, Priority.ALWAYS)
         }
         // Insets belong to the outer layout so the top bar and dock never touch
         // the screen edges when the native title bar is hidden.
         val layout = VBox(7.0, topBar, pageContent, dockRow).apply {
-            padding = Insets(6.0, 12.0, 8.0, 12.0)
+            padding = Insets(6.0, 12.0, 18.0, 12.0)
             minHeight = 0.0
             VBox.setVgrow(pageContent, Priority.ALWAYS)
         }
@@ -1096,7 +1107,7 @@ class MusicPage : StackPane(), Disposable {
             playerQuality.text = "Last played"
             fullLikeButton?.text = if (MusicLibrary.contains(lastPlayed.url)) "♥" else "♡"
             Images.load(artwork, lastPlayed.thumbnailUrl, 62.0, 62.0)
-            Images.load(fullArtwork, lastPlayed.thumbnailUrl, 340.0, 340.0)
+            Images.load(fullArtwork, lastPlayed.thumbnailUrl, 800.0, 800.0)
             Images.load(sidebarArtwork, lastPlayed.thumbnailUrl, 188.0, 188.0)
             playPause.isDisable = false
             fullPlayPause.isDisable = false
@@ -1836,7 +1847,7 @@ class MusicPage : StackPane(), Disposable {
         loadSyncedLyrics(item)
         fullLikeButton?.text = if (MusicLibrary.contains(item.url)) "♥" else "♡"
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
-        Images.load(fullArtwork, item.thumbnailUrl, 340.0, 340.0)
+        Images.load(fullArtwork, item.thumbnailUrl, 800.0, 800.0)
         Images.load(sidebarArtwork, item.thumbnailUrl, 188.0, 188.0)
         seek.value = 0.0
         seek.isDisable = true
@@ -1972,7 +1983,7 @@ class MusicPage : StackPane(), Disposable {
             nowArtist.text = currentItem?.uploader.orEmpty()
             fullLikeButton?.text = if (MusicLibrary.contains(currentItem!!.url)) "♥" else "♡"
             Images.load(artwork, currentItem!!.thumbnailUrl, 62.0, 62.0)
-            Images.load(fullArtwork, currentItem!!.thumbnailUrl, 340.0, 340.0)
+            Images.load(fullArtwork, currentItem!!.thumbnailUrl, 800.0, 800.0)
             Images.load(sidebarArtwork, currentItem!!.thumbnailUrl, 188.0, 188.0)
         } else {
             nowTitle.text = "Nothing playing"
@@ -2345,45 +2356,6 @@ class MusicPage : StackPane(), Disposable {
      * Build the Now Playing shelf from the current track's related feed only.
      * Never substitute arbitrary search results or charts when relevance is weak.
      */
-    private fun loadNowPlayingRecommendations() {
-        val playing = currentItem
-        if (playing == null) {
-            nowPlayingRecommendationStatus.text = "Play a track to get recommendations in the same style."
-            nowPlayingRecommendations.children.clear()
-            return
-        }
-        val generation = recommendationGeneration.incrementAndGet()
-        nowPlayingRecommendationStatus.text = "Finding tracks related to " + playing.title + "…"
-        nowPlayingRecommendations.children.setAll(List(4) { recommendationSkeletonCard(240.0) })
-        recommendationWorker.submit {
-            val excluded = (queue.map { it.url } + MusicHistory.all().map { it.url } + playing.url).toHashSet()
-            val relatedResult = runCatching { MusicExtractor.relatedTracks(playing.url) }
-            val found = relatedResult.getOrDefault(emptyList())
-                .asSequence()
-                .filterNot { it.url in excluded }
-                .filter { MusicLibrary.isVisible(it) }
-                .distinctBy { it.url }
-                .take(12)
-                .toList()
-            Platform.runLater {
-                if (disposed || generation != recommendationGeneration.get() || currentItem?.url != playing.url) return@runLater
-                nowPlayingRecommendations.children.setAll(
-                    if (found.isEmpty()) listOf(
-                        musicEmpty(
-                            if (relatedResult.isFailure) "Recommendations couldn't load" else "No related tracks returned",
-                            if (relatedResult.isFailure) "Check your YouTube connection or proxy, then select Now Playing again." else "YouTube did not provide related tracks for this song. Try another track to refresh the recommendations.",
-                        ),
-                    ) else found.map { recommendationCard(it, 240.0) },
-                )
-                nowPlayingRecommendationStatus.text = when {
-                    relatedResult.isFailure -> "Couldn't reach the related-music feed"
-                    found.isEmpty() -> "No related music was returned for this track"
-                    else -> "Based on the music you are listening to · ${found.size} picks"
-                }
-            }
-        }
-    }
-
     /**
      * Queue recommendations come only from the active track's related feed.
      * If the source has too few close matches, leave the queue short rather than
@@ -2773,9 +2745,15 @@ class MusicPage : StackPane(), Disposable {
                 if (playing) {
                     progressTimer.playFromStart()
                     visualizerTimeline.play()
+                    fullArtworkRotation.play()
+                    dockArtworkRotation.play()
+                    waveTimeline.play()
                     musicBrandAnimationTimeline.play()
                 } else {
                     visualizerTimeline.stop()
+                    fullArtworkRotation.stop()
+                    dockArtworkRotation.stop()
+                    waveTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
                     musicBrandAnimationTimeline.pause()
                 }
@@ -2799,6 +2777,9 @@ class MusicPage : StackPane(), Disposable {
         sleepTimer?.stop()
         sleepTimer = null
         visualizerTimeline.stop()
+        fullArtworkRotation.stop()
+        dockArtworkRotation.stop()
+        waveTimeline.stop()
         musicBrandAnimationTimeline.stop()
         lyricsScrollTimeline.stop()
         ambientTimeline?.stop()
