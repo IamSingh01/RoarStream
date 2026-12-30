@@ -3998,3 +3998,260 @@
     -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.15), rgba(255,255,255,0.055));
     -fx-border-color: rgba(255,255,255,0.20);
 }
+
+
+/* RoarStream Music — shared Material 3 visual foundation.
+   Use the active app colour scheme; components share tonal roles, shape and state layers. */
+.music-page {
+    -fx-font-family: "Inter", "SF Pro Display", "Helvetica Neue", sans-serif;
+}
+.music-page .music-nav-rail {
+    -fx-background-color: linear-gradient(to bottom, derive(-cs-surface, 5%), -cs-rail 82%);
+    -fx-background-radius: 24px;
+    -fx-border-color: -cs-line;
+    -fx-border-width: 1px;
+    -fx-border-radius: 24px;
+    -fx-padding: 14px 10px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 22, 0.10, 0, 5);
+}
+.music-page .music-nav-rail .music-tab,
+.music-page .music-nav-rail .music-tab-active {
+    -fx-background-radius: 14px;
+    -fx-border-radius: 14px;
+    -fx-border-width: 1px;
+    -fx-font-size: 12px;
+    -fx-font-weight: 700;
+    -fx-padding: 0 14px;
+}
+.music-page .music-nav-rail .music-tab {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-nav-rail .music-tab:hover {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: -cs-line;
+    -fx-text-fill: -cs-text;
+}
+.music-page .music-nav-rail .music-tab-active {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 12%);
+    -fx-text-fill: -cs-accent;
+}
+.music-page .music-nav-heading {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 9px;
+    -fx-font-weight: 800;
+    -fx-letter-spacing: 1.4px;
+}
+.music-page .music-section-title {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 19px;
+    -fx-font-weight: 850;
+}
+.music-page .music-brand {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 19px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: 0.4px;
+}
+.music-page .music-brand-sub,
+.music-page .music-result-count,
+.music-page .music-status,
+.music-page .music-track-artist,
+.music-page .music-track-duration {
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-track-row,
+.music-page .music-queue-row,
+.music-page .music-sidebar-queue-row {
+    -fx-background-color: transparent;
+    -fx-background-radius: 16px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 16px;
+    -fx-border-width: 1px;
+    -fx-padding: 9px 12px;
+}
+.music-page .music-track-row:hover,
+.music-page .music-queue-row:hover,
+.music-page .music-sidebar-queue-row:hover {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: -cs-line;
+}
+.music-page .music-track-title,
+.music-page .music-card-title,
+.music-page .music-sidebar-queue-title {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 12px;
+    -fx-font-weight: 750;
+}
+.music-page .music-track-artist,
+.music-page .music-card-artist,
+.music-page .music-sidebar-queue-artist {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 10.5px;
+}
+.music-page .music-recommendation-card,
+.music-page .music-artist-hero,
+.music-page .music-playlist-row,
+.music-page .music-empty-state,
+.music-page .music-sidebar-now-card,
+.music-page .music-sidebar-queue-card {
+    -fx-background-color: linear-gradient(to bottom, derive(-cs-surface-2, 5%), -cs-surface);
+    -fx-background-radius: 20px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 20px;
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.14), 16, 0.08, 0, 4);
+}
+.music-page .music-recommendation-card:hover,
+.music-page .music-playlist-row:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 12%);
+    -fx-translate-y: -2px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 18, 0.14, 0, 5);
+}
+.music-page .music-recommendation-cover,
+.music-page .music-now-art,
+.music-page .music-sidebar-art-frame,
+.music-page .music-artist-avatar-frame {
+    -fx-background-radius: 16px;
+    -fx-border-radius: 16px;
+}
+.music-page .music-sidebar-now-card,
+.music-page .music-sidebar-queue-card {
+    -fx-padding: 16px;
+}
+.music-page .music-sidebar-now-title {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 15px;
+    -fx-font-weight: 800;
+}
+.music-page .music-sidebar-now-artist,
+.music-page .music-sidebar-empty {
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-sidebar-player-action {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 10%);
+    -fx-border-radius: 999px;
+    -fx-background-radius: 999px;
+    -fx-text-fill: -cs-accent;
+    -fx-font-weight: 800;
+}
+.music-page .music-sidebar-link {
+    -fx-text-fill: -cs-accent;
+    -fx-font-weight: 800;
+}
+.music-page .music-control-secondary,
+.music-page .music-mode-icon,
+.music-page .music-like-button,
+.music-page .music-queue-dock-button,
+.music-page .music-queue-move,
+.music-page .music-queue-remove,
+.music-page .music-row-play {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 999px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 999px;
+    -fx-border-width: 1px;
+    -fx-text-fill: -cs-text;
+}
+.music-page .music-control-secondary:hover,
+.music-page .music-mode-icon:hover,
+.music-page .music-like-button:hover,
+.music-page .music-queue-dock-button:hover,
+.music-page .music-queue-move:hover,
+.music-page .music-queue-remove:hover,
+.music-page .music-row-play:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 12%);
+    -fx-text-fill: -cs-accent;
+}
+.music-page .music-control-main {
+    -fx-background-color: -cs-accent;
+    -fx-background-radius: 999px;
+    -fx-border-color: derive(-cs-accent, 20%);
+    -fx-border-radius: 999px;
+    -fx-text-fill: white;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 14, 0.18, 0, 3);
+}
+.music-page .music-control-main:hover {
+    -fx-background-color: -cs-accent-hover;
+    -fx-scale-x: 1.04;
+    -fx-scale-y: 1.04;
+}
+.music-page .music-mode-active,
+.music-page .music-queue-current {
+    -fx-background-color: -cs-accent-soft;
+    -fx-text-fill: -cs-accent;
+}
+.music-page .music-search-box {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: -cs-line;
+    -fx-background-radius: 18px;
+    -fx-border-radius: 18px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.10), 12, 0.08, 0, 3);
+}
+.music-page .music-search-box:focused-within {
+    -fx-border-color: -cs-accent;
+}
+.music-page .music-search-field {
+    -fx-background-color: transparent;
+    -fx-text-fill: -cs-text;
+    -fx-prompt-text-fill: -cs-muted;
+}
+.music-page .music-player-dock {
+    -fx-background-color: linear-gradient(to bottom, derive(-cs-surface-2, 6%), -cs-surface);
+    -fx-border-color: -cs-line;
+    -fx-border-width: 1px;
+    -fx-border-radius: 24px;
+    -fx-background-radius: 24px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.24), 24, 0.14, 0, 7);
+}
+.music-page .music-empty-state {
+    -fx-padding: 24px;
+}
+.music-page .music-empty-title {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 15px;
+    -fx-font-weight: 800;
+}
+.music-page .music-empty-copy {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 11px;
+}
+.music-page .music-page .scroll-bar:vertical,
+.music-page .scroll-bar:horizontal {
+    -fx-background-color: transparent;
+    -fx-pref-width: 8px;
+    -fx-pref-height: 8px;
+}
+.music-page .scroll-bar .track {
+    -fx-background-color: transparent;
+    -fx-background-radius: 999px;
+}
+.music-page .scroll-bar .thumb {
+    -fx-background-color: derive(-cs-muted, 18%);
+    -fx-background-radius: 999px;
+}
+.music-page .scroll-bar .thumb:hover {
+    -fx-background-color: -cs-accent;
+}
+.glass .music-page .music-nav-rail,
+.glass .music-page .music-recommendation-card,
+.glass .music-page .music-artist-hero,
+.glass .music-page .music-playlist-row,
+.glass .music-page .music-empty-state,
+.glass .music-page .music-sidebar-now-card,
+.glass .music-page .music-sidebar-queue-card,
+.glass .music-page .music-player-dock {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.14), rgba(255,255,255,0.045));
+    -fx-border-color: rgba(255,255,255,0.18);
+}
+.glass .music-page .music-track-row:hover,
+.glass .music-page .music-queue-row:hover,
+.glass .music-page .music-sidebar-queue-row:hover {
+    -fx-background-color: rgba(255,255,255,0.10);
+    -fx-border-color: rgba(255,255,255,0.16);
+}
