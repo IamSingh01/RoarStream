@@ -161,6 +161,7 @@ class MusicPage : StackPane(), Disposable {
     private var fullShuffleButton: Button? = null
     private var fullRepeatButton: Button? = null
     private var fullSleepTimerButton: Button? = null
+    private var dockSleepTimerButton: Button? = null
     private var rootFullSpeedButton: Button? = null
     private var sectionSelector: ((String) -> Unit)? = null
     private var disposed = false
@@ -1060,11 +1061,11 @@ class MusicPage : StackPane(), Disposable {
         val sleepButton = button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { cycleSleepTimer() }.apply {
             tooltip("Sleep timer off"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
-        fullSleepTimerButton = sleepButton
+        dockSleepTimerButton = sleepButton
         val queueButton = button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon") { sectionSelector?.invoke("queue") }.apply {
             tooltip("Open queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
-        val controls = HBox(10.0, shuffleButton, previousButton, playPause, nextButton, repeatButton, sleepButton, queueButton).apply {
+        val controls = HBox(10.0, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
             alignment = Pos.CENTER
             minHeight = 42.0
         }
@@ -2379,6 +2380,7 @@ class MusicPage : StackPane(), Disposable {
             stopAfterCurrent = false
             sleepTimerStep = -1
             fullSleepTimerButton?.tooltip("Sleep timer off")
+            dockSleepTimerButton?.tooltip("Sleep timer off")
             updateSleepTimerIconState()
             KeepAwake.off()
             progressTimer.stop()
@@ -2502,10 +2504,12 @@ class MusicPage : StackPane(), Disposable {
                     updatePlaybackState("Sleep timer finished", playing = false)
                 })).apply { cycleCount = 1; play() }
                 fullSleepTimerButton?.tooltip("Sleep timer · ${minutes} minutes")
+                dockSleepTimerButton?.tooltip("Sleep timer · ${minutes} minutes")
             }
             4 -> {
                 stopAfterCurrent = true
                 fullSleepTimerButton?.tooltip("Sleep timer · end of track")
+                dockSleepTimerButton?.tooltip("Sleep timer · end of track")
             }
             else -> {
                 sleepTimerStep = -1
@@ -2517,8 +2521,8 @@ class MusicPage : StackPane(), Disposable {
 
     private fun updateSleepTimerIconState() {
         val active = sleepTimer != null || stopAfterCurrent
-        fullSleepTimerButton?.styleClass?.let {
-            if (active) it.add("music-mode-active") else it.remove("music-mode-active")
+        listOfNotNull(fullSleepTimerButton, dockSleepTimerButton).forEach { button ->
+            if (active) button.styleClass.add("music-mode-active") else button.styleClass.remove("music-mode-active")
         }
     }
 
