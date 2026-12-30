@@ -324,8 +324,8 @@ class MusicPage : StackPane(), Disposable {
     private var shuffleControl: Button? = null
     private var repeatControl: Button? = null
     private val fullArtwork = ImageView().apply {
-        fitWidth = 320.0
-        fitHeight = 320.0
+        fitWidth = 390.0
+        fitHeight = 390.0
         isPreserveRatio = true
         isSmooth = true
         isCache = true
@@ -2740,9 +2740,9 @@ class MusicPage : StackPane(), Disposable {
         var x = 1.0
         while (x < width - 1.0) {
             val shape = kotlin.math.abs(
-                kotlin.math.sin(x * 0.137 + 0.4) * 0.62 +
-                kotlin.math.sin(x * 0.047 + 1.7) * 0.28 +
-                kotlin.math.sin(x * 0.311 + 0.9) * 0.10
+                kotlin.math.sin(x * 0.137 + wavePhase * 0.22 + 0.4) * 0.62 +
+                kotlin.math.sin(x * 0.047 - wavePhase * 0.11 + 1.7) * 0.28 +
+                kotlin.math.sin(x * 0.311 + wavePhase * 0.07 + 0.9) * 0.10
             )
             val swell = 0.55 + 0.45 * kotlin.math.abs(kotlin.math.sin(x * 0.009 + 0.8))
             val barHeight = (2.5 + shape * swell * (height * 0.78)).coerceAtMost(height - 2.0)
