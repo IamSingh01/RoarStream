@@ -546,35 +546,39 @@ class MusicPage : StackPane(), Disposable {
             resultCount,
         ).apply { alignment = Pos.CENTER_LEFT }
 
-        val recommendationShelf = ScrollPane(recommendationTracks).apply {
+        fun recommendationShelf(tracks: HBox, height: Double = 224.0) = ScrollPane(tracks).apply {
             isFitToHeight = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             styleClass += "music-discover-shelf"
-            prefViewportHeight = 224.0
-            maxHeight = 224.0
+            prefViewportHeight = height
+            maxHeight = height
         }
-        val exploreRecommendationShelf = ScrollPane(exploreRecommendationTracks).apply {
-            isFitToHeight = true
-            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
-            vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
-            styleClass += "music-discover-shelf"
-            prefViewportHeight = 258.0
-            maxHeight = 258.0
-        }
-        val discoverView = VBox(22.0,
+        val homeMadeForYouShelf = recommendationShelf(recommendationTracks)
+        val exploreMadeForYouShelf = recommendationShelf(exploreRecommendationTracks)
+        val homeArtistMixShelf = recommendationShelf(homeArtistMixTracks)
+        val homeTrendingShelf = recommendationShelf(homeTrendingTracks)
+        val homeFreshShelf = recommendationShelf(homeFreshTracks)
+        val exploreTrendingShelf = recommendationShelf(exploreTrendingTracks)
+        val exploreFreshShelf = recommendationShelf(exploreFreshTracks)
+        fun shelfHeading(title: String, subtitle: String) = HBox(12.0,
+            Label(title).apply { styleClass += "music-section-title" },
+            Label(subtitle).apply { styleClass += "music-result-count" },
+        ).apply { alignment = Pos.CENTER_LEFT }
+
+        val discoverView = VBox(20.0,
             hero,
-            HBox(12.0,
-                Label("Picked for you").apply { styleClass += "music-section-title" },
-                Label("Fresh picks and artists you enjoy").apply { styleClass += "music-result-count" },
-            ).apply { alignment = Pos.CENTER_LEFT },
-            recommendationShelf,
-            HBox(12.0,
-                Label("Recently played").apply { styleClass += "music-section-title" },
-                Label("Your latest tracks").apply { styleClass += "music-result-count" },
-            ).apply { alignment = Pos.CENTER_LEFT },
+            shelfHeading("Made for you", "Built from your listening"),
+            homeMadeForYouShelf,
+            shelfHeading("Because you listened", "More from artists you follow"),
+            homeArtistMixShelf,
+            shelfHeading("Trending now", "Popular across YouTube Music"),
+            homeTrendingShelf,
+            shelfHeading("Fresh finds", "New music to explore"),
+            homeFreshShelf,
+            shelfHeading("Recently played", "Pick up where you left off"),
             recentTracks,
-        )
+        ).apply { styleClass += "music-home-view" }
         fun exploreSearch(query: String) {
             searchField.text = query
             search()
@@ -582,34 +586,31 @@ class MusicPage : StackPane(), Disposable {
         fun exploreChip(label: String, query: String) =
             button(label, null, "music-mode-button") { exploreSearch(query) }
         val exploreView = VBox(20.0,
-            VBox(7.0,
-                Label("EXPLORE MUSIC").apply { styleClass += "music-eyebrow" },
+            VBox(6.0,
+                Label("EXPLORE").apply { styleClass += "music-eyebrow" },
                 Label("Find your next favourite.").apply { styleClass += "music-hero-title" },
-                Label("Browse sounds, moods and genres — tap any style to discover tracks.").apply { styleClass += "music-hero-subtitle" },
-            ),
+                Label("Browse new releases, charts, genres and moods.").apply { styleClass += "music-hero-subtitle" },
+            ).apply { styleClass += "music-explore-intro" },
             VBox(12.0,
-                Label("Browse genres").apply { styleClass += "music-section-title" },
+                Label("Genres").apply { styleClass += "music-section-title" },
                 HBox(9.0, exploreChip("Pop", "pop hits"), exploreChip("Hip-Hop", "hip hop hits"),
                     exploreChip("Rock", "rock classics"), exploreChip("Electronic", "electronic dance music"),
-                    exploreChip("R&B", "R&B soul hits"), exploreChip("Indie", "indie music")).apply { alignment = Pos.CENTER_LEFT },
+                    exploreChip("R&B", "R&B soul hits"), exploreChip("Indie", "indie music"),
+                    exploreChip("Punjabi", "Punjabi hit songs"), exploreChip("Bollywood", "Bollywood hits"),
+                    exploreChip("Arabic", "Arabic pop hits"), exploreChip("K-Pop", "K-pop hits"),
+                    exploreChip("Sufi", "Sufi songs"), exploreChip("Lo-fi", "lofi beats")).apply { alignment = Pos.CENTER_LEFT },
             ),
             VBox(12.0,
-                Label("Browse by mood").apply { styleClass += "music-section-title" },
+                Label("Moods & moments").apply { styleClass += "music-section-title" },
                 HBox(9.0, exploreChip("Chill", "chill relaxing music"), exploreChip("Feel good", "feel good songs"),
                     exploreChip("Focus", "focus instrumental music"), exploreChip("Workout", "workout energy music"),
-                    exploreChip("Throwbacks", "2000s throwback hits")).apply { alignment = Pos.CENTER_LEFT },
+                    exploreChip("Party", "party anthems"), exploreChip("Romance", "romantic songs"),
+                    exploreChip("Throwbacks", "2000s throwback hits"), exploreChip("Late night", "late night chill music")).apply { alignment = Pos.CENTER_LEFT },
             ),
-            VBox(10.0,
-                HBox(12.0,
-                    Label("Picked for you").apply { styleClass += "music-section-title" },
-                    Label("A mix based on your listening and popular tracks").apply { styleClass += "music-result-count" },
-                ).apply { alignment = Pos.CENTER_LEFT },
-                exploreRecommendationShelf,
-            ),
-            VBox(10.0,
-                Label("Recently played").apply { styleClass += "music-section-title" },
-                exploreRecentTracks,
-            ),
+            VBox(10.0, shelfHeading("Trending music", "What listeners are finding now"), exploreTrendingShelf),
+            VBox(10.0, shelfHeading("Fresh finds", "Recently released tracks"), exploreFreshShelf),
+            VBox(10.0, shelfHeading("Picked for you", "Personalised from your listening"), exploreMadeForYouShelf),
+            VBox(10.0, Label("Recently played").apply { styleClass += "music-section-title" }, exploreRecentTracks),
         ).apply { styleClass += "music-explore-view" }
         val searchView = VBox(16.0, resultsHeading, results)
         val historyHeading = HBox(12.0,
