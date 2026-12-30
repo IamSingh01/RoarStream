@@ -925,8 +925,8 @@ class MusicPage : StackPane(), Disposable {
                     Label("Sing along").apply { styleClass += "music-lyrics-heading" },
                 ),
                 Region(),
-                button(null, Icons.REFRESH, "music-mode-icon music-icon-action") {
-                    currentItem?.let { loadSyncedLyrics(it) }
+                button(null, "M20 11a8 8 0 0 0-14.9-3H2l4-4 4 4H7.4A6 6 0 1 1 6 13H4a8 8 0 1 0 16-2z", "music-mode-icon music-icon-action") {
+                    currentItem?.let { loadSyncedLyrics(it, forceRefresh = true) }
                 }.apply { tooltip("Find lyrics again") },
             ).apply {
                 alignment = Pos.CENTER_LEFT
@@ -2915,7 +2915,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
 
-    private fun loadSyncedLyrics(item: MusicExtractor.SearchItem) {
+    private fun loadSyncedLyrics(item: MusicExtractor.SearchItem, forceRefresh: Boolean = false) {
         val request = lyricsGeneration.incrementAndGet()
         lyricsTimedRows.clear()
         activeLyricIndex = -1
@@ -2924,7 +2924,7 @@ class MusicPage : StackPane(), Disposable {
         lyricsStatus.isManaged = true
         lyricsStatus.isVisible = true
         lyricsWorker.submit {
-            val lines = runCatching { MusicExtractor.syncedLyrics(item) }.getOrDefault(emptyList())
+            val lines = runCatching { MusicExtractor.syncedLyrics(item, forceRefresh) }.getOrDefault(emptyList())
             Platform.runLater {
                 if (disposed || request != lyricsGeneration.get() || currentItem?.url != item.url) return@runLater
                 lyricsRows.children.clear()
@@ -2971,9 +2971,9 @@ class MusicPage : StackPane(), Disposable {
             label.styleClass.remove("music-lyric-active")
             if (index == found) label.styleClass.add("music-lyric-active")
         }
-        if (found >= 0 && lyricsPanel.isVisible) {
+        if (found >= 0 && lyricsPanel.isVisible && activeSection == "now-playing") {
             Platform.runLater {
-                if (disposed || !lyricsPanel.isVisible || found !in lyricsTimedRows.indices) return@runLater
+                if (disposed || !lyricsPanel.isVisible || activeSection != "now-playing" || found !in lyricsTimedRows.indices) return@runLater
                 lyricsScroll.applyCss()
                 lyricsScroll.layout()
                 lyricsRows.applyCss()
