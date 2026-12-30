@@ -148,6 +148,8 @@ class AppWindow(val stage: Stage) : StackPane() {
     // A catalogue refresh may replace the focused card while a details page is open.
     // Keep its position in the page's keyboard focus order as a fallback.
     private val pageFocusIndex = java.util.WeakHashMap<Node, Int>()
+    // Stable catalogue identity survives replacement of a Home PosterCard during refresh.
+    private val pageFocusKey = java.util.WeakHashMap<Node, String>()
 
     // A single cancellable transition prevents overlapping animations when users switch
     // tabs rapidly. Layout bounds are never animated, so page scrolling stays independent.
@@ -190,6 +192,9 @@ class AppWindow(val stage: Stage) : StackPane() {
         if (page != null && isInside(owner, page)) {
             pageFocus[page] = owner
             pageFocusIndex[page] = focusables(page).indexOf(owner).takeIf { it >= 0 } ?: 0
+            pageFocusKey[page] = generateSequence(owner as Node?) { it.parent }
+                .takeWhile { it !== page }
+                .firstNotNullOfOrNull { it.properties["roar.homeFocusKey"] as? String } ?: pageFocusKey[page]
         }
     }
 
@@ -202,9 +207,13 @@ class AppWindow(val stage: Stage) : StackPane() {
             Platform.runLater {
                 if (page !== content.children.firstOrNull()) return@runLater
                 val remembered = pageFocus[page]
+                val stableKey = pageFocusKey[page]
+                val keyedCard = stableKey?.let { key ->
+                    focusables(page).firstOrNull { it.properties["roar.homeFocusKey"] == key }
+                }
                 val target = remembered?.takeIf {
                     it.scene === scene && it.isVisible && !it.isDisabled && isInside(it, page)
-                } ?: focusables(page).getOrNull(pageFocusIndex[page] ?: 0)
+                } ?: keyedCard ?: focusables(page).getOrNull(pageFocusIndex[page] ?: 0)
                 if (target != null && target.scene === scene && target.isVisible && !target.isDisabled) {
                     target.requestFocus()
                     // If the remembered card is outside the viewport, bring it back into
