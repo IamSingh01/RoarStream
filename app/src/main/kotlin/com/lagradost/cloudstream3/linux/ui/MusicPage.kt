@@ -1313,6 +1313,7 @@ class MusicPage : StackPane(), Disposable {
         val added = MusicLibrary.toggle(item)
         if (currentItem?.url == item.url) fullLikeButton?.graphic = icon(if (added) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
         renderLibrary()
+        loadRecommendations()
         Toasts.show(if (added) "Saved to your library" else "Removed from your library")
     }
 
@@ -2023,6 +2024,7 @@ class MusicPage : StackPane(), Disposable {
                         MusicHistory.record(item)
                         renderHistory()
                         renderRecent()
+                        loadRecommendations()
                         if (activeSection == "discover" || activeSection == "explore") loadRecommendations()
                         playPause.isDisable = false
                         fullPlayPause.isDisable = false
