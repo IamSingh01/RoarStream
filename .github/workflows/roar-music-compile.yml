@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - feature/roarstream-performance-reliability
+      - music
     paths:
       - "app/src/main/kotlin/com/lagradost/cloudstream3/linux/Music*.kt"
       - "app/src/main/kotlin/com/lagradost/cloudstream3/linux/ui/MusicPage.kt"
       - "app/src/main/resources/ui/theme.css"
       - "app/build.gradle.kts"
+      - "music-engine/**"
       - "build.gradle.kts"
       - "gradle/**"
       - "gradlew"
@@ -30,8 +32,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - uses: dtolnay/rust-toolchain@stable
       - uses: gradle/actions/setup-gradle@v4
       - name: Fetch pinned upstream sources
         run: ./scripts/fetch-upstream.sh
-      - name: Compile desktop application
-        run: ./gradlew :app:compileKotlin --no-daemon
+      - name: Compile Kotlin, resources and Rust discovery engine
+        run: ./gradlew :app:classes --no-daemon
