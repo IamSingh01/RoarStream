@@ -1038,8 +1038,11 @@ class MusicPage : StackPane(), Disposable {
             artworkFrame.setMinSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
             artworkFrame.setPrefSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
             artworkFrame.setMaxSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
-            playerDock.minHeight = if (compactPlayer) 58.0 else 88.0
-            playerDock.padding = Insets(if (compactPlayer) 8.0 else 10.0, 18.0, if (compactPlayer) 8.0 else 10.0, 18.0)
+            val dockHeight = if (compactPlayer) 58.0 else 78.0
+            playerDock.minHeight = dockHeight
+            playerDock.prefHeight = dockHeight
+            playerDock.maxHeight = dockHeight
+            playerDock.padding = Insets(if (compactPlayer) 6.0 else 9.0, 18.0, if (compactPlayer) 6.0 else 9.0, 18.0)
             compactToggle.text = if (compactPlayer) "⌃" else "⌄"
             compactToggle.tooltip(if (compactPlayer) "Expand player" else "Minimise player")
         }
