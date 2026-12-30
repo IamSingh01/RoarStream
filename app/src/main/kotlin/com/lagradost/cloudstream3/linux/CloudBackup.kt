@@ -242,7 +242,9 @@ object CloudBackup {
             val o = runCatching { JSONObject(body) }.getOrNull() ?: continue
             if (code == 200 && o.has("access_token")) {
                 saveTokens(o)
-                prefs.edit().putString("email", runCatching { fetchEmail() }.getOrNull()).apply()
+                // Use the freshly issued token directly: this also avoids a Keychain read racing the
+                // first account lookup immediately after the credential has been stored.
+                prefs.edit().putString("email", runCatching { fetchEmail(o.getString("access_token")) }.getOrNull()).apply()
                 publish()
                 return true
             }
@@ -293,8 +295,11 @@ object CloudBackup {
         return code to body
     }
 
-    private suspend fun fetchEmail(): String? {
-        val (code, body) = drive(Request.Builder().url("${endpoints.drive}/about?fields=user(emailAddress,displayName)"))
+    private suspend fun fetchEmail(accessToken: String): String? {
+        val (code, body) = call(Request.Builder()
+            .url("${endpoints.drive}/about?fields=user(emailAddress,displayName)")
+            .header("Authorization", "Bearer $accessToken")
+            .build())
         if (code != 200) return null
         val user = JSONObject(body).optJSONObject("user") ?: return null
         return user.optString("emailAddress").ifBlank { user.optString("displayName") }.ifBlank { null }
