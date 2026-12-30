@@ -126,12 +126,13 @@ object MusicExtractor {
         initialized = true
     }
 
-    fun search(query: String): List<SearchItem> {
+    fun search(query: String, includeSecondPage: Boolean = true): List<SearchItem> {
         ensureInitialized()
         val normalized = query.trim().replace(Regex("\\s+"), " ")
         if (normalized.length < 2) return emptyList()
+        val cacheKey = if (includeSecondPage) normalized else "$normalized::first-page"
         val now = System.currentTimeMillis()
-        searchCache[normalized]?.takeIf { it.expiresAt > now }?.let { return it.value }
+        searchCache[cacheKey]?.takeIf { it.expiresAt > now }?.let { return it.value }
         val service = ServiceList.YouTube
         val handler = service.getSearchQHFactory().fromQuery(
             normalized,
@@ -161,9 +162,11 @@ object MusicExtractor {
                 .distinctBy { it.url }
         val firstPage = extractor.initialPage
         val musicResults = mapItems(firstPage.items)
-        val secondPage = firstPage.nextPage?.let { page ->
-            runCatching { mapItems(extractor.getPage(page).items) }.getOrDefault(emptyList())
-        }.orEmpty()
+        val secondPage = if (includeSecondPage) {
+            firstPage.nextPage?.let { page ->
+                runCatching { mapItems(extractor.getPage(page).items) }.getOrDefault(emptyList())
+            }.orEmpty()
+        } else emptyList()
         val found = (musicResults + secondPage).distinctBy { it.url }.ifEmpty {
             runCatching {
                 val videoHandler = service.getSearchQHFactory().fromQuery(
@@ -174,7 +177,7 @@ object MusicExtractor {
                 mapItems(SearchInfo.getInfo(service, videoHandler).relatedItems)
             }.getOrDefault(emptyList())
         }
-        searchCache[normalized] = Cached(found, now + 45_000L)
+        searchCache[cacheKey] = Cached(found, now + 45_000L)
         if (searchCache.size > 80) searchCache.entries.removeIf { it.value.expiresAt <= now }
         return found
     }
