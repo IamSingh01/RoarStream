@@ -184,6 +184,8 @@ class MusicPage : StackPane(), Disposable {
     private var rootFullSpeedButton: Button? = null
     private var fullSpeedButton: Button? = null
     private var sectionSelector: ((String) -> Unit)? = null
+    private var queueToggleSelector: (() -> Unit)? = null
+    private var sectionBeforeQueue = "discover"
     private var disposed = false
 
     private val searchField = TextField().apply {
@@ -761,7 +763,7 @@ class MusicPage : StackPane(), Disposable {
             HBox(12.0,
                 Label("Available offline").apply { styleClass += "music-library-heading" },
                 Region(),
-                button("Open queue", null, "music-mode-button") { sectionSelector?.invoke("queue") },
+                button("Open queue", null, "music-mode-button") { queueToggleSelector?.invoke() },
             ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[1], Priority.ALWAYS) },
             downloadedTracks,
         ).apply { styleClass += "music-space-view" }
@@ -820,7 +822,7 @@ class MusicPage : StackPane(), Disposable {
             maxHeight = 250.0
             styleClass += "music-sidebar-queue-scroll"
         }
-        val sidebarQueueExpand = button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-sidebar-link") { sectionSelector?.invoke("queue") }.apply {
+        val sidebarQueueExpand = button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-sidebar-link") { queueToggleSelector?.invoke() }.apply {
             tooltip("View full queue")
             setMinSize(32.0, 32.0); setPrefSize(32.0, 32.0); setMaxSize(32.0, 32.0)
         }
@@ -923,11 +925,11 @@ class MusicPage : StackPane(), Disposable {
                         button(null, Icons.HEART_OUTLINE, "music-like-button music-full-like music-icon-action") {
                             currentItem?.let { toggleLiked(it) }
                         }.also { fullLikeButton = it }.apply { tooltip("Save to library") },
-                        button(playbackRateLabel(playbackSpeed), null, "music-mode-icon music-icon-action music-speed-button") {
+                        button("Speed", "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-icon-action music-speed-button") {
                             fullSpeedButton?.let { showPlaybackSpeedMenu(it) }
                         }.also { fullSpeedButton = it }.apply {
                             tooltip("Playback speed")
-                            minWidth = 72.0; prefWidth = 72.0; maxWidth = 72.0
+                            minWidth = 86.0; prefWidth = 86.0; maxWidth = 86.0
                         },
                         button(null, Icons.SHUFFLE, "music-mode-icon music-icon-action") {
                             toggleShuffle()
@@ -939,7 +941,7 @@ class MusicPage : StackPane(), Disposable {
                             fullSleepTimerButton?.let { showSleepTimerDialog(it) }
                         }.also { fullSleepTimerButton = it }.apply { tooltip("Sleep timer off") },
                         button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon music-icon-action") {
-                            sectionSelector?.invoke("queue")
+                            queueToggleSelector?.invoke()
                         }.apply { tooltip("Open queue") },
                     ).apply { alignment = Pos.CENTER },
                     HBox(10.0, fullElapsed, waveSeekControl(fullSeek), fullRemaining).apply {
@@ -1046,6 +1048,7 @@ class MusicPage : StackPane(), Disposable {
         lateinit var pageContent: HBox
         var dockRow: HBox? = null
         fun selectSection(section: String) {
+            if (section != "queue") sectionBeforeQueue = section
             activeSection = section
             dockRow?.let {
                 it.isVisible = section != "now-playing"
@@ -1083,14 +1086,15 @@ class MusicPage : StackPane(), Disposable {
             if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
         }
         sectionSelector = ::selectSection
+        queueToggleSelector = { selectSection(if (activeSection == "queue") sectionBeforeQueue else "queue") }
         discoverTab.setOnAction { selectSection("discover") }
         searchTab.setOnAction { selectSection("explore") }
         libraryTab.setOnAction { selectSection("library") }
         playlistsTab.setOnAction { selectSection("playlists") }
         historyTab.setOnAction { selectSection("history") }
         nowPlayingTab.setOnAction { selectSection("now-playing") }
-        queueTabButton.setOnAction { selectSection("queue") }
-        sidebarQueueExpand.setOnAction { selectSection("queue") }
+        queueTabButton.setOnAction { queueToggleSelector?.invoke() }
+        sidebarQueueExpand.setOnAction { queueToggleSelector?.invoke() }
         filtersTab.setOnAction { selectSection("filters") }
         tabContent.children.setAll(discoverView)
         val contentColumn = VBox(20.0, statusLine, tabContent).apply {
@@ -1160,8 +1164,8 @@ class MusicPage : StackPane(), Disposable {
             tooltip("Sleep timer · Off"); setMinSize(38.0, 36.0); setPrefSize(38.0, 36.0); setMaxSize(38.0, 36.0)
         }
         dockSleepTimerButton = sleepButton
-        val queueButton = button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon") { sectionSelector?.invoke("queue") }.apply {
-            tooltip("Open queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        val queueButton = button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon") { queueToggleSelector?.invoke() }.apply {
+            tooltip("Toggle queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
         val dockLike = button(null, Icons.HEART_OUTLINE, "music-like-button music-mode-icon") {
             currentItem?.let { toggleLiked(it) }
@@ -1170,11 +1174,11 @@ class MusicPage : StackPane(), Disposable {
             setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
         dockLikeButton = dockLike
-        val speedButton = button(playbackRateLabel(playbackSpeed), "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-speed-button") {
+        val speedButton = button("Speed", "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-speed-button") {
             dockSpeedButton?.let { showPlaybackSpeedMenu(it) }
         }.apply {
             tooltip("Playback speed")
-            setMinSize(68.0, 36.0); setPrefSize(68.0, 36.0); setMaxSize(68.0, 36.0)
+            setMinSize(86.0, 36.0); setPrefSize(86.0, 36.0); setMaxSize(86.0, 36.0)
         }
         dockSpeedButton = speedButton
         rootFullSpeedButton = speedButton
@@ -1205,8 +1209,8 @@ class MusicPage : StackPane(), Disposable {
         }
         val playerBalance = HBox(9.0, speedButton, queueButton, sleepButton, volumeSlider).apply {
             minWidth = 248.0
-            prefWidth = 270.0
-            maxWidth = 300.0
+            prefWidth = 300.0
+            maxWidth = 320.0
             alignment = Pos.CENTER_RIGHT
         }
         val playerDock = HBox(24.0, playerInfo, playerCenter, playerBalance).apply {
@@ -2727,11 +2731,11 @@ class MusicPage : StackPane(), Disposable {
     private fun fullPlayerSpeedLabel() {
         val label = playbackRateLabel(playbackSpeed)
         val tooltip = "Playback speed · $label"
-        rootFullSpeedButton?.text = label
+        rootFullSpeedButton?.text = "Speed"
         rootFullSpeedButton?.tooltip(tooltip)
-        dockSpeedButton?.text = label
+        dockSpeedButton?.text = "Speed"
         dockSpeedButton?.tooltip(tooltip)
-        fullSpeedButton?.text = label
+        fullSpeedButton?.text = "Speed"
         fullSpeedButton?.tooltip(tooltip)
     }
 
