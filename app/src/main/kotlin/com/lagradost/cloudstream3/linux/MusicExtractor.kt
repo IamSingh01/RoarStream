@@ -218,7 +218,16 @@ object MusicExtractor {
     fun collectionTracks(collection: CollectionItem): List<SearchItem> {
         if (collection.kind == CollectionKind.ARTIST) return search("${collection.title} songs")
         val info = PlaylistInfo.getInfo(ServiceList.YouTube, collection.url)
-        return info.relatedItems.mapNotNull { item ->
+        val streamItems = info.relatedItems.toMutableList()
+        var nextPage = info.nextPage
+        var pages = 0
+        while (nextPage != null && pages < 4 && streamItems.size < 200) {
+            val page = PlaylistInfo.getMoreItems(ServiceList.YouTube, collection.url, nextPage)
+            streamItems += page.items
+            nextPage = page.nextPage
+            pages++
+        }
+        return streamItems.mapNotNull { item ->
             val url = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
                 ?: return@mapNotNull null
             SearchItem(
