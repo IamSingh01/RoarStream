@@ -371,9 +371,9 @@ class MusicPage : StackPane(), Disposable {
         isCache = true
     }
     private val artwork = ImageView().apply {
-        fitWidth = 62.0
-        fitHeight = 62.0
-        isPreserveRatio = true
+        fitWidth = 54.0
+        fitHeight = 54.0
+        isPreserveRatio = false
         isSmooth = true
         isCache = true
     }
@@ -1150,6 +1150,7 @@ class MusicPage : StackPane(), Disposable {
         }
         val artworkFrame = StackPane(artwork).apply {
             styleClass += "music-now-art"
+            alignment = Pos.CENTER
             setMinSize(54.0, 54.0)
             setPrefSize(54.0, 54.0)
             setMaxSize(54.0, 54.0)
@@ -1236,6 +1237,11 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER
             padding = Insets(12.0, 28.0, 12.0, 28.0)
             minHeight = 92.0
+            prefHeight = 92.0
+            maxHeight = 92.0
+            minWidth = 0.0
+            prefWidth = 1080.0
+            maxWidth = 1080.0
             isVisible = true
             isManaged = true
             HBox.setHgrow(playerCenter, Priority.ALWAYS)
@@ -1262,10 +1268,18 @@ class MusicPage : StackPane(), Disposable {
         navBar.widthProperty().addListener { _, _, _ -> updateDockSideWidths() }
         rightRail.widthProperty().addListener { _, _, _ -> updateDockSideWidths() }
         rightRail.managedProperty().addListener { _, _, _ -> updateDockSideWidths() }
-        dockRow = HBox(0.0, playerDock).apply {
+        dockRow = HBox(0.0, dockLeftSpacer, playerDock, dockRightSpacer).apply {
             minWidth = 0.0
-            HBox.setHgrow(playerDock, Priority.ALWAYS)
+            alignment = Pos.CENTER
         }
+        fun updateDockCentering() {
+            val available = (dockRow?.width ?: 0.0) - navBar.width
+            val spare = (available - playerDock.prefWidth).coerceAtLeast(0.0) / 2.0
+            setDockSpacerWidth(dockLeftSpacer, navBar.width + spare)
+            setDockSpacerWidth(dockRightSpacer, spare)
+        }
+        dockRow?.widthProperty()?.addListener { _, _, _ -> updateDockCentering() }
+        navBar.widthProperty().addListener { _, _, _ -> updateDockCentering() }
         // Insets belong to the outer layout so the top bar and dock never touch
         // the screen edges when the native title bar is hidden.
         val layout = VBox(7.0, topBar, pageContent, dockRow!!).apply {
@@ -1273,7 +1287,7 @@ class MusicPage : StackPane(), Disposable {
             minHeight = 0.0
             VBox.setVgrow(pageContent, Priority.ALWAYS)
         }
-        updateDockSideWidths()
+        updateDockCentering()
         topBar.minHeight = 48.0
         topBar.prefHeight = 48.0
         topBar.maxHeight = 48.0
