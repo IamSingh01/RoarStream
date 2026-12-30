@@ -3387,3 +3387,54 @@
     -fx-font-weight: 850;
     -fx-letter-spacing: 0.2px;
 }
+
+
+/* Music can either inherit RoarStream's live palette or keep its classic independent look. */
+.music-page.music-default-theme {
+    -cs-bg: #101014;
+    -cs-rail: #17171d;
+    -cs-surface: #1b1b22;
+    -cs-surface-2: #25252e;
+    -cs-surface-3: #33333e;
+    -cs-line: rgba(255,255,255,0.09);
+    -cs-text: #f5f4fa;
+    -cs-muted: #aaa7b5;
+    -cs-faint: #777482;
+    -cs-chip: rgba(255,255,255,0.07);
+    -cs-accent: #a78bfa;
+    -cs-accent-hover: #b69dfb;
+    -cs-accent-soft: rgba(167,139,250,0.17);
+    -cs-accent-glow: rgba(167,139,250,0.42);
+    -fx-background-color: #101014;
+}
+.music-theme-toggle {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 999;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 999;
+    -fx-padding: 8 13 8 13;
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 11px;
+    -fx-cursor: hand;
+}
+.music-theme-toggle:hover { -fx-border-color: -cs-accent; -fx-background-color: -cs-surface-3; }
+
+/* A restrained glass finish in Music when the app's Liquid Glass mode is selected. */
+.glass .music-page .music-hero,
+.glass .music-page .music-search-box,
+.glass .music-page .music-recommendation-card,
+.glass .music-page .music-player-dock,
+.glass .music-page .music-sidebar-now-card,
+.glass .music-page .music-sidebar-queue-card {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.13), rgba(255,255,255,0.045));
+    -fx-border-color: rgba(255,255,255,0.19);
+    -fx-border-width: 1;
+    -fx-border-radius: 18;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.16), 18, 0.12, 0, 5);
+}
+.glass .music-page .music-hero { -fx-background-radius: 24; }
+.glass .music-page .music-search-box { -fx-background-radius: 16; }
+.glass .music-page .music-recommendation-card { -fx-background-radius: 16; }
+.glass .music-page .music-player-dock { -fx-background-radius: 22; -fx-border-radius: 22; }
+.glass .music-page .music-track-row:hover,
+.glass .music-page .music-sidebar-queue-row:hover { -fx-background-color: rgba(255,255,255,0.075); }
