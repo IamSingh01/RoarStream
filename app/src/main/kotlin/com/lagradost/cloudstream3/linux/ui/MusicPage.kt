@@ -373,7 +373,7 @@ class MusicPage : StackPane(), Disposable {
     private val artwork = ImageView().apply {
         fitWidth = 54.0
         fitHeight = 54.0
-        isPreserveRatio = false
+        isPreserveRatio = true
         isSmooth = true
         isCache = true
     }
