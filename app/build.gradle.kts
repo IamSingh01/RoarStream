@@ -102,6 +102,7 @@ val packageMac by tasks.registering(Exec::class) {
     val lib = layout.buildDirectory.dir("install/RoarStream/lib")
     val input = layout.buildDirectory.dir("jpackage-mac-input")
     val out = layout.buildDirectory.dir("jpackage-mac")
+    val appImage = layout.buildDirectory.dir("jpackage-mac-app-image")
     val runtime = layout.buildDirectory.dir("jpackage-mac-runtime")
     val javaHome = File(System.getProperty("java.home"))
     val jpackage = javaHome.resolve("bin/jpackage")
@@ -222,9 +223,10 @@ val packageMac by tasks.registering(Exec::class) {
             val destination = out.get().asFile
             destination.deleteRecursively()
             destination.mkdirs()
+            val imageDestination = appImage.get().asFile.apply { deleteRecursively(); mkdirs() }
             val imageArgs = buildList {
                 addAll(listOf(jpackage.path, "--type", "app-image", "--name", "RoarStream", "--app-version", version))
-                addAll(listOf("--vendor", "Aman Singh", "--dest", destination.path))
+                addAll(listOf("--vendor", "Aman Singh", "--dest", imageDestination.path))
                 addAll(listOf("--description", "RoarStream: movies, series, anime and live TV"))
                 addAll(listOf("--input", input.get().asFile.path, "--main-jar", "app.jar", "--main-class", application.mainClass.get()))
                 addAll(listOf("--icon", iconFile.get().asFile.path))
@@ -234,7 +236,7 @@ val packageMac by tasks.registering(Exec::class) {
                 application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
             }
             val result = ProcessBuilder(imageArgs).inheritIO().start().waitFor()
-            check(result == 0 && destination.resolve("RoarStream.app").isDirectory) {
+            check(result == 0 && imageDestination.resolve("RoarStream.app").isDirectory) {
                 "Could not create RoarStream.app before packaging the DMG"
             }
         }
@@ -252,9 +254,12 @@ val packageMac by tasks.registering(Exec::class) {
             application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
         } else {
             // The .dmg wraps the app image built (and signed) first, with a link to Applications to drag it to.
-            addAll(listOf("--app-image", out.get().asFile.resolve("RoarStream.app").path))
+            addAll(listOf("--app-image", appImage.get().asFile.resolve("RoarStream.app").path))
         }
     })
+    doLast {
+        if (type == "dmg") appImage.get().asFile.deleteRecursively()
+    }
 }
 
 // On macOS, the normal app build also produces the distributable DMG.
