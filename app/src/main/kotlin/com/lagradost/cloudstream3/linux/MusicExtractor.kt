@@ -633,7 +633,7 @@ object MusicExtractor {
 
                 val synced = match.optString("syncedLyrics", "").takeIf { it != "null" }.orEmpty()
                 val plain = match.optString("plainLyrics", "").takeIf { it != "null" }.orEmpty()
-                val timestamp = Regex("""\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?]""")
+                val timestamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
                 val timedLines = synced.lineSequence().flatMap { line ->
                     val stamps = timestamp.findAll(line).toList()
                     if (stamps.isEmpty()) emptySequence()
