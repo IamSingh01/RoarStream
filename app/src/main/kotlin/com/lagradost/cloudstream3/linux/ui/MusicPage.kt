@@ -1563,6 +1563,26 @@ class MusicPage : StackPane(), Disposable {
             prefWidth = cardWidth
             maxWidth = cardWidth
             styleClass += "music-recommendation-card"
+            cursor = Cursor.HAND
+            // The whole recommendation card plays the track. Keep nested controls
+            // independent so queue, more-menu and artist actions still work.
+            addEventFilter(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { event ->
+                if (event.button == MouseButton.PRIMARY) {
+                    var target = event.target as? Node
+                    var handledByChildControl = false
+                    while (target != null && target !== this) {
+                        if (target is Button || target === artist) {
+                            handledByChildControl = true
+                            break
+                        }
+                        target = target.parent
+                    }
+                    if (!handledByChildControl) {
+                        event.consume()
+                        play(item)
+                    }
+                }
+            }
         }
     }
 
