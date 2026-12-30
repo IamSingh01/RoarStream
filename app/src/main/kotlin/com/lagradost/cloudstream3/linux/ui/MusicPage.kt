@@ -2651,7 +2651,7 @@ class MusicPage : StackPane(), Disposable {
     private fun loadNextRecommendations() {
         val item = currentItem ?: return
         val generation = queueGeneration.incrementAndGet()
-        val excludedUrls = (queue.map { it.url } + MusicHistory.all().map { it.url }).toHashSet()
+        val excludedUrls = (queue.map { it.url } + MusicHistory.all().take(18).map { it.url }).toHashSet()
         showPlayerLoading("Finding songs like this…")
         queueRecommendationWorker.submit {
             try {
@@ -2679,13 +2679,10 @@ class MusicPage : StackPane(), Disposable {
     }
 
     /**
-     * Build the Now Playing shelf from the current track's related feed only.
-     * Never substitute arbitrary search results or charts when relevance is weak.
-     */
-    /**
-     * Queue recommendations come only from the active track's related feed.
-     * If the source has too few close matches, leave the queue short rather than
-     * padding it with title searches, generic charts, or unrelated history.
+     * Blend the active track's related feed with artists the listener repeatedly
+     * plays and tracks they have explicitly liked. The ranker still applies
+     * recency penalties, artist diversity and block/hidden filters, so this is a
+     * taste-led radio queue rather than a generic chart appended to playback.
      */
     private fun findRelevantQueueTracks(
         playing: MusicExtractor.SearchItem,
@@ -2693,18 +2690,43 @@ class MusicPage : StackPane(), Disposable {
         limit: Int,
     ): List<MusicExtractor.SearchItem> {
         if (limit <= 0) return emptyList()
-        val related = runCatching { MusicExtractor.relatedTracks(playing.url) }.getOrDefault(emptyList())
+        val history = MusicHistory.all()
+        val liked = MusicLibrary.liked().filter { MusicLibrary.isVisible(it) }
+        val likedArtists = liked.groupBy { it.uploader.trim() }
+            .entries.sortedByDescending { it.value.size }
+            .map { it.key }
+        val preferredArtists = (MusicHistory.topArtists(5) + likedArtists + playing.uploader)
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.equals("Unknown artist", true) }
+            .distinct()
+            .take(4)
+
+        val candidates = mutableListOf<MusicRecommendationEngine.Candidate>()
+        runCatching { MusicExtractor.relatedTracks(playing.url) }.getOrDefault(emptyList())
             .filterNot { it.url in excludedUrls }
             .filter { MusicLibrary.isVisible(it) }
-            .distinctBy { it.url }
+            .forEach { candidates += MusicRecommendationEngine.Candidate(it, 100) }
+
+        liked.filterNot { it.url in excludedUrls }
+            .forEach { candidates += MusicRecommendationEngine.Candidate(it, 94) }
+
+        preferredArtists.forEachIndexed { index, artist ->
+            runCatching { MusicExtractor.search("$artist songs", includeSecondPage = false) }
+                .getOrDefault(emptyList())
+                .filterNot { it.url in excludedUrls }
+                .filter { MusicLibrary.isVisible(it) }
+                .forEach { candidates += MusicRecommendationEngine.Candidate(it, 88 - index * 3) }
+        }
+
         return MusicRecommendationEngine.rank(
-            candidates = related.map { MusicRecommendationEngine.Candidate(it, 100) },
-            history = MusicHistory.all(),
-            liked = MusicLibrary.liked(),
+            candidates = candidates,
+            history = history,
+            liked = liked,
             seed = playing,
             blockedArtists = MusicLibrary.blockedArtists(),
             limit = limit,
-        )
+        ).filter { it.url !in excludedUrls && MusicLibrary.isVisible(it) }
+            .distinctBy { it.url }
     }
 
     /**
@@ -2741,7 +2763,7 @@ class MusicPage : StackPane(), Disposable {
         queueRecommendationWorker.submit {
             val found = mutableListOf<MusicExtractor.SearchItem>()
             try {
-                val excludedUrls = (alreadyQueued + MusicHistory.all().map { it.url }).toHashSet()
+                val excludedUrls = (alreadyQueued + MusicHistory.all().take(18).map { it.url }).toHashSet()
                 if (!disposed && generation == queueGeneration.get()) {
                     found += findRelevantQueueTracks(playing, excludedUrls, 6)
                 }
