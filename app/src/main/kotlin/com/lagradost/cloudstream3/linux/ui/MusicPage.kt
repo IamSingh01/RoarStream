@@ -123,6 +123,7 @@ class MusicPage : StackPane(), Disposable {
     private var currentItem: MusicExtractor.SearchItem? = null
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val spaceRecentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val spaceShortcutCards = HBox(14.0)
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val exploreRecommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val homeArtistMixTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
@@ -752,8 +753,18 @@ class MusicPage : StackPane(), Disposable {
             Label("Liked songs").apply { styleClass += "music-library-heading" },
             Label("Your saved tracks").apply { styleClass += "music-result-count" },
         ).apply { alignment = Pos.CENTER_LEFT }
+        val spaceShortcutsShelf = ScrollPane(spaceShortcutCards).apply {
+            isFitToHeight = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            styleClass += "music-discover-shelf"
+            prefViewportHeight = 154.0
+            maxHeight = 154.0
+        }
         val libraryView = VBox(22.0,
             spaceHeading,
+            Label("Jump back in").apply { styleClass += "music-section-title" },
+            spaceShortcutsShelf,
             spaceActions,
             libraryHeading,
             libraryTracks,
@@ -1451,7 +1462,64 @@ class MusicPage : StackPane(), Disposable {
         selectedPlaylistId?.let { playPlaylist(it, shuffle) }
     }
 
+    private fun spaceShortcut(
+        title: String,
+        subtitle: String,
+        thumbnailUrl: String,
+        fallbackIcon: String,
+        action: () -> Unit,
+    ): VBox {
+        val art = StackPane().apply {
+            styleClass += "music-space-shortcut-art"
+            minWidth = 86.0; prefWidth = 86.0; maxWidth = 86.0
+            minHeight = 86.0; prefHeight = 86.0; maxHeight = 86.0
+        }
+        if (thumbnailUrl.isNotBlank()) {
+            val image = ImageView().apply {
+                fitWidth = 86.0; fitHeight = 86.0
+                isPreserveRatio = false; isSmooth = true; isCache = true
+            }
+            Images.load(image, thumbnailUrl, 172.0, 172.0)
+            art.children.add(image)
+        } else {
+            art.children.add(icon(fallbackIcon, 28.0))
+        }
+        return VBox(8.0,
+            art,
+            Label(title).apply { styleClass += "music-space-shortcut-title"; maxWidth = 176.0; isWrapText = false },
+            Label(subtitle).apply { styleClass += "music-space-shortcut-subtitle"; maxWidth = 176.0 },
+        ).apply {
+            styleClass += "music-space-shortcut"
+            minWidth = 176.0; prefWidth = 176.0; maxWidth = 176.0
+            cursor = Cursor.HAND
+            setOnMouseClicked { action() }
+        }
+    }
+
+    private fun renderSpaceShortcuts() {
+        val liked = MusicLibrary.liked().filter { MusicLibrary.isVisible(it) }
+        val recent = MusicHistory.all().filter { MusicLibrary.isVisible(it.asSearchItem()) }
+        val playlists = MusicLibrary.playlists()
+        val offline = MusicLibrary.downloaded()
+        spaceShortcutCards.children.setAll(
+            spaceShortcut("Liked songs", "${liked.size} saved tracks", liked.firstOrNull()?.thumbnailUrl.orEmpty(), Icons.HEART_FILLED) {
+                if (liked.isNotEmpty()) play(liked.first(), liked) else Toasts.show("Like a song to start your collection")
+            },
+            spaceShortcut("Recently played", "${recent.size} tracks in history", recent.firstOrNull()?.thumbnailUrl.orEmpty(), Icons.HISTORY) {
+                if (recent.isNotEmpty()) play(recent.first().asSearchItem(), recent.map { it.asSearchItem() })
+                else sectionSelector?.invoke("history")
+            },
+            spaceShortcut("Playlists", "${playlists.size} collections", playlists.firstOrNull()?.tracks?.firstOrNull()?.thumbnailUrl.orEmpty(), Icons.LIST_MUSIC) {
+                sectionSelector?.invoke("playlists")
+            },
+            spaceShortcut("Downloads", "${offline.size} available offline", offline.firstOrNull()?.thumbnailUrl.orEmpty(), Icons.DOWNLOAD) {
+                if (offline.isNotEmpty()) play(offline.first(), offline) else Toasts.show("No offline music yet")
+            },
+        )
+    }
+
     private fun renderLibrary() {
+        renderSpaceShortcuts()
         val liked = MusicLibrary.liked().filter { MusicLibrary.isVisible(it) }
         libraryTracks.children.setAll(
             if (liked.isEmpty()) listOf(musicEmpty("Your library is waiting", "Tap the heart beside a track to save it here."))
