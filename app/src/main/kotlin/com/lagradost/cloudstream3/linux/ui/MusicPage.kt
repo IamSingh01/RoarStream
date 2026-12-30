@@ -61,6 +61,29 @@ class MusicPage : StackPane(), Disposable {
     private val offlineDownloadWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-offline-download").apply { isDaemon = true }
     }
+    private val lyricsWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-lyrics").apply { isDaemon = true }
+    }
+    private val lyricsGeneration = AtomicInteger()
+    private val lyricsTimedRows = mutableListOf<Pair<Long, Label>>()
+    private var activeLyricIndex = -1
+    private val lyricsRows = VBox(12.0).apply { alignment = Pos.CENTER }
+    private val lyricsStatus = Label("Lyrics will appear here").apply { styleClass += "music-lyrics-status" }
+    private val lyricsScroll = ScrollPane(lyricsRows).apply {
+        isFitToWidth = true
+        hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+        vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+        styleClass += "music-lyrics-scroll"
+        prefViewportHeight = 190.0
+        maxHeight = 190.0
+    }
+    private val lyricsPanel = VBox(10.0, lyricsStatus, lyricsScroll).apply {
+        styleClass += "music-lyrics-panel"
+        alignment = Pos.CENTER
+        maxWidth = 700.0
+        isVisible = false
+        isManaged = false
+    }
     private val searchGeneration = AtomicInteger()
     private val playGeneration = AtomicInteger()
     private val recommendationGeneration = AtomicInteger()
@@ -742,7 +765,12 @@ class MusicPage : StackPane(), Disposable {
                     button("⏮", null, "music-control-secondary") { previousTrack() },
                     fullPlayPause,
                     button("⏭", null, "music-control-secondary") { nextTrack() },
+                    button("Lyrics", null, "music-mode-button") {
+                        lyricsPanel.isVisible = !lyricsPanel.isVisible
+                        lyricsPanel.isManaged = lyricsPanel.isVisible
+                    }.apply { tooltip("Show or hide synchronized lyrics") },
                 ).apply { alignment = Pos.CENTER },
+                lyricsPanel,
                 Label("").apply { styleClass += "music-player-status"; textProperty().bind(playerStatus.textProperty()) },
             )
         }
@@ -1675,6 +1703,7 @@ class MusicPage : StackPane(), Disposable {
         playerQuality.text = "Audio · preparing"
         nowTitle.text = item.title
         nowArtist.text = item.uploader
+        loadSyncedLyrics(item)
         fullLikeButton?.text = if (MusicLibrary.contains(item.url)) "♥" else "♡"
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
         Images.load(fullArtwork, item.thumbnailUrl, 340.0, 340.0)
@@ -2376,11 +2405,68 @@ class MusicPage : StackPane(), Disposable {
         if (!seek.isValueChanging) seek.value = progress
         if (!fullSeek.isValueChanging) fullSeek.value = progress
         fullSeek.isDisable = durationMs <= 0L || player?.isSeekable != true
+        updateActiveLyric(positionMs)
         elapsed.text = duration(positionMs / 1000L)
         remaining.text = if (durationMs > 0L) "−" + duration((durationMs - positionMs).coerceAtLeast(0L) / 1000L) else "0:00"
         fullElapsed.text = elapsed.text
         fullRemaining.text = remaining.text
         seek.isDisable = durationMs <= 0L || player?.isSeekable != true
+    }
+
+
+    private fun loadSyncedLyrics(item: MusicExtractor.SearchItem) {
+        val request = lyricsGeneration.incrementAndGet()
+        lyricsTimedRows.clear()
+        activeLyricIndex = -1
+        lyricsRows.children.clear()
+        lyricsStatus.text = "Finding synchronized lyrics…"
+        lyricsWorker.submit {
+            val lines = runCatching { MusicExtractor.syncedLyrics(item) }.getOrDefault(emptyList())
+            Platform.runLater {
+                if (disposed || request != lyricsGeneration.get() || currentItem?.url != item.url) return@runLater
+                lyricsRows.children.clear()
+                lyricsTimedRows.clear()
+                activeLyricIndex = -1
+                if (lines.isEmpty()) {
+                    lyricsStatus.text = "No synchronized lyrics found for this track"
+                    return@runLater
+                }
+                lyricsStatus.text = "SYNCED LYRICS"
+                lines.forEach { line ->
+                    val label = Label(line.text).apply {
+                        styleClass += "music-lyric-line"
+                        isWrapText = true
+                        maxWidth = 640.0
+                    }
+                    lyricsTimedRows.add(line.timeMs to label)
+                    lyricsRows.children.add(label)
+                }
+            }
+        }
+    }
+
+    private fun updateActiveLyric(position: Long) {
+        if (lyricsTimedRows.isEmpty()) return
+        var low = 0
+        var high = lyricsTimedRows.lastIndex
+        var found = -1
+        while (low <= high) {
+            val middle = (low + high) ushr 1
+            if (lyricsTimedRows[middle].first <= position) {
+                found = middle
+                low = middle + 1
+            } else high = middle - 1
+        }
+        if (found == activeLyricIndex) return
+        activeLyricIndex = found
+        lyricsTimedRows.forEachIndexed { index, (_, label) ->
+            label.styleClass.remove("music-lyric-active")
+            if (index == found) label.styleClass.add("music-lyric-active")
+        }
+        if (found >= 0 && lyricsPanel.isVisible) {
+            val ratio = if (lyricsTimedRows.size <= 1) 0.0 else found.toDouble() / (lyricsTimedRows.size - 1)
+            lyricsScroll.vvalue = ratio.coerceIn(0.0, 1.0)
+        }
     }
 
     private fun showLoading(message: String) {
@@ -2509,6 +2595,8 @@ class MusicPage : StackPane(), Disposable {
         recommendationWorker.shutdownNow()
         queueRecommendationWorker.shutdownNow()
         offlineDownloadWorker.shutdownNow()
+        lyricsGeneration.incrementAndGet()
+        lyricsWorker.shutdownNow()
         prefetchWorker.shutdownNow()
         listOfNotNull(previous, transitionPrevious).distinct().forEach { engine ->
             Thread({
