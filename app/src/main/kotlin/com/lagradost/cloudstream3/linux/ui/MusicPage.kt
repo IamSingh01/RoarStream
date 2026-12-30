@@ -2133,7 +2133,7 @@ class MusicPage : StackPane(), Disposable {
                         progressTimer.playFromStart()
                         seek.isDisable = false
                         playerQuality.text = when { offline != null -> "Offline audio"; (media?.averageBitrateKbps ?: 0) > 0 -> "Audio · ${media!!.averageBitrateKbps} kbps"; else -> "Audio quality · unknown" }
-                        showPlayerLoading(if (offline != null || prefetched != null) "Starting local audio…" else "Buffering audio · ${media?.averageBitrateKbps?.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
+                        showPlayerLoading(if (offline != null || prefetched != null) "Starting audio…" else "Starting playback…")
                         prefetchQueueRecommendations()
                     } else {
                         System.err.println("W/music-playback: VLC rejected the first audio format for '${item.title}'")
@@ -2496,6 +2496,7 @@ class MusicPage : StackPane(), Disposable {
                     stopAfterCurrent = false
                     sleepTimerStep = -1
                     fullSleepTimerButton?.tooltip("Sleep timer off")
+                    dockSleepTimerButton?.tooltip("Sleep timer off")
                     updateSleepTimerIconState()
                     player?.pause()
                     KeepAwake.off()
