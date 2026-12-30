@@ -3795,7 +3795,6 @@
     -fx-alignment: center;
     -fx-background-radius: 999px;
     -fx-border-radius: 999px;
-    -fx-content-display: graphic-only;
     -fx-padding: 0;
 }
 .music-page .music-now-playing-view .music-recommendation-shelf,
