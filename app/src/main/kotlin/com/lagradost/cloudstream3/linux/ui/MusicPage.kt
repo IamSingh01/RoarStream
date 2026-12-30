@@ -144,6 +144,8 @@ class MusicPage : StackPane(), Disposable {
     private val sidebarQueueTracks = VBox(8.0)
     private val sidebarArtwork = ImageView().apply { fitWidth = 188.0; fitHeight = 188.0; isPreserveRatio = false; isSmooth = true }
     private val artistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val artistAlbumCollections = HBox(12.0)
+    private val artistRelatedCollections = HBox(12.0)
     private val hiddenTrackRows = VBox(2.0).apply { styleClass += "music-track-list" }
     private val blockedArtistRows = VBox(2.0).apply { styleClass += "music-track-list" }
     private var artistTitleLabel: Label? = null
@@ -858,15 +860,35 @@ class MusicPage : StackPane(), Disposable {
         }
         val artistBlock = button("Blacklist artist", null, "music-mode-button") { toggleArtistBlock(activeArtist) }
         artistBlockButton = artistBlock
-        val artistView = VBox(16.0,
+        fun artistCollectionShelf(items: HBox) = ScrollPane(items).apply {
+            isFitToHeight = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            styleClass += "music-discover-shelf"
+            prefViewportHeight = 142.0
+            maxHeight = 142.0
+        }
+        val artistAlbumsShelf = artistCollectionShelf(artistAlbumCollections)
+        val artistRelatedShelf = artistCollectionShelf(artistRelatedCollections)
+        val artistView = VBox(18.0,
             HBox(12.0,
                 button("← Back", null, "music-mode-button") { sectionSelector?.invoke("search") },
                 Region(),
                 artistBlock,
             ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[1], Priority.ALWAYS) },
             artistHero,
-            Label("Top songs").apply { styleClass += "music-library-heading" },
-            artistTracks,
+            VBox(9.0,
+                Label("Top songs").apply { styleClass += "music-library-heading" },
+                artistTracks,
+            ),
+            VBox(9.0,
+                Label("Albums & singles").apply { styleClass += "music-library-heading" },
+                artistAlbumsShelf,
+            ),
+            VBox(9.0,
+                Label("Similar artists").apply { styleClass += "music-library-heading" },
+                artistRelatedShelf,
+            ),
         )
         val filtersView = VBox(18.0,
             Label("Hidden songs & blocked artists").apply { styleClass += "music-section-title" },
@@ -2002,6 +2024,8 @@ class MusicPage : StackPane(), Disposable {
         activeArtist = name
         artistTitleLabel?.text = name
         artistAvatarView?.image = null
+        artistAlbumCollections.children.clear()
+        artistRelatedCollections.children.clear()
         artistBlockButton?.isVisible = true
         artistBlockButton?.isManaged = true
         artistBlockButton?.text = if (MusicLibrary.isArtistBlocked(name)) "Unblock artist" else "Blacklist artist"
@@ -2009,12 +2033,25 @@ class MusicPage : StackPane(), Disposable {
         val generation = artistGeneration.incrementAndGet()
         if (MusicLibrary.isArtistBlocked(name)) {
             artistTracks.children.setAll(musicEmpty("Artist is blocked", "Unblock this artist to show their songs again."))
+            artistAlbumCollections.children.clear()
+            artistRelatedCollections.children.clear()
             return
         }
         artistTracks.children.setAll(musicEmpty("Loading songs…", "Finding tracks by $name"))
+        artistAlbumCollections.children.setAll(musicEmpty("Loading albums…", "Finding releases by $name"))
+        artistRelatedCollections.children.setAll(musicEmpty("Finding similar artists…", "Building an artist radio"))
         searchWorker.submit {
             try {
                 val tracks = MusicExtractor.search("$name songs").filter { MusicLibrary.isVisible(it) }
+                val albums = runCatching {
+                    MusicExtractor.searchCollections(name, MusicExtractor.CollectionKind.ALBUM)
+                }.getOrDefault(emptyList())
+                val similarArtists = runCatching {
+                    MusicExtractor.searchCollections("$name similar artists", MusicExtractor.CollectionKind.ARTIST)
+                }.getOrDefault(emptyList())
+                    .filterNot { it.title.equals(name, true) }
+                    .distinctBy { it.url }
+                    .take(10)
                 val avatar = tracks.firstNotNullOfOrNull { it.uploaderAvatarUrl.takeIf(String::isNotBlank) }
                 Platform.runLater {
                     if (disposed || generation != artistGeneration.get() || activeArtist != name) return@runLater
@@ -2023,11 +2060,21 @@ class MusicPage : StackPane(), Disposable {
                         if (tracks.isEmpty()) listOf(musicEmpty("No songs found", "Try opening this artist from another track result."))
                         else tracks.mapIndexed { index, track -> resultRow(index + 1, track, tracks) },
                     )
+                    artistAlbumCollections.children.setAll(
+                        if (albums.isEmpty()) listOf(musicEmpty("No albums found", "YouTube Music did not return album results for this artist."))
+                        else albums.map { collectionCard(it) },
+                    )
+                    artistRelatedCollections.children.setAll(
+                        if (similarArtists.isEmpty()) listOf(musicEmpty("No similar artists found", "Try exploring related tracks from the artist's songs."))
+                        else similarArtists.map { collectionCard(it) },
+                    )
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == artistGeneration.get()) {
                         artistTracks.children.setAll(musicEmpty("Couldn't load artist", error.message ?: "Please try again."))
+                        artistAlbumCollections.children.clear()
+                        artistRelatedCollections.children.clear()
                     }
                 }
             }
