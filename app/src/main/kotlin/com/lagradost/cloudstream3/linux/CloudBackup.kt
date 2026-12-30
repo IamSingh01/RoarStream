@@ -489,7 +489,14 @@ object CloudBackup {
         runCatching { Library.notifyChanged() }
         if (stores.any { it.startsWith("rebuild_preference") }) runCatching { PluginManager.installMissing(includeNew = false) }
         // Another device's theme: shown at once.
-        if (stores.any { it.startsWith("profile_settings") }) javafx.application.Platform.runLater { runCatching { com.lagradost.cloudstream3.linux.ui.Theme.changed() } }
+        if (stores.any { it.startsWith("profile_settings") }) {
+            // Tests and headless startup may not have initialized JavaFX yet.
+            runCatching {
+                javafx.application.Platform.runLater {
+                    runCatching { com.lagradost.cloudstream3.linux.ui.Theme.changed() }
+                }
+            }
+        }
     }
 
     /**
