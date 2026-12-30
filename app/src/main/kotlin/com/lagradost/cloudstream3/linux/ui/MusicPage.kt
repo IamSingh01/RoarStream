@@ -1804,9 +1804,15 @@ class MusicPage : StackPane(), Disposable {
                     playbackWorker.submit {
                         try {
                             val refreshed = MusicExtractor.resolveAudio(item.url, forceRefresh = true)
-                            val candidates = ArrayList<MusicExtractor.ResolvedMedia>()
+                            val candidates = java.util.ArrayList<MusicExtractor.ResolvedMedia>()
                             candidates.add(
-                                refreshed.copy(fallbacks = ArrayList<MusicExtractor.ResolvedMedia>())
+                                MusicExtractor.ResolvedMedia(
+                                    url = refreshed.url,
+                                    headers = refreshed.headers,
+                                    averageBitrateKbps = refreshed.averageBitrateKbps,
+                                    proxyAddress = refreshed.proxyAddress,
+                                    fallbacks = java.util.Collections.emptyList<MusicExtractor.ResolvedMedia>(),
+                                )
                             )
                             candidates.addAll(refreshed.fallbacks)
                             Platform.runLater {
