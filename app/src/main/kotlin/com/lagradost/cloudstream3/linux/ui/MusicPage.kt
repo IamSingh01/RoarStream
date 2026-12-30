@@ -23,6 +23,7 @@ import javafx.scene.control.Slider
 import javafx.scene.control.TextField
 import javafx.scene.control.Alert
 import javafx.scene.control.ButtonType
+import javafx.scene.control.ChoiceDialog
 import javafx.scene.control.TextInputDialog
 import javafx.scene.image.ImageView
 import javafx.scene.canvas.Canvas
@@ -488,7 +489,7 @@ class MusicPage : StackPane(), Disposable {
 
     init {
         styleClass += "music-page"
-        addEventFilter(KeyEvent.KEY_PRESSED, ::handleMusicShortcut)
+        addEventFilter(KeyEvent.KEY_PRESSED) { event -> handleMusicShortcut(event) }
         video.isVisible = false
         video.isManaged = false
         video.minHeight = 0.0
