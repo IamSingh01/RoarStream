@@ -323,8 +323,8 @@ class MusicPage : StackPane(), Disposable {
     private var shuffleControl: Button? = null
     private var repeatControl: Button? = null
     private val fullArtwork = ImageView().apply {
-        fitWidth = 280.0
-        fitHeight = 280.0
+        fitWidth = 320.0
+        fitHeight = 320.0
         isPreserveRatio = true
         isSmooth = true
         isCache = true
@@ -826,9 +826,9 @@ class MusicPage : StackPane(), Disposable {
                 Label("NOW PLAYING").apply { styleClass += "music-eyebrow" },
                 StackPane(fullArtwork).apply {
                     styleClass += "music-full-art"
-                    minWidth = 280.0; prefWidth = 280.0; maxWidth = 280.0
-                    minHeight = 280.0; prefHeight = 280.0; maxHeight = 280.0
-                    clip = Rectangle(280.0, 280.0).apply { arcWidth = 26.0; arcHeight = 26.0 }
+                    minWidth = 320.0; prefWidth = 320.0; maxWidth = 320.0
+                    minHeight = 320.0; prefHeight = 320.0; maxHeight = 320.0
+                    clip = Rectangle(320.0, 320.0).apply { arcWidth = 28.0; arcHeight = 28.0 }
                 },
                 VBox(7.0,
                     Label("").apply { styleClass += "music-full-title"; textProperty().bind(nowTitle.textProperty()) },
