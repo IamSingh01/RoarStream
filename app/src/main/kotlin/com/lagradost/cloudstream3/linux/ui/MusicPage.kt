@@ -2652,7 +2652,7 @@ class MusicPage : StackPane(), Disposable {
         sleepTimer?.stop()
         sleepTimer = null
         visualizerTimeline.stop()
-        musicBrandAnimationTimeline.pause()
+        musicBrandAnimationTimeline.stop()
         ambientTimeline?.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
