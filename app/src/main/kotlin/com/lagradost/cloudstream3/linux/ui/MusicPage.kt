@@ -134,6 +134,8 @@ class MusicPage : StackPane(), Disposable {
     private var fullLikeButton: Button? = null
     private var fullShuffleButton: Button? = null
     private var fullRepeatButton: Button? = null
+    private var fullSleepTimerButton: Button? = null
+    private var rootFullSpeedButton: Button? = null
     private var sectionSelector: ((String) -> Unit)? = null
     private var disposed = false
 
@@ -774,7 +776,7 @@ class MusicPage : StackPane(), Disposable {
                     button("↻", null, "music-mode-icon music-icon-action") { cycleRepeat() }.also { fullRepeatButton = it }.apply { tooltip("Repeat") },
                     button("◷", null, "music-mode-icon music-icon-action") { cycleSleepTimer() }.also { fullSleepTimerButton = it }.apply { tooltip("Sleep timer") },
                     button("≋", null, "music-mode-icon music-icon-action") { cycleEqualizerPreset() }.apply { tooltip("Sound preset") },
-                    button("1×", null, "music-mode-icon music-icon-action") { cyclePlaybackSpeed() }.also { rootFullSpeedButton = it }.apply { tooltip("Playback speed") },
+                    button("⏩", null, "music-mode-icon music-icon-action") { cyclePlaybackSpeed() }.also { rootFullSpeedButton = it }.apply { tooltip("Playback speed") },
                 ).apply { alignment = Pos.CENTER },
                 HBox(8.0,
                     fullElapsed,
@@ -2221,8 +2223,6 @@ class MusicPage : StackPane(), Disposable {
         rootFullSpeedButton?.tooltip("Playback speed · ${playbackSpeed}×")
     }
 
-    private var rootFullSpeedButton: Button? = null
-
     private fun cycleEqualizerPreset() {
         if (equalizerPresets.size > 1) {
             equalizerPresetIndex = (equalizerPresetIndex + 1) % equalizerPresets.size
@@ -2253,6 +2253,9 @@ class MusicPage : StackPane(), Disposable {
                 sleepTimer = Timeline(KeyFrame(Duration.minutes(minutes.toDouble()), {
                     sleepTimer = null
                     stopAfterCurrent = false
+                    sleepTimerStep = -1
+                    fullSleepTimerButton?.tooltip("Sleep timer off")
+                    updateSleepTimerIconState()
                     player?.pause()
                     KeepAwake.off()
                     progressTimer.stop()
@@ -2271,8 +2274,6 @@ class MusicPage : StackPane(), Disposable {
         }
         updateSleepTimerIconState()
     }
-
-    private var fullSleepTimerButton: Button? = null
 
     private fun updateSleepTimerIconState() {
         val active = sleepTimer != null || stopAfterCurrent
