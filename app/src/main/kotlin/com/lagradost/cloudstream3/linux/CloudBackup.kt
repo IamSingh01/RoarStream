@@ -90,13 +90,26 @@ object CloudBackup {
      * Read a credential from Keychain. On the first upgraded launch, migrate an existing plaintext
      * preference into Keychain and delete the old preference only after the Keychain write succeeds.
      */
-    private suspend fun credential(name: String): String? = withContext(Dispatchers.IO) {
-        if (!KeychainCredentials.available) return@withContext prefs.getString(name, null)
-        KeychainCredentials.read(name)?.let { return@withContext it }
-        val legacy = prefs.getString(name, null) ?: return@withContext null
-        KeychainCredentials.write(name, legacy)
-        prefs.edit().remove(name).putBoolean("credentials_in_keychain", true).commit()
-        legacy
+    // Avoid repeated macOS Keychain subprocess reads during a live session. The Keychain
+    // remains the persistent source; this cache is cleared on sign-out.
+    private val credentialCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private suspend fun credential(name: String): String? {
+        credentialCache[name]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            if (!KeychainCredentials.available) {
+                return@withContext prefs.getString(name, null)?.also { credentialCache[name] = it }
+            }
+            KeychainCredentials.read(name)?.let {
+                credentialCache[name] = it
+                return@withContext it
+            }
+            val legacy = prefs.getString(name, null) ?: return@withContext null
+            KeychainCredentials.write(name, legacy)
+            prefs.edit().remove(name).putBoolean("credentials_in_keychain", true).commit()
+            credentialCache[name] = legacy
+            legacy
+        }
     }
 
     private suspend fun storeCredential(name: String, value: String) = withContext(Dispatchers.IO) {
@@ -106,6 +119,7 @@ object CloudBackup {
         } else {
             prefs.edit().putString(name, value).commit()
         }
+        credentialCache[name] = value
     }
 
     private suspend fun deleteCredentials() = withContext(Dispatchers.IO) {
@@ -113,6 +127,7 @@ object CloudBackup {
             KeychainCredentials.delete("access")
             KeychainCredentials.delete("refresh")
         }
+        credentialCache.clear()
         prefs.edit().remove("access").remove("refresh").remove("access_until")
             .putBoolean("credentials_in_keychain", false).commit()
     }
