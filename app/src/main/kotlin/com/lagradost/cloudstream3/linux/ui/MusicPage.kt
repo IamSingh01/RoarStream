@@ -1051,7 +1051,8 @@ class MusicPage : StackPane(), Disposable {
             styleClass += "music-nav-now-artist"
             maxWidth = 132.0
         }
-        val nowPlayingTab = button(null, null, "music-tab music-tab-now-playing") { }.apply {
+        val nowPlayingTab = button("Now Playing", Icons.PLAY, "music-tab music-tab-now-playing") { }.apply {
+            text = ""
             graphic = HBox(10.0, navNowArtwork, VBox(4.0, navNowTitle, navNowArtist)).apply {
                 alignment = Pos.CENTER_LEFT
             }
