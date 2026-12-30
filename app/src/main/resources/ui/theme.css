@@ -4346,3 +4346,28 @@
 .music-recommendation-row {
     -fx-padding: 4px 3px 8px 3px;
 }
+
+
+/* Right-rail queue navigation is an icon action, not a text link. */
+.music-page .music-sidebar-link {
+    -fx-min-width: 32px;
+    -fx-pref-width: 32px;
+    -fx-max-width: 32px;
+    -fx-min-height: 32px;
+    -fx-pref-height: 32px;
+    -fx-max-height: 32px;
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+    -fx-background-radius: 999px;
+    -fx-border-color: transparent;
+    -fx-border-radius: 999px;
+    -fx-content-display: graphic-only;
+    -fx-alignment: center;
+}
+.music-page .music-sidebar-link:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: derive(-cs-accent, 14%);
+}
+.music-page .music-sidebar-link .icon {
+    -fx-background-color: -cs-accent;
+}
