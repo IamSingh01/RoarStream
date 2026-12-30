@@ -1837,6 +1837,7 @@ class MusicPage : StackPane(), Disposable {
                         renderHistory()
                         renderRecent()
                         if (activeSection == "discover" || activeSection == "explore") loadRecommendations()
+                        if (activeSection == "now-playing") loadNowPlayingRecommendations()
                         playPause.isDisable = false
                         fullPlayPause.isDisable = false
                         previousButton.isDisable = false
