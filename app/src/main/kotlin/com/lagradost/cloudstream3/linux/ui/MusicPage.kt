@@ -2839,10 +2839,9 @@ class MusicPage : StackPane(), Disposable {
             val swell = 0.55 + 0.45 * kotlin.math.abs(kotlin.math.sin(x * 0.009 + 0.8))
             val barHeight = (2.5 + shape * swell * (height * 0.78)).coerceAtMost(height - 2.0)
             val playedColor = (slider.lookup(".thumb") as? Region)?.background?.fills?.firstOrNull()?.fill as? Color
-                ?: Color.gray(0.78)
-            val pendingColor = (slider.lookup(".track") as? Region)?.background?.fills?.firstOrNull()?.fill as? Color
-                ?: Color.gray(0.38)
-            gc.fill = if (x / width <= progress) playedColor else pendingColor
+            ?: Color.gray(0.78)
+        val pendingColor = playedColor.deriveColor(0.0, 0.35, 0.75, 0.45)
+        gc.fill = if (x / width <= progress) playedColor else pendingColor
             gc.fillRoundRect(x, center - barHeight / 2.0, 2.2, barHeight, 2.2, 2.2)
             x += 4.0
         }
