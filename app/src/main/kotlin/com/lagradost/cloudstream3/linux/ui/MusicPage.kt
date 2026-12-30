@@ -139,9 +139,11 @@ class MusicPage : StackPane(), Disposable {
     private var disposed = false
 
     private val searchField = TextField().apply {
-        promptText = "What do you want to listen to?"
+        promptText = "Search songs, artists or albums…"
         styleClass += "music-search-field"
-        prefColumnCount = 34
+        prefColumnCount = 22
+        minWidth = 150.0
+        prefWidth = 300.0
         maxWidth = Double.MAX_VALUE
         setOnAction { search() }
     }
@@ -417,24 +419,21 @@ class MusicPage : StackPane(), Disposable {
 
         val searchButton = button(null, Icons.SEARCH, "music-search-button") { search() }.apply {
             tooltip("Search music")
-            setMinSize(88.0, 38.0)
-            setPrefSize(88.0, 38.0)
-            setMaxSize(88.0, 38.0)
+            setMinSize(44.0, 44.0)
+            setPrefSize(44.0, 44.0)
+            setMaxSize(44.0, 44.0)
             alignment = Pos.CENTER
             padding = Insets(0.0)
         }
-        searchButton.text = "Search"
-        searchButton.graphicTextGap = 8.0
-        val searchGlyph = icon(Icons.SEARCH, 17.0).apply {
-            styleClass += "music-search-leading-icon"
-        }
-        val searchBox = HBox(12.0, searchGlyph, searchField, searchButton).apply {
+        searchButton.text = ""
+        val searchBox = HBox(10.0, searchField, searchButton).apply {
             styleClass += "music-search-box"
             alignment = Pos.CENTER_LEFT
             HBox.setHgrow(searchField, Priority.ALWAYS)
-            maxWidth = 690.0
-            minHeight = 44.0
-            prefHeight = 44.0
+            maxWidth = 560.0
+            minWidth = 220.0
+            minHeight = 48.0
+            prefHeight = 48.0
         }
         val topBar = HBox(18.0,
             VBox(2.0,
