@@ -14,6 +14,9 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamExtractor
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import java.io.IOException
 import java.io.File
 import java.net.InetSocketAddress
@@ -32,6 +35,17 @@ object MusicExtractor {
         val durationSeconds: Long,
         val thumbnailUrl: String = "",
         val uploaderAvatarUrl: String = "",
+    )
+
+    enum class CollectionKind { ARTIST, ALBUM, PLAYLIST }
+
+    data class CollectionItem(
+        val title: String,
+        val url: String,
+        val creator: String,
+        val thumbnailUrl: String,
+        val itemCount: Long = -1L,
+        val kind: CollectionKind,
     )
 
     data class ResolvedMedia(
@@ -89,6 +103,8 @@ object MusicExtractor {
 
     private data class Cached<T>(val value: T, val expiresAt: Long)
     private val searchCache = ConcurrentHashMap<String, Cached<List<SearchItem>>>()
+    private val collectionSearchCache = ConcurrentHashMap<String, Cached<List<CollectionItem>>>()
+    private val relatedCache = ConcurrentHashMap<String, Cached<List<SearchItem>>>()
     private val audioCache = ConcurrentHashMap<String, Cached<ResolvedMedia>>()
     private val prefetchedAudioCache = ConcurrentHashMap<String, Cached<PrefetchedAudio>>()
     private val prefetchJobs = ConcurrentHashMap<String, CompletableFuture<PrefetchedAudio>>()
@@ -143,25 +159,88 @@ object MusicExtractor {
                     )
                 }
                 .distinctBy { it.url }
-        val musicResults = mapItems(extractor.initialPage.items)
-        val found = if (musicResults.isNotEmpty()) musicResults else runCatching {
-            val videoHandler = service.getSearchQHFactory().fromQuery(
-                normalized,
-                listOf(YoutubeSearchQueryHandlerFactory.VIDEOS),
-                null,
-            )
-            mapItems(SearchInfo.getInfo(service, videoHandler).relatedItems)
-        }.getOrDefault(emptyList())
+        val firstPage = extractor.initialPage
+        val musicResults = mapItems(firstPage.items)
+        val secondPage = firstPage.nextPage?.let { page ->
+            runCatching { mapItems(extractor.getPage(page).items) }.getOrDefault(emptyList())
+        }.orEmpty()
+        val found = (musicResults + secondPage).distinctBy { it.url }.ifEmpty {
+            runCatching {
+                val videoHandler = service.getSearchQHFactory().fromQuery(
+                    normalized,
+                    listOf(YoutubeSearchQueryHandlerFactory.VIDEOS),
+                    null,
+                )
+                mapItems(SearchInfo.getInfo(service, videoHandler).relatedItems)
+            }.getOrDefault(emptyList())
+        }
         searchCache[normalized] = Cached(found, now + 45_000L)
         if (searchCache.size > 80) searchCache.entries.removeIf { it.value.expiresAt <= now }
         return found
     }
 
-    /** YouTube Music's own related-video feed for a track; much more relevant than title-only search. */
+    /** Search songs, artists, albums and playlists through YouTube Music's native search filters. */
+    fun searchCollections(query: String, kind: CollectionKind): List<CollectionItem> {
+        ensureInitialized()
+        val normalized = query.trim().replace(Regex("\\s+"), " ")
+        if (normalized.length < 2) return emptyList()
+        val filter = when (kind) {
+            CollectionKind.ARTIST -> YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS
+            CollectionKind.ALBUM -> YoutubeSearchQueryHandlerFactory.MUSIC_ALBUMS
+            CollectionKind.PLAYLIST -> YoutubeSearchQueryHandlerFactory.MUSIC_PLAYLISTS
+        }
+        val cacheKey = "${kind.name}:$normalized"
+        val now = System.currentTimeMillis()
+        collectionSearchCache[cacheKey]?.takeIf { it.expiresAt > now }?.let { return it.value }
+        val handler = ServiceList.YouTube.getSearchQHFactory().fromQuery(normalized, listOf(filter), null)
+        val extractor = YoutubeMusicSearchExtractor(ServiceList.YouTube, handler)
+        extractor.fetchPage()
+        val found = when (kind) {
+            CollectionKind.ARTIST -> extractor.initialPage.items.filterIsInstance<ChannelInfoItem>().mapNotNull { item ->
+                val url = item.url?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
+                CollectionItem(item.name.orEmpty(), url, "", item.thumbnails.maxByOrNull {
+                    it.width.toLong().coerceAtLeast(0L) * it.height.toLong().coerceAtLeast(0L)
+                }?.url.orEmpty(), item.subscriberCount, kind)
+            }
+            CollectionKind.ALBUM, CollectionKind.PLAYLIST -> extractor.initialPage.items.filterIsInstance<PlaylistInfoItem>().mapNotNull { item ->
+                val url = item.url?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
+                CollectionItem(item.name.orEmpty(), url, item.uploaderName.orEmpty(), item.thumbnails.maxByOrNull {
+                    it.width.toLong().coerceAtLeast(0L) * it.height.toLong().coerceAtLeast(0L)
+                }?.url.orEmpty(), item.streamCount, kind)
+            }
+        }.distinctBy { it.url }
+        collectionSearchCache[cacheKey] = Cached(found, now + 90_000L)
+        if (collectionSearchCache.size > 60) collectionSearchCache.entries.removeIf { it.value.expiresAt <= now }
+        return found
+    }
+
+    /** Resolve an album or playlist into playable tracks; artist collections use the Music songs filter. */
+    fun collectionTracks(collection: CollectionItem): List<SearchItem> {
+        if (collection.kind == CollectionKind.ARTIST) return search("${collection.title} songs")
+        val info = PlaylistInfo.getInfo(ServiceList.YouTube, collection.url)
+        return info.relatedItems.mapNotNull { item ->
+            val url = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                ?: return@mapNotNull null
+            SearchItem(
+                title = item.name.orEmpty().ifBlank { "Untitled track" },
+                url = url,
+                uploader = item.uploaderName.orEmpty().removeSuffix(" - Topic").ifBlank { collection.creator },
+                durationSeconds = item.duration,
+                thumbnailUrl = (item.thumbnails.maxByOrNull {
+                    it.width.toLong().coerceAtLeast(0L) * it.height.toLong().coerceAtLeast(0L)
+                } ?: item.thumbnails.firstOrNull())?.url.orEmpty(),
+                uploaderAvatarUrl = item.uploaderAvatars.maxByOrNull { it.width.toLong() * it.height.toLong() }?.url.orEmpty(),
+            )
+        }.distinctBy { it.url }
+    }
+
+    /** Related tracks are cached independently so multiple shelves don't refetch the same seed. */
     fun relatedTracks(url: String): List<SearchItem> {
         ensureInitialized()
+        val now = System.currentTimeMillis()
+        relatedCache[url]?.takeIf { it.expiresAt > now }?.let { return it.value }
         val info = StreamInfo.getInfo(ServiceList.YouTube, url)
-        return info.relatedItems
+        val found = info.relatedItems
             .filterIsInstance<StreamInfoItem>()
             .asSequence()
             .filter { it.url != url && it.duration in 60L..1800L }
@@ -181,6 +260,9 @@ object MusicExtractor {
             .distinctBy { it.url }
             .take(30)
             .toList()
+        relatedCache[url] = Cached(found, now + 5 * 60_000L)
+        if (relatedCache.size > 80) relatedCache.entries.removeIf { it.value.expiresAt <= now }
+        return found
     }
 
     /** Search-based chart fallback for first-run discovery when there is no listening history. */
