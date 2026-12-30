@@ -68,7 +68,8 @@ class MusicPage : StackPane(), Disposable {
     private val lyricsTimedRows = mutableListOf<Pair<Long, Label>>()
     private var activeLyricIndex = -1
     private val lyricsRows = VBox(12.0).apply { alignment = Pos.CENTER }
-    private val lyricsStatus = Label("Lyrics will appear here").apply { styleClass += "music-lyrics-status" }
+    private val lyricsStatus = Label("Lyrics appear here as the song plays").apply { styleClass += "music-lyrics-status" }
+    private val lyricsScrollTimeline = Timeline()
     private val lyricsScroll = ScrollPane(lyricsRows).apply {
         isFitToWidth = true
         hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
@@ -936,11 +937,16 @@ class MusicPage : StackPane(), Disposable {
         }
         val playerInfo = HBox(12.0,
             artworkFrame,
-            VBox(5.0, nowTitle, artistLine).apply { alignment = Pos.CENTER_LEFT },
+            VBox(5.0, nowTitle, artistLine).apply {
+                alignment = Pos.CENTER_LEFT
+                maxWidth = Double.MAX_VALUE
+                HBox.setHgrow(this, Priority.ALWAYS)
+            },
         ).apply {
             alignment = Pos.CENTER_LEFT
-            minWidth = 220.0
-            maxWidth = 280.0
+            minWidth = 230.0
+            prefWidth = 250.0
+            maxWidth = 270.0
         }
 
         val shuffleButton = button("⤨", null, "music-mode-icon") { toggleShuffle() }.apply {
@@ -987,13 +993,14 @@ class MusicPage : StackPane(), Disposable {
             setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
         }
         val playerBalance = HBox(12.0, volumeSlider, queueButton, compactToggle).apply {
-            minWidth = 245.0
-            maxWidth = 320.0
+            minWidth = 230.0
+            prefWidth = 250.0
+            maxWidth = 270.0
             alignment = Pos.CENTER_RIGHT
         }
-        val playerDock = HBox(26.0, playerInfo, playerCenter, playerBalance).apply {
+        val playerDock = HBox(24.0, playerInfo, playerCenter, playerBalance).apply {
             styleClass += "music-player-dock"
-            alignment = Pos.CENTER_LEFT
+            alignment = Pos.CENTER
             padding = Insets(10.0, 22.0, 10.0, 22.0)
             minHeight = 88.0
             isVisible = true
@@ -2497,7 +2504,7 @@ class MusicPage : StackPane(), Disposable {
         lyricsTimedRows.clear()
         activeLyricIndex = -1
         lyricsRows.children.clear()
-        lyricsStatus.text = "Finding synchronized lyrics…"
+        lyricsStatus.text = "Finding lyrics…"
         lyricsWorker.submit {
             val lines = runCatching { MusicExtractor.syncedLyrics(item) }.getOrDefault(emptyList())
             Platform.runLater {
@@ -2506,10 +2513,14 @@ class MusicPage : StackPane(), Disposable {
                 lyricsTimedRows.clear()
                 activeLyricIndex = -1
                 if (lines.isEmpty()) {
-                    lyricsStatus.text = "No synchronized lyrics found for this track"
+                    lyricsStatus.text = "Lyrics aren't available for this track."
+                    lyricsStatus.isManaged = true
+                    lyricsStatus.isVisible = true
                     return@runLater
                 }
-                lyricsStatus.text = "SYNCED LYRICS"
+                lyricsStatus.text = ""
+                lyricsStatus.isManaged = false
+                lyricsStatus.isVisible = false
                 lines.forEach { line ->
                     val label = Label(line.text).apply {
                         styleClass += "music-lyric-line"
@@ -2519,6 +2530,7 @@ class MusicPage : StackPane(), Disposable {
                     lyricsTimedRows.add(line.timeMs to label)
                     lyricsRows.children.add(label)
                 }
+                Platform.runLater { updateActiveLyric(positionMs) }
             }
         }
     }
@@ -2542,8 +2554,22 @@ class MusicPage : StackPane(), Disposable {
             if (index == found) label.styleClass.add("music-lyric-active")
         }
         if (found >= 0 && lyricsPanel.isVisible) {
-            val ratio = if (lyricsTimedRows.size <= 1) 0.0 else found.toDouble() / (lyricsTimedRows.size - 1)
-            lyricsScroll.vvalue = ratio.coerceIn(0.0, 1.0)
+            Platform.runLater {
+                if (disposed || !lyricsPanel.isVisible || found !in lyricsTimedRows.indices) return@runLater
+                lyricsRows.applyCss()
+                lyricsRows.layout()
+                val label = lyricsTimedRows[found].second
+                val viewportHeight = lyricsScroll.viewportBounds.height
+                val contentHeight = lyricsRows.layoutBounds.height
+                val maxScroll = (contentHeight - viewportHeight).coerceAtLeast(1.0)
+                val target = ((label.layoutY + label.height / 2.0 - viewportHeight / 2.0) / maxScroll)
+                    .coerceIn(0.0, 1.0)
+                lyricsScrollTimeline.stop()
+                lyricsScrollTimeline.keyFrames.setAll(
+                    KeyFrame(Duration.millis(260.0), KeyValue(lyricsScroll.vvalueProperty(), target))
+                )
+                lyricsScrollTimeline.playFromStart()
+            }
         }
     }
 
@@ -2653,6 +2679,7 @@ class MusicPage : StackPane(), Disposable {
         sleepTimer = null
         visualizerTimeline.stop()
         musicBrandAnimationTimeline.stop()
+        lyricsScrollTimeline.stop()
         ambientTimeline?.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
