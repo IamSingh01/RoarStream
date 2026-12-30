@@ -3375,10 +3375,11 @@
     -fx-border-color: derive(-cs-accent, 8%);
     -fx-text-fill: -cs-accent;
 }
-.music-page .music-brand-note {
+.music-page .music-brand-disc {
     -fx-text-fill: -cs-accent;
-    -fx-font-size: 19px;
+    -fx-font-size: 22px;
     -fx-font-weight: 900;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 8, 0.22, 0, 0);
 }
 .music-page .music-sidebar-brand {
     -fx-text-fill: -cs-text;
