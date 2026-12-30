@@ -26,10 +26,10 @@ import java.util.concurrent.ConcurrentHashMap
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class PluginData(
     val internalName: String,
-    val url: String?,
-    val isOnline: Boolean,
-    val filePath: String,
-    val version: Int,
+    val url: String? = null,
+    val isOnline: Boolean = false,
+    val filePath: String = "",
+    val version: Int = 0,
     val repositoryUrl: String? = null,
     val name: String? = null,
     val tvTypes: List<String>? = null,
