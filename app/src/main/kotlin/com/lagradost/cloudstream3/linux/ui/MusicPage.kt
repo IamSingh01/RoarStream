@@ -1804,7 +1804,9 @@ class MusicPage : StackPane(), Disposable {
                     playbackWorker.submit {
                         try {
                             val refreshed = MusicExtractor.resolveAudio(item.url, forceRefresh = true)
-                            val candidates = listOf(refreshed.copy(fallbacks = emptyList())) + refreshed.fallbacks
+                            val candidates: List<MusicExtractor.ResolvedMedia> =
+                                listOf(refreshed.copy(fallbacks = emptyList<MusicExtractor.ResolvedMedia>())) +
+                                    refreshed.fallbacks
                             Platform.runLater {
                                 audioFallbackPending.set(false)
                                 if (disposed || generation != playGeneration.get()) return@runLater
