@@ -122,7 +122,6 @@ class MusicPage : StackPane(), Disposable {
     private val artistGeneration = AtomicInteger()
     private val offlineDownloads = ConcurrentHashMap.newKeySet<String>()
     private lateinit var queueTabButton: Button
-    private var dockQueueButton: Button? = null
     private val tabContent = StackPane()
     private var activeSection = "discover"
     private var historySortMode = "Recently played"
@@ -717,9 +716,9 @@ class MusicPage : StackPane(), Disposable {
             maxHeight = 250.0
             styleClass += "music-sidebar-queue-scroll"
         }
-        val sidebarQueueExpand = Button("View all").apply {
-            styleClass.setAll("btn", "music-sidebar-link")
-            setOnAction { sectionSelector?.invoke("queue") }
+        val sidebarQueueExpand = button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-sidebar-link") { sectionSelector?.invoke("queue") }.apply {
+            tooltip("View full queue")
+            setMinSize(32.0, 32.0); setPrefSize(32.0, 32.0); setMaxSize(32.0, 32.0)
         }
         val sidebarQueueHeading = HBox(8.0,
             Label("UP NEXT").apply { styleClass += "music-nav-heading" }, Region(),
@@ -914,6 +913,7 @@ class MusicPage : StackPane(), Disposable {
         historyTab.setOnAction { selectSection("history") }
         nowPlayingTab.setOnAction { selectSection("now-playing") }
         queueTabButton.setOnAction { selectSection("queue") }
+        sidebarQueueExpand.setOnAction { selectSection("queue") }
         filtersTab.setOnAction { selectSection("filters") }
         tabContent.children.setAll(discoverView)
         val contentColumn = VBox(20.0, statusLine, tabContent).apply {
@@ -1002,23 +1002,10 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = Double.MAX_VALUE
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        val queueButton = button("Queue (0)", null, "music-queue-dock-button") {
-            sectionSelector?.invoke("queue")
-        }.apply {
-            tooltip("Open listening queue")
-            setMinSize(112.0, 38.0)
-            setPrefSize(112.0, 38.0)
-            setMaxSize(112.0, 38.0)
-        }
-        dockQueueButton = queueButton
-        val compactToggle = button("⌄", null, "music-mode-icon") { }.apply {
-            tooltip("Minimise player")
-            setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
-        }
-        val playerBalance = HBox(12.0, volumeSlider, queueButton, compactToggle).apply {
-            minWidth = 170.0
-            prefWidth = 210.0
-            maxWidth = 250.0
+        val playerBalance = HBox(10.0, volumeSlider).apply {
+            minWidth = 88.0
+            prefWidth = 112.0
+            maxWidth = 132.0
             alignment = Pos.CENTER_RIGHT
         }
         val playerDock = HBox(16.0, playerInfo, playerCenter, playerBalance).apply {
@@ -1029,25 +1016,6 @@ class MusicPage : StackPane(), Disposable {
             isVisible = true
             isManaged = true
             HBox.setHgrow(playerCenter, Priority.ALWAYS)
-        }
-        var compactPlayer = false
-        compactToggle.setOnAction {
-            compactPlayer = !compactPlayer
-            val expanded = !compactPlayer
-            listOf(shuffleButton, repeatButton, playerStatusLine, timeline, volumeSlider, queueButton).forEach {
-                it.isVisible = expanded
-                it.isManaged = expanded
-            }
-            artworkFrame.setMinSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
-            artworkFrame.setPrefSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
-            artworkFrame.setMaxSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
-            val dockHeight = if (compactPlayer) 58.0 else 78.0
-            playerDock.minHeight = dockHeight
-            playerDock.prefHeight = dockHeight
-            playerDock.maxHeight = dockHeight
-            playerDock.padding = Insets(if (compactPlayer) 6.0 else 9.0, 18.0, if (compactPlayer) 6.0 else 9.0, 18.0)
-            compactToggle.text = if (compactPlayer) "⌃" else "⌄"
-            compactToggle.tooltip(if (compactPlayer) "Expand player" else "Minimise player")
         }
 
         playerInfo.setOnMouseClicked { selectSection("now-playing") }
@@ -2517,7 +2485,6 @@ class MusicPage : StackPane(), Disposable {
     private fun renderQueue() {
         MusicLibrary.saveQueue(queue)
         queueTabButton.text = "Queue (${queue.size})"
-        dockQueueButton?.text = "Queue (${queue.size})"
         renderSidebarQueue()
         if (queue.isEmpty()) {
             queueTracks.children.setAll(musicEmpty("Your queue is empty", "Use the + button on any song to add it here."))
