@@ -950,10 +950,8 @@ class MusicPage : StackPane(), Disposable {
             sidebarNowPlaying.isManaged = section != "now-playing"
             if (section == "discover" || section == "explore") {
                 ambientTimeline?.play()
-        recommendationRefreshTimeline.play()
             } else {
                 ambientTimeline?.stop()
-        recommendationRefreshTimeline.stop()
             }
             // The expanded player is designed to occupy the available viewport, not a
             // vertically scrolling document. Other Music sections retain normal scrolling.
@@ -1138,6 +1136,7 @@ class MusicPage : StackPane(), Disposable {
         playerDock.maxHeight = 92.0
         children.setAll(layout)
         ambientTimeline?.play()
+        recommendationRefreshTimeline.play()
 
         // Rehydrate the last listening context without silently starting audio.
         // The mini-player is immediately useful after relaunch; Play resolves a
@@ -3029,6 +3028,7 @@ class MusicPage : StackPane(), Disposable {
         musicBrandAnimationTimeline.stop()
         lyricsScrollTimeline.stop()
         ambientTimeline?.stop()
+        recommendationRefreshTimeline.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
         KeepAwake.off()
