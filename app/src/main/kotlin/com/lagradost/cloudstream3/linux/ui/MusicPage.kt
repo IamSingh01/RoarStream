@@ -97,8 +97,8 @@ class MusicPage : StackPane(), Disposable {
         hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
         vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
         styleClass += "music-lyrics-scroll"
-        minHeight = 280.0
-        prefViewportHeight = 460.0
+        minHeight = 200.0
+        prefViewportHeight = 360.0
         maxHeight = Double.MAX_VALUE
         minWidth = 0.0
         VBox.setVgrow(this, Priority.ALWAYS)
@@ -164,6 +164,7 @@ class MusicPage : StackPane(), Disposable {
     private var activeEqualizer: Equalizer? = null
     private var playbackSpeed = MusicLibrary.playbackSpeed()
     private var fullLikeButton: Button? = null
+    private var dockLikeButton: Button? = null
     private var fullShuffleButton: Button? = null
     private var fullRepeatButton: Button? = null
     private var fullSleepTimerButton: Button? = null
@@ -345,6 +346,10 @@ class MusicPage : StackPane(), Disposable {
         tooltip("Play / pause")
         isDisable = true
         setMinSize(48.0, 48.0); setPrefSize(48.0, 48.0); setMaxSize(48.0, 48.0)
+        alignment = Pos.CENTER
+        padding = Insets(0.0)
+        contentDisplay = ContentDisplay.GRAPHIC_ONLY
+        graphicTextGap = 0.0
         graphic = playerButtonGraphic(Icons.PLAY)
     }
     private var shuffleControl: Button? = null
@@ -882,7 +887,7 @@ class MusicPage : StackPane(), Disposable {
                 clip = Rectangle(360.0, 360.0).apply { arcWidth = 24.0; arcHeight = 24.0 }
             }
             val trackDetails = VBox(15.0).apply {
-                alignment = Pos.CENTER_LEFT
+                alignment = Pos.TOP_CENTER
                 minWidth = 0.0
                 prefWidth = 500.0
                 maxWidth = Double.MAX_VALUE
@@ -908,7 +913,7 @@ class MusicPage : StackPane(), Disposable {
                         button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon music-icon-action") {
                             sectionSelector?.invoke("queue")
                         }.apply { tooltip("Open queue") },
-                    ).apply { alignment = Pos.CENTER_LEFT },
+                    ).apply { alignment = Pos.CENTER },
                     HBox(10.0, fullElapsed, waveSeekControl(fullSeek), fullRemaining).apply {
                         alignment = Pos.CENTER
                         maxWidth = Double.MAX_VALUE
@@ -943,9 +948,13 @@ class MusicPage : StackPane(), Disposable {
                 isManaged = true
                 maxWidth = Double.MAX_VALUE
                 minWidth = 0.0
+                minHeight = 210.0
+                prefHeight = 340.0
+                maxHeight = Double.MAX_VALUE
                 VBox.setVgrow(this, Priority.ALWAYS)
             }
-            val rightColumn = VBox(18.0, trackDetails, lyricsHeader, lyricsPanel).apply {
+            val rightColumn = VBox(16.0, trackDetails, lyricsHeader, lyricsPanel).apply {
+                alignment = Pos.TOP_CENTER
                 minWidth = 300.0
                 prefWidth = 560.0
                 maxWidth = Double.MAX_VALUE
@@ -1058,6 +1067,7 @@ class MusicPage : StackPane(), Disposable {
         tabContent.children.setAll(discoverView)
         val contentColumn = VBox(20.0, statusLine, tabContent).apply {
             minWidth = 0.0
+            padding = Insets(0.0, 0.0, 30.0, 0.0)
             VBox.setVgrow(tabContent, Priority.ALWAYS)
             maxWidth = Double.MAX_VALUE
         }
@@ -1124,7 +1134,27 @@ class MusicPage : StackPane(), Disposable {
         val queueButton = button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon") { sectionSelector?.invoke("queue") }.apply {
             tooltip("Open queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
-        val controls = HBox(10.0, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
+        val dockLike = button(null, Icons.HEART_OUTLINE, "music-like-button music-mode-icon") {
+            currentItem?.let { toggleLiked(it) }
+        }.apply {
+            tooltip("Save to library")
+            setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        }
+        dockLikeButton = dockLike
+        val equalizerButton = button(null, "M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 4h6", "music-mode-icon") {
+            cycleEqualizerPreset()
+        }.apply {
+            tooltip("Equalizer")
+            setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
+        }
+        val speedButton = button("1×", null, "music-mode-icon") {
+            cyclePlaybackSpeed()
+        }.apply {
+            tooltip("Playback speed · ${playbackSpeed}×")
+            setMinSize(38.0, 34.0); setPrefSize(38.0, 34.0); setMaxSize(38.0, 34.0)
+        }
+        rootFullSpeedButton = speedButton
+        val controls = HBox(9.0, dockLike, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
             alignment = Pos.CENTER
             minHeight = 42.0
         }
@@ -1146,14 +1176,11 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = Double.MAX_VALUE
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        val playerBalance = HBox(10.0, queueButton, sleepButton, volumeSlider).apply {
-            minWidth = 166.0
-            prefWidth = 176.0
-            maxWidth = 190.0
+        val playerBalance = HBox(7.0, equalizerButton, speedButton, queueButton, sleepButton, volumeSlider).apply {
+            minWidth = 248.0
+            prefWidth = 270.0
+            maxWidth = 300.0
             alignment = Pos.CENTER_RIGHT
-        }
-        val miniTransport = HBox(8.0, previousButton, playPause, nextButton).apply {
-            alignment = Pos.CENTER
         }
         val playerDock = HBox(24.0, playerInfo, playerCenter, playerBalance).apply {
             styleClass += "music-player-dock"
@@ -1222,6 +1249,7 @@ class MusicPage : StackPane(), Disposable {
             nowArtist.text = lastPlayed.uploader
             playerQuality.text = "Last played"
             fullLikeButton?.graphic = icon(if (MusicLibrary.contains(lastPlayed.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
+            dockLikeButton?.graphic = icon(if (MusicLibrary.contains(lastPlayed.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 18.0)
             Images.load(artwork, lastPlayed.thumbnailUrl, 62.0, 62.0)
             Images.load(fullArtwork, lastPlayed.thumbnailUrl, 800.0, 800.0)
             Images.load(sidebarArtwork, lastPlayed.thumbnailUrl, 188.0, 188.0)
@@ -1415,7 +1443,10 @@ class MusicPage : StackPane(), Disposable {
 
     private fun toggleLiked(item: MusicExtractor.SearchItem) {
         val added = MusicLibrary.toggle(item)
-        if (currentItem?.url == item.url) fullLikeButton?.graphic = icon(if (added) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
+        if (currentItem?.url == item.url) {
+            fullLikeButton?.graphic = icon(if (added) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
+            dockLikeButton?.graphic = icon(if (added) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 18.0)
+        }
         renderLibrary()
         loadRecommendations()
         Toasts.show(if (added) "Saved to your library" else "Removed from your library")
@@ -2136,6 +2167,7 @@ class MusicPage : StackPane(), Disposable {
         nowArtist.text = item.uploader
         loadSyncedLyrics(item)
         fullLikeButton?.graphic = icon(if (MusicLibrary.contains(item.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
+        dockLikeButton?.graphic = icon(if (MusicLibrary.contains(item.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 18.0)
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
         Images.load(fullArtwork, item.thumbnailUrl, 800.0, 800.0)
         Images.load(sidebarArtwork, item.thumbnailUrl, 188.0, 188.0)
@@ -2272,6 +2304,7 @@ class MusicPage : StackPane(), Disposable {
             nowTitle.text = currentItem?.title.orEmpty()
             nowArtist.text = currentItem?.uploader.orEmpty()
             fullLikeButton?.graphic = icon(if (MusicLibrary.contains(currentItem!!.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
+            dockLikeButton?.graphic = icon(if (MusicLibrary.contains(currentItem!!.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 18.0)
             Images.load(artwork, currentItem!!.thumbnailUrl, 62.0, 62.0)
             Images.load(fullArtwork, currentItem!!.thumbnailUrl, 800.0, 800.0)
             Images.load(sidebarArtwork, currentItem!!.thumbnailUrl, 188.0, 188.0)
