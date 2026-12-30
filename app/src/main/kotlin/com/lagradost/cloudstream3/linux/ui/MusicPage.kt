@@ -853,6 +853,8 @@ class MusicPage : StackPane(), Disposable {
         lateinit var pageContent: HBox
         fun selectSection(section: String) {
             activeSection = section
+            sidebarNowPlaying.isVisible = section != "now-playing"
+            sidebarNowPlaying.isManaged = section != "now-playing"
             if (section == "discover" || section == "explore") ambientTimeline?.play()
             else ambientTimeline?.stop()
             // The expanded player is designed to occupy the available viewport, not a
