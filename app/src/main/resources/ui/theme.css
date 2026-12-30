@@ -3810,3 +3810,77 @@
     -fx-border-color: rgba(255,255,255,0.22);
     -fx-border-width: 1px;
 }
+
+
+/* Music discovery hero: editorial split layout with a live spectrum, no decorative vinyl. */
+.music-page .music-hero {
+    -fx-min-height: 218px;
+    -fx-background-color:
+        radial-gradient(center 83% 48%, radius 48%, derive(-cs-accent, -34%), transparent),
+        linear-gradient(to right, derive(-cs-surface, 5%) 0%, -cs-surface 48%, derive(-cs-surface-2, 4%) 100%);
+    -fx-background-radius: 22px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 22px;
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.22), 24, 0.12, 0, 7);
+}
+.music-page .music-eyebrow {
+    -fx-text-fill: -cs-accent;
+    -fx-font-size: 9px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: 2px;
+}
+.music-page .music-hero-title {
+    -fx-font-size: 32px;
+    -fx-font-weight: 900;
+    -fx-text-fill: -cs-text;
+    -fx-line-spacing: -1px;
+}
+.music-page .music-hero-subtitle {
+    -fx-font-size: 12px;
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-ambient-visual {
+    -fx-padding: 22px 24px;
+    -fx-background-color:
+        linear-gradient(to bottom right, rgba(255,255,255,0.075), rgba(255,255,255,0.018));
+    -fx-background-radius: 18px;
+    -fx-border-color: rgba(255,255,255,0.10);
+    -fx-border-radius: 18px;
+    -fx-border-width: 1px;
+}
+.music-page .music-ambient-bar {
+    -fx-background-color: linear-gradient(to top, -cs-accent, derive(-cs-accent, 48%));
+    -fx-background-radius: 999px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 11, 0.18, 0, 0);
+}
+.music-page .music-ambient-caption {
+    -fx-font-size: 9px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: 2px;
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-hero-visual-tag {
+    -fx-font-size: 8px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: 1px;
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-hero-action {
+    -fx-background-color: -cs-accent;
+    -fx-background-radius: 999px;
+    -fx-padding: 10px 18px;
+    -fx-text-fill: white;
+    -fx-font-size: 11px;
+    -fx-font-weight: 900;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 12, 0.16, 0, 3);
+}
+.music-page .music-hero-action:hover {
+    -fx-background-color: -cs-accent-hover;
+    -fx-translate-y: -1px;
+}
+.glass .music-page .music-ambient-visual {
+    -fx-background-color: linear-gradient(to bottom right, rgba(255,255,255,0.13), rgba(255,255,255,0.035));
+    -fx-border-color: rgba(255,255,255,0.20);
+}
