@@ -813,7 +813,11 @@ class MusicPage : StackPane(), Disposable {
                     button("Lyrics", null, "music-mode-button") {
                         lyricsPanel.isVisible = !lyricsPanel.isVisible
                         lyricsPanel.isManaged = lyricsPanel.isVisible
-                    }.apply { tooltip("Show or hide synchronized lyrics") },
+                        if (lyricsPanel.isVisible) {
+                            activeLyricIndex = -1
+                            updateActiveLyric(positionMs)
+                        }
+                    }.apply { tooltip("Show or hide lyrics") },
                 ).apply { alignment = Pos.CENTER },
                 lyricsPanel,
                 Label("").apply { styleClass += "music-player-status"; textProperty().bind(playerStatus.textProperty()) },
@@ -2505,6 +2509,8 @@ class MusicPage : StackPane(), Disposable {
         activeLyricIndex = -1
         lyricsRows.children.clear()
         lyricsStatus.text = "Finding lyrics…"
+        lyricsStatus.isManaged = true
+        lyricsStatus.isVisible = true
         lyricsWorker.submit {
             val lines = runCatching { MusicExtractor.syncedLyrics(item) }.getOrDefault(emptyList())
             Platform.runLater {
@@ -2556,6 +2562,8 @@ class MusicPage : StackPane(), Disposable {
         if (found >= 0 && lyricsPanel.isVisible) {
             Platform.runLater {
                 if (disposed || !lyricsPanel.isVisible || found !in lyricsTimedRows.indices) return@runLater
+                lyricsScroll.applyCss()
+                lyricsScroll.layout()
                 lyricsRows.applyCss()
                 lyricsRows.layout()
                 val label = lyricsTimedRows[found].second
