@@ -1140,6 +1140,13 @@ class MusicPage : StackPane(), Disposable {
         sectionSelector?.invoke("search")
         showLoading("Searching YouTube Music…")
         results.children.clear()
+        searchArtistCollections.children.clear()
+        searchAlbumCollections.children.clear()
+        searchPlaylistCollections.children.clear()
+        listOf(searchArtistsSection, searchAlbumsSection, searchPlaylistsSection).forEach {
+            it?.isVisible = false
+            it?.isManaged = false
+        }
         resultCount.text = ""
         searchWorker.submit {
             try {
