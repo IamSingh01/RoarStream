@@ -950,8 +950,10 @@ class MusicPage : StackPane(), Disposable {
         val playerDock = HBox(26.0, playerInfo, playerCenter, playerBalance).apply {
             styleClass += "music-player-dock"
             alignment = Pos.CENTER_LEFT
-            padding = Insets(8.0, 22.0, 8.0, 22.0)
+            padding = Insets(10.0, 22.0, 10.0, 22.0)
             minHeight = 88.0
+            isVisible = true
+            isManaged = true
             HBox.setHgrow(playerCenter, Priority.ALWAYS)
         }
         var compactPlayer = false
@@ -966,17 +968,45 @@ class MusicPage : StackPane(), Disposable {
             artworkFrame.setPrefSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
             artworkFrame.setMaxSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
             playerDock.minHeight = if (compactPlayer) 58.0 else 88.0
-            playerDock.padding = Insets(if (compactPlayer) 5.0 else 8.0, 18.0, if (compactPlayer) 5.0 else 8.0, 18.0)
+            playerDock.padding = Insets(if (compactPlayer) 8.0 else 10.0, 18.0, if (compactPlayer) 8.0 else 10.0, 18.0)
             compactToggle.text = if (compactPlayer) "⌃" else "⌄"
             compactToggle.tooltip(if (compactPlayer) "Expand player" else "Minimise player")
         }
 
         playerInfo.setOnMouseClicked { selectSection("now-playing") }
         playerInfo.cursor = Cursor.HAND
-        val layout = VBox(topBar, pageContent, playerDock).apply {
+        // Keep a visible, inset player dock in both windowed and macOS full-screen
+        // modes. Insets belong to the outer layout so the top bar and dock never
+        // touch the screen edges when the native title bar is hidden.
+        val layout = VBox(10.0, topBar, pageContent, playerDock).apply {
+            padding = Insets(12.0, 16.0, 12.0, 16.0)
             VBox.setVgrow(pageContent, Priority.ALWAYS)
         }
         children.setAll(layout)
+
+        // Rehydrate the last listening context without silently starting audio.
+        // The mini-player is immediately useful after relaunch; Play resolves a
+        // fresh stream URL instead of trying to reuse an expired one.
+        MusicHistory.all().firstOrNull()?.asSearchItem()?.takeIf { MusicLibrary.isVisible(it) }?.let { lastPlayed ->
+            currentItem = lastPlayed
+            queueIndex = queue.indexOfFirst { it.url == lastPlayed.url }
+            if (queueIndex < 0) {
+                queue.add(0, lastPlayed)
+                queueIndex = 0
+            }
+            nowTitle.text = lastPlayed.title
+            nowArtist.text = lastPlayed.uploader
+            playerQuality.text = "Last played"
+            fullLikeButton?.text = if (MusicLibrary.contains(lastPlayed.url)) "♥" else "♡"
+            Images.load(artwork, lastPlayed.thumbnailUrl, 62.0, 62.0)
+            Images.load(fullArtwork, lastPlayed.thumbnailUrl, 340.0, 340.0)
+            Images.load(sidebarArtwork, lastPlayed.thumbnailUrl, 188.0, 188.0)
+            playPause.isDisable = false
+            fullPlayPause.isDisable = false
+            previousButton.isDisable = queueIndex <= 0
+            nextButton.isDisable = queue.size <= 1
+            renderQueue()
+        }
     }
 
     private fun search() {
@@ -1967,7 +1997,16 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun togglePlayback() {
-        val active = player ?: return
+        val active = player
+        if (active == null) {
+            // On app launch the mini-player represents the last played track.
+            // Resolve a fresh stream when the user presses Play.
+            currentItem?.let { item ->
+                val restoredQueue = queue.toList().ifEmpty { listOf(item) }
+                play(item, restoredQueue)
+            }
+            return
+        }
         if (active.isPlaying) active.pause() else active.play()
     }
 
