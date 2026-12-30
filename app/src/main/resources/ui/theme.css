@@ -4466,3 +4466,25 @@
 .glass .music-page .music-recommendation-card {
     -fx-border-color: derive(-cs-accent, -68%);
 }
+
+
+.music-page .music-collection-card {
+    -fx-background-color: derive(-cs-surface-high, 3%);
+    -fx-background-radius: 14px;
+    -fx-border-color: derive(-cs-text, -90%);
+    -fx-border-radius: 14px;
+    -fx-border-width: 1px;
+    -fx-padding: 9px;
+}
+.music-page .music-collection-card:hover {
+    -fx-background-color: derive(-cs-surface-high, 11%);
+    -fx-border-color: derive(-cs-accent, -40%);
+    -fx-cursor: hand;
+}
+.music-page .music-collection-cover {
+    -fx-background-color: derive(-cs-surface-high, 12%);
+    -fx-background-radius: 9px;
+    -fx-border-radius: 9px;
+    -fx-border-color: derive(-cs-text, -90%);
+    -fx-border-width: 1px;
+}
