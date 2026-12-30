@@ -3573,3 +3573,93 @@
         linear-gradient(to bottom right, rgba(63,55,91,0.88), rgba(24,25,40,0.90));
     -fx-border-color: rgba(224,215,255,0.24);
 }
+
+
+/* Material-inspired floating music deck with balanced, fixed control columns. */
+.music-page .music-player-dock {
+    -fx-background-color:
+        radial-gradient(center 50% 0%, radius 90%, rgba(166,145,255,0.16), transparent),
+        linear-gradient(to bottom, rgba(38,37,58,0.98), rgba(20,21,32,0.99));
+    -fx-background-radius: 22px;
+    -fx-border-color: rgba(205,194,255,0.16);
+    -fx-border-radius: 22px;
+    -fx-border-width: 1px;
+    -fx-padding: 12px 20px;
+    -fx-spacing: 24px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.36), 26, 0.16, 0, 7);
+}
+.music-page .music-player-dock .music-now-title {
+    -fx-font-size: 12px;
+    -fx-font-weight: 800;
+}
+.music-page .music-player-dock .music-now-artist { -fx-font-size: 10px; }
+.music-page .music-player-dock .music-control-main {
+    -fx-min-width: 42px; -fx-pref-width: 42px; -fx-max-width: 42px;
+    -fx-min-height: 42px; -fx-pref-height: 42px; -fx-max-height: 42px;
+    -fx-padding: 0; -fx-alignment: center;
+}
+.music-page .music-player-dock .music-control-secondary,
+.music-page .music-player-dock .music-mode-icon {
+    -fx-min-width: 36px; -fx-pref-width: 36px; -fx-max-width: 36px;
+    -fx-min-height: 36px; -fx-pref-height: 36px; -fx-max-height: 36px;
+    -fx-padding: 0; -fx-alignment: center;
+}
+.music-page .music-player-dock .music-time {
+    -fx-min-width: 36px; -fx-pref-width: 36px;
+    -fx-alignment: center; -fx-font-size: 10px;
+}
+.music-page .music-player-dock .music-seek {
+    -fx-min-width: 120px; -fx-pref-height: 18px;
+}
+.music-page .music-player-dock .music-volume {
+    -fx-pref-width: 86px; -fx-min-width: 72px;
+}
+.music-page .music-player-dock .music-queue-dock-button {
+    -fx-min-width: 100px; -fx-pref-width: 100px; -fx-max-width: 100px;
+    -fx-min-height: 36px; -fx-pref-height: 36px; -fx-max-height: 36px;
+    -fx-alignment: center;
+}
+.glass .music-page .music-player-dock {
+    -fx-background-color:
+        radial-gradient(center 50% 0%, radius 90%, rgba(194,178,255,0.19), transparent),
+        linear-gradient(to bottom, rgba(255,255,255,0.14), rgba(255,255,255,0.055));
+    -fx-border-color: rgba(255,255,255,0.22);
+}
+
+/* Lyrics track the playhead and keep the active line visually centred. */
+.music-page .music-lyrics-panel {
+    -fx-background-color:
+        radial-gradient(center 50% 0%, radius 100%, derive(-cs-accent, -78%), -cs-surface 72%);
+    -fx-background-radius: 22px;
+    -fx-border-color: derive(-cs-line, 12%);
+    -fx-border-radius: 22px;
+    -fx-padding: 18px 22px;
+}
+.music-page .music-lyrics-status {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 10px;
+    -fx-font-weight: 800;
+    -fx-letter-spacing: 1.2px;
+}
+.music-page .music-lyrics-scroll {
+    -fx-pref-height: 230px;
+    -fx-max-height: 230px;
+}
+.music-page .music-lyrics-line {
+    -fx-text-fill: derive(-cs-muted, -4%);
+    -fx-font-size: 15px;
+    -fx-font-weight: 600;
+    -fx-padding: 5px 12px;
+    -fx-opacity: 0.56;
+}
+.music-page .music-lyrics-active {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 20px;
+    -fx-font-weight: 900;
+    -fx-opacity: 1;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 16, 0.26, 0, 0);
+}
+.glass .music-page .music-lyrics-panel {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.14), rgba(255,255,255,0.045));
+    -fx-border-color: rgba(255,255,255,0.20);
+}
