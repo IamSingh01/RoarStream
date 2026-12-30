@@ -4252,3 +4252,13 @@
     -fx-background-color: rgba(255,255,255,0.10);
     -fx-border-color: rgba(255,255,255,0.16);
 }
+
+/* Keep the Music glass dock visually separate from content beneath it. */
+.glass .music-page .music-player-dock {
+    -fx-background-color:
+        linear-gradient(to bottom, derive(-cs-surface, 16%), -cs-surface 88%);
+    -fx-background-insets: 0;
+    -fx-border-color: rgba(255,255,255,0.28);
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.30), 26, 0.16, 0, 8);
+}
