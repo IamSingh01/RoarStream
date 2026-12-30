@@ -662,7 +662,7 @@ object MusicExtractor {
                     bestLines = plainLines
                 }
             }
-            if (bestScore >= 12) break
+            if (bestScore >= 8) break
         }
         if (bestLines.isNotEmpty()) lyricCache[item.url] = System.currentTimeMillis() to bestLines
         return bestLines
