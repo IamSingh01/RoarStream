@@ -3663,3 +3663,120 @@
     -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.14), rgba(255,255,255,0.045));
     -fx-border-color: rgba(255,255,255,0.20);
 }
+
+
+/* Music is a native RoarStream surface: always inherit the active app palette. */
+.music-page {
+    -fx-background-color: linear-gradient(to bottom, derive(-cs-bg, 2%), -cs-bg 300px);
+}
+.music-page .music-search-box {
+    -fx-background-color: -cs-surface;
+    -fx-border-color: -cs-line;
+    -fx-border-width: 1px;
+    -fx-background-radius: 16px;
+    -fx-border-radius: 16px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.12), 14, 0.10, 0, 3);
+}
+.music-page .music-search-field { -fx-text-fill: -cs-text; -fx-prompt-text-fill: -cs-muted; }
+.music-page .music-search-leading-icon { -fx-background-color: -cs-muted; }
+.music-page .music-search-button,
+.music-page .music-search-button:focused {
+    -fx-background-color: -cs-accent;
+    -fx-text-fill: white;
+    -fx-background-radius: 13px;
+    -fx-border-radius: 13px;
+    -fx-border-color: transparent;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 10, 0.16, 0, 2);
+}
+.music-page .music-search-button:hover {
+    -fx-background-color: -cs-accent-hover;
+    -fx-translate-y: -1px;
+}
+.music-page .music-search-button:pressed { -fx-translate-y: 0; -fx-effect: none; }
+.music-page .music-search-button .icon { -fx-background-color: white; }
+
+/* The discover artwork keeps its identity but derives its surface and accent from RoarStream. */
+.music-page .music-hero {
+    -fx-background-color:
+        radial-gradient(center 86% 34%, radius 58%, derive(-cs-accent, -58%), transparent),
+        linear-gradient(to bottom right, derive(-cs-surface-2, 8%), -cs-surface 72%, -cs-bg);
+    -fx-border-color: -cs-line;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 22, 0.12, 0, 7);
+}
+.music-page .music-hero-title { -fx-text-fill: -cs-text; }
+.music-page .music-hero-subtitle,
+.music-page .music-hero-caption { -fx-text-fill: -cs-muted; }
+.music-page .music-hero-action {
+    -fx-background-color: -cs-accent;
+    -fx-text-fill: white;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 12, 0.16, 0, 3);
+}
+.music-page .music-hero-action:hover { -fx-background-color: -cs-accent-hover; }
+
+/* Full-featured floating deck, using the same palette as the rest of the app. */
+.music-page .music-player-dock {
+    -fx-background-color:
+        linear-gradient(to bottom, derive(-cs-surface, 7%), -cs-rail 92%);
+    -fx-border-color: -cs-line;
+    -fx-border-width: 1px;
+    -fx-background-radius: 22px;
+    -fx-border-radius: 22px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.22), 24, 0.14, 0, 7);
+}
+.music-page .music-control-main {
+    -fx-background-color: -cs-accent;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 12, 0.18, 0, 2);
+}
+.music-page .music-control-main:hover { -fx-background-color: -cs-accent-hover; -fx-scale-x: 1.06; -fx-scale-y: 1.06; }
+.music-page .music-control-secondary,
+.music-page .music-mode-icon,
+.music-page .music-queue-dock-button {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: -cs-line;
+    -fx-text-fill: -cs-text;
+}
+.music-page .music-control-secondary:hover,
+.music-page .music-mode-icon:hover,
+.music-page .music-queue-dock-button:hover {
+    -fx-background-color: -cs-surface-3;
+    -fx-border-color: -cs-accent;
+}
+.music-page .music-seek .track { -fx-background-color: -cs-surface-3; }
+.music-page .music-seek .thumb,
+.music-page .music-seek .colored-track { -fx-background-color: -cs-accent; }
+
+/* Liquid Glass follows the app's active Glass appearance, not a separate Music skin. */
+.glass .music-page .music-search-box,
+.glass .music-page .music-player-dock,
+.glass .music-page .music-hero,
+.glass .music-page .music-lyrics-panel {
+    -fx-background-color: linear-gradient(to bottom, rgba(255,255,255,0.17), rgba(255,255,255,0.055));
+    -fx-border-color: rgba(255,255,255,0.23);
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 24, 0.14, 0, 6);
+}
+.glass .music-page .music-search-box { -fx-background-radius: 18px; -fx-border-radius: 18px; }
+.glass .music-page .music-player-dock { -fx-background-radius: 24px; -fx-border-radius: 24px; }
+.glass .music-page .music-hero { -fx-background-radius: 26px; -fx-border-radius: 26px; }
+.glass .music-page .music-search-button {
+    -fx-background-color: linear-gradient(to bottom, derive(-cs-accent, 18%), -cs-accent);
+    -fx-border-color: rgba(255,255,255,0.24);
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 14, 0.22, 0, 3);
+}
+.glass .music-page .music-control-main {
+    -fx-background-color: linear-gradient(to bottom, derive(-cs-accent, 18%), -cs-accent);
+    -fx-border-color: rgba(255,255,255,0.28);
+    -fx-border-width: 1px;
+}
+.glass .music-page .music-control-secondary,
+.glass .music-page .music-mode-icon,
+.glass .music-page .music-queue-dock-button {
+    -fx-background-color: rgba(255,255,255,0.09);
+    -fx-border-color: rgba(255,255,255,0.16);
+}
+.glass .music-page .music-control-secondary:hover,
+.glass .music-page .music-mode-icon:hover,
+.glass .music-page .music-queue-dock-button:hover {
+    -fx-background-color: rgba(255,255,255,0.17);
+    -fx-border-color: rgba(255,255,255,0.28);
+}
