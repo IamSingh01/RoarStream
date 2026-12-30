@@ -225,7 +225,7 @@ object MusicExtractor {
     }
 
     private fun offlineDirectory(): File =
-        File(Platform.context.filesDir, "music-offline").apply { mkdirs() }
+        File(AppDirs.data, "music-offline").apply { mkdirs() }
 
     private fun offlineTarget(url: String): File {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
