@@ -3884,3 +3884,40 @@
     -fx-background-color: linear-gradient(to bottom right, rgba(255,255,255,0.13), rgba(255,255,255,0.035));
     -fx-border-color: rgba(255,255,255,0.20);
 }
+
+/* Compact, unclipped Music search control. */
+.music-page .music-search-box {
+    -fx-spacing: 10px;
+    -fx-padding: 4px 5px 4px 16px;
+    -fx-min-height: 52px;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+}
+.music-page .music-search-field {
+    -fx-font-size: 13px;
+    -fx-padding: 10px 3px;
+}
+.music-page .music-search-button,
+.music-page .music-search-button:hover,
+.music-page .music-search-button:focused,
+.music-page .music-search-button:pressed {
+    -fx-min-width: 44px;
+    -fx-pref-width: 44px;
+    -fx-max-width: 44px;
+    -fx-min-height: 44px;
+    -fx-pref-height: 44px;
+    -fx-max-height: 44px;
+    -fx-padding: 0;
+    -fx-background-radius: 50%;
+    -fx-border-radius: 50%;
+    -fx-content-display: graphic-only;
+    -fx-alignment: center;
+}
+.music-page .music-search-button .icon {
+    -fx-min-width: 18px;
+    -fx-pref-width: 18px;
+    -fx-max-width: 18px;
+    -fx-min-height: 18px;
+    -fx-pref-height: 18px;
+    -fx-max-height: 18px;
+}
