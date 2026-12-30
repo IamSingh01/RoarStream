@@ -17,6 +17,7 @@ import org.schabi.newpipe.extractor.stream.StreamExtractor
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
+import org.json.JSONArray
 import java.io.IOException
 import java.io.File
 import java.net.InetSocketAddress
@@ -546,83 +547,125 @@ object MusicExtractor {
 
     data class LyricLine(val timeMs: Long, val text: String)
 
+    private val lyricCache = ConcurrentHashMap<String, Pair<Long, List<LyricLine>>>()
+
     /**
-     * Fetch time-synchronised lyrics from LRCLIB. Search results are matched
-     * against the active track instead of blindly taking the first result.
+     * LRCLIB lookup with title/artist fallbacks and proper JSON parsing.
+     * Prefer time-synced lyrics, but keep plain lyrics as a useful fallback.
      */
     fun syncedLyrics(item: SearchItem): List<LyricLine> {
-        val query = java.net.URLEncoder.encode("${item.title} ${item.uploader}", Charsets.UTF_8.name())
-        val request = okhttp3.Request.Builder()
-            .url("https://lrclib.net/api/search?q=$query")
-            .header("User-Agent", "RoarStream/1.0 (desktop music player)")
-            .get()
-            .build()
+        val cached = lyricCache[item.url]
+        if (cached != null && System.currentTimeMillis() - cached.first < 6 * 60 * 60_000L) {
+            return cached.second
+        }
+
+        fun normalise(value: String): String = value.lowercase()
+            .replace(Regex("\\(official|lyrics?|audio|video|visuali[sz]er)[^)]*\\)"), " ")
+            .replace(Regex("\\[(official|lyrics?|audio|video|visuali[sz]er)[^]]*]"), " ")
+            .replace(Regex("\\b(feat|ft)\\.?\\s+.*$"), " ")
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
+
+        val wantedTitle = normalise(item.title)
+        val wantedArtist = normalise(item.uploader.removeSuffix(" - Topic"))
+        val cleanTitle = item.title
+            .replace(Regex("\\s*[-–|]\\s*(official.*|lyrics?.*|audio.*|video.*)$", RegexOption.IGNORE_CASE), "")
+            .trim()
+        val queries = listOf(
+            "${cleanTitle} ${item.uploader}",
+            cleanTitle,
+            "${cleanTitle} ${item.uploader.removeSuffix(" - Topic")}",
+        ).distinct().filter { it.isNotBlank() }
+
         val client = app.baseClient.newBuilder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(12, TimeUnit.SECONDS)
-            .callTimeout(18, TimeUnit.SECONDS)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
             .build()
-        val json = client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Lyrics lookup failed (HTTP ${response.code})")
-            response.body?.string().orEmpty()
-        }
-        val objects = Regex("\\{[^{}]*\\}").findAll(json).map { it.value }.toList()
-        fun field(obj: String, name: String): String? {
-            val raw = Regex("\"$name\"\\s*:\\s*(null|\"(?:\\\\.|[^\"\\\\])*\")")
-                .find(obj)?.groupValues?.getOrNull(1) ?: return null
-            if (raw == "null") return null
-            return decodeJsonString(raw.substring(1, raw.length - 1))
-        }
-        fun number(obj: String, name: String): Double? =
-            Regex("\"$name\"\\s*:\\s*(-?[0-9]+(?:\\.[0-9]+)?)")
-                .find(obj)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
 
-        val wantedTitle = item.title.trim().lowercase()
-        val wantedArtist = item.uploader.trim().lowercase().removeSuffix(" - topic")
-        val candidate = objects.mapNotNull { obj ->
-            val title = field(obj, "trackName") ?: return@mapNotNull null
-            val artist = field(obj, "artistName").orEmpty()
-            val synced = field(obj, "syncedLyrics")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val titleNorm = title.trim().lowercase()
-            val artistNorm = artist.trim().lowercase().removeSuffix(" - topic")
-            val titleScore = when {
-                titleNorm == wantedTitle -> 4
-                titleNorm.contains(wantedTitle) || wantedTitle.contains(titleNorm) -> 2
-                else -> 0
-            }
-            val artistScore = when {
-                artistNorm == wantedArtist -> 3
-                artistNorm.contains(wantedArtist) || wantedArtist.contains(artistNorm) -> 1
-                else -> 0
-            }
-            val duration = number(obj, "duration")
-            val durationScore = if (duration != null && item.durationSeconds > 0 &&
-                kotlin.math.abs(duration - item.durationSeconds) <= 8.0) 2 else 0
-            Triple(titleScore + artistScore + durationScore, synced, durationScore)
-        }.maxByOrNull { it.first } ?: return emptyList()
-
-        if (candidate.first < 4) return emptyList()
-        val timestamp = Regex("\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]")
-        return candidate.second.lineSequence().flatMap { line ->
-            val matches = timestamp.findAll(line).toList()
-            if (matches.isEmpty()) emptySequence()
-            else {
-                val text = line.replace(timestamp, "").trim()
-                if (text.isBlank()) emptySequence()
-                else matches.asSequence().map { match ->
-                    val minutes = match.groupValues[1].toLongOrNull() ?: 0L
-                    val seconds = match.groupValues[2].toLongOrNull() ?: 0L
-                    val fraction = match.groupValues[3]
-                    val millis = when (fraction.length) {
-                        1 -> (fraction.toLongOrNull() ?: 0L) * 100L
-                        2 -> (fraction.toLongOrNull() ?: 0L) * 10L
-                        3 -> fraction.toLongOrNull() ?: 0L
-                        else -> 0L
+        var bestScore = Int.MIN_VALUE
+        var bestLines = emptyList<LyricLine>()
+        for (queryText in queries) {
+            val query = java.net.URLEncoder.encode(queryText, Charsets.UTF_8.name())
+            val request = okhttp3.Request.Builder()
+                .url("https://lrclib.net/api/search?q=$query")
+                .header("User-Agent", "RoarStream/1.0 (desktop music player)")
+                .get()
+                .build()
+            val matches = runCatching {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) emptyList()
+                    else JSONArray(response.body?.string().orEmpty()).let { array ->
+                        (0 until array.length()).mapNotNull { index ->
+                            array.optJSONObject(index)
+                        }
                     }
-                    LyricLine((minutes * 60_000L) + (seconds * 1_000L) + millis, text)
+                }
+            }.getOrDefault(emptyList())
+
+            for (match in matches) {
+                val title = match.optString("trackName", "").takeIf { it != "null" }.orEmpty()
+                val artist = match.optString("artistName", "").takeIf { it != "null" }.orEmpty()
+                if (title.isBlank()) continue
+                val titleNorm = normalise(title)
+                val artistNorm = normalise(artist.removeSuffix(" - Topic"))
+                val titleScore = when {
+                    titleNorm == wantedTitle -> 8
+                    titleNorm.contains(wantedTitle) || wantedTitle.contains(titleNorm) -> 5
+                    else -> {
+                        val wantedTokens = wantedTitle.split(" ").filter { it.length > 2 }.toSet()
+                        val candidateTokens = titleNorm.split(" ").filter { it.length > 2 }.toSet()
+                        if (wantedTokens.isEmpty()) 0
+                        else ((wantedTokens intersect candidateTokens).size * 5 / wantedTokens.size).coerceAtMost(4)
+                    }
+                }
+                val artistScore = when {
+                    wantedArtist.isBlank() || artistNorm.isBlank() -> 0
+                    artistNorm == wantedArtist -> 4
+                    artistNorm.contains(wantedArtist) || wantedArtist.contains(artistNorm) -> 2
+                    else -> 0
+                }
+                val candidateDuration = match.optDouble("duration", -1.0)
+                val durationScore = if (candidateDuration > 0.0 && item.durationSeconds > 0 &&
+                    kotlin.math.abs(candidateDuration - item.durationSeconds) <= 12.0) 2 else 0
+                val score = titleScore + artistScore + durationScore
+                if (score < 5 || score <= bestScore) continue
+
+                val synced = match.optString("syncedLyrics", "").takeIf { it != "null" }.orEmpty()
+                val plain = match.optString("plainLyrics", "").takeIf { it != "null" }.orEmpty()
+                val timestamp = Regex("""\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?]""")
+                val timedLines = synced.lineSequence().flatMap { line ->
+                    val stamps = timestamp.findAll(line).toList()
+                    if (stamps.isEmpty()) emptySequence()
+                    else {
+                        val text = line.replace(timestamp, "").trim()
+                        if (text.isBlank()) emptySequence()
+                        else stamps.asSequence().map { stamp ->
+                            val minutes = stamp.groupValues[1].toLongOrNull() ?: 0L
+                            val seconds = stamp.groupValues[2].toLongOrNull() ?: 0L
+                            val fraction = stamp.groupValues[3]
+                            val millis = when (fraction.length) {
+                                1 -> (fraction.toLongOrNull() ?: 0L) * 100L
+                                2 -> (fraction.toLongOrNull() ?: 0L) * 10L
+                                3 -> fraction.toLongOrNull() ?: 0L
+                                else -> 0L
+                            }
+                            LyricLine(minutes * 60_000L + seconds * 1_000L + millis, text)
+                        }
+                    }
+                }.sortedBy { it.timeMs }.toList()
+                val plainLines = if (timedLines.isNotEmpty()) timedLines else plain
+                    .lineSequence().map { it.trim() }.filter { it.isNotBlank() }
+                    .map { LyricLine(-1L, it) }.toList()
+                if (plainLines.isNotEmpty()) {
+                    bestScore = score
+                    bestLines = plainLines
                 }
             }
-        }.sortedBy { it.timeMs }.toList()
+            if (bestScore >= 12) break
+        }
+        lyricCache[item.url] = System.currentTimeMillis() to bestLines
+        return bestLines
     }
 
     private fun decodeJsonString(value: String): String {
