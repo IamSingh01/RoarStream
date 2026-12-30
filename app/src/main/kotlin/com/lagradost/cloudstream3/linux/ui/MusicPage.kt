@@ -488,6 +488,26 @@ class MusicPage : StackPane(), Disposable {
         cycleCount = Timeline.INDEFINITE
         setAutoReverse(true)
     }
+    private val heroVisualizerBars = List(11) { index ->
+        Region().apply {
+            styleClass += "music-hero-visualizer-bar"
+            minWidth = 7.0; prefWidth = 7.0; maxWidth = 7.0
+            minHeight = 18.0 + (index % 4) * 10.0
+            prefHeight = minHeight; maxHeight = minHeight
+            scaleY = 0.28
+        }
+    }
+    private val heroVisualizerTimeline = Timeline(
+        KeyFrame(Duration.ZERO, *heroVisualizerBars.mapIndexed { i, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.28, 0.72, 0.42, 0.95, 0.55, 0.82, 0.35, 0.9, 0.48, 0.76, 0.3)[i])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(320.0), *heroVisualizerBars.mapIndexed { i, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.9, 0.36, 0.82, 0.42, 0.98, 0.3, 0.76, 0.48, 0.88, 0.34, 0.72)[i])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(680.0), *heroVisualizerBars.mapIndexed { i, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.4, 0.95, 0.32, 0.78, 0.44, 0.9, 0.38, 0.84, 0.3, 0.96, 0.5)[i])
+        }.toTypedArray()),
+    ).apply { cycleCount = Timeline.INDEFINITE; setAutoReverse(true) }
 
     init {
         styleClass += "music-page"
@@ -540,20 +560,22 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER_LEFT
             maxWidth = 460.0
         }
-        // Keep the hero editorial and uncluttered; no equalizer artwork here.
-        val heroMark = VBox(14.0,
+        val heroVisualizer = HBox(7.0, *heroVisualizerBars.toTypedArray()).apply {
+            alignment = Pos.CENTER
+            minWidth = 250.0; prefWidth = 280.0; maxWidth = 300.0
+            minHeight = 116.0; prefHeight = 116.0
+            styleClass += "music-hero-visualizer"
+        }
+        val heroMark = VBox(18.0,
             Label("MADE FOR YOUR MOMENT").apply { styleClass += "music-ambient-caption" },
-            HBox(8.0,
-                Label("DISCOVER").apply { styleClass += "music-hero-visual-tag" },
-                Label("LISTEN").apply { styleClass += "music-hero-visual-tag" },
-                Label("REPEAT").apply { styleClass += "music-hero-visual-tag" },
-            ).apply { alignment = Pos.CENTER },
+            heroVisualizer,
+            Label("DISCOVER  ·  LISTEN  ·  REPEAT").apply { styleClass += "music-hero-visual-tag" },
         ).apply {
             alignment = Pos.CENTER
             styleClass += "music-ambient-visual"
-            minWidth = 240.0
-            prefWidth = 280.0
-            maxWidth = 300.0
+            minWidth = 250.0
+            prefWidth = 290.0
+            maxWidth = 310.0
         }
         val hero = StackPane().apply {
             styleClass += "music-hero"
@@ -925,11 +947,14 @@ class MusicPage : StackPane(), Disposable {
                         button(null, Icons.HEART_OUTLINE, "music-like-button music-full-like music-icon-action") {
                             currentItem?.let { toggleLiked(it) }
                         }.also { fullLikeButton = it }.apply { tooltip("Save to library") },
-                        button("Speed", "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-icon-action music-speed-button") {
+                        button("1×", "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-speed-button music-icon-action") {
                             fullSpeedButton?.let { showPlaybackSpeedMenu(it) }
                         }.also { fullSpeedButton = it }.apply {
                             tooltip("Playback speed")
-                            minWidth = 86.0; prefWidth = 86.0; maxWidth = 86.0
+                            minWidth = 104.0; prefWidth = 104.0; maxWidth = 104.0
+                            minHeight = 46.0; prefHeight = 46.0; maxHeight = 46.0
+                            contentDisplay = ContentDisplay.LEFT
+                            alignment = Pos.CENTER
                         },
                         button(null, Icons.SHUFFLE, "music-mode-icon music-icon-action") {
                             toggleShuffle()
@@ -1015,7 +1040,29 @@ class MusicPage : StackPane(), Disposable {
         val libraryTab = button("Your Space", Icons.HEART_OUTLINE, "music-tab") { }
         val playlistsTab = button("Playlists", "M4 5h16v2H4zm0 5h16v2H4zm0 5h11v2H4z", "music-tab") { }
         val historyTab = button("History", "M12 4a8 8 0 1 1-7.45 5.1H2l4-4 4 4H7a6 6 0 1 0 5-3V4zm-1 3h2v5l3 2-1 1.7-4-2.7z", "music-tab") { }
-        val nowPlayingTab = button("Now Playing", Icons.PLAY, "music-tab") { }
+        val navNowArtwork = ImageView().apply {
+            fitWidth = 42.0; fitHeight = 42.0; isPreserveRatio = false; isSmooth = true
+        }
+        val navNowTitle = Label("").apply {
+            textProperty().bind(nowTitle.textProperty())
+            styleClass += "music-nav-now-title"
+            maxWidth = 132.0
+        }
+        val navNowArtist = Label("").apply {
+            textProperty().bind(nowArtist.textProperty())
+            styleClass += "music-nav-now-artist"
+            maxWidth = 132.0
+        }
+        val nowPlayingTab = button(null, null, "music-tab music-tab-now-playing") { }.apply {
+            graphic = HBox(10.0, navNowArtwork, VBox(4.0, navNowTitle, navNowArtist)).apply {
+                alignment = Pos.CENTER_LEFT
+            }
+            contentDisplay = ContentDisplay.GRAPHIC_ONLY
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(8.0)
+            minHeight = 60.0; prefHeight = 60.0; maxHeight = 60.0
+            tooltip("Open the current track")
+        }
         queueTabButton = button("Queue (0)", "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-tab") { }
         val filtersTab = button("Filters", "M3 5h18M6 12h12M10 19h4", "music-tab") { }
         val navBar = VBox(18.0).apply {
@@ -1208,9 +1255,9 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(this, Priority.ALWAYS)
         }
         val playerBalance = HBox(9.0, speedButton, queueButton, sleepButton, volumeSlider).apply {
-            minWidth = 248.0
-            prefWidth = 300.0
-            maxWidth = 320.0
+            minWidth = 266.0
+            prefWidth = 318.0
+            maxWidth = 340.0
             alignment = Pos.CENTER_RIGHT
         }
         val playerDock = HBox(24.0, playerInfo, playerCenter, playerBalance).apply {
@@ -1291,6 +1338,7 @@ class MusicPage : StackPane(), Disposable {
             Images.load(artwork, lastPlayed.thumbnailUrl, 62.0, 62.0)
             Images.load(fullArtwork, lastPlayed.thumbnailUrl, 800.0, 800.0)
             Images.load(sidebarArtwork, lastPlayed.thumbnailUrl, 188.0, 188.0)
+            Images.load(navNowArtwork, lastPlayed.thumbnailUrl, 42.0, 42.0)
             playPause.isDisable = false
             fullPlayPause.isDisable = false
             previousButton.isDisable = false
@@ -2331,6 +2379,7 @@ class MusicPage : StackPane(), Disposable {
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
         Images.load(fullArtwork, item.thumbnailUrl, 800.0, 800.0)
         Images.load(sidebarArtwork, item.thumbnailUrl, 188.0, 188.0)
+        Images.load(navNowArtwork, item.thumbnailUrl, 42.0, 42.0)
         seek.value = 0.0
         seek.isDisable = true
         player = null
@@ -2468,6 +2517,7 @@ class MusicPage : StackPane(), Disposable {
             Images.load(artwork, currentItem!!.thumbnailUrl, 62.0, 62.0)
             Images.load(fullArtwork, currentItem!!.thumbnailUrl, 800.0, 800.0)
             Images.load(sidebarArtwork, currentItem!!.thumbnailUrl, 188.0, 188.0)
+            Images.load(navNowArtwork, currentItem!!.thumbnailUrl, 42.0, 42.0)
         } else {
             nowTitle.text = "Nothing playing"
             nowArtist.text = "Choose a track to start"
@@ -2494,11 +2544,13 @@ class MusicPage : StackPane(), Disposable {
             visualizerTimeline.play()
             waveTimeline.play()
             musicBrandAnimationTimeline.play()
+            heroVisualizerTimeline.play()
         } else {
             KeepAwake.off()
             visualizerTimeline.stop()
             waveTimeline.stop()
             musicBrandAnimationTimeline.pause()
+            heroVisualizerTimeline.pause()
         }
         hidePlayerLoading(message)
     }
@@ -3391,11 +3443,13 @@ class MusicPage : StackPane(), Disposable {
                     visualizerTimeline.play()
                     waveTimeline.play()
                     musicBrandAnimationTimeline.play()
+                    heroVisualizerTimeline.play()
                 } else {
                     visualizerTimeline.stop()
                     waveTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
                     musicBrandAnimationTimeline.pause()
+                    heroVisualizerTimeline.pause()
                 }
             }
         }
@@ -3419,6 +3473,7 @@ class MusicPage : StackPane(), Disposable {
         visualizerTimeline.stop()
         waveTimeline.stop()
         musicBrandAnimationTimeline.stop()
+        heroVisualizerTimeline.stop()
         lyricsScrollTimeline.stop()
         recommendationRefreshTimeline.stop()
         searchGeneration.incrementAndGet()
