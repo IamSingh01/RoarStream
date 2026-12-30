@@ -553,9 +553,9 @@ object MusicExtractor {
      * LRCLIB lookup with title/artist fallbacks and proper JSON parsing.
      * Prefer time-synced lyrics, but keep plain lyrics as a useful fallback.
      */
-    fun syncedLyrics(item: SearchItem): List<LyricLine> {
+    fun syncedLyrics(item: SearchItem, forceRefresh: Boolean = false): List<LyricLine> {
         val cached = lyricCache[item.url]
-        if (cached != null && System.currentTimeMillis() - cached.first < 6 * 60 * 60_000L) {
+        if (!forceRefresh && cached != null && System.currentTimeMillis() - cached.first < 6 * 60 * 60_000L) {
             return cached.second
         }
 
@@ -566,11 +566,11 @@ object MusicExtractor {
             .replace(Regex("[^a-z0-9]+"), " ")
             .trim()
 
-        val wantedTitle = normalise(item.title)
-        val wantedArtist = normalise(item.uploader.removeSuffix(" - Topic"))
         val cleanTitle = item.title
             .replace(Regex("\\s*[-–|]\\s*(official.*|lyrics?.*|audio.*|video.*)$", RegexOption.IGNORE_CASE), "")
             .trim()
+        val wantedTitle = normalise(cleanTitle)
+        val wantedArtist = normalise(item.uploader.removeSuffix(" - Topic"))
         val queries = listOf(
             "${cleanTitle} ${item.uploader}",
             cleanTitle,
