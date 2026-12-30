@@ -1156,7 +1156,7 @@ class MusicPage : StackPane(), Disposable {
         }
         shuffleControl = shuffleButton
         repeatControl = repeatButton
-        val sleepButton = button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { showSleepTimerDialog(this) }.apply {
+        val sleepButton = button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { dockSleepTimerButton?.let { showSleepTimerDialog(it) } }.apply {
             tooltip("Sleep timer · Off"); setMinSize(38.0, 36.0); setPrefSize(38.0, 36.0); setMaxSize(38.0, 36.0)
         }
         dockSleepTimerButton = sleepButton
