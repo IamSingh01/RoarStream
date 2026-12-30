@@ -4,7 +4,6 @@ import com.lagradost.cloudstream3.linux.KeepAwake
 import com.lagradost.cloudstream3.linux.MusicExtractor
 import com.lagradost.cloudstream3.linux.MusicHistory
 import com.lagradost.cloudstream3.linux.MusicLibrary
-import com.lagradost.cloudstream3.linux.Settings
 import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
