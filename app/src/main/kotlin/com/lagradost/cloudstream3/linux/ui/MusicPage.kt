@@ -43,6 +43,20 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
 import uk.co.caprica.vlcj.player.base.Equalizer
 
+
+private data class MusicRecommendationSnapshot(
+    val personalised: List<MusicExtractor.SearchItem>,
+    val artistMix: List<MusicExtractor.SearchItem>,
+    val trending: List<MusicExtractor.SearchItem>,
+    val fresh: List<MusicExtractor.SearchItem>,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+/** Keeps the last successful shelves visible while the next refresh runs. */
+private object MusicRecommendationCache {
+    @Volatile var snapshot: MusicRecommendationSnapshot? = null
+}
+
 /** Native desktop music experience with NewPipe search and VLC audio playback. */
 class MusicPage : StackPane(), Disposable {
     private val searchWorker = Executors.newFixedThreadPool(2) { task ->
@@ -1364,46 +1378,84 @@ class MusicPage : StackPane(), Disposable {
             .map { it.trim() }
             .filter { it.isNotBlank() && !MusicLibrary.isArtistBlocked(it) }
             .distinctBy { it.lowercase() }
-            .take(4)
+            .take(2)
         val generation = recommendationGeneration.incrementAndGet()
-        listOf(
-            recommendationTracks, exploreRecommendationTracks, homeArtistMixTracks,
-            homeTrendingTracks, homeFreshTracks, exploreTrendingTracks, exploreFreshTracks,
-        ).forEach { row -> row.children.setAll(List(5) { recommendationSkeletonCard() }) }
+
+        fun renderSnapshot(snapshot: MusicRecommendationSnapshot) {
+            fun renderCards(row: HBox, items: List<MusicExtractor.SearchItem>, emptyTitle: String, emptyCopy: String) {
+                row.children.setAll(
+                    if (items.isEmpty()) listOf(musicEmpty(emptyTitle, emptyCopy))
+                    else items.take(10).map { recommendationCard(it) },
+                )
+            }
+            renderCards(recommendationTracks, snapshot.personalised.take(10),
+                "Your mix is taking shape", "Play or like a few tracks to build recommendations around your taste.")
+            renderCards(exploreRecommendationTracks, snapshot.personalised.drop(8).ifEmpty { snapshot.personalised }.take(10),
+                "Nothing picked yet", "Your personalised discoveries will appear here.")
+            renderCards(homeArtistMixTracks, snapshot.artistMix,
+                "Your artist mix is warming up", "Play a few songs and we'll find more from artists you enjoy.")
+            renderCards(homeTrendingTracks, snapshot.trending,
+                "Charts are unavailable", "Try again later or search for a track.")
+            renderCards(homeFreshTracks, snapshot.fresh,
+                "No fresh releases found", "Explore a genre or search for a new release.")
+            renderCards(exploreTrendingTracks, snapshot.trending,
+                "Charts are unavailable", "Try again later or search for a track.")
+            renderCards(exploreFreshTracks, snapshot.fresh,
+                "No fresh releases found", "Explore a genre or search for a new release.")
+        }
+
+        // Stale-while-revalidate: show the last good shelves immediately, then refresh
+        // in the background. MusicExtractor also keeps short-lived query/related caches.
+        val cached = MusicRecommendationCache.snapshot
+        if (cached != null) {
+            renderSnapshot(cached)
+        } else {
+            listOf(
+                recommendationTracks, exploreRecommendationTracks, homeArtistMixTracks,
+                homeTrendingTracks, homeFreshTracks, exploreTrendingTracks, exploreFreshTracks,
+            ).forEach { row -> row.children.setAll(List(5) { recommendationSkeletonCard() }) }
+        }
+        if (cached != null && System.currentTimeMillis() - cached.updatedAt < 3 * 60_000L) return
 
         recommendationWorker.submit {
             try {
                 if (disposed || generation != recommendationGeneration.get()) return@submit
-                val related = mutableListOf<MusicRecommendationEngine.Candidate>()
-                seeds.forEachIndexed { index, item ->
-                    if (disposed || generation != recommendationGeneration.get()) return@submit
-                    runCatching { MusicExtractor.relatedTracks(item.url) }
-                        .getOrDefault(emptyList())
+
+                // Keep the first paint quick: one related feed, two artist lookups,
+                // and the two discovery shelves run concurrently instead of serially.
+                val relatedFuture = java.util.concurrent.CompletableFuture.supplyAsync {
+                    seeds.firstOrNull()?.let { item ->
+                        runCatching { MusicExtractor.relatedTracks(item.url) }.getOrDefault(emptyList())
+                            .filter { MusicLibrary.isVisible(it) }
+                            .map { MusicRecommendationEngine.Candidate(it, 100) }
+                    }.orEmpty()
+                }
+                val artistFuture = java.util.concurrent.CompletableFuture.supplyAsync {
+                    artists.flatMap { artist ->
+                        runCatching { MusicExtractor.search("$artist songs") }.getOrDefault(emptyList())
+                            .filter { MusicLibrary.isVisible(it) }
+                    }.distinctBy { it.url }
+                }
+                val trendingFuture = java.util.concurrent.CompletableFuture.supplyAsync {
+                    runCatching { MusicExtractor.search("trending songs") }.getOrDefault(emptyList())
                         .filter { MusicLibrary.isVisible(it) }
-                        .forEach { related += MusicRecommendationEngine.Candidate(it, 100 - index * 5) }
+                }
+                val freshFuture = java.util.concurrent.CompletableFuture.supplyAsync {
+                    runCatching { MusicExtractor.search("new music releases") }.getOrDefault(emptyList())
+                        .filter { MusicLibrary.isVisible(it) }
                 }
 
-                val artistTracksFound = mutableListOf<MusicExtractor.SearchItem>()
-                artists.forEach { artist ->
-                    if (disposed || generation != recommendationGeneration.get()) return@submit
-                    val found = runCatching { MusicExtractor.search("$artist songs") }.getOrDefault(emptyList())
-                        .filter { MusicLibrary.isVisible(it) }
-                    artistTracksFound += found
-                }
-
+                val related = relatedFuture.join()
+                val artistTracksFound = artistFuture.join()
+                val trending = trendingFuture.join()
+                val fresh = freshFuture.join()
                 if (disposed || generation != recommendationGeneration.get()) return@submit
-                val trending = runCatching { MusicExtractor.search("trending songs") }.getOrDefault(emptyList())
-                    .filter { MusicLibrary.isVisible(it) }
-                val fresh = runCatching { MusicExtractor.search("new music releases") }.getOrDefault(emptyList())
-                    .filter { MusicLibrary.isVisible(it) }
-                val popular = if (trending.isEmpty()) runCatching { MusicExtractor.popularTracks() }.getOrDefault(emptyList()) else emptyList()
 
                 val pool = buildList {
                     addAll(related)
                     artistTracksFound.forEach { add(MusicRecommendationEngine.Candidate(it, 82)) }
                     trending.forEach { add(MusicRecommendationEngine.Candidate(it, 66)) }
                     fresh.forEach { add(MusicRecommendationEngine.Candidate(it, 72)) }
-                    popular.forEach { add(MusicRecommendationEngine.Candidate(it, 55)) }
                 }.filter { candidate ->
                     val duration = candidate.item.durationSeconds
                     duration == 0L || duration in 45L..1800L
@@ -1417,39 +1469,25 @@ class MusicPage : StackPane(), Disposable {
                     limit = 24,
                 ).filter { MusicLibrary.isVisible(it) }
 
-                val artistMix = artistTracksFound.distinctBy { it.url }
+                val artistMix = artistTracksFound
                     .filter { item -> ranked.any { it.url == item.url } || item.url !in history.take(12).map { it.url }.toSet() }
                     .take(12)
-                val trendingTracks = (trending + popular).distinctBy { it.url }.take(12)
-                val freshTracks = fresh.distinctBy { it.url }.take(12)
+                val snapshot = MusicRecommendationSnapshot(
+                    personalised = ranked,
+                    artistMix = artistMix,
+                    trending = trending.distinctBy { it.url }.take(12),
+                    fresh = fresh.distinctBy { it.url }.take(12),
+                )
+                MusicRecommendationCache.snapshot = snapshot
 
                 Platform.runLater {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
-                    fun renderCards(row: HBox, items: List<MusicExtractor.SearchItem>, emptyTitle: String, emptyCopy: String) {
-                        row.children.setAll(
-                            if (items.isEmpty()) listOf(musicEmpty(emptyTitle, emptyCopy))
-                            else items.take(10).map { recommendationCard(it) },
-                        )
-                    }
-                    renderCards(recommendationTracks, ranked.take(10),
-                        "Your mix is taking shape", "Play or like a few tracks to build recommendations around your taste.")
-                    renderCards(exploreRecommendationTracks, ranked.drop(8).ifEmpty { ranked }.take(10),
-                        "Nothing picked yet", "Your personalised discoveries will appear here.")
-                    renderCards(homeArtistMixTracks, artistMix,
-                        "Your artist mix is warming up", "Play a few songs and we'll find more from artists you enjoy.")
-                    renderCards(homeTrendingTracks, trendingTracks,
-                        "Charts are unavailable", "Try again later or search for a track.")
-                    renderCards(homeFreshTracks, freshTracks,
-                        "No fresh releases found", "Explore a genre or search for a new release.")
-                    renderCards(exploreTrendingTracks, trendingTracks,
-                        "Charts are unavailable", "Try again later or search for a track.")
-                    renderCards(exploreFreshTracks, freshTracks,
-                        "No fresh releases found", "Explore a genre or search for a new release.")
+                    renderSnapshot(snapshot)
                     prefetchItems(ranked.take(2))
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
-                    if (!disposed && generation == recommendationGeneration.get()) {
+                    if (!disposed && generation == recommendationGeneration.get() && cached == null) {
                         val message = error.message?.take(100)?.takeIf { it.isNotBlank() }
                             ?: "Check your connection or search for a song directly."
                         listOf(
