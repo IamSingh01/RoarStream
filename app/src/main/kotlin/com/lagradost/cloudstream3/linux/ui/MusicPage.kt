@@ -547,8 +547,8 @@ class MusicPage : StackPane(), Disposable {
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             styleClass += "music-discover-shelf"
-            prefViewportHeight = 258.0
-            maxHeight = 258.0
+            prefViewportHeight = 224.0
+            maxHeight = 224.0
         }
         val exploreRecommendationShelf = ScrollPane(exploreRecommendationTracks).apply {
             isFitToHeight = true
@@ -1385,7 +1385,7 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun recommendationSkeletonCard(coverSize: Double = 168.0): VBox {
+    private fun recommendationSkeletonCard(coverSize: Double = 144.0): VBox {
         val cardWidth = coverSize + 20.0
         val cover = Region().apply {
             styleClass += "music-card-skeleton"
@@ -1418,7 +1418,7 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun recommendationCard(item: MusicExtractor.SearchItem, coverSize: Double = 168.0): VBox {
+    private fun recommendationCard(item: MusicExtractor.SearchItem, coverSize: Double = 144.0): VBox {
         val cardWidth = coverSize + 20.0
         val corner = (coverSize * 0.14).coerceAtLeast(18.0)
         val coverImage = ImageView().apply {
@@ -1899,7 +1899,6 @@ class MusicPage : StackPane(), Disposable {
                         renderHistory()
                         renderRecent()
                         if (activeSection == "discover" || activeSection == "explore") loadRecommendations()
-                        if (activeSection == "now-playing") loadNowPlayingRecommendations()
                         playPause.isDisable = false
                         fullPlayPause.isDisable = false
                         previousButton.isDisable = false
