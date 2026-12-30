@@ -346,11 +346,11 @@ class MusicPage : StackPane(), Disposable {
 
     private val fullElapsed = Label("0:00").apply {
         styleClass += "music-time"
-        minWidth = 48.0; prefWidth = 48.0
+        minWidth = 64.0; prefWidth = 64.0; maxWidth = 64.0
     }
     private val fullRemaining = Label("0:00").apply {
         styleClass += "music-time"
-        minWidth = 54.0; prefWidth = 54.0
+        minWidth = 64.0; prefWidth = 64.0; maxWidth = 64.0
     }
     private val fullSeek = Slider(0.0, 1000.0, 0.0).apply {
         styleClass += "music-seek"
@@ -400,11 +400,11 @@ class MusicPage : StackPane(), Disposable {
     }
     private val elapsed = Label("0:00").apply {
         styleClass += "music-time"
-        minWidth = 44.0; prefWidth = 44.0
+        minWidth = 64.0; prefWidth = 64.0; maxWidth = 64.0
     }
     private val remaining = Label("0:00").apply {
         styleClass += "music-time"
-        minWidth = 50.0; prefWidth = 50.0
+        minWidth = 64.0; prefWidth = 64.0; maxWidth = 64.0
     }
     private val seek = Slider(0.0, 1000.0, 0.0).apply {
         styleClass += "music-seek"
