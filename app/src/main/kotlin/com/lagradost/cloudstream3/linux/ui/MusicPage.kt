@@ -975,9 +975,9 @@ class MusicPage : StackPane(), Disposable {
             },
         ).apply {
             alignment = Pos.CENTER_LEFT
-            minWidth = 230.0
-            prefWidth = 250.0
-            maxWidth = 270.0
+            minWidth = 170.0
+            prefWidth = 210.0
+            maxWidth = 250.0
         }
 
         val shuffleButton = button("⤨", null, "music-mode-icon") { toggleShuffle() }.apply {
@@ -1024,12 +1024,12 @@ class MusicPage : StackPane(), Disposable {
             setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
         }
         val playerBalance = HBox(12.0, volumeSlider, queueButton, compactToggle).apply {
-            minWidth = 230.0
-            prefWidth = 250.0
-            maxWidth = 270.0
+            minWidth = 170.0
+            prefWidth = 210.0
+            maxWidth = 250.0
             alignment = Pos.CENTER_RIGHT
         }
-        val playerDock = HBox(24.0, playerInfo, playerCenter, playerBalance).apply {
+        val playerDock = HBox(16.0, playerInfo, playerCenter, playerBalance).apply {
             styleClass += "music-player-dock"
             alignment = Pos.CENTER
             padding = Insets(10.0, 22.0, 10.0, 22.0)
