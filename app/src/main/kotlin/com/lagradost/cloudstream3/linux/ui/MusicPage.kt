@@ -1810,9 +1810,15 @@ class MusicPage : StackPane(), Disposable {
         if (restoredPlaying) {
             KeepAwake.on()
             visualizerTimeline.play()
+            musicBrandNote.isManaged = true
+            musicBrandNote.isVisible = true
+            musicBrandNoteTimeline.play()
         } else {
             KeepAwake.off()
             visualizerTimeline.stop()
+            musicBrandNoteTimeline.stop()
+            musicBrandNote.isVisible = false
+            musicBrandNote.isManaged = false
         }
         hidePlayerLoading(message)
     }
