@@ -2823,3 +2823,28 @@
 .music-compact-menu .menu-item:hover {
     -fx-background-color: rgba(255,255,255,0.10);
 }
+
+
+/* Keep the Speed action visibly sized beside transport controls in both players. */
+.music-page .music-player-dock .music-speed-button {
+    -fx-min-width: 86px;
+    -fx-pref-width: 86px;
+    -fx-max-width: 86px;
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-max-height: 36px;
+    -fx-content-display: LEFT;
+    -fx-alignment: CENTER;
+    -fx-padding: 6px 10px;
+}
+.music-page .music-now-playing-view .music-speed-button {
+    -fx-min-width: 86px;
+    -fx-pref-width: 86px;
+    -fx-max-width: 86px;
+    -fx-min-height: 46px;
+    -fx-pref-height: 46px;
+    -fx-max-height: 46px;
+    -fx-content-display: LEFT;
+    -fx-alignment: CENTER;
+    -fx-padding: 6px 10px;
+}
