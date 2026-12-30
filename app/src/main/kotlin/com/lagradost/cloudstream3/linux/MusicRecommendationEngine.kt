@@ -11,6 +11,8 @@ import java.util.concurrent.TimeUnit
  * non-macOS builds fully functional when the native resource is unavailable.
  */
 object MusicRecommendationEngine {
+    @Volatile private var cachedNativeExecutable: File? = null
+
     data class Candidate(
         val item: MusicExtractor.SearchItem,
         val sourceWeight: Int = 50,
@@ -58,31 +60,31 @@ object MusicRecommendationEngine {
             }
         }
         process.outputStream.bufferedWriter(StandardCharsets.UTF_8).use { it.write(payload) }
-        val output = process.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText().trim() }
         if (!process.waitFor(2, TimeUnit.SECONDS)) {
             process.destroyForcibly()
             return null
         }
         if (process.exitValue() != 0) return null
+        val output = process.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText().trim() }
         output.split(',').mapNotNull { it.trim().toIntOrNull() }
             .filter { it in candidates.indices }.distinct()
     }.getOrNull()
 
     private fun nativeExecutable(): File? {
-        val override = System.getProperty("roar.music.engine")?.takeIf { it.isNotBlank() }?.let(::File)
-        if (override?.isFile == true) return override
+        cachedNativeExecutable?.takeIf { it.isFile && it.canExecute() }?.let { return it }
         val stream = MusicRecommendationEngine::class.java.getResourceAsStream("/native/roar-music-engine")
             ?: return null
         val directory = File(AppDirs.data, "music-engine")
-        if (!directory.exists() && !directory.mkdirs()) return null
-        val executable = File(directory, "roar-music-engine")
-        if (!executable.isFile || executable.length() == 0L) {
-            stream.use { input -> executable.outputStream().use(input::copyTo) }
-        } else {
+        if (!directory.exists() && !directory.mkdirs()) {
             stream.close()
+            return null
+        }
+        val executable = File(directory, "roar-music-engine")
+        stream.use { input ->
+            executable.outputStream().use { output -> input.copyTo(output) }
         }
         executable.setExecutable(true, true)
-        return executable.takeIf { it.isFile && it.canExecute() }
+        return executable.takeIf { it.isFile && it.canExecute() }?.also { cachedNativeExecutable = it }
     }
 
     private fun field(value: String): String =
