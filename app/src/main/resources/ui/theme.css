@@ -2658,3 +2658,59 @@
     -fx-text-fill: -cs-muted;
     -fx-font-size: 10px;
 }
+
+
+/* Readability pass: keep the dock and lyric surface opaque enough for contrast. */
+.music-page .music-player-dock {
+    -fx-background-color: linear-gradient(to bottom, -cs-surface-2 0%, -cs-rail 100%);
+    -fx-background-insets: 0;
+    -fx-border-color: -cs-line;
+    -fx-border-width: 1px;
+    -fx-border-radius: 18px;
+    -fx-background-radius: 18px;
+}
+.music-page .music-player-dock .music-now-art {
+    -fx-background-color: -cs-surface-3;
+    -fx-background-insets: 0;
+    -fx-background-radius: 10px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 10px;
+    -fx-border-width: 1px;
+}
+.music-page .music-player-dock .music-now-title {
+    -fx-text-fill: -cs-text;
+    -fx-effect: dropshadow(gaussian, -cs-bg, 2, 0.25, 0, 1);
+}
+.music-page .music-player-dock .music-now-artist {
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-player-dock .music-mode-icon {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 11px;
+    -fx-font-weight: 800;
+}
+.music-page .music-now-playing-view .music-mode-icon {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 12px;
+    -fx-font-weight: 850;
+}
+.music-page .music-now-playing-view .music-lyrics-panel {
+    -fx-background-color: linear-gradient(to bottom right, -cs-surface-2 0%, -cs-surface 100%);
+    -fx-background-insets: 0;
+    -fx-background-radius: 20px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 20px;
+    -fx-border-width: 1px;
+    -fx-effect: dropshadow(gaussian, -cs-scrim, 18, 0.12, 0, 4);
+}
+.music-page .music-now-playing-view .music-lyrics-scroll,
+.music-page .music-now-playing-view .music-lyrics-scroll > .viewport,
+.music-page .music-now-playing-view .music-lyrics-scroll .content {
+    -fx-background-color: transparent;
+}
+.music-page .music-now-playing-view .music-lyric-line {
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-now-playing-view .music-lyric-active {
+    -fx-text-fill: -cs-text;
+}
