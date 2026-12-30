@@ -99,6 +99,11 @@ class MusicPage : StackPane(), Disposable {
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val exploreRecommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val homeArtistMixTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val homeTrendingTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val homeFreshTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val exploreTrendingTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val exploreFreshTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
 
     private val exploreRecentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
