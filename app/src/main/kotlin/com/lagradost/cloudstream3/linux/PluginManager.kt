@@ -163,7 +163,10 @@ object PluginManager {
         val preferredProviderNames = buildSet {
             wantedProvider?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) }
         }
+        // A restored extension may point to a file path from another device (for example,
+        // an Android path on macOS). Keep it installed, but download it only when selected.
         val pending = all.filterNot { it === selected || it.internalName == selected?.internalName }
+            .filter { File(it.filePath).isFile }
             .sortedBy { data ->
                 val names = listOfNotNull(data.name, data.internalName).map { it.lowercase() }
                 if (names.any { it in preferredProviderNames }) 0 else 1
