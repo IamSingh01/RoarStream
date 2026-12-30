@@ -1438,16 +1438,16 @@ class MusicPage : StackPane(), Disposable {
                 }
                 val artistFuture = java.util.concurrent.CompletableFuture.supplyAsync {
                     artists.flatMap { artist ->
-                        runCatching { MusicExtractor.search("$artist songs") }.getOrDefault(emptyList())
+                        runCatching { MusicExtractor.search("$artist songs", includeSecondPage = false) }.getOrDefault(emptyList())
                             .filter { MusicLibrary.isVisible(it) }
                     }.distinctBy { it.url }
                 }
                 val trendingFuture = java.util.concurrent.CompletableFuture.supplyAsync {
-                    runCatching { MusicExtractor.search("trending songs") }.getOrDefault(emptyList())
+                    runCatching { MusicExtractor.search("trending songs", includeSecondPage = false) }.getOrDefault(emptyList())
                         .filter { MusicLibrary.isVisible(it) }
                 }
                 val freshFuture = java.util.concurrent.CompletableFuture.supplyAsync {
-                    runCatching { MusicExtractor.search("new music releases") }.getOrDefault(emptyList())
+                    runCatching { MusicExtractor.search("new music releases", includeSecondPage = false) }.getOrDefault(emptyList())
                         .filter { MusicLibrary.isVisible(it) }
                 }
 
