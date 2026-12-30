@@ -71,6 +71,11 @@ class MusicPage : StackPane(), Disposable {
     private val recommendationWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-recommendations").apply { isDaemon = true }
     }
+    private val recommendationRefreshTimeline = Timeline(
+        KeyFrame(Duration.millis(5 * 60_000.0), {
+            if (!disposed && isVisible) loadRecommendations()
+        }),
+    ).apply { cycleCount = Timeline.INDEFINITE }
     private val queueRecommendationWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-queue-recommendations").apply { isDaemon = true }
     }
@@ -945,8 +950,10 @@ class MusicPage : StackPane(), Disposable {
             sidebarNowPlaying.isManaged = section != "now-playing"
             if (section == "discover" || section == "explore") {
                 ambientTimeline?.play()
+        recommendationRefreshTimeline.play()
             } else {
                 ambientTimeline?.stop()
+        recommendationRefreshTimeline.stop()
             }
             // The expanded player is designed to occupy the available viewport, not a
             // vertically scrolling document. Other Music sections retain normal scrolling.
