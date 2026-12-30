@@ -585,6 +585,16 @@ class MusicPage : StackPane(), Disposable {
         }
         fun exploreChip(label: String, query: String) =
             button(label, null, "music-mode-button") { exploreSearch(query) }
+        fun exploreChipRow(vararg chips: Button) = ScrollPane(HBox(9.0, *chips).apply {
+            alignment = Pos.CENTER_LEFT
+        }).apply {
+            isFitToHeight = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            styleClass += "music-chip-shelf"
+            prefHeight = 46.0
+            maxHeight = 46.0
+        }
         val exploreView = VBox(20.0,
             VBox(6.0,
                 Label("EXPLORE").apply { styleClass += "music-eyebrow" },
@@ -593,19 +603,19 @@ class MusicPage : StackPane(), Disposable {
             ).apply { styleClass += "music-explore-intro" },
             VBox(12.0,
                 Label("Genres").apply { styleClass += "music-section-title" },
-                HBox(9.0, exploreChip("Pop", "pop hits"), exploreChip("Hip-Hop", "hip hop hits"),
+                exploreChipRow(exploreChip("Pop", "pop hits"), exploreChip("Hip-Hop", "hip hop hits"),
                     exploreChip("Rock", "rock classics"), exploreChip("Electronic", "electronic dance music"),
                     exploreChip("R&B", "R&B soul hits"), exploreChip("Indie", "indie music"),
                     exploreChip("Punjabi", "Punjabi hit songs"), exploreChip("Bollywood", "Bollywood hits"),
                     exploreChip("Arabic", "Arabic pop hits"), exploreChip("K-Pop", "K-pop hits"),
-                    exploreChip("Sufi", "Sufi songs"), exploreChip("Lo-fi", "lofi beats")).apply { alignment = Pos.CENTER_LEFT },
+                    exploreChip("Sufi", "Sufi songs"), exploreChip("Lo-fi", "lofi beats")),
             ),
             VBox(12.0,
                 Label("Moods & moments").apply { styleClass += "music-section-title" },
-                HBox(9.0, exploreChip("Chill", "chill relaxing music"), exploreChip("Feel good", "feel good songs"),
+                exploreChipRow(exploreChip("Chill", "chill relaxing music"), exploreChip("Feel good", "feel good songs"),
                     exploreChip("Focus", "focus instrumental music"), exploreChip("Workout", "workout energy music"),
                     exploreChip("Party", "party anthems"), exploreChip("Romance", "romantic songs"),
-                    exploreChip("Throwbacks", "2000s throwback hits"), exploreChip("Late night", "late night chill music")).apply { alignment = Pos.CENTER_LEFT },
+                    exploreChip("Throwbacks", "2000s throwback hits"), exploreChip("Late night", "late night chill music")),
             ),
             VBox(10.0, shelfHeading("Trending music", "What listeners are finding now"), exploreTrendingShelf),
             VBox(10.0, shelfHeading("Fresh finds", "Recently released tracks"), exploreFreshShelf),
