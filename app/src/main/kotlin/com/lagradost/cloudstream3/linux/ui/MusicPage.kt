@@ -4,6 +4,7 @@ import com.lagradost.cloudstream3.linux.KeepAwake
 import com.lagradost.cloudstream3.linux.MusicExtractor
 import com.lagradost.cloudstream3.linux.MusicHistory
 import com.lagradost.cloudstream3.linux.MusicLibrary
+import com.lagradost.cloudstream3.linux.Settings
 import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
@@ -97,6 +98,13 @@ class MusicPage : StackPane(), Disposable {
     private var dockQueueButton: Button? = null
     private val tabContent = StackPane()
     private var activeSection = "discover"
+    /** When enabled, Music follows the active RoarStream palette; otherwise it uses its own classic look. */
+    private var useRoarStreamMusicTheme = Settings.profilePrefs.getBoolean("music_roarstream_theme", true)
+
+    private fun applyMusicTheme() {
+        styleClass.remove("music-default-theme")
+        if (!useRoarStreamMusicTheme) styleClass.add("music-default-theme")
+    }
     private var historySortMode = "Recently played"
     private var shuffleEnabled = false
     private var repeatMode = 0 // 0 = off, 1 = all, 2 = one
@@ -359,6 +367,7 @@ class MusicPage : StackPane(), Disposable {
 
     init {
         styleClass += "music-page"
+        applyMusicTheme()
         video.isVisible = false
         video.isManaged = false
         video.minHeight = 0.0
@@ -396,6 +405,15 @@ class MusicPage : StackPane(), Disposable {
                 Label("A fresh mix for every mood").apply { styleClass += "music-brand-sub" },
             ),
             Region(),
+            button(if (useRoarStreamMusicTheme) "RoarStream theme" else "Default theme", null, "music-theme-toggle") {
+                useRoarStreamMusicTheme = !useRoarStreamMusicTheme
+                Settings.profilePrefs.edit().putBoolean("music_roarstream_theme", useRoarStreamMusicTheme).apply()
+                applyMusicTheme()
+                (it as? Button)?.text = if (useRoarStreamMusicTheme) "RoarStream theme" else "Default theme"
+                (it as? Button)?.tooltip(if (useRoarStreamMusicTheme) "Music follows your RoarStream appearance" else "Use the classic Music appearance")
+            }.apply {
+                tooltip(if (useRoarStreamMusicTheme) "Music follows your RoarStream appearance" else "Use the classic Music appearance")
+            },
             searchBox,
         ).apply {
             alignment = Pos.CENTER_LEFT
