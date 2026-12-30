@@ -1505,11 +1505,11 @@ class MusicPage : StackPane(), Disposable {
             spaceShortcut("Liked songs", "${liked.size} saved tracks", liked.firstOrNull()?.thumbnailUrl.orEmpty(), Icons.HEART_FILLED) {
                 if (liked.isNotEmpty()) play(liked.first(), liked) else Toasts.show("Like a song to start your collection")
             },
-            spaceShortcut("Recently played", "${recent.size} tracks in history", recent.firstOrNull()?.thumbnailUrl.orEmpty(), Icons.HISTORY) {
+            spaceShortcut("Recently played", "${recent.size} tracks in history", recent.firstOrNull()?.thumbnailUrl.orEmpty(), Icons.PLAY) {
                 if (recent.isNotEmpty()) play(recent.first().asSearchItem(), recent.map { it.asSearchItem() })
                 else sectionSelector?.invoke("history")
             },
-            spaceShortcut("Playlists", "${playlists.size} collections", playlists.firstOrNull()?.tracks?.firstOrNull()?.thumbnailUrl.orEmpty(), Icons.LIST_MUSIC) {
+            spaceShortcut("Playlists", "${playlists.size} collections", playlists.firstOrNull()?.tracks?.firstOrNull()?.thumbnailUrl.orEmpty(), Icons.HEART_OUTLINE) {
                 sectionSelector?.invoke("playlists")
             },
             spaceShortcut("Downloads", "${offline.size} available offline", offline.firstOrNull()?.thumbnailUrl.orEmpty(), Icons.DOWNLOAD) {
