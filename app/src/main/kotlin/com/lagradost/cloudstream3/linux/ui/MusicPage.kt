@@ -178,6 +178,7 @@ class MusicPage : StackPane(), Disposable {
     private var fullSleepTimerButton: Button? = null
     private var dockSleepTimerButton: Button? = null
     private var rootFullSpeedButton: Button? = null
+    private var fullSpeedButton: Button? = null
     private var sectionSelector: ((String) -> Unit)? = null
     private var disposed = false
 
@@ -940,6 +941,12 @@ class MusicPage : StackPane(), Disposable {
                         button(null, Icons.HEART_OUTLINE, "music-like-button music-full-like music-icon-action") {
                             currentItem?.let { toggleLiked(it) }
                         }.also { fullLikeButton = it }.apply { tooltip("Save to library") },
+                        button(null, "M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 4h6", "music-mode-icon music-icon-action") {
+                            cycleEqualizerPreset()
+                        }.apply { tooltip("Equalizer") },
+                        button("${playbackSpeed}×", null, "music-mode-icon music-icon-action") {
+                            cyclePlaybackSpeed()
+                        }.also { fullSpeedButton = it }.apply { tooltip("Playback speed · ${playbackSpeed}×") },
                         button(null, Icons.SHUFFLE, "music-mode-icon music-icon-action") {
                             toggleShuffle()
                         }.also { fullShuffleButton = it }.apply { tooltip("Shuffle") },
@@ -2721,8 +2728,12 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun fullPlayerSpeedLabel() {
-        rootFullSpeedButton?.text = "${playbackSpeed}×"
-        rootFullSpeedButton?.tooltip("Playback speed · ${playbackSpeed}×")
+        val label = "${playbackSpeed}×"
+        val tooltip = "Playback speed · ${playbackSpeed}×"
+        rootFullSpeedButton?.text = label
+        rootFullSpeedButton?.tooltip(tooltip)
+        fullSpeedButton?.text = label
+        fullSpeedButton?.tooltip(tooltip)
     }
 
     private fun cycleEqualizerPreset() {
