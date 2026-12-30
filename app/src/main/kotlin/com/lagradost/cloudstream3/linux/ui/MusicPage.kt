@@ -887,24 +887,11 @@ class MusicPage : StackPane(), Disposable {
         val nowPlayingTab = button("Now Playing", null, "music-tab") { }
         queueTabButton = button("Queue (0)", null, "music-tab") { }
         val filtersTab = button("Filters", null, "music-tab") { }
-        val navBar = VBox(6.0).apply {
+        val navBar = HBox(7.0).apply {
             styleClass += "music-nav-rail"
-            minWidth = 204.0
-            prefWidth = 204.0
-            maxWidth = 204.0
-            padding = Insets(10.0, 10.0, 10.0, 10.0)
-            children.addAll(
-                HBox(10.0,
-                    Logo(38.0),
-                    HBox(6.0,
-                        Label("Music").apply { styleClass += "music-sidebar-brand" },
-                        musicBrandBars,
-                    ).apply { alignment = Pos.CENTER_LEFT },
-                ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(2.0, 4.0, 8.0, 4.0) },
-                discoverTab, searchTab, libraryTab, playlistsTab,
-                historyTab, nowPlayingTab, queueTabButton,
-                filtersTab,
-            )
+            alignment = Pos.CENTER_LEFT
+            padding = Insets(0.0)
+            children.addAll(discoverTab, searchTab, libraryTab)
         }
         lateinit var scroll: ScrollPane
         lateinit var pageContent: HBox
@@ -976,18 +963,17 @@ class MusicPage : StackPane(), Disposable {
             minHeight = 0.0
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        pageContent = HBox(18.0, navBar, scroll, rightRail).apply {
-            padding = Insets(10.0, 18.0, 10.0, 18.0)
+        pageContent = HBox(scroll).apply {
+            padding = Insets(8.0, 28.0, 10.0, 28.0)
             minHeight = 0.0
             maxWidth = Double.MAX_VALUE
             alignment = Pos.TOP_LEFT
             HBox.setHgrow(scroll, Priority.ALWAYS)
         }
-        pageContent.widthProperty().addListener { _, _, width ->
-            val showContext = width.toDouble() >= 1180.0
-            rightRail.isVisible = showContext
-            rightRail.isManaged = showContext
-        }
+        navBar.isVisible = false
+        navBar.isManaged = false
+        rightRail.isVisible = false
+        rightRail.isManaged = false
         renderHistory()
         renderRecent()
         renderLibrary()
@@ -1054,14 +1040,17 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = 132.0
             alignment = Pos.CENTER_RIGHT
         }
-        val playerDock = HBox(16.0, playerInfo, playerCenter, playerBalance).apply {
-            styleClass += "music-player-dock"
+        val miniTransport = HBox(8.0, previousButton, playPause, nextButton).apply {
             alignment = Pos.CENTER
+        }
+        val playerDock = HBox(18.0, playerInfo, Region(), miniTransport).apply {
+            styleClass += "music-player-dock"
+            alignment = Pos.CENTER_LEFT
             padding = Insets(10.0, 22.0, 10.0, 22.0)
-            minHeight = 88.0
+            minHeight = 76.0
             isVisible = true
             isManaged = true
-            HBox.setHgrow(playerCenter, Priority.ALWAYS)
+            HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
         playerInfo.setOnMouseClicked { selectSection("now-playing") }
@@ -1085,7 +1074,7 @@ class MusicPage : StackPane(), Disposable {
         navBar.widthProperty().addListener { _, _, _ -> updateDockSideWidths() }
         rightRail.widthProperty().addListener { _, _, _ -> updateDockSideWidths() }
         rightRail.managedProperty().addListener { _, _, _ -> updateDockSideWidths() }
-        dockRow = HBox(0.0, dockLeftSpacer, playerDock, dockRightSpacer).apply {
+        dockRow = HBox(0.0, playerDock).apply {
             minWidth = 0.0
             HBox.setHgrow(playerDock, Priority.ALWAYS)
         }
@@ -1100,9 +1089,9 @@ class MusicPage : StackPane(), Disposable {
         topBar.minHeight = 48.0
         topBar.prefHeight = 48.0
         topBar.maxHeight = 48.0
-        playerDock.minHeight = 78.0
-        playerDock.prefHeight = 78.0
-        playerDock.maxHeight = 78.0
+        playerDock.minHeight = 76.0
+        playerDock.prefHeight = 76.0
+        playerDock.maxHeight = 76.0
         children.setAll(layout)
         ambientTimeline?.play()
 
