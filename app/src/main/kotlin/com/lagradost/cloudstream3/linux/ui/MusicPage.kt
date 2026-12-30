@@ -1249,9 +1249,8 @@ class MusicPage : StackPane(), Disposable {
 
         playerInfo.setOnMouseClicked { selectSection("now-playing") }
         playerInfo.cursor = Cursor.HAND
-        // Align the dock with the central, scrollable content column.
-        // The navigation rail and fixed right context rail keep their own space,
-        // so the dock never stretches underneath either one.
+        // Keep the mini-player centred inside the usable content area, to the
+        // right of the navigation rail. It must never sit over the Filters tab.
         fun setDockSpacerWidth(spacer: Region, width: Double) {
             val safeWidth = width.coerceAtLeast(0.0)
             spacer.minWidth = safeWidth
@@ -1260,21 +1259,17 @@ class MusicPage : StackPane(), Disposable {
         }
         val dockLeftSpacer = Region()
         val dockRightSpacer = Region()
-        fun updateDockSideWidths() {
-            setDockSpacerWidth(dockLeftSpacer, navBar.width + pageContent.padding.left + pageContent.spacing)
-            val rightWidth = if (rightRail.isManaged) rightRail.width else 0.0
-            setDockSpacerWidth(dockRightSpacer, rightWidth + pageContent.padding.right + pageContent.spacing)
-        }
-        navBar.widthProperty().addListener { _, _, _ -> updateDockSideWidths() }
-        rightRail.widthProperty().addListener { _, _, _ -> updateDockSideWidths() }
-        rightRail.managedProperty().addListener { _, _, _ -> updateDockSideWidths() }
         dockRow = HBox(0.0, dockLeftSpacer, playerDock, dockRightSpacer).apply {
             minWidth = 0.0
             alignment = Pos.CENTER
         }
         fun updateDockCentering() {
-            val available = (dockRow?.width ?: 0.0) - navBar.width
-            val spare = (available - playerDock.prefWidth).coerceAtLeast(0.0) / 2.0
+            val available = ((dockRow?.width ?: 0.0) - navBar.width).coerceAtLeast(760.0)
+            val dockWidth = available.coerceAtMost(1080.0)
+            playerDock.minWidth = dockWidth
+            playerDock.prefWidth = dockWidth
+            playerDock.maxWidth = dockWidth
+            val spare = (available - dockWidth).coerceAtLeast(0.0) / 2.0
             setDockSpacerWidth(dockLeftSpacer, navBar.width + spare)
             setDockSpacerWidth(dockRightSpacer, spare)
         }
