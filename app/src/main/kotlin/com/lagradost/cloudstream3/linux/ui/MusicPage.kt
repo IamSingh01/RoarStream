@@ -89,7 +89,12 @@ class MusicPage : StackPane(), Disposable {
     private val lyricsGeneration = AtomicInteger()
     private val lyricsTimedRows = mutableListOf<Pair<Long, Label>>()
     private var activeLyricIndex = -1
-    private val lyricsRows = VBox(12.0).apply { alignment = Pos.CENTER }
+    private val lyricsRows = VBox(12.0).apply {
+        alignment = Pos.CENTER
+        // Give the first and last lyric lines enough breathing room to sit at
+        // the same visual centre as the active line during auto-scroll.
+        padding = Insets(150.0, 14.0, 150.0, 14.0)
+    }
     private val lyricsStatus = Label("Lyrics appear here as the song plays").apply { styleClass += "music-lyrics-status" }
     private val lyricsScrollTimeline = Timeline()
     private val lyricsScroll = ScrollPane(lyricsRows).apply {
