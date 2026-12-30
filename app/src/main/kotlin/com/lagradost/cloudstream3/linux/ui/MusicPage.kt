@@ -18,6 +18,10 @@ import javafx.scene.control.ProgressIndicator
 import javafx.scene.control.ScrollPane
 import javafx.scene.control.Slider
 import javafx.scene.control.TextField
+import javafx.scene.control.Alert
+import javafx.scene.control.ButtonType
+import javafx.scene.control.TextInputDialog
+import javafx.scene.control.ChoiceDialog
 import javafx.scene.image.ImageView
 import javafx.scene.layout.HBox
 import javafx.scene.layout.Priority
@@ -25,13 +29,16 @@ import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import javafx.scene.shape.Rectangle
+import javafx.scene.shape.Circle
 import javafx.animation.KeyFrame
 import javafx.animation.KeyValue
 import javafx.animation.Timeline
 import javafx.util.Duration
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicBoolean
+import uk.co.caprica.vlcj.player.base.Equalizer
 
 /** Native desktop music experience with NewPipe search and VLC audio playback. */
 class MusicPage : StackPane(), Disposable {
@@ -41,28 +48,78 @@ class MusicPage : StackPane(), Disposable {
     private val playbackWorker = Executors.newFixedThreadPool(3) { task ->
         Thread(task, "music-playback").apply { isDaemon = true }
     }
-    private val prefetchWorker = Executors.newFixedThreadPool(3) { task ->
+    private val prefetchWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-audio-prefetch").apply { isDaemon = true }
     }
     private val recommendationWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-recommendations").apply { isDaemon = true }
+    }
+    private val queueRecommendationWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-queue-recommendations").apply { isDaemon = true }
+    }
+    private val offlineDownloadWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-offline-download").apply { isDaemon = true }
+    }
+    private val lyricsWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-lyrics").apply { isDaemon = true }
+    }
+    private val lyricsGeneration = AtomicInteger()
+    private val lyricsTimedRows = mutableListOf<Pair<Long, Label>>()
+    private var activeLyricIndex = -1
+    private val lyricsRows = VBox(12.0).apply { alignment = Pos.CENTER }
+    private val lyricsStatus = Label("Lyrics appear here as the song plays").apply { styleClass += "music-lyrics-status" }
+    private val lyricsScrollTimeline = Timeline()
+    private val lyricsScroll = ScrollPane(lyricsRows).apply {
+        isFitToWidth = true
+        hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+        vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+        styleClass += "music-lyrics-scroll"
+        prefViewportHeight = 190.0
+        maxHeight = 190.0
+    }
+    private val lyricsPanel = VBox(10.0, lyricsStatus, lyricsScroll).apply {
+        styleClass += "music-lyrics-panel"
+        alignment = Pos.CENTER
+        maxWidth = 700.0
+        isVisible = false
+        isManaged = false
     }
     private val searchGeneration = AtomicInteger()
     private val playGeneration = AtomicInteger()
     private val recommendationGeneration = AtomicInteger()
     private val queueGeneration = AtomicInteger()
     private val queueRecommendationLoading = AtomicBoolean(false)
-    private val queue = mutableListOf<MusicExtractor.SearchItem>()
+    private val queue = mutableListOf<MusicExtractor.SearchItem>().apply { addAll(MusicLibrary.savedQueue()) }
     private val shuffleHistory = mutableListOf<Int>()
     private var queueIndex = -1
     private var currentItem: MusicExtractor.SearchItem? = null
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val exploreRecommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val nowPlayingRecommendations = HBox(14.0).apply { styleClass += "music-recommendation-row" }
+    private val nowPlayingRecommendationStatus = Label("Finding music with a similar sound…").apply { styleClass += "music-brand-sub" }
     private val exploreRecentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val historyTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val libraryTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val downloadedTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val playlistRows = VBox(10.0)
+    private val playlistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val playlistDetail = VBox(14.0).apply { isVisible = false; isManaged = false }
+    private val playlistTitleLabel = Label("Choose a playlist").apply { styleClass += "music-section-title" }
+    private var selectedPlaylistId: String? = null
     private val queueTracks = VBox(8.0).apply { styleClass += "music-queue-list" }
+    private val sidebarQueueTracks = VBox(8.0)
+    private var sidebarQueueExpanded = false
+    private val sidebarArtwork = ImageView().apply { fitWidth = 188.0; fitHeight = 188.0; isPreserveRatio = false; isSmooth = true }
+    private val artistTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val hiddenTrackRows = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val blockedArtistRows = VBox(2.0).apply { styleClass += "music-track-list" }
+    private var artistTitleLabel: Label? = null
+    private var artistAvatarView: ImageView? = null
+    private var artistBlockButton: Button? = null
+    private var activeArtist = ""
+    private val artistGeneration = AtomicInteger()
+    private val offlineDownloads = ConcurrentHashMap.newKeySet<String>()
     private lateinit var queueTabButton: Button
     private var dockQueueButton: Button? = null
     private val tabContent = StackPane()
@@ -70,7 +127,11 @@ class MusicPage : StackPane(), Disposable {
     private var historySortMode = "Recently played"
     private var shuffleEnabled = false
     private var repeatMode = 0 // 0 = off, 1 = all, 2 = one
+    private var sleepTimer: Timeline? = null
+    private var stopAfterCurrent = false
     private var volumePercent = 75
+    private var activeEqualizer: Equalizer? = null
+    private var playbackSpeed = MusicLibrary.playbackSpeed()
     private var fullLikeButton: Button? = null
     private var fullShuffleButton: Button? = null
     private var fullRepeatButton: Button? = null
@@ -78,9 +139,11 @@ class MusicPage : StackPane(), Disposable {
     private var disposed = false
 
     private val searchField = TextField().apply {
-        promptText = "What do you want to listen to?"
+        promptText = "Search songs, artists or albums…"
         styleClass += "music-search-field"
-        prefColumnCount = 34
+        prefColumnCount = 22
+        minWidth = 150.0
+        prefWidth = 300.0
         maxWidth = Double.MAX_VALUE
         setOnAction { search() }
     }
@@ -156,6 +219,7 @@ class MusicPage : StackPane(), Disposable {
 
         override fun playing() {
             if (!isCurrent()) return
+            releasePreviousAfterTransition(generation)
             KeepAwake.on()
             updatePlaybackState("Playing", playing = true)
         }
@@ -199,23 +263,8 @@ class MusicPage : StackPane(), Disposable {
         }
         override fun error() {
             if (!isCurrent()) return
-            if (activeMediaIndex + 1 < activeMediaCandidates.size) {
-                System.err.println("W/music-playback: VLC rejected the current audio format for '${currentItem?.title ?: "unknown track"}'; trying an alternate format")
-                retryNextAudioFormat(generation)
-                return
-            }
-            System.err.println("E/music-playback: VLC reported a media error for '${currentItem?.title ?: "unknown track"}' after trying ${activeMediaIndex + 1} audio format(s)")
-            KeepAwake.off()
-            progressTimer.stop()
-            Platform.runLater {
-                if (!isCurrent()) return@runLater
-                hidePlayerLoading("VLC could not play this audio stream. See logs for details.")
-                playPause.isDisable = true
-                fullPlayPause.isDisable = true
-                previousButton.isDisable = false
-                nextButton.isDisable = false
-                setPlayerButtonLoading(false, false)
-            }
+            System.err.println("W/music-playback: VLC media error for '${currentItem?.title ?: "unknown track"}'; trying another format or refreshing the stream")
+            retryNextAudioFormat(generation)
         }
     }
 
@@ -223,8 +272,26 @@ class MusicPage : StackPane(), Disposable {
     @Volatile private var activeMediaCandidates: List<MusicExtractor.ResolvedMedia> = emptyList()
     @Volatile private var activeMediaIndex = 0
     private val audioFallbackPending = AtomicBoolean(false)
+    @Volatile private var audioRefreshAttempted = false
     private var durationMs = 0L
     private var positionMs = 0L
+
+    private data class PlaybackSnapshot(
+        val player: PlayerEngine?,
+        val item: MusicExtractor.SearchItem?,
+        val queue: List<MusicExtractor.SearchItem>,
+        val queueIndex: Int,
+        val generation: Int,
+        val durationMs: Long,
+        val positionMs: Long,
+        val mediaCandidates: List<MusicExtractor.ResolvedMedia>,
+        val mediaIndex: Int,
+        val audioRefreshAttempted: Boolean,
+        val qualityText: String,
+        val wasPlaying: Boolean,
+    )
+
+    @Volatile private var transitionSnapshot: PlaybackSnapshot? = null
 
     private val fullElapsed = Label("0:00").apply { styleClass += "music-time" }
     private val fullRemaining = Label("0:00").apply { styleClass += "music-time" }
@@ -307,6 +374,42 @@ class MusicPage : StackPane(), Disposable {
         setAutoReverse(true)
     }
 
+    // Compact "Let the music take over" equalizer beside the Music brand.
+    // It stays visible and pauses in-place whenever playback pauses or stops.
+    private val musicBrandBars = HBox(2.5).apply {
+        styleClass += "music-brand-equalizer"
+        alignment = Pos.CENTER
+        children.addAll(List(5) { index ->
+            Region().apply {
+                styleClass += "music-brand-equalizer-bar"
+                minWidth = 3.0
+                prefWidth = 3.0
+                maxWidth = 3.0
+                minHeight = listOf(7.0, 13.0, 10.0, 16.0, 8.0)[index]
+                prefHeight = minHeight
+                maxHeight = minHeight
+                scaleY = listOf(0.55, 0.82, 0.68, 0.95, 0.60)[index]
+            }
+        })
+    }
+    private val musicBrandAnimationTimeline = Timeline(
+        KeyFrame(Duration.ZERO, *musicBrandBars.children.mapIndexed { index, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.55, 0.82, 0.68, 0.95, 0.60)[index])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(380.0), *musicBrandBars.children.mapIndexed { index, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.95, 0.42, 0.88, 0.52, 0.82)[index])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(760.0), *musicBrandBars.children.mapIndexed { index, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.38, 0.92, 0.48, 0.98, 0.44)[index])
+        }.toTypedArray()),
+        KeyFrame(Duration.millis(1140.0), *musicBrandBars.children.mapIndexed { index, bar ->
+            KeyValue(bar.scaleYProperty(), listOf(0.72, 0.58, 0.96, 0.40, 0.90)[index])
+        }.toTypedArray()),
+    ).apply {
+        cycleCount = Timeline.INDEFINITE
+        setAutoReverse(true)
+    }
+
     init {
         styleClass += "music-page"
         video.isVisible = false
@@ -316,29 +419,26 @@ class MusicPage : StackPane(), Disposable {
 
         val searchButton = button(null, Icons.SEARCH, "music-search-button") { search() }.apply {
             tooltip("Search music")
-            setMinSize(88.0, 38.0)
-            setPrefSize(88.0, 38.0)
-            setMaxSize(88.0, 38.0)
+            setMinSize(44.0, 44.0)
+            setPrefSize(44.0, 44.0)
+            setMaxSize(44.0, 44.0)
             alignment = Pos.CENTER
             padding = Insets(0.0)
         }
-        searchButton.text = "Search"
-        searchButton.graphicTextGap = 8.0
-        val searchGlyph = icon(Icons.SEARCH, 17.0).apply {
-            styleClass += "music-search-leading-icon"
-        }
-        val searchBox = HBox(12.0, searchGlyph, searchField, searchButton).apply {
+        searchButton.text = ""
+        val searchBox = HBox(10.0, searchField, searchButton).apply {
             styleClass += "music-search-box"
             alignment = Pos.CENTER_LEFT
             HBox.setHgrow(searchField, Priority.ALWAYS)
-            maxWidth = 690.0
-            minHeight = 44.0
-            prefHeight = 44.0
+            maxWidth = 560.0
+            minWidth = 220.0
+            minHeight = 48.0
+            prefHeight = 48.0
         }
-        val topBar = HBox(22.0,
+        val topBar = HBox(18.0,
             VBox(2.0,
-                Label("ROAR MUSIC").apply { styleClass += "music-brand" },
-                Label("Your soundtrack").apply { styleClass += "music-brand-sub" },
+                Label("Discover").apply { styleClass += "music-brand" },
+                Label("A fresh mix for every mood").apply { styleClass += "music-brand-sub" },
             ),
             Region(),
             searchBox,
@@ -348,24 +448,32 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
-        val heroCopy = VBox(8.0,
-            Label("YOUR MUSIC, ALL IN ONE PLACE").apply { styleClass += "music-eyebrow" },
-            Label("Find the sound you love.").apply { styleClass += "music-hero-title" },
-            Label("Search a song, artist or mood and press play.").apply { styleClass += "music-hero-subtitle" },
-        ).apply { alignment = Pos.CENTER_LEFT }
+        val heroCopy = VBox(12.0,
+            Label("ROARSTREAM MUSIC").apply { styleClass += "music-eyebrow" },
+            Label("Find the sound\nthat feels like you.").apply {
+                styleClass += "music-hero-title"
+                isWrapText = true
+            },
+            Label("Explore fresh finds, familiar favourites and music for every mood.")
+                .apply { styleClass += "music-hero-subtitle"; isWrapText = true },
+            button("Explore music  →", null, "music-hero-action") {
+                sectionSelector?.invoke("explore")
+            },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            maxWidth = 430.0
+        }
         val ambientBars = HBox(6.0, *List(7) { index ->
             Region().apply {
                 styleClass += "music-ambient-bar"
-                minWidth = 5.0
-                prefWidth = 5.0
-                maxWidth = 5.0
-                minHeight = listOf(18.0, 34.0, 52.0, 72.0, 46.0, 29.0, 14.0)[index]
+                minWidth = 8.0
+                prefWidth = 8.0
+                maxWidth = 8.0
+                minHeight = listOf(28.0, 48.0, 72.0, 96.0, 64.0, 42.0, 24.0)[index]
                 prefHeight = minHeight
                 maxHeight = minHeight
             }
-        }.toTypedArray()).apply {
-            alignment = Pos.CENTER
-        }
+        }.toTypedArray()).apply { alignment = Pos.CENTER }
         ambientBars.children.forEachIndexed { index, node ->
             node.scaleY = listOf(0.35, 0.62, 0.88, 0.48, 0.76, 0.42, 0.28)[index]
         }
@@ -382,24 +490,37 @@ class MusicPage : StackPane(), Disposable {
         ).apply {
             cycleCount = Timeline.INDEFINITE
             setAutoReverse(true)
-            play()
         }
-        val heroMark = VBox(10.0,
-            Label("♫").apply { styleClass += "music-hero-mark" },
+        val heroMark = VBox(18.0,
+            Label("THE SOUND OF NOW").apply { styleClass += "music-ambient-caption" },
             ambientBars,
-            Label("LET THE MUSIC TAKE OVER").apply { styleClass += "music-ambient-caption" },
+            HBox(8.0,
+                Label("DISCOVER").apply { styleClass += "music-hero-visual-tag" },
+                Region(),
+                Label("LISTEN").apply { styleClass += "music-hero-visual-tag" },
+                Region(),
+                Label("REPEAT").apply { styleClass += "music-hero-visual-tag" },
+            ).apply {
+                alignment = Pos.CENTER
+                HBox.setHgrow(children[1], Priority.ALWAYS)
+                HBox.setHgrow(children[3], Priority.ALWAYS)
+            },
         ).apply {
             alignment = Pos.CENTER
             styleClass += "music-ambient-visual"
+            minWidth = 280.0
+            prefWidth = 300.0
+            maxWidth = 320.0
         }
         val hero = StackPane().apply {
             styleClass += "music-hero"
             alignment = Pos.CENTER_LEFT
-            padding = Insets(34.0, 42.0, 36.0, 36.0)
-            minHeight = 190.0
+            padding = Insets(28.0, 34.0, 28.0, 36.0)
+            minHeight = 218.0
             maxWidth = Double.MAX_VALUE
             children.addAll(heroCopy, heroMark)
             StackPane.setAlignment(heroMark, Pos.CENTER_RIGHT)
+            StackPane.setMargin(heroMark, Insets(0.0, 12.0, 0.0, 0.0))
         }
 
         val resultsHeading = HBox(12.0,
@@ -524,7 +645,34 @@ class MusicPage : StackPane(), Disposable {
             libraryHeading,
             Label("Liked songs").apply { styleClass += "music-library-heading" },
             libraryTracks,
+            Label("Available offline").apply { styleClass += "music-library-heading" },
+            downloadedTracks,
         )
+        val playlistsHeading = HBox(12.0,
+            Label("Your playlists").apply { styleClass += "music-section-title" },
+            Region(),
+            button("+ New playlist", null, "music-mode-button") { createPlaylistDialog() },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(children[1], Priority.ALWAYS)
+        }
+        val playlistDetailHeader = HBox(10.0,
+            button("← All playlists", null, "music-mode-button") {
+                selectedPlaylistId = null
+                renderPlaylists()
+            },
+            playlistTitleLabel,
+            Region(),
+            button("Shuffle", null, "music-mode-button") { playSelectedPlaylist(shuffle = true) },
+            button("Play all", null, "music-mode-button") { playSelectedPlaylist() },
+            button("Rename", null, "music-mode-button") { renameSelectedPlaylistDialog() },
+            button("Delete", null, "music-clear-history") { deleteSelectedPlaylist() },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            HBox.setHgrow(children[2], Priority.ALWAYS)
+        }
+        playlistDetail.children.setAll(playlistDetailHeader, playlistTracks)
+        val playlistsView = VBox(18.0, playlistsHeading, playlistRows, playlistDetail)
         val queueHeading = HBox(12.0,
             Label("Up next").apply { styleClass += "music-section-title" },
             Label("Songs in your listening queue").apply { styleClass += "music-result-count" },
@@ -535,6 +683,90 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[2], Priority.ALWAYS)
         }
         val queueView = VBox(16.0, queueHeading, queueTracks)
+        val sidebarNowTitle = Label("").apply { styleClass += "music-sidebar-now-title"; textProperty().bind(nowTitle.textProperty()); isWrapText = true }
+        val sidebarNowArtist = Label("").apply { styleClass += "music-sidebar-now-artist"; textProperty().bind(nowArtist.textProperty()); isWrapText = true }
+        val sidebarNowPlaying = VBox(12.0,
+            Label("NOW PLAYING").apply { styleClass += "music-nav-heading" },
+            StackPane(sidebarArtwork).apply {
+                styleClass += "music-sidebar-art-frame"
+                minWidth = 188.0; prefWidth = 188.0; maxWidth = 188.0
+                minHeight = 188.0; prefHeight = 188.0; maxHeight = 188.0
+            },
+            sidebarNowTitle, sidebarNowArtist,
+            button("Open full player", null, "music-sidebar-player-action") { sectionSelector?.invoke("now-playing") },
+        ).apply { styleClass += "music-sidebar-now-card"; padding = Insets(14.0) }
+        val sidebarQueueScroll = ScrollPane(sidebarQueueTracks).apply {
+            isFitToWidth = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+            prefViewportHeight = 168.0
+            maxHeight = 168.0
+            styleClass += "music-sidebar-queue-scroll"
+        }
+        val sidebarQueueExpand = Button("View all").apply {
+            styleClass.setAll("btn", "music-sidebar-link")
+            setOnAction {
+                sidebarQueueExpanded = !sidebarQueueExpanded
+                text = if (sidebarQueueExpanded) "Show less" else "View all"
+                val height = if (sidebarQueueExpanded) 390.0 else 168.0
+                sidebarQueueScroll.prefViewportHeight = height
+                sidebarQueueScroll.maxHeight = height
+                renderSidebarQueue()
+            }
+        }
+        val sidebarQueueHeading = HBox(8.0,
+            Label("UP NEXT").apply { styleClass += "music-nav-heading" }, Region(),
+            sidebarQueueExpand,
+        ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[1], Priority.ALWAYS) }
+        val rightRail = VBox(18.0, sidebarNowPlaying,
+            VBox(8.0, sidebarQueueHeading, sidebarQueueScroll).apply { styleClass += "music-sidebar-queue-card"; padding = Insets(12.0) },
+        ).apply { styleClass += "music-right-rail"; minWidth = 224.0; prefWidth = 224.0; maxWidth = 224.0 }
+        val artistTitle = Label("Artist").apply { styleClass += "music-artist-hero-title" }
+        artistTitleLabel = artistTitle
+        val artistAvatar = ImageView().apply {
+            fitWidth = 136.0
+            fitHeight = 136.0
+            isPreserveRatio = false
+            clip = Circle(68.0, 68.0, 68.0)
+        }
+        artistAvatarView = artistAvatar
+        val artistHero = HBox(22.0,
+            StackPane(artistAvatar).apply {
+                minWidth = 136.0; minHeight = 136.0
+                maxWidth = 136.0; maxHeight = 136.0
+                styleClass += "music-artist-avatar-frame"
+            },
+            VBox(9.0,
+                Label("ARTIST").apply { styleClass += "music-artist-eyebrow" },
+                artistTitle,
+                Label("Your music, all in one place").apply { styleClass += "music-artist-description" },
+            ).apply { alignment = Pos.CENTER_LEFT },
+        ).apply {
+            alignment = Pos.CENTER_LEFT
+            styleClass += "music-artist-hero"
+            padding = Insets(24.0)
+            minHeight = 188.0
+        }
+        val artistBlock = button("Blacklist artist", null, "music-mode-button") { toggleArtistBlock(activeArtist) }
+        artistBlockButton = artistBlock
+        val artistView = VBox(16.0,
+            HBox(12.0,
+                button("← Back", null, "music-mode-button") { sectionSelector?.invoke("search") },
+                Region(),
+                artistBlock,
+            ).apply { alignment = Pos.CENTER_LEFT; HBox.setHgrow(children[1], Priority.ALWAYS) },
+            artistHero,
+            Label("Top songs").apply { styleClass += "music-library-heading" },
+            artistTracks,
+        )
+        val filtersView = VBox(18.0,
+            Label("Hidden songs & blocked artists").apply { styleClass += "music-section-title" },
+            Label("Restore songs or allow artists again at any time.").apply { styleClass += "music-brand-sub" },
+            Label("Hidden songs").apply { styleClass += "music-library-heading" },
+            hiddenTrackRows,
+            Label("Blocked artists").apply { styleClass += "music-library-heading" },
+            blockedArtistRows,
+        )
         val nowPlayingView = VBox(10.0).apply {
             styleClass += "music-now-playing-view"
             alignment = Pos.TOP_CENTER
@@ -555,6 +787,9 @@ class MusicPage : StackPane(), Disposable {
                     button("♡", null, "music-like-button music-full-like") { currentItem?.let { toggleLiked(it) } }.also { fullLikeButton = it },
                     button("Shuffle: Off", null, "music-mode-button") { toggleShuffle() }.also { fullShuffleButton = it },
                     button("Repeat: Off", null, "music-mode-button") { cycleRepeat() }.also { fullRepeatButton = it },
+                    button("Sleep timer", null, "music-mode-button") { showSleepTimerDialog() },
+                    button("Sound", null, "music-mode-button") { showEqualizerDialog() },
+                    button("Speed", null, "music-mode-button") { showPlaybackSpeedDialog() },
                 ).apply { alignment = Pos.CENTER },
                 HBox(8.0,
                     fullElapsed,
@@ -565,56 +800,117 @@ class MusicPage : StackPane(), Disposable {
                     maxWidth = 620.0
                     HBox.setHgrow(fullSeek, Priority.ALWAYS)
                 },
-                HBox(10.0,
-                    button("⏮", null, "music-control-secondary") { previousTrack() },
-                    fullPlayPause,
-                    button("⏭", null, "music-control-secondary") { nextTrack() },
-                ).apply { alignment = Pos.CENTER },
-                Label("").apply { styleClass += "music-player-status"; textProperty().bind(playerStatus.textProperty()) },
+                StackPane().apply {
+                    maxWidth = 620.0
+                    val transport = HBox(18.0,
+                        button("⏮", null, "music-control-secondary") { previousTrack() }.apply {
+                            setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
+                        },
+                        fullPlayPause,
+                        button("⏭", null, "music-control-secondary") { nextTrack() }.apply {
+                            setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
+                        },
+                    ).apply { alignment = Pos.CENTER }
+                    val lyricsButton = button("Lyrics", null, "music-mode-button") {
+                        lyricsPanel.isVisible = !lyricsPanel.isVisible
+                        lyricsPanel.isManaged = lyricsPanel.isVisible
+                        if (lyricsPanel.isVisible) {
+                            activeLyricIndex = -1
+                            updateActiveLyric(positionMs)
+                        }
+                    }.apply { tooltip("Show or hide lyrics") }
+                    children.addAll(transport, lyricsButton)
+                    StackPane.setAlignment(transport, Pos.CENTER)
+                    StackPane.setAlignment(lyricsButton, Pos.CENTER_RIGHT)
+                },
+                lyricsPanel,
+                Label("UP NEXT FOR YOU").apply { styleClass += "music-section-title" },
+                Label("More music with a similar sound, based on the track playing now.").apply { styleClass += "music-brand-sub" },
+                nowPlayingRecommendationStatus,
+                ScrollPane(nowPlayingRecommendations).apply {
+                    isFitToHeight = true
+                    hbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+                    vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+                    styleClass += "music-recommendation-shelf"
+                    // A recommendation card is ~225px tall including artwork,
+                    // title, artist and its Material surface padding. Never crop it.
+                    minHeight = 258.0
+                    prefViewportHeight = 258.0
+                    prefHeight = 258.0
+                    maxHeight = 258.0
+                    isPannable = true
+                },
             )
         }
 
         val discoverTab = button("Home", null, "music-tab-active") { }
         val searchTab = button("Explore", null, "music-tab") { }
         val libraryTab = button("Library", null, "music-tab") { }
+        val playlistsTab = button("Playlists", null, "music-tab") { }
         val historyTab = button("History", null, "music-tab") { }
         val nowPlayingTab = button("Now Playing", null, "music-tab") { }
         queueTabButton = button("Queue (0)", null, "music-tab") { }
-        val navBar = VBox(8.0,
-            discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton,
-        ).apply {
+        val filtersTab = button("Filters", null, "music-tab") { }
+        val navBar = VBox(10.0).apply {
             styleClass += "music-nav-rail"
-            minWidth = 164.0
-            prefWidth = 164.0
-            maxWidth = 164.0
-            padding = Insets(10.0, 8.0, 10.0, 0.0)
+            minWidth = 204.0
+            prefWidth = 204.0
+            maxWidth = 204.0
+            padding = Insets(18.0, 12.0, 12.0, 12.0)
+            children.addAll(
+                HBox(10.0,
+                    Logo(38.0),
+                    HBox(6.0,
+                        Label("Music").apply { styleClass += "music-sidebar-brand" },
+                        musicBrandBars,
+                    ).apply { alignment = Pos.CENTER_LEFT },
+                ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(2.0, 4.0, 18.0, 4.0) },
+                Label("YOUR SPACE").apply { styleClass += "music-nav-heading" },
+                discoverTab, searchTab, libraryTab, playlistsTab,
+                Label("YOUR ACTIVITY").apply { styleClass += "music-nav-heading" },
+                historyTab, nowPlayingTab, queueTabButton,
+                Region().apply { VBox.setVgrow(this, Priority.ALWAYS) },
+                filtersTab,
+                Label("MUSIC FOR EVERY MOMENT").apply { styleClass += "music-sidebar-footer" },
+            )
         }
         lateinit var scroll: ScrollPane
         lateinit var pageContent: HBox
         fun selectSection(section: String) {
             activeSection = section
+            if (section == "now-playing") loadNowPlayingRecommendations()
+            sidebarNowPlaying.isVisible = section != "now-playing"
+            sidebarNowPlaying.isManaged = section != "now-playing"
+            if (section == "discover" || section == "explore") {
+                ambientTimeline?.play()
+            } else {
+                ambientTimeline?.stop()
+            }
             // The expanded player is designed to occupy the available viewport, not a
             // vertically scrolling document. Other Music sections retain normal scrolling.
             // Keep the content at its natural size. The expanded player must not be
             // squeezed to fit a short viewport; allow scrolling when the window is small.
             scroll.isFitToHeight = false
             scroll.vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
-            pageContent.padding = Insets(18.0, 34.0, 42.0, 34.0)
-            topBar.padding = Insets(10.0, 24.0, 8.0, 24.0)
+            pageContent.padding = Insets(8.0, 18.0, 10.0, 18.0)
+            topBar.padding = Insets(6.0, 18.0, 4.0, 18.0)
             tabContent.children.setAll(when (section) {
                 "search" -> searchView
                 "explore" -> exploreView
                 "library" -> libraryView.also { renderLibrary() }
+                "playlists" -> playlistsView.also { renderPlaylists() }
                 "history" -> historyView
                 "queue" -> queueView.also { renderQueue() }
+                "artist" -> artistView
+                "filters" -> filtersView.also { renderFilters() }
                 "now-playing" -> nowPlayingView
                 else -> discoverView
             })
-            listOf(discoverTab, searchTab, libraryTab, historyTab, nowPlayingTab, queueTabButton).forEach {
+            listOf(discoverTab, searchTab, libraryTab, playlistsTab, historyTab, nowPlayingTab, queueTabButton, filtersTab).forEach {
                 it.styleClass.remove("music-tab-active")
                 if (!it.styleClass.contains("music-tab")) it.styleClass.add("music-tab")
             }
-            val selected = when (section) { "search", "explore" -> searchTab; "library" -> libraryTab; "history" -> historyTab; "now-playing" -> nowPlayingTab; "queue" -> queueTabButton; else -> discoverTab }
+            val selected = when (section) { "search", "explore", "artist" -> searchTab; "library" -> libraryTab; "playlists" -> playlistsTab; "history" -> historyTab; "now-playing" -> nowPlayingTab; "queue" -> queueTabButton; "filters" -> filtersTab; else -> discoverTab }
             selected.styleClass.remove("music-tab")
             if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
         }
@@ -622,9 +918,11 @@ class MusicPage : StackPane(), Disposable {
         discoverTab.setOnAction { selectSection("discover") }
         searchTab.setOnAction { selectSection("explore") }
         libraryTab.setOnAction { selectSection("library") }
+        playlistsTab.setOnAction { selectSection("playlists") }
         historyTab.setOnAction { selectSection("history") }
         nowPlayingTab.setOnAction { selectSection("now-playing") }
         queueTabButton.setOnAction { selectSection("queue") }
+        filtersTab.setOnAction { selectSection("filters") }
         tabContent.children.setAll(discoverView)
         val contentColumn = VBox(20.0, statusLine, tabContent).apply {
             minWidth = 0.0
@@ -637,35 +935,49 @@ class MusicPage : StackPane(), Disposable {
             isFitToWidth = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             styleClass += "music-scroll"
+            minHeight = 0.0
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        pageContent = HBox(26.0, navBar, scroll).apply {
-            padding = Insets(18.0, 34.0, 42.0, 34.0)
+        pageContent = HBox(18.0, navBar, scroll, rightRail).apply {
+            padding = Insets(10.0, 18.0, 10.0, 18.0)
+            minHeight = 0.0
             maxWidth = Double.MAX_VALUE
             alignment = Pos.TOP_LEFT
             HBox.setHgrow(scroll, Priority.ALWAYS)
         }
+        pageContent.widthProperty().addListener { _, _, width ->
+            val showContext = width.toDouble() >= 1180.0
+            rightRail.isVisible = showContext
+            rightRail.isManaged = showContext
+        }
         renderHistory()
         renderRecent()
         renderLibrary()
+        renderPlaylists()
         renderQueue()
         loadRecommendations()
 
         val artistLine = HBox(9.0, nowArtist, playerQuality, visualizer).apply {
             alignment = Pos.CENTER_LEFT
         }
+        val artworkFrame = StackPane(artwork).apply {
+            styleClass += "music-now-art"
+            setMinSize(54.0, 54.0)
+            setPrefSize(54.0, 54.0)
+            setMaxSize(54.0, 54.0)
+        }
         val playerInfo = HBox(12.0,
-            StackPane(artwork).apply {
-                styleClass += "music-now-art"
-                setMinSize(54.0, 54.0)
-                setPrefSize(54.0, 54.0)
-                setMaxSize(54.0, 54.0)
+            artworkFrame,
+            VBox(5.0, nowTitle, artistLine).apply {
+                alignment = Pos.CENTER_LEFT
+                maxWidth = Double.MAX_VALUE
+                HBox.setHgrow(this, Priority.ALWAYS)
             },
-            VBox(5.0, nowTitle, artistLine).apply { alignment = Pos.CENTER_LEFT },
         ).apply {
             alignment = Pos.CENTER_LEFT
-            minWidth = 220.0
-            maxWidth = 280.0
+            minWidth = 230.0
+            prefWidth = 250.0
+            maxWidth = 270.0
         }
 
         val shuffleButton = button("⤨", null, "music-mode-icon") { toggleShuffle() }.apply {
@@ -707,25 +1019,87 @@ class MusicPage : StackPane(), Disposable {
             setMaxSize(112.0, 38.0)
         }
         dockQueueButton = queueButton
-        val playerBalance = HBox(12.0, volumeSlider, queueButton).apply {
-            minWidth = 245.0
-            maxWidth = 290.0
+        val compactToggle = button("⌄", null, "music-mode-icon") { }.apply {
+            tooltip("Minimise player")
+            setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
+        }
+        val playerBalance = HBox(12.0, volumeSlider, queueButton, compactToggle).apply {
+            minWidth = 230.0
+            prefWidth = 250.0
+            maxWidth = 270.0
             alignment = Pos.CENTER_RIGHT
         }
-        val playerDock = HBox(26.0, playerInfo, playerCenter, playerBalance).apply {
+        val playerDock = HBox(24.0, playerInfo, playerCenter, playerBalance).apply {
             styleClass += "music-player-dock"
-            alignment = Pos.CENTER_LEFT
-            padding = Insets(8.0, 22.0, 8.0, 22.0)
+            alignment = Pos.CENTER
+            padding = Insets(10.0, 22.0, 10.0, 22.0)
             minHeight = 88.0
+            isVisible = true
+            isManaged = true
             HBox.setHgrow(playerCenter, Priority.ALWAYS)
+        }
+        var compactPlayer = false
+        compactToggle.setOnAction {
+            compactPlayer = !compactPlayer
+            val expanded = !compactPlayer
+            listOf(shuffleButton, repeatButton, playerStatusLine, timeline, volumeSlider, queueButton).forEach {
+                it.isVisible = expanded
+                it.isManaged = expanded
+            }
+            artworkFrame.setMinSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
+            artworkFrame.setPrefSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
+            artworkFrame.setMaxSize(if (compactPlayer) 38.0 else 54.0, if (compactPlayer) 38.0 else 54.0)
+            val dockHeight = if (compactPlayer) 58.0 else 78.0
+            playerDock.minHeight = dockHeight
+            playerDock.prefHeight = dockHeight
+            playerDock.maxHeight = dockHeight
+            playerDock.padding = Insets(if (compactPlayer) 6.0 else 9.0, 18.0, if (compactPlayer) 6.0 else 9.0, 18.0)
+            compactToggle.text = if (compactPlayer) "⌃" else "⌄"
+            compactToggle.tooltip(if (compactPlayer) "Expand player" else "Minimise player")
         }
 
         playerInfo.setOnMouseClicked { selectSection("now-playing") }
         playerInfo.cursor = Cursor.HAND
-        val layout = VBox(topBar, pageContent, playerDock).apply {
+        // Keep a visible, inset player dock in both windowed and macOS full-screen
+        // modes. Insets belong to the outer layout so the top bar and dock never
+        // touch the screen edges when the native title bar is hidden.
+        val layout = VBox(7.0, topBar, pageContent, playerDock).apply {
+            padding = Insets(6.0, 12.0, 8.0, 12.0)
+            minHeight = 0.0
             VBox.setVgrow(pageContent, Priority.ALWAYS)
         }
+        topBar.minHeight = 48.0
+        topBar.prefHeight = 48.0
+        topBar.maxHeight = 48.0
+        playerDock.minHeight = 78.0
+        playerDock.prefHeight = 78.0
+        playerDock.maxHeight = 78.0
         children.setAll(layout)
+        ambientTimeline?.play()
+
+        // Rehydrate the last listening context without silently starting audio.
+        // The mini-player is immediately useful after relaunch; Play resolves a
+        // fresh stream URL instead of trying to reuse an expired one.
+        MusicHistory.all().firstOrNull()?.asSearchItem()?.takeIf { MusicLibrary.isVisible(it) }?.let { lastPlayed ->
+            currentItem = lastPlayed
+            queueIndex = queue.indexOfFirst { it.url == lastPlayed.url }
+            if (queueIndex < 0) {
+                queue.add(0, lastPlayed)
+                queueIndex = 0
+            }
+            nowTitle.text = lastPlayed.title
+            nowArtist.text = lastPlayed.uploader
+            playerQuality.text = "Last played"
+            fullLikeButton?.text = if (MusicLibrary.contains(lastPlayed.url)) "♥" else "♡"
+            Images.load(artwork, lastPlayed.thumbnailUrl, 62.0, 62.0)
+            Images.load(fullArtwork, lastPlayed.thumbnailUrl, 340.0, 340.0)
+            Images.load(sidebarArtwork, lastPlayed.thumbnailUrl, 188.0, 188.0)
+            playPause.isDisable = false
+            fullPlayPause.isDisable = false
+            previousButton.isDisable = queueIndex <= 0
+            nextButton.isDisable = queue.size <= 1
+            renderQueue()
+        }
     }
 
     private fun search() {
@@ -742,7 +1116,7 @@ class MusicPage : StackPane(), Disposable {
         searchWorker.submit {
             try {
                 if (disposed || generation != searchGeneration.get()) return@submit
-                val found = MusicExtractor.search(query)
+                val found = MusicExtractor.search(query).filter { MusicLibrary.isVisible(it) }
                 Platform.runLater {
                     if (disposed || generation != searchGeneration.get()) return@runLater
                     if (found.isEmpty()) results.children.setAll(emptySearchState())
@@ -765,7 +1139,7 @@ class MusicPage : StackPane(), Disposable {
     }
  
     private fun renderHistory() {
-        val entries = MusicHistory.all()
+        val entries = MusicHistory.all().filter { MusicLibrary.isVisible(it.asSearchItem()) }
         val sorted = when (historySortMode) {
             "Most played" -> entries.sortedWith(compareByDescending<MusicHistory.Entry> { it.playCount }.thenByDescending { it.lastPlayed })
             "A–Z" -> entries.sortedBy { it.title.lowercase() }
@@ -777,11 +1151,117 @@ class MusicPage : StackPane(), Disposable {
         )
     }
 
+    private fun renderPlaylists() {
+        val all = MusicLibrary.playlists()
+        val active = selectedPlaylistId?.let { id -> all.firstOrNull { it.id == id } }
+        playlistRows.isVisible = active == null
+        playlistRows.isManaged = active == null
+        playlistDetail.isVisible = active != null
+        playlistDetail.isManaged = active != null
+        if (active != null) {
+            playlistTitleLabel.text = active.name
+            playlistTracks.children.setAll(
+                if (active.tracks.isEmpty()) listOf(musicEmpty("This playlist is empty", "Add songs from search, Explore or recommendations using a track's three-dot menu."))
+                else active.tracks.mapIndexed { index, item -> resultRow(index + 1, item, active.tracks, active.id) },
+            )
+        } else {
+            playlistRows.children.setAll(
+                if (all.isEmpty()) listOf(musicEmpty("Create your first playlist", "Build collections for every mood, moment or genre."))
+                else all.map { playlist ->
+                    val cover = ImageView().apply {
+                        fitWidth = 54.0; fitHeight = 54.0; isPreserveRatio = false; isSmooth = true
+                        playlist.tracks.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { Images.load(this, it, 54.0, 54.0) }
+                    }
+                    val details = VBox(5.0,
+                        Label(playlist.name).apply { styleClass += "music-track-title" },
+                        Label("${playlist.tracks.size} songs").apply { styleClass += "music-track-artist" },
+                    ).apply { HBox.setHgrow(this, Priority.ALWAYS) }
+                    HBox(12.0, cover, details,
+                        button("Open", null, "music-mode-button") { selectedPlaylistId = playlist.id; renderPlaylists() },
+                        button("Play", null, "music-mode-button") { playPlaylist(playlist.id) },
+                    ).apply {
+                        styleClass += "music-playlist-row"
+                        alignment = Pos.CENTER_LEFT
+                        padding = Insets(10.0, 14.0, 10.0, 14.0)
+                    }
+                },
+            )
+        }
+    }
+
+    private fun createPlaylistDialog(initialTrack: MusicExtractor.SearchItem? = null) {
+        val name = TextInputDialog().apply {
+            title = "New playlist"
+            headerText = "Create a music playlist"
+            contentText = "Playlist name:"
+        }.showAndWait().orElse("").trim()
+        if (name.isBlank()) return
+        val playlist = MusicLibrary.createPlaylist(name)
+        if (playlist == null) {
+            Toasts.show("A playlist with that name already exists")
+            return
+        }
+        selectedPlaylistId = playlist.id
+        initialTrack?.let { MusicLibrary.addToPlaylist(playlist.id, it) }
+        renderPlaylists()
+        Toasts.show(if (initialTrack == null) "Playlist created · ${playlist.name}" else "Created playlist and added song")
+    }
+
+    private fun renameSelectedPlaylistDialog() {
+        val playlist = selectedPlaylistId?.let { id -> MusicLibrary.playlists().firstOrNull { it.id == id } } ?: return
+        val name = TextInputDialog(playlist.name).apply {
+            title = "Rename playlist"
+            headerText = "Choose a new playlist name"
+            contentText = "Playlist name:"
+        }.showAndWait().orElse("").trim()
+        if (name.isBlank()) return
+        if (!MusicLibrary.renamePlaylist(playlist.id, name)) {
+            Toasts.show("That playlist name is already in use")
+            return
+        }
+        renderPlaylists()
+        Toasts.show("Playlist renamed")
+    }
+
+    private fun deleteSelectedPlaylist() {
+        val playlist = selectedPlaylistId?.let { id -> MusicLibrary.playlists().firstOrNull { it.id == id } } ?: return
+        val confirmed = Alert(Alert.AlertType.CONFIRMATION).apply {
+            title = "Delete playlist"
+            headerText = "Delete ${playlist.name}?"
+            contentText = "This removes the playlist and its saved list of songs. It won't delete your liked songs or listening history."
+        }.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK
+        if (!confirmed) return
+        MusicLibrary.deletePlaylist(playlist.id)
+        selectedPlaylistId = null
+        renderPlaylists()
+        Toasts.show("Playlist deleted")
+    }
+
+    private fun playPlaylist(id: String, shuffle: Boolean = false) {
+        val playlist = MusicLibrary.playlists().firstOrNull { it.id == id } ?: return
+        val tracks = playlist.tracks.filter { MusicLibrary.isVisible(it) }
+        if (tracks.isEmpty()) {
+            Toasts.show("This playlist has no playable songs")
+            return
+        }
+        val playbackOrder = if (shuffle) tracks.shuffled() else tracks
+        play(playbackOrder.first(), playbackOrder)
+    }
+
+    private fun playSelectedPlaylist(shuffle: Boolean = false) {
+        selectedPlaylistId?.let { playPlaylist(it, shuffle) }
+    }
+
     private fun renderLibrary() {
-        val liked = MusicLibrary.liked()
+        val liked = MusicLibrary.liked().filter { MusicLibrary.isVisible(it) }
         libraryTracks.children.setAll(
             if (liked.isEmpty()) listOf(musicEmpty("Your library is waiting", "Tap the heart beside a track to save it here."))
             else liked.mapIndexed { index, item -> resultRow(index + 1, item, liked) },
+        )
+        val offline = MusicLibrary.downloaded()
+        downloadedTracks.children.setAll(
+            if (offline.isEmpty()) listOf(musicEmpty("No offline music yet", "Open a song's menu and choose Download for offline listening."))
+            else offline.mapIndexed { index, item -> resultRow(index + 1, item, offline) },
         )
     }
 
@@ -793,7 +1273,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun renderRecent() {
-        val entries = MusicHistory.all().take(6)
+        val entries = MusicHistory.all().filter { MusicLibrary.isVisible(it.asSearchItem()) }.take(6)
         val items = entries.map { it.asSearchItem() }
         recentTracks.children.setAll(
             if (entries.isEmpty()) listOf(musicEmpty("Nothing played yet", "Start a song and your recent tracks will show here."))
@@ -817,67 +1297,73 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun loadRecommendations() {
-        // Personalize from listening history without letting one artist fill the shelf.
-        val artists = MusicHistory.topArtists(2)
-        val queries = (artists.map { "$it songs" } + listOf(
-            "trending songs worldwide",
-            "indie pop hits",
-            "hip hop hits",
-            "rock and alternative hits",
-        )).distinct()
+        // Start with the listener's current/recent track and YouTube's own related feed.
+        // Broad chart searches are a fallback, not the recommendation engine.
+        val seed = currentItem ?: MusicHistory.all().firstOrNull()?.asSearchItem()
+        val artists = MusicHistory.topArtists(2).filterNot { MusicLibrary.isArtistBlocked(it) }
         val generation = recommendationGeneration.incrementAndGet()
         recommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
         exploreRecommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
         recommendationWorker.submit {
             try {
+                if (disposed || generation != recommendationGeneration.get()) return@submit
                 val played = MusicHistory.all().mapTo(HashSet()) { it.url }
                 val buckets = mutableListOf<List<MusicExtractor.SearchItem>>()
-                for (query in queries) {
+                if (seed != null) {
+                    runCatching { MusicExtractor.relatedTracks(seed.url) }
+                        .getOrDefault(emptyList())
+                        .filter { MusicLibrary.isVisible(it) }
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { buckets += it }
+                }
+                if (buckets.isEmpty()) {
+                    runCatching { MusicExtractor.popularTracks() }
+                        .getOrDefault(emptyList())
+                        .filter { MusicLibrary.isVisible(it) }
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { buckets += it }
+                }
+                for (artist in artists) {
                     if (disposed || generation != recommendationGeneration.get()) return@submit
-                    val found = runCatching { MusicExtractor.search(query) }.getOrDefault(emptyList())
-                    buckets += found.filterNot { it.url in played }.distinctBy { it.url }.take(12)
+                    val found = runCatching { MusicExtractor.search("$artist songs") }.getOrDefault(emptyList())
+                        .filter { MusicLibrary.isVisible(it) }
+                    if (found.isNotEmpty()) buckets += found.take(12)
+                }
+                if (buckets.isEmpty()) {
+                    val popular = runCatching { MusicExtractor.popularTracks() }.getOrDefault(emptyList())
+                    if (popular.isNotEmpty()) buckets += popular
                 }
 
-                // Round-robin search buckets and limit each uploader to two tracks.
-                val cursors = IntArray(buckets.size)
+                // Preserve relevance order while preventing a single artist from dominating.
                 val artistCounts = HashMap<String, Int>()
                 val seen = HashSet<String>()
                 val suggestions = mutableListOf<MusicExtractor.SearchItem>()
-                while (suggestions.size < 8) {
-                    var addedThisRound = false
-                    for (bucketIndex in buckets.indices) {
-                        val bucket = buckets[bucketIndex]
-                        while (cursors[bucketIndex] < bucket.size) {
-                            val item = bucket[cursors[bucketIndex]++]
-                            val artist = item.uploader.trim().lowercase().ifBlank { "unknown" }
-                            if (!seen.add(item.url) || (artistCounts[artist] ?: 0) >= 2) continue
-                            artistCounts[artist] = (artistCounts[artist] ?: 0) + 1
-                            suggestions += item
-                            addedThisRound = true
-                            break
-                        }
-                        if (suggestions.size >= 8) break
-                    }
-                    if (!addedThisRound) break
+                for (item in buckets.flatten()) {
+                    val artist = item.uploader.trim().lowercase().ifBlank { "unknown" }
+                    if (item.url in played || !seen.add(item.url) || (artistCounts[artist] ?: 0) >= 3) continue
+                    if (!MusicLibrary.isVisible(item)) continue
+                    artistCounts[artist] = (artistCounts[artist] ?: 0) + 1
+                    suggestions += item
+                    if (suggestions.size >= 16) break
                 }
                 Platform.runLater {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
                     recommendationTracks.children.setAll(
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.map { recommendationCard(it) },
+                        else suggestions.take(8).map { recommendationCard(it) },
                     )
                     exploreRecommendationTracks.children.setAll(
                         if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.map { recommendationCard(it) },
+                        else suggestions.drop(8).ifEmpty { suggestions }.take(8).map { recommendationCard(it) },
                     )
-                    // Warm the first recommendations so selecting one can start locally.
-                    prefetchItems(suggestions.take(3))
+                    prefetchItems(suggestions.take(2))
                 }
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == recommendationGeneration.get()) {
-                        recommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        exploreRecommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
+                        val message = error.message?.take(100)?.takeIf { it.isNotBlank() } ?: "Check your connection or search for a song directly."
+                        recommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", message))
+                        exploreRecommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", message))
                     }
                 }
             }
@@ -970,7 +1456,13 @@ class MusicPage : StackPane(), Disposable {
             styleClass += "music-card-artist"
             maxWidth = 168.0
             isWrapText = false
+            cursor = Cursor.HAND
+            setOnMouseClicked { event -> event.consume(); openArtist(item.uploader) }
         }
+        val more = cardMenuButton { anchor -> showMusicTrackMenu(anchor, item) }
+        cover.children += more
+        StackPane.setAlignment(more, Pos.TOP_RIGHT)
+        StackPane.setMargin(more, Insets(7.0))
         return VBox(8.0, cover, title, artist).apply {
             minWidth = 188.0
             prefWidth = 188.0
@@ -989,7 +1481,7 @@ class MusicPage : StackPane(), Disposable {
         padding = Insets(44.0, 24.0, 44.0, 24.0)
     }
 
-    private fun resultRow(number: Int, item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null): HBox {
+    private fun resultRow(number: Int, item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null, playlistId: String? = null): HBox {
         val index = Label(number.toString()).apply { styleClass += "music-track-number" }
         val cover = ImageView().apply {
             fitWidth = 48.0
@@ -1006,6 +1498,8 @@ class MusicPage : StackPane(), Disposable {
         val details = Label(item.uploader.ifBlank { "Unknown artist" }).apply {
             styleClass += "music-track-artist"
             isWrapText = false
+            cursor = Cursor.HAND
+            setOnMouseClicked { event -> event.consume(); openArtist(item.uploader) }
         }
         val text = VBox(5.0, title, details).apply {
             alignment = Pos.CENTER_LEFT
@@ -1030,7 +1524,40 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER
             padding = Insets(0.0)
         }
-        return HBox(12.0, index, cover, text, length, like, addQueue, play).apply {
+        val more = cardMenuButton { anchor -> showMusicTrackMenu(anchor, item) }.apply {
+            setMinSize(32.0, 32.0); setPrefSize(32.0, 32.0); setMaxSize(32.0, 32.0)
+        }
+        val movePlaylistUp = playlistId?.let { id ->
+            button("↑", null, "music-queue-move") {
+                MusicLibrary.movePlaylistTrack(id, number - 1, number - 2)
+                renderPlaylists()
+            }.apply {
+                tooltip("Move up")
+                isDisable = number <= 1
+                setMinSize(28.0, 28.0); setPrefSize(28.0, 28.0); setMaxSize(28.0, 28.0)
+            }
+        }
+        val movePlaylistDown = playlistId?.let { id ->
+            button("↓", null, "music-queue-move") {
+                MusicLibrary.movePlaylistTrack(id, number - 1, number)
+                renderPlaylists()
+            }.apply {
+                tooltip("Move down")
+                isDisable = number >= (queueItems?.size ?: number)
+                setMinSize(28.0, 28.0); setPrefSize(28.0, 28.0); setMaxSize(28.0, 28.0)
+            }
+        }
+        val removeFromPlaylist = playlistId?.let { id ->
+            button(null, Icons.CLOSE, "music-queue-remove") {
+                MusicLibrary.removeFromPlaylist(id, item.url)
+                renderPlaylists()
+            }.apply {
+                tooltip("Remove from playlist")
+                setMinSize(32.0, 32.0); setPrefSize(32.0, 32.0); setMaxSize(32.0, 32.0)
+            }
+        }
+        return HBox(12.0, index, cover, text, length, like, addQueue, play, more).apply {
+            listOfNotNull(movePlaylistUp, movePlaylistDown, removeFromPlaylist).forEach { children.add(it) }
             styleClass += "music-track-row"
             alignment = Pos.CENTER_LEFT
             padding = Insets(8.0, 14.0, 8.0, 14.0)
@@ -1061,12 +1588,214 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
+
+    private fun showMusicTrackMenu(anchor: Node, item: MusicExtractor.SearchItem) {
+        val artist = item.uploader.trim()
+        val rows = mutableListOf<Node>()
+        rows += Popover.row(icon(Icons.DELETE, 18.0), "Hide song") { hideTrack(item) }
+        rows += Popover.row(icon(Icons.PLAY, 18.0), "Play next") { playNext(item) }
+        val playlists = MusicLibrary.playlists()
+        if (playlists.isEmpty()) {
+            rows += Popover.row(icon(Icons.ADD, 18.0), "Create playlist") { createPlaylistDialog(item) }
+        } else {
+            playlists.forEach { playlist ->
+                rows += Popover.row(icon(Icons.ADD, 18.0), "Add to ${playlist.name}") {
+                    val added = MusicLibrary.addToPlaylist(playlist.id, item)
+                    Toasts.show(if (added) "Added to ${playlist.name}" else "Already in ${playlist.name}")
+                    if (selectedPlaylistId == playlist.id) renderPlaylists()
+                }
+            }
+        }
+        if (MusicLibrary.isDownloaded(item.url)) {
+            rows += Popover.row(icon(Icons.DELETE, 18.0), "Remove offline download") {
+                MusicLibrary.removeDownloaded(item.url)
+                renderLibrary()
+                Toasts.show("Removed offline copy")
+            }
+        } else {
+            rows += Popover.row(icon(Icons.ADD, 18.0), "Download for offline") {
+                if (!offlineDownloads.add(item.url)) {
+                    Toasts.show("Download already in progress")
+                } else {
+                    Toasts.show("Downloading · ${item.title}")
+                    offlineDownloadWorker.submit {
+                        val result = runCatching { MusicExtractor.downloadOffline(item.url) }
+                        Platform.runLater {
+                            offlineDownloads.remove(item.url)
+                            if (disposed) return@runLater
+                            result.onSuccess {
+                                MusicLibrary.markDownloaded(item)
+                                renderLibrary()
+                                Toasts.show("Available offline · ${item.title}")
+                            }.onFailure { error ->
+                                Toasts.show("Download failed · ${error.message ?: "Please try again"}")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (artist.isNotBlank()) {
+            rows += Popover.row(icon(Icons.PEOPLE, 18.0), "View artist") { openArtist(artist) }
+            val blocked = MusicLibrary.isArtistBlocked(artist)
+            rows += Popover.row(icon(Icons.LOCK, 18.0),
+                if (blocked) "Unblock artist" else "Blacklist artist") { toggleArtistBlock(artist) }
+        }
+        Popover.show(anchor, Popover.panel(*rows.toTypedArray(), minWidth = 190.0))
+    }
+
+    private fun hideTrack(item: MusicExtractor.SearchItem) {
+        MusicLibrary.hide(item)
+        removeFilteredQueueItems { it.url == item.url || (it.title.trim().equals(item.title.trim(), true) && it.uploader.trim().equals(item.uploader.trim(), true)) }
+        refreshMusicViews()
+        Toasts.show("Hidden · ${item.title}")
+    }
+
+    private fun blockArtist(artist: String) {
+        if (artist.isBlank()) return
+        MusicLibrary.blockArtist(artist)
+        removeFilteredQueueItems { it.uploader.equals(artist, ignoreCase = true) }
+        Toasts.show("Blocked artist · $artist")
+    }
+
+    private fun toggleArtistBlock(artist: String) {
+        if (artist.isBlank()) return
+        if (MusicLibrary.isArtistBlocked(artist)) {
+            MusicLibrary.unblockArtist(artist)
+            Toasts.show("Unblocked artist · $artist")
+        } else {
+            blockArtist(artist)
+        }
+        refreshMusicViews()
+        artistBlockButton?.text = if (MusicLibrary.isArtistBlocked(artist)) "Unblock artist" else "Blacklist artist"
+    }
+
+    private fun openArtist(artist: String) {
+        val name = artist.trim()
+        if (name.isBlank()) return
+        activeArtist = name
+        artistTitleLabel?.text = name
+        artistAvatarView?.image = null
+        artistBlockButton?.text = if (MusicLibrary.isArtistBlocked(name)) "Unblock artist" else "Blacklist artist"
+        sectionSelector?.invoke("artist")
+        val generation = artistGeneration.incrementAndGet()
+        if (MusicLibrary.isArtistBlocked(name)) {
+            artistTracks.children.setAll(musicEmpty("Artist is blocked", "Unblock this artist to show their songs again."))
+            return
+        }
+        artistTracks.children.setAll(musicEmpty("Loading songs…", "Finding tracks by $name"))
+        searchWorker.submit {
+            try {
+                val tracks = MusicExtractor.search("$name songs").filter { MusicLibrary.isVisible(it) }
+                val avatar = tracks.firstNotNullOfOrNull { it.uploaderAvatarUrl.takeIf(String::isNotBlank) }
+                Platform.runLater {
+                    if (disposed || generation != artistGeneration.get() || activeArtist != name) return@runLater
+                    if (!avatar.isNullOrBlank()) artistAvatarView?.let { Images.load(it, avatar, 136.0, 136.0) }
+                    artistTracks.children.setAll(
+                        if (tracks.isEmpty()) listOf(musicEmpty("No songs found", "Try opening this artist from another track result."))
+                        else tracks.mapIndexed { index, track -> resultRow(index + 1, track, tracks) },
+                    )
+                }
+            } catch (error: Throwable) {
+                Platform.runLater {
+                    if (!disposed && generation == artistGeneration.get()) {
+                        artistTracks.children.setAll(musicEmpty("Couldn't load artist", error.message ?: "Please try again."))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun removeFilteredQueueItems(matches: (MusicExtractor.SearchItem) -> Boolean) {
+        val playingUrl = currentItem?.url
+        for (index in queue.indices.reversed()) {
+            if (queue[index].url != playingUrl && matches(queue[index])) {
+                queue.removeAt(index)
+                if (index < queueIndex) queueIndex--
+            }
+        }
+        queueIndex = if (queue.isEmpty()) -1 else if (queueIndex >= 0) queueIndex.coerceAtMost(queue.lastIndex) else -1
+        renderQueue()
+    }
+
+    private fun refreshMusicViews() {
+        renderHistory()
+        renderRecent()
+        renderLibrary()
+        renderPlaylists()
+        renderQueue()
+        renderFilters()
+        loadRecommendations()
+        if (activeSection == "search") search()
+        if (activeSection == "artist") openArtist(activeArtist)
+    }
+
+    private fun renderFilters() {
+        val hidden = MusicLibrary.hiddenTracks()
+        hiddenTrackRows.children.setAll(
+            if (hidden.isEmpty()) listOf(musicEmpty("No hidden songs", "Songs you hide from a three-dot menu appear here."))
+            else hidden.map { item ->
+                HBox(10.0,
+                    VBox(3.0,
+                        Label(item.title).apply { styleClass += "music-track-title" },
+                        Label(item.uploader).apply { styleClass += "music-track-artist" },
+                    ).apply { HBox.setHgrow(this, Priority.ALWAYS) },
+                    button("Restore", null, "music-mode-button") {
+                        MusicLibrary.unhide(item.url)
+                        refreshMusicViews()
+                        Toasts.show("Restored · ${item.title}")
+                    },
+                ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(8.0, 12.0, 8.0, 12.0) }
+            },
+        )
+        val blocked = MusicLibrary.blockedArtists()
+        blockedArtistRows.children.setAll(
+            if (blocked.isEmpty()) listOf(musicEmpty("No blocked artists", "Artists you blacklist appear here."))
+            else blocked.map { artist ->
+                HBox(10.0,
+                    Label(artist).apply { styleClass += "music-track-title"; HBox.setHgrow(this, Priority.ALWAYS) },
+                    button("Unblock", null, "music-mode-button") {
+                        MusicLibrary.unblockArtist(artist)
+                        refreshMusicViews()
+                        Toasts.show("Unblocked artist · $artist")
+                    },
+                ).apply { alignment = Pos.CENTER_LEFT; padding = Insets(8.0, 12.0, 8.0, 12.0) }
+            },
+        )
+    }
+
     private fun play(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null) {
         queueGeneration.incrementAndGet()
         if (Vlc.factory == null) {
             status.text = "The built-in VLC player is unavailable."
             return
         }
+        val pendingTransition = transitionSnapshot
+        if (pendingTransition != null) {
+            // A rapid second selection supersedes the in-flight engine, but keep the
+            // original player snapshot alive so a failed switch can roll back safely.
+            player?.takeIf { it !== pendingTransition.player }?.let { superseded ->
+                playbackWorker.submit {
+                    runCatching { superseded.stop() }
+                    runCatching { superseded.release() }
+                }
+            }
+        }
+        val snapshot = pendingTransition ?: PlaybackSnapshot(
+            player = player,
+            item = currentItem,
+            queue = queue.toList(),
+            queueIndex = queueIndex,
+            generation = playGeneration.get(),
+            durationMs = durationMs,
+            positionMs = positionMs,
+            mediaCandidates = activeMediaCandidates,
+            mediaIndex = activeMediaIndex,
+            audioRefreshAttempted = audioRefreshAttempted,
+            qualityText = playerQuality.text,
+            wasPlaying = player?.isPlaying == true,
+        )
+        transitionSnapshot = snapshot
         val generation = playGeneration.incrementAndGet()
         if (queueItems != null) {
             val nextQueue = queueItems.distinctBy { it.url }
@@ -1082,6 +1811,7 @@ class MusicPage : StackPane(), Disposable {
             shuffleHistory.clear()
         }
         currentItem = item
+        audioRefreshAttempted = false
         renderQueue()
         // Prepare upcoming tracks immediately, alongside the selected track startup.
         prefetchUpcomingTracks()
@@ -1096,32 +1826,32 @@ class MusicPage : StackPane(), Disposable {
         playerQuality.text = "Audio · preparing"
         nowTitle.text = item.title
         nowArtist.text = item.uploader
+        loadSyncedLyrics(item)
         fullLikeButton?.text = if (MusicLibrary.contains(item.url)) "♥" else "♡"
         Images.load(artwork, item.thumbnailUrl, 62.0, 62.0)
         Images.load(fullArtwork, item.thumbnailUrl, 340.0, 340.0)
+        Images.load(sidebarArtwork, item.thumbnailUrl, 188.0, 188.0)
         seek.value = 0.0
         seek.isDisable = true
-        val previous = player
         player = null
         showPlayerLoading("Preparing ${item.title}…")
         playbackWorker.submit {
             try {
                 if (disposed || generation != playGeneration.get()) return@submit
-                previous?.let { old ->
-                    runCatching { old.stop() }
-                    runCatching { old.release() }
-                }
+                // Keep the previous song audible while NewPipe resolves the next stream.
+                // Only release it once the next media is ready to hand to VLC.
                 System.err.println("I/music-playback: resolving audio for '${item.title}'")
-                val prefetched = MusicExtractor.getPrefetchedAudio(item.url)
-                val media = prefetched?.media ?: MusicExtractor.resolveAudio(item.url)
-                val mediaCandidates = listOf(media.copy(fallbacks = emptyList())) + media.fallbacks
-                if (prefetched != null) {
-                    System.err.println("I/music-playback: using prebuffered local audio for '${item.title}'")
-                } else {
-                    System.err.println("I/music-playback: audio URL resolved for '${item.title}' (${media.averageBitrateKbps} kbps)")
+                val offline = MusicExtractor.offlineFile(item.url)
+                val prefetched = if (offline == null) MusicExtractor.getPrefetchedAudio(item.url) else null
+                val media = if (offline == null) prefetched?.media ?: MusicExtractor.resolveAudio(item.url) else null
+                val mediaCandidates = media?.let { listOf(it.copy(fallbacks = emptyList())) + it.fallbacks }.orEmpty()
+                when {
+                    offline != null -> System.err.println("I/music-playback: playing offline copy for '${item.title}'")
+                    prefetched != null -> System.err.println("I/music-playback: using prebuffered local audio for '${item.title}'")
+                    else -> System.err.println("I/music-playback: audio URL resolved for '${item.title}' (${media?.averageBitrateKbps ?: 0} kbps)")
                 }
                 if (disposed || generation != playGeneration.get()) return@submit
-                val directUrl = prefetched?.file?.toURI()?.toString() ?: media.url
+                val directUrl = offline?.toURI()?.toString() ?: prefetched?.file?.toURI()?.toString() ?: media!!.url
                 Platform.runLater {
                     if (disposed || generation != playGeneration.get()) return@runLater
                     activeMediaCandidates = mediaCandidates
@@ -1129,27 +1859,37 @@ class MusicPage : StackPane(), Disposable {
                     audioFallbackPending.set(false)
                     val next = VlcEngine(video, engineEventsFor(generation))
                     player = next
-                    runCatching { next.setVolume(volumePercent) }
-                    val options = buildList {
-                        if (prefetched == null) {
-                            add(":network-caching=1000")
-                            media.proxyAddress?.let { add(":http-proxy=$it") }
+                    if (activeEqualizer == null) {
+                        val savedPreset = MusicLibrary.equalizerPreset()
+                        if (savedPreset != "Off") {
+                            activeEqualizer = runCatching { Vlc.factory?.equalizer()?.newEqualizer(savedPreset) }.getOrNull()
                         }
                     }
-                    val requestHeaders = if (prefetched == null) media.headers else emptyMap()
+                    runCatching { next.setVolume(volumePercent) }
+                    val options = buildList {
+                        if (prefetched == null && offline == null) {
+                            add(":network-caching=2500")
+                            media?.proxyAddress?.let { add(":http-proxy=$it") }
+                        }
+                    }
+                    val requestHeaders = if (prefetched == null && offline == null) media?.headers.orEmpty() else emptyMap()
                     if (next.open(directUrl, options, null, requestHeaders)) {
                         runCatching { next.setVolume(volumePercent) }
+                        runCatching { next.setEqualizer(activeEqualizer) }
+                        runCatching { next.setRate(playbackSpeed) }
                         MusicHistory.record(item)
                         renderHistory()
                         renderRecent()
+                        if (activeSection == "discover" || activeSection == "explore") loadRecommendations()
+                        if (activeSection == "now-playing") loadNowPlayingRecommendations()
                         playPause.isDisable = false
                         fullPlayPause.isDisable = false
                         previousButton.isDisable = false
                         nextButton.isDisable = false
                         progressTimer.playFromStart()
                         seek.isDisable = false
-                        playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
-                        showPlayerLoading("Buffering audio · ${media.averageBitrateKbps.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
+                        playerQuality.text = when { offline != null -> "Offline audio"; (media?.averageBitrateKbps ?: 0) > 0 -> "Audio · ${media!!.averageBitrateKbps} kbps"; else -> "Audio quality · unknown" }
+                        showPlayerLoading(if (offline != null || prefetched != null) "Starting local audio…" else "Buffering audio · ${media?.averageBitrateKbps?.takeIf { it > 0 }?.let { "$it kbps" } ?: "quality unknown"}")
                         prefetchQueueRecommendations()
                     } else {
                         System.err.println("W/music-playback: VLC rejected the first audio format for '${item.title}'")
@@ -1169,36 +1909,153 @@ class MusicPage : StackPane(), Disposable {
                             detail.contains("confirm you're not", true)
                         val message = if (blockedByYoutube) {
                             "YouTube blocked this network's IP. Add an HTTP proxy in Settings → Network & DNS → YouTube proxy, or connect a VPN, then retry."
-                        } else "Playback failed: $detail"
-                        hidePlayerLoading(message)
-                        playPause.isDisable = true
-                        previousButton.isDisable = true
-                        nextButton.isDisable = true
+                        } else "Couldn't switch tracks: $detail"
+                        rollbackPlaybackTransition(generation, message)
                     }
                 }
             }
         }
     }
 
+    private fun releasePreviousAfterTransition(generation: Int) {
+        if (disposed || generation != playGeneration.get()) return
+        val snapshot = transitionSnapshot ?: return
+        transitionSnapshot = null
+        snapshot.player?.takeIf { it !== player }?.let { old ->
+            playbackWorker.submit {
+                runCatching { old.stop() }
+                runCatching { old.release() }
+            }
+        }
+    }
+
+    /** Restore the still-playing song if the requested replacement cannot be opened. */
+    private fun rollbackPlaybackTransition(generation: Int, message: String) {
+        if (disposed || generation != playGeneration.get()) return
+        val snapshot = transitionSnapshot
+        transitionSnapshot = null
+        if (snapshot == null) {
+            player = null
+            audioFallbackPending.set(false)
+            KeepAwake.off()
+            progressTimer.stop()
+            hidePlayerLoading(message)
+            playPause.isDisable = true
+            fullPlayPause.isDisable = true
+            previousButton.isDisable = false
+            nextButton.isDisable = false
+            setPlayerButtonLoading(false, false)
+            return
+        }
+        playGeneration.compareAndSet(generation, snapshot.generation)
+        player = snapshot.player
+        currentItem = snapshot?.item
+        queue.clear()
+        queue.addAll(snapshot?.queue.orEmpty())
+        queueIndex = snapshot?.queueIndex ?: -1
+        durationMs = snapshot?.durationMs ?: 0L
+        positionMs = snapshot?.positionMs ?: 0L
+        activeMediaCandidates = snapshot?.mediaCandidates.orEmpty()
+        activeMediaIndex = snapshot?.mediaIndex ?: 0
+        audioRefreshAttempted = snapshot?.audioRefreshAttempted ?: false
+        audioFallbackPending.set(false)
+        renderQueue()
+        if (currentItem != null) {
+            nowTitle.text = currentItem?.title.orEmpty()
+            nowArtist.text = currentItem?.uploader.orEmpty()
+            fullLikeButton?.text = if (MusicLibrary.contains(currentItem!!.url)) "♥" else "♡"
+            Images.load(artwork, currentItem!!.thumbnailUrl, 62.0, 62.0)
+            Images.load(fullArtwork, currentItem!!.thumbnailUrl, 340.0, 340.0)
+            Images.load(sidebarArtwork, currentItem!!.thumbnailUrl, 188.0, 188.0)
+        } else {
+            nowTitle.text = "Nothing playing"
+            nowArtist.text = "Choose a track to start"
+        }
+        playerQuality.text = snapshot?.qualityText ?: "Audio unavailable"
+        val restored = snapshot?.player != null
+        val restoredPlaying = snapshot?.player?.isPlaying == true
+        playPause.isDisable = !restored
+        fullPlayPause.isDisable = !restored
+        previousButton.isDisable = !restored
+        nextButton.isDisable = !restored
+        setPlayerButtonLoading(false, restoredPlaying)
+        fullPlayPause.graphic = playerButtonGraphic(if (restoredPlaying) Icons.PAUSE else Icons.PLAY)
+        if (restored) {
+            progressTimer.playFromStart()
+            seek.isDisable = snapshot?.player?.isSeekable != true || durationMs <= 0L
+            renderProgress()
+        } else {
+            progressTimer.stop()
+            seek.isDisable = true
+        }
+        if (restoredPlaying) {
+            KeepAwake.on()
+            visualizerTimeline.play()
+            musicBrandAnimationTimeline.play()
+        } else {
+            KeepAwake.off()
+            visualizerTimeline.stop()
+            musicBrandAnimationTimeline.pause()
+        }
+        hidePlayerLoading(message)
+    }
+
     /** Retry VLC with the next extractor-provided audio rendition after a media error. */
     private fun retryNextAudioFormat(generation: Int) {
         if (disposed || generation != playGeneration.get()) return
+        if (!audioFallbackPending.compareAndSet(false, true)) return
         val nextIndex = activeMediaIndex + 1
         if (nextIndex !in activeMediaCandidates.indices) {
-            KeepAwake.off()
-            progressTimer.stop()
+            if (!audioRefreshAttempted) {
+                audioRefreshAttempted = true
+                val item = currentItem
+                if (item != null) {
+                    System.err.println("I/music-playback: all extracted formats failed; refreshing YouTube stream metadata for '${item.title}'")
+                    playbackWorker.submit {
+                        try {
+                            val refreshed = MusicExtractor.resolveAudio(item.url, forceRefresh = true)
+                            val candidates = java.util.ArrayList<MusicExtractor.ResolvedMedia>()
+                            candidates.add(
+                                MusicExtractor.ResolvedMedia(
+                                    url = refreshed.url,
+                                    headers = refreshed.headers,
+                                    averageBitrateKbps = refreshed.averageBitrateKbps,
+                                    proxyAddress = refreshed.proxyAddress,
+                                    fallbacks = java.util.Collections.emptyList<MusicExtractor.ResolvedMedia>(),
+                                )
+                            )
+                            candidates.addAll(refreshed.fallbacks)
+                            Platform.runLater {
+                                audioFallbackPending.set(false)
+                                if (disposed || generation != playGeneration.get()) return@runLater
+                                val previous = player
+                                player = null
+                                runCatching { previous?.release() }
+                                activeMediaCandidates = candidates
+                                activeMediaIndex = -1
+                                System.err.println("I/music-playback: refreshed stream metadata; retrying with ${candidates.size} candidate(s)")
+                                retryNextAudioFormat(generation)
+                            }
+                        } catch (error: Throwable) {
+                            System.err.println("E/music-playback: stream refresh failed for '${item.title}': ${error.javaClass.simpleName}: ${error.message}")
+                            Platform.runLater {
+                                audioFallbackPending.set(false)
+                                if (disposed || generation != playGeneration.get()) return@runLater
+                                rollbackPlaybackTransition(generation, "This track is currently unavailable from YouTube. Try again later.")
+                            }
+                        }
+                    }
+                    return
+                }
+            }
+            audioFallbackPending.set(false)
             Platform.runLater {
                 if (!disposed && generation == playGeneration.get()) {
-                    hidePlayerLoading("No available audio format could be played. Try the track again later.")
-                    playPause.isDisable = true
-                    fullPlayPause.isDisable = true
-                    previousButton.isDisable = false
-                    nextButton.isDisable = false
+                    rollbackPlaybackTransition(generation, "This track is currently unavailable from YouTube. Try again later.")
                 }
             }
             return
         }
-        if (!audioFallbackPending.compareAndSet(false, true)) return
         Platform.runLater {
             audioFallbackPending.set(false)
             if (disposed || generation != playGeneration.get()) return@runLater
@@ -1213,10 +2070,10 @@ class MusicPage : StackPane(), Disposable {
             player = next
             runCatching { next.setVolume(volumePercent) }
             val options = buildList {
-                add(":network-caching=1000")
+                add(":network-caching=2500")
                 media.proxyAddress?.let { add(":http-proxy=$it") }
             }
-            if (next.open(media.url, options, null, media.headers)) {
+            if (next.open(media.url, options, positionMs.takeIf { it > 0L }, media.headers)) {
                 progressTimer.playFromStart()
                 playerQuality.text = if (media.averageBitrateKbps > 0) "Audio · ${media.averageBitrateKbps} kbps" else "Audio quality · unknown"
                 showPlayerLoading("Trying alternate audio format…")
@@ -1229,7 +2086,16 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun togglePlayback() {
-        val active = player ?: return
+        val active = player
+        if (active == null) {
+            // On app launch the mini-player represents the last played track.
+            // Resolve a fresh stream when the user presses Play.
+            currentItem?.let { item ->
+                val restoredQueue = queue.toList().ifEmpty { listOf(item) }
+                play(item, restoredQueue)
+            }
+            return
+        }
         if (active.isPlaying) active.pause() else active.play()
     }
 
@@ -1264,6 +2130,14 @@ class MusicPage : StackPane(), Disposable {
 
     private fun advanceQueue() {
         if (disposed) return
+        if (stopAfterCurrent) {
+            stopAfterCurrent = false
+            KeepAwake.off()
+            progressTimer.stop()
+            updatePlaybackState("Sleep timer finished", playing = false)
+            Toasts.show("Sleep timer finished")
+            return
+        }
         if (repeatMode == 2 && queueIndex in queue.indices) {
             playQueueIndex(queueIndex)
             return
@@ -1291,6 +2165,86 @@ class MusicPage : StackPane(), Disposable {
         else shuffleControl?.styleClass?.remove("music-mode-active")
         fullShuffleButton?.text = if (shuffleEnabled) "Shuffle: On" else "Shuffle: Off"
         Toasts.show(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
+    }
+
+    private fun showEqualizerDialog() {
+        // Native preset discovery can touch libVLC; never do that work on the JavaFX thread.
+        playbackWorker.submit {
+            val presets = runCatching { Vlc.factory?.equalizer()?.presets().orEmpty() }.getOrDefault(emptyList())
+            Platform.runLater {
+                if (disposed) return@runLater
+                val options = listOf("Off") + presets
+                val current = MusicLibrary.equalizerPreset().takeIf { it in options } ?: "Off"
+                val selected = ChoiceDialog(current, options).apply {
+                    title = "Sound"
+                    headerText = "Shape the sound to your taste"
+                    contentText = "Equalizer preset:"
+                }.showAndWait().orElse(null) ?: return@runLater
+                applyEqualizerPreset(selected)
+            }
+        }
+    }
+    private fun applyEqualizerPreset(preset: String) {
+        val equalizer = if (preset == "Off") null else
+            runCatching { Vlc.factory?.equalizer()?.newEqualizer(preset) }.getOrNull()
+        if (preset != "Off" && equalizer == null) {
+            Toasts.show("This equalizer preset is unavailable")
+            return
+        }
+        activeEqualizer = equalizer
+        runCatching { player?.setEqualizer(equalizer) }
+        MusicLibrary.saveEqualizerPreset(preset)
+        Toasts.show(if (preset == "Off") "Equalizer off" else "Sound · " + preset)
+    }
+    private fun showPlaybackSpeedDialog() {
+        val rates = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+        val labels = rates.map { "${it}×" }
+        val current = rates.minByOrNull { kotlin.math.abs(it - playbackSpeed) } ?: 1.0f
+        val selected = ChoiceDialog("${current}×", labels).apply {
+            title = "Playback speed"
+            headerText = "Choose your listening speed"
+            contentText = "Speed:"
+        }.showAndWait().orElse(null) ?: return
+        val rate = rates[labels.indexOf(selected).coerceAtLeast(0)]
+        playbackSpeed = rate
+        MusicLibrary.savePlaybackSpeed(rate)
+        runCatching { player?.setRate(rate) }
+        Toasts.show("Playback speed · " + selected)
+    }
+    private fun showSleepTimerDialog() {
+        val options = listOf("15 minutes", "30 minutes", "45 minutes", "60 minutes", "End of current track", "Cancel timer")
+        val choice = ChoiceDialog(options.first(), options).apply {
+            title = "Sleep timer"
+            headerText = "Choose when Roar Music should stop"
+            contentText = "Stop playback:"
+        }.showAndWait().orElse(null) ?: return
+
+        sleepTimer?.stop()
+        sleepTimer = null
+        stopAfterCurrent = false
+        when (choice) {
+            "Cancel timer" -> Toasts.show("Sleep timer cancelled")
+            "End of current track" -> {
+                stopAfterCurrent = true
+                Toasts.show("Playback will stop after this track")
+            }
+            else -> {
+                val minutes = choice.substringBefore(' ').toLongOrNull() ?: return
+                sleepTimer = Timeline(KeyFrame(Duration.minutes(minutes.toDouble()), {
+                    stopAfterCurrent = false
+                    sleepTimer = null
+                    player?.pause()
+                    KeepAwake.off()
+                    progressTimer.stop()
+                    updatePlaybackState("Sleep timer finished", playing = false)
+                    Toasts.show("Sleep timer finished")
+                })).apply {
+                    cycleCount = 1
+                    play()
+                }
+                Toasts.show("Sleep timer set · $choice")
+            }
+        }
     }
 
     private fun cycleRepeat() {
@@ -1322,7 +2276,7 @@ class MusicPage : StackPane(), Disposable {
         val generation = queueGeneration.incrementAndGet()
         val excludedUrls = (queue.map { it.url } + MusicHistory.all().map { it.url }).toHashSet()
         showPlayerLoading("Finding songs like this…")
-        recommendationWorker.submit {
+        queueRecommendationWorker.submit {
             try {
                 val nextTracks = findRelevantQueueTracks(item, excludedUrls, 8)
                 Platform.runLater {
@@ -1348,22 +2302,63 @@ class MusicPage : StackPane(), Disposable {
     }
 
     /**
-     * Queue recommendations must come from the current song, not generic charts
-     * or unrelated artists from listening history. If the targeted search cannot
-     * find enough matches, keep the queue short rather than padding it with noise.
+     * Build the Now Playing shelf from the current track's related feed only.
+     * Never substitute arbitrary search results or charts when relevance is weak.
+     */
+    private fun loadNowPlayingRecommendations() {
+        val playing = currentItem
+        if (playing == null) {
+            nowPlayingRecommendationStatus.text = "Play a track to get recommendations in the same style."
+            nowPlayingRecommendations.children.clear()
+            return
+        }
+        val generation = recommendationGeneration.incrementAndGet()
+        nowPlayingRecommendationStatus.text = "Finding tracks related to " + playing.title + "…"
+        nowPlayingRecommendations.children.setAll(List(4) { recommendationSkeletonCard() })
+        recommendationWorker.submit {
+            val excluded = (queue.map { it.url } + MusicHistory.all().map { it.url } + playing.url).toHashSet()
+            val relatedResult = runCatching { MusicExtractor.relatedTracks(playing.url) }
+            val found = relatedResult.getOrDefault(emptyList())
+                .asSequence()
+                .filterNot { it.url in excluded }
+                .filter { MusicLibrary.isVisible(it) }
+                .distinctBy { it.url }
+                .take(12)
+                .toList()
+            Platform.runLater {
+                if (disposed || generation != recommendationGeneration.get() || currentItem?.url != playing.url) return@runLater
+                nowPlayingRecommendations.children.setAll(
+                    if (found.isEmpty()) listOf(
+                        musicEmpty(
+                            if (relatedResult.isFailure) "Recommendations couldn't load" else "No related tracks returned",
+                            if (relatedResult.isFailure) "Check your YouTube connection or proxy, then select Now Playing again." else "YouTube did not provide related tracks for this song. Try another track to refresh the recommendations.",
+                        ),
+                    ) else found.map { recommendationCard(it) },
+                )
+                nowPlayingRecommendationStatus.text = when {
+                    relatedResult.isFailure -> "Couldn't reach the related-music feed"
+                    found.isEmpty() -> "No related music was returned for this track"
+                    else -> "Based on the music you are listening to · ${found.size} picks"
+                }
+            }
+        }
+    }
+
+    /**
+     * Queue recommendations come only from the active track's related feed.
+     * If the source has too few close matches, leave the queue short rather than
+     * padding it with title searches, generic charts, or unrelated history.
      */
     private fun findRelevantQueueTracks(
         playing: MusicExtractor.SearchItem,
         excludedUrls: Set<String>,
         limit: Int,
     ): List<MusicExtractor.SearchItem> {
-        val artist = playing.uploader.trim()
-        val query = listOf("songs like", playing.title, artist).filter { it.isNotBlank() }.joinToString(" ")
-        if (query.isBlank() || limit <= 0) return emptyList()
-        return MusicExtractor.search(query)
+        if (limit <= 0) return emptyList()
+        return runCatching { MusicExtractor.relatedTracks(playing.url) }.getOrDefault(emptyList())
             .asSequence()
             .filterNot { it.url in excludedUrls }
-            .filterNot { it.title.trim().equals(playing.title.trim(), ignoreCase = true) }
+            .filter { MusicLibrary.isVisible(it) }
             .distinctBy { it.url }
             .take(limit)
             .toList()
@@ -1376,7 +2371,7 @@ class MusicPage : StackPane(), Disposable {
      */
     private fun prefetchItems(items: List<MusicExtractor.SearchItem>) {
         if (disposed) return
-        items.distinctBy { it.url }.forEach { item ->
+        items.filter { MusicLibrary.isVisible(it) }.distinctBy { it.url }.forEach { item ->
             prefetchWorker.submit {
                 if (!disposed) {
                     runCatching { MusicExtractor.prefetchAudio(item.url) }
@@ -1390,7 +2385,7 @@ class MusicPage : StackPane(), Disposable {
 
     private fun prefetchUpcomingTracks() {
         // Keep two upcoming tracks downloaded locally for continuous queue playback.
-        prefetchItems(queue.drop(queueIndex + 1).take(2))
+        prefetchItems(queue.drop(queueIndex + 1).take(1))
     }
 
     /** Keep the queue populated before the current song ends, not after it ends. */
@@ -1400,7 +2395,7 @@ class MusicPage : StackPane(), Disposable {
         val generation = queueGeneration.get()
         val playing = currentItem ?: run { queueRecommendationLoading.set(false); return }
         val alreadyQueued = queue.mapTo(HashSet()) { it.url }
-        recommendationWorker.submit {
+        queueRecommendationWorker.submit {
             val found = mutableListOf<MusicExtractor.SearchItem>()
             try {
                 val excludedUrls = (alreadyQueued + MusicHistory.all().map { it.url }).toHashSet()
@@ -1420,6 +2415,25 @@ class MusicPage : StackPane(), Disposable {
                 }
             }
         }
+    }
+
+    private fun playNext(item: MusicExtractor.SearchItem) {
+        if (currentItem == null || queueIndex !in queue.indices) {
+            play(item)
+            return
+        }
+        if (item.url == currentItem?.url) return
+        queueGeneration.incrementAndGet()
+        val existing = queue.indexOfFirst { it.url == item.url }
+        if (existing >= 0) {
+            queue.removeAt(existing)
+            if (existing < queueIndex) queueIndex--
+        }
+        queue.add((queueIndex + 1).coerceAtMost(queue.size), item)
+        shuffleHistory.clear()
+        renderQueue()
+        prefetchUpcomingTracks()
+        Toasts.show("Playing next · ${item.title}")
     }
 
     private fun addToQueue(item: MusicExtractor.SearchItem) {
@@ -1462,9 +2476,34 @@ class MusicPage : StackPane(), Disposable {
         status.text = if (playing != null) "Queue cleared · current track kept" else "Queue cleared"
     }
 
+    private fun renderSidebarQueue() {
+        val upcoming = queue.drop((queueIndex + 1).coerceAtLeast(0)).let { items ->
+            if (sidebarQueueExpanded) items else items.take(4)
+        }
+        sidebarQueueTracks.children.setAll(
+            if (upcoming.isEmpty()) listOf(Label("Nothing queued yet").apply { styleClass += "music-sidebar-empty" })
+            else upcoming.map { item ->
+                val cover = ImageView().apply {
+                    fitWidth = 36.0; fitHeight = 36.0; isPreserveRatio = false; isSmooth = true
+                    Images.load(this, item.thumbnailUrl, 36.0, 36.0)
+                }
+                HBox(8.0, cover, VBox(3.0,
+                    Label(item.title).apply { styleClass += "music-sidebar-queue-title"; isWrapText = false; maxWidth = 142.0 },
+                    Label(item.uploader.ifBlank { "Unknown artist" }).apply { styleClass += "music-sidebar-queue-artist" },
+                )).apply {
+                    alignment = Pos.CENTER_LEFT
+                    styleClass += "music-sidebar-queue-row"
+                    cursor = Cursor.HAND
+                    setOnMouseClicked { queue.indexOfFirst { queued -> queued.url == item.url }.takeIf { it >= 0 }?.let { playQueueIndex(it) } }
+                }
+            },
+        )
+    }
     private fun renderQueue() {
+        MusicLibrary.saveQueue(queue)
         queueTabButton.text = "Queue (${queue.size})"
         dockQueueButton?.text = "Queue (${queue.size})"
+        renderSidebarQueue()
         if (queue.isEmpty()) {
             queueTracks.children.setAll(musicEmpty("Your queue is empty", "Use the + button on any song to add it here."))
             return
@@ -1490,10 +2529,13 @@ class MusicPage : StackPane(), Disposable {
             val moveDown = button("↓", null, "music-queue-move") { moveQueue(index, index + 1) }.apply {
                 tooltip("Move down"); isDisable = index == queue.lastIndex; setMinSize(30.0, 30.0); setPrefSize(30.0, 30.0); setMaxSize(30.0, 30.0)
             }
+            val more = cardMenuButton { anchor -> showMusicTrackMenu(anchor, item) }.apply {
+                setMinSize(32.0, 32.0); setPrefSize(32.0, 32.0); setMaxSize(32.0, 32.0)
+            }
             val remove = button(null, Icons.CLOSE, "music-queue-remove") { removeFromQueue(index) }.apply {
                 tooltip("Remove from queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
             }
-            HBox(10.0, cover, details, moveUp, moveDown, playItem, remove).apply {
+            HBox(10.0, cover, details, moveUp, moveDown, playItem, more, remove).apply {
                 styleClass += "music-queue-row"; alignment = Pos.CENTER_LEFT
                 padding = Insets(9.0, 13.0, 9.0, 13.0); maxWidth = Double.MAX_VALUE
             }
@@ -1522,11 +2564,91 @@ class MusicPage : StackPane(), Disposable {
         if (!seek.isValueChanging) seek.value = progress
         if (!fullSeek.isValueChanging) fullSeek.value = progress
         fullSeek.isDisable = durationMs <= 0L || player?.isSeekable != true
+        updateActiveLyric(positionMs)
         elapsed.text = duration(positionMs / 1000L)
         remaining.text = if (durationMs > 0L) "−" + duration((durationMs - positionMs).coerceAtLeast(0L) / 1000L) else "0:00"
         fullElapsed.text = elapsed.text
         fullRemaining.text = remaining.text
         seek.isDisable = durationMs <= 0L || player?.isSeekable != true
+    }
+
+
+    private fun loadSyncedLyrics(item: MusicExtractor.SearchItem) {
+        val request = lyricsGeneration.incrementAndGet()
+        lyricsTimedRows.clear()
+        activeLyricIndex = -1
+        lyricsRows.children.clear()
+        lyricsStatus.text = "Finding lyrics…"
+        lyricsStatus.isManaged = true
+        lyricsStatus.isVisible = true
+        lyricsWorker.submit {
+            val lines = runCatching { MusicExtractor.syncedLyrics(item) }.getOrDefault(emptyList())
+            Platform.runLater {
+                if (disposed || request != lyricsGeneration.get() || currentItem?.url != item.url) return@runLater
+                lyricsRows.children.clear()
+                lyricsTimedRows.clear()
+                activeLyricIndex = -1
+                if (lines.isEmpty()) {
+                    lyricsStatus.text = "Lyrics aren't available for this track."
+                    lyricsStatus.isManaged = true
+                    lyricsStatus.isVisible = true
+                    return@runLater
+                }
+                lyricsStatus.text = ""
+                lyricsStatus.isManaged = false
+                lyricsStatus.isVisible = false
+                lines.forEach { line ->
+                    val label = Label(line.text).apply {
+                        styleClass += "music-lyric-line"
+                        isWrapText = true
+                        maxWidth = 640.0
+                    }
+                    lyricsTimedRows.add(line.timeMs to label)
+                    lyricsRows.children.add(label)
+                }
+                Platform.runLater { updateActiveLyric(positionMs) }
+            }
+        }
+    }
+
+    private fun updateActiveLyric(position: Long) {
+        if (lyricsTimedRows.isEmpty()) return
+        var low = 0
+        var high = lyricsTimedRows.lastIndex
+        var found = -1
+        while (low <= high) {
+            val middle = (low + high) ushr 1
+            if (lyricsTimedRows[middle].first <= position) {
+                found = middle
+                low = middle + 1
+            } else high = middle - 1
+        }
+        if (found == activeLyricIndex) return
+        activeLyricIndex = found
+        lyricsTimedRows.forEachIndexed { index, (_, label) ->
+            label.styleClass.remove("music-lyric-active")
+            if (index == found) label.styleClass.add("music-lyric-active")
+        }
+        if (found >= 0 && lyricsPanel.isVisible) {
+            Platform.runLater {
+                if (disposed || !lyricsPanel.isVisible || found !in lyricsTimedRows.indices) return@runLater
+                lyricsScroll.applyCss()
+                lyricsScroll.layout()
+                lyricsRows.applyCss()
+                lyricsRows.layout()
+                val label = lyricsTimedRows[found].second
+                val viewportHeight = lyricsScroll.viewportBounds.height
+                val contentHeight = lyricsRows.layoutBounds.height
+                val maxScroll = (contentHeight - viewportHeight).coerceAtLeast(1.0)
+                val target = ((label.layoutY + label.height / 2.0 - viewportHeight / 2.0) / maxScroll)
+                    .coerceIn(0.0, 1.0)
+                lyricsScrollTimeline.stop()
+                lyricsScrollTimeline.keyFrames.setAll(
+                    KeyFrame(Duration.millis(260.0), KeyValue(lyricsScroll.vvalueProperty(), target))
+                )
+                lyricsScrollTimeline.playFromStart()
+            }
+        }
     }
 
     private fun showLoading(message: String) {
@@ -1586,15 +2708,20 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun updateStatus(value: String) {
-        // VLC emits buffering updates during normal playback too. Keep those in the
-        // status line; the play/pause control should only spin while resolving or
-        // starting a track, not throughout ordinary playback.
+        // Keep buffering feedback in the dock, outside the scrolling player content.
+        val bufferingPercent = Regex("""Buffering\s+(\d+)%""")
+            .find(value)?.groupValues?.getOrNull(1)?.toIntOrNull()
         Platform.runLater {
-            if (!disposed) {
-                playerStatus.text = value
-                playerStatusLine.isManaged = true
-                playerStatusLine.isVisible = true
+            if (disposed) return@runLater
+            if (bufferingPercent != null && bufferingPercent >= 100) {
+                playerStatus.text = ""
+                playerStatusLine.isManaged = false
+                playerStatusLine.isVisible = false
+                return@runLater
             }
+            playerStatus.text = value
+            playerStatusLine.isManaged = true
+            playerStatusLine.isVisible = true
         }
     }
 
@@ -1605,10 +2732,14 @@ class MusicPage : StackPane(), Disposable {
                 setPlayerButtonLoading(false, playing)
                 fullPlayPause.graphic = playerButtonGraphic(if (playing) Icons.PAUSE else Icons.PLAY)
                 fullPlayPause.isDisable = false
-                if (playing) visualizerTimeline.play()
-                else {
+                if (playing) {
+                    progressTimer.playFromStart()
+                    visualizerTimeline.play()
+                    musicBrandAnimationTimeline.play()
+                } else {
                     visualizerTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
+                    musicBrandAnimationTimeline.pause()
                 }
             }
         }
@@ -1627,22 +2758,34 @@ class MusicPage : StackPane(), Disposable {
         if (disposed) return
         disposed = true
         progressTimer.stop()
+        sleepTimer?.stop()
+        sleepTimer = null
         visualizerTimeline.stop()
+        musicBrandAnimationTimeline.stop()
+        lyricsScrollTimeline.stop()
         ambientTimeline?.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
         KeepAwake.off()
         val previous = player
+        val transitionPrevious = transitionSnapshot?.player
+        transitionSnapshot = null
         player = null
         searchWorker.shutdownNow()
         playbackWorker.shutdownNow()
         recommendationGeneration.incrementAndGet()
         queueGeneration.incrementAndGet()
         recommendationWorker.shutdownNow()
+        queueRecommendationWorker.shutdownNow()
+        offlineDownloadWorker.shutdownNow()
+        lyricsGeneration.incrementAndGet()
+        lyricsWorker.shutdownNow()
         prefetchWorker.shutdownNow()
-        if (previous != null) Thread({
-            runCatching { previous.stop() }
-            runCatching { previous.release() }
-        }, "music-player-release").apply { isDaemon = true }.start()
+        listOfNotNull(previous, transitionPrevious).distinct().forEach { engine ->
+            Thread({
+                runCatching { engine.stop() }
+                runCatching { engine.release() }
+            }, "music-player-release").apply { isDaemon = true }.start()
+        }
     }
 }
