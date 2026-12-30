@@ -3160,9 +3160,10 @@ class MusicPage : StackPane(), Disposable {
                     lyricsStatus.isVisible = true
                     return@runLater
                 }
-                lyricsStatus.text = ""
-                lyricsStatus.isManaged = false
-                lyricsStatus.isVisible = false
+                val hasTimedLyrics = lines.any { it.timeMs >= 0L }
+                lyricsStatus.text = if (hasTimedLyrics) "" else "Plain lyrics · not synced to playback"
+                lyricsStatus.isManaged = !hasTimedLyrics
+                lyricsStatus.isVisible = !hasTimedLyrics
                 lines.forEach { line ->
                     val label = Label(line.text).apply {
                         styleClass += "music-lyric-line"
