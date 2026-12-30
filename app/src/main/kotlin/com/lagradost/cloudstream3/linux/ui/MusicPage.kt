@@ -726,10 +726,7 @@ class MusicPage : StackPane(), Disposable {
             padding = Insets(18.0, 12.0, 12.0, 12.0)
             children.addAll(
                 HBox(10.0,
-                    StackPane(Label("♫").apply { styleClass += "music-sidebar-mark" }).apply {
-                        minWidth = 38.0; prefWidth = 38.0; maxWidth = 38.0
-                        minHeight = 38.0; prefHeight = 38.0; maxHeight = 38.0
-                    },
+                    Logo(38.0),
                     VBox(1.0,
                         Label("ROAR").apply { styleClass += "music-sidebar-brand" },
                         Label("M U S I C").apply { styleClass += "music-sidebar-subbrand" },
