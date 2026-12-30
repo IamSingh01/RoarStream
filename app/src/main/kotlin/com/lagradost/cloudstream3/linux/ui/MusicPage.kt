@@ -185,6 +185,9 @@ class MusicPage : StackPane(), Disposable {
         isVisible = false; isManaged = false
     }
     private val results = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val searchArtistCollections = HBox(12.0)
+    private val searchAlbumCollections = HBox(12.0)
+    private val searchPlaylistCollections = HBox(12.0)
     private val video = VideoView()
     private val playPause = button(null, Icons.PLAY, "music-control-main") { togglePlayback() }.apply {
         tooltip("Play / pause")
@@ -622,7 +625,27 @@ class MusicPage : StackPane(), Disposable {
             VBox(10.0, shelfHeading("Picked for you", "Personalised from your listening"), exploreMadeForYouShelf),
             VBox(10.0, Label("Recently played").apply { styleClass += "music-section-title" }, exploreRecentTracks),
         ).apply { styleClass += "music-explore-view" }
-        val searchView = VBox(16.0, resultsHeading, results)
+        fun collectionShelf(items: HBox) = ScrollPane(items).apply {
+            isFitToHeight = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            styleClass += "music-discover-shelf"
+            prefViewportHeight = 88.0
+            maxHeight = 88.0
+        }
+        val searchArtistShelf = collectionShelf(searchArtistCollections)
+        val searchAlbumShelf = collectionShelf(searchAlbumCollections)
+        val searchPlaylistShelf = collectionShelf(searchPlaylistCollections)
+        val searchArtistsSection = VBox(8.0,
+            Label("Artists").apply { styleClass += "music-section-title" }, searchArtistShelf,
+        )
+        val searchAlbumsSection = VBox(8.0,
+            Label("Albums").apply { styleClass += "music-section-title" }, searchAlbumShelf,
+        )
+        val searchPlaylistsSection = VBox(8.0,
+            Label("Playlists").apply { styleClass += "music-section-title" }, searchPlaylistShelf,
+        )
+        val searchView = VBox(18.0, resultsHeading, results, searchArtistsSection, searchAlbumsSection, searchPlaylistsSection)
         val historyHeading = HBox(12.0,
             Label("Listening history").apply { styleClass += "music-section-title" },
             Region(),
