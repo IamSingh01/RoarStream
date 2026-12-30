@@ -373,7 +373,12 @@ class MusicPage : StackPane(), Disposable {
             minHeight = 44.0
             prefHeight = 44.0
         }
-        val topBar = HBox(22.0,
+        val topBar = HBox(18.0,
+            button("← RoarStream", null, "music-mode-button") {
+                Nav.window.showHomeRoot()
+            }.apply {
+                tooltip("Return to RoarStream")
+            },
             VBox(2.0,
                 Label("Discover").apply { styleClass += "music-brand" },
                 Label("A fresh mix for every mood").apply { styleClass += "music-brand-sub" },
