@@ -2796,3 +2796,30 @@
     -fx-font-size: 24px;
     -fx-font-weight: 900;
 }
+
+
+/* Compact Spotify-like music popups, matching the Liquid Glass palette. */
+.music-compact-menu {
+    -fx-background-color: linear-gradient(to bottom, rgba(39,31,67,0.98), rgba(20,16,39,0.99));
+    -fx-background-radius: 12px;
+    -fx-border-color: rgba(255,255,255,0.16);
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+    -fx-padding: 5px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.42), 16, 0.16, 0, 5);
+}
+.music-compact-menu .menu-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 7px;
+    -fx-padding: 7px 12px;
+    -fx-min-width: 148px;
+}
+.music-compact-menu .menu-item .label {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 12px;
+    -fx-font-weight: 650;
+}
+.music-compact-menu .menu-item:focused,
+.music-compact-menu .menu-item:hover {
+    -fx-background-color: rgba(255,255,255,0.10);
+}
