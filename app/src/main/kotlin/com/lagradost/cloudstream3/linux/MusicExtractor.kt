@@ -560,7 +560,7 @@ object MusicExtractor {
         }
 
         fun normalise(value: String): String = value.lowercase()
-            .replace(Regex("\\(official|lyrics?|audio|video|visuali[sz]er)[^)]*\\)"), " ")
+            .replace(Regex("\\((official|lyrics?|audio|video|visuali[sz]er)[^)]*\\)"), " ")
             .replace(Regex("\\[(official|lyrics?|audio|video|visuali[sz]er)[^]]*]"), " ")
             .replace(Regex("\\b(feat|ft)\\.?\\s+.*$"), " ")
             .replace(Regex("[^a-z0-9]+"), " ")
@@ -664,7 +664,7 @@ object MusicExtractor {
             }
             if (bestScore >= 12) break
         }
-        lyricCache[item.url] = System.currentTimeMillis() to bestLines
+        if (bestLines.isNotEmpty()) lyricCache[item.url] = System.currentTimeMillis() to bestLines
         return bestLines
     }
 
