@@ -628,7 +628,6 @@ class MusicPage : StackPane(), Disposable {
                 "A–Z" -> alphabeticalSort
                 else -> recentSort
             }
-            if (section == "now-playing") loadNowPlayingRecommendations()
             selected.styleClass.remove("music-tab")
             if (!selected.styleClass.contains("music-tab-active")) selected.styleClass.add("music-tab-active")
             renderHistory()
