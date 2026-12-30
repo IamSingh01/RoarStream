@@ -122,6 +122,7 @@ class MusicPage : StackPane(), Disposable {
     private var queueIndex = -1
     private var currentItem: MusicExtractor.SearchItem? = null
     private val recentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
+    private val spaceRecentTracks = VBox(2.0).apply { styleClass += "music-track-list" }
     private val recommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val exploreRecommendationTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
     private val homeArtistMixTracks = HBox(14.0).apply { styleClass += "music-recommendation-row" }
@@ -719,7 +720,10 @@ class MusicPage : StackPane(), Disposable {
             Label("YOUR SPACE").apply { styleClass += "music-eyebrow" },
             Label("Your music, your way").apply { styleClass += "music-space-title" },
             Label("Everything you save, play and come back to.").apply { styleClass += "music-brand-sub" },
-        ).apply { padding = Insets(8.0, 0.0, 8.0, 0.0) }
+        ).apply {
+            styleClass += "music-space-header"
+            padding = Insets(22.0, 24.0, 22.0, 24.0)
+        }
         val spaceActions = HBox(10.0,
             button("Play liked songs", Icons.PLAY, "music-space-primary") {
                 val liked = MusicLibrary.liked().filter { MusicLibrary.isVisible(it) }
@@ -746,6 +750,8 @@ class MusicPage : StackPane(), Disposable {
             spaceActions,
             libraryHeading,
             libraryTracks,
+            Label("Recently played").apply { styleClass += "music-library-heading" },
+            spaceRecentTracks,
             HBox(12.0,
                 Label("Available offline").apply { styleClass += "music-library-heading" },
                 Region(),
@@ -1426,6 +1432,10 @@ class MusicPage : StackPane(), Disposable {
         // instead of reusing the Home container's children.
         exploreRecentTracks.children.setAll(
             if (entries.isEmpty()) listOf(musicEmpty("Nothing played yet", "Start a song and your recent tracks will show here."))
+            else items.mapIndexed { index, item -> resultRow(index + 1, item, items) },
+        )
+        spaceRecentTracks.children.setAll(
+            if (entries.isEmpty()) listOf(musicEmpty("Your listening starts here", "Play something and it will be waiting here next time."))
             else items.mapIndexed { index, item -> resultRow(index + 1, item, items) },
         )
     }
