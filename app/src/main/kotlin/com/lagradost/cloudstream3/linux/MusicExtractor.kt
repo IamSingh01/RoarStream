@@ -536,19 +536,19 @@ object MusicExtractor {
         var index = 0
         while (index < value.length) {
             val char = value[index++]
-            if (char != '\\\\' || index >= value.length) {
+            if (char != '\\' || index >= value.length) {
                 out.append(char)
                 continue
             }
             when (val escaped = value[index++]) {
                 '"' -> out.append('"')
-                '\\\\' -> out.append('\\\\')
+                '\\' -> out.append('\\')
                 '/' -> out.append('/')
-                'b' -> out.append('\\b')
-                'f' -> out.append('\\u000C')
-                'n' -> out.append('\\n')
-                'r' -> out.append('\\r')
-                't' -> out.append('\\t')
+                'b' -> out.append('\b')
+                'f' -> out.append('\u000C')
+                'n' -> out.append('\n')
+                'r' -> out.append('\r')
+                't' -> out.append('\t')
                 'u' -> {
                     if (index + 4 <= value.length) {
                         value.substring(index, index + 4).toIntOrNull(16)?.let { out.append(it.toChar()) }
