@@ -356,6 +356,7 @@ class MusicPage : StackPane(), Disposable {
         maxWidth = 21.0
     }
     private var ambientTimeline: Timeline? = null
+    private var heroVinylTimeline: Timeline? = null
     private val visualizerTimeline = Timeline(
         KeyFrame(Duration.ZERO, *visualizerBars.mapIndexed { i, bar ->
             KeyValue(bar.scaleYProperty(), listOf(0.25, 0.75, 0.4, 0.9)[i])
@@ -511,6 +512,9 @@ class MusicPage : StackPane(), Disposable {
                 Circle(5.0).apply { styleClass += "music-hero-vinyl-hole" },
             )
         }
+        heroVinylTimeline = Timeline(
+            KeyFrame(Duration.seconds(18.0), KeyValue(vinyl.rotateProperty(), 360.0)),
+        ).apply { cycleCount = Timeline.INDEFINITE }
         val heroMark = VBox(13.0,
             vinyl,
             ambientBars,
@@ -518,7 +522,7 @@ class MusicPage : StackPane(), Disposable {
         ).apply {
             alignment = Pos.CENTER
             styleClass += "music-ambient-visual"
-            minWidth = 250.0
+            minWidth = 290.0
         }
         val hero = StackPane().apply {
             styleClass += "music-hero"
@@ -528,6 +532,7 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = Double.MAX_VALUE
             children.addAll(heroCopy, heroMark)
             StackPane.setAlignment(heroMark, Pos.CENTER_RIGHT)
+            StackPane.setMargin(heroMark, Insets(0.0, 24.0, 0.0, 0.0))
         }
 
         val resultsHeading = HBox(12.0,
@@ -788,19 +793,29 @@ class MusicPage : StackPane(), Disposable {
                     maxWidth = 620.0
                     HBox.setHgrow(fullSeek, Priority.ALWAYS)
                 },
-                HBox(10.0,
-                    button("⏮", null, "music-control-secondary") { previousTrack() },
-                    fullPlayPause,
-                    button("⏭", null, "music-control-secondary") { nextTrack() },
-                    button("Lyrics", null, "music-mode-button") {
+                StackPane().apply {
+                    maxWidth = 620.0
+                    val transport = HBox(18.0,
+                        button("⏮", null, "music-control-secondary").apply {
+                            setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
+                        }.also { it.setOnAction { previousTrack() } },
+                        fullPlayPause,
+                        button("⏭", null, "music-control-secondary").apply {
+                            setMinSize(42.0, 42.0); setPrefSize(42.0, 42.0); setMaxSize(42.0, 42.0)
+                        }.also { it.setOnAction { nextTrack() } },
+                    ).apply { alignment = Pos.CENTER }
+                    val lyricsButton = button("Lyrics", null, "music-mode-button") {
                         lyricsPanel.isVisible = !lyricsPanel.isVisible
                         lyricsPanel.isManaged = lyricsPanel.isVisible
                         if (lyricsPanel.isVisible) {
                             activeLyricIndex = -1
                             updateActiveLyric(positionMs)
                         }
-                    }.apply { tooltip("Show or hide lyrics") },
-                ).apply { alignment = Pos.CENTER },
+                    }.apply { tooltip("Show or hide lyrics") }
+                    children.addAll(transport, lyricsButton)
+                    StackPane.setAlignment(transport, Pos.CENTER)
+                    StackPane.setAlignment(lyricsButton, Pos.CENTER_RIGHT)
+                },
                 lyricsPanel,
                 Label("UP NEXT FOR YOU").apply { styleClass += "music-section-title" },
                 Label("More music with a similar sound, based on the track playing now.").apply { styleClass += "music-brand-sub" },
@@ -810,10 +825,9 @@ class MusicPage : StackPane(), Disposable {
                     hbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
                     vbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
                     styleClass += "music-recommendation-shelf"
-                    prefHeight = 258.0
-                    maxHeight = 258.0
+                    prefHeight = 172.0
+                    maxHeight = 172.0
                 },
-                Label("").apply { styleClass += "music-player-status"; textProperty().bind(playerStatus.textProperty()) },
             )
         }
 
@@ -854,8 +868,13 @@ class MusicPage : StackPane(), Disposable {
             activeSection = section
             sidebarNowPlaying.isVisible = section != "now-playing"
             sidebarNowPlaying.isManaged = section != "now-playing"
-            if (section == "discover" || section == "explore") ambientTimeline?.play()
-            else ambientTimeline?.stop()
+            if (section == "discover" || section == "explore") {
+                ambientTimeline?.play()
+                heroVinylTimeline?.play()
+            } else {
+                ambientTimeline?.stop()
+                heroVinylTimeline?.pause()
+            }
             // The expanded player is designed to occupy the available viewport, not a
             // vertically scrolling document. Other Music sections retain normal scrolling.
             // Keep the content at its natural size. The expanded player must not be
@@ -905,10 +924,12 @@ class MusicPage : StackPane(), Disposable {
             isFitToWidth = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             styleClass += "music-scroll"
+            minHeight = 0.0
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        pageContent = HBox(22.0, navBar, scroll, rightRail).apply {
-            padding = Insets(18.0, 34.0, 42.0, 34.0)
+        pageContent = HBox(18.0, navBar, scroll, rightRail).apply {
+            padding = Insets(10.0, 18.0, 10.0, 18.0)
+            minHeight = 0.0
             maxWidth = Double.MAX_VALUE
             alignment = Pos.TOP_LEFT
             HBox.setHgrow(scroll, Priority.ALWAYS)
@@ -1028,11 +1049,20 @@ class MusicPage : StackPane(), Disposable {
         // Keep a visible, inset player dock in both windowed and macOS full-screen
         // modes. Insets belong to the outer layout so the top bar and dock never
         // touch the screen edges when the native title bar is hidden.
-        val layout = VBox(10.0, topBar, pageContent, playerDock).apply {
-            padding = Insets(12.0, 16.0, 12.0, 16.0)
+        val layout = VBox(7.0, topBar, pageContent, playerDock).apply {
+            padding = Insets(6.0, 12.0, 8.0, 12.0)
+            minHeight = 0.0
             VBox.setVgrow(pageContent, Priority.ALWAYS)
         }
+        topBar.minHeight = 48.0
+        topBar.prefHeight = 48.0
+        topBar.maxHeight = 48.0
+        playerDock.minHeight = 78.0
+        playerDock.prefHeight = 78.0
+        playerDock.maxHeight = 78.0
         children.setAll(layout)
+        ambientTimeline?.play()
+        heroVinylTimeline?.play()
 
         // Rehydrate the last listening context without silently starting audio.
         // The mini-player is immediately useful after relaunch; Play resolves a
@@ -2655,15 +2685,20 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun updateStatus(value: String) {
-        // VLC emits buffering updates during normal playback too. Keep those in the
-        // status line; the play/pause control should only spin while resolving or
-        // starting a track, not throughout ordinary playback.
+        // Keep buffering feedback in the dock, outside the scrolling player content.
+        val bufferingPercent = Regex("""Buffering\s+(\d+)%""")
+            .find(value)?.groupValues?.getOrNull(1)?.toIntOrNull()
         Platform.runLater {
-            if (!disposed) {
-                playerStatus.text = value
-                playerStatusLine.isManaged = true
-                playerStatusLine.isVisible = true
+            if (disposed) return@runLater
+            if (bufferingPercent != null && bufferingPercent >= 100) {
+                playerStatus.text = ""
+                playerStatusLine.isManaged = false
+                playerStatusLine.isVisible = false
+                return@runLater
             }
+            playerStatus.text = value
+            playerStatusLine.isManaged = true
+            playerStatusLine.isVisible = true
         }
     }
 
@@ -2706,6 +2741,7 @@ class MusicPage : StackPane(), Disposable {
         musicBrandAnimationTimeline.stop()
         lyricsScrollTimeline.stop()
         ambientTimeline?.stop()
+        heroVinylTimeline?.stop()
         searchGeneration.incrementAndGet()
         playGeneration.incrementAndGet()
         KeepAwake.off()
