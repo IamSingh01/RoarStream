@@ -1286,73 +1286,107 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun loadRecommendations() {
-        // Start with the listener's current/recent track and YouTube's own related feed.
-        // Broad chart searches are a fallback, not the recommendation engine.
-        val seed = currentItem ?: MusicHistory.all().firstOrNull()?.asSearchItem()
-        val artists = MusicHistory.topArtists(2).filterNot { MusicLibrary.isArtistBlocked(it) }
+        val history = MusicHistory.all()
+        val liked = MusicLibrary.liked().filter { MusicLibrary.isVisible(it) }
+        val seed = currentItem ?: history.firstOrNull()?.asSearchItem() ?: liked.firstOrNull()
+        val seeds = (listOfNotNull(currentItem) + history.take(4).map { it.asSearchItem() } + liked.take(2))
+            .distinctBy { it.url }.take(3)
+        val artists = (MusicHistory.topArtists(4) + liked.take(5).map { it.uploader })
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !MusicLibrary.isArtistBlocked(it) }
+            .distinctBy { it.lowercase() }
+            .take(4)
         val generation = recommendationGeneration.incrementAndGet()
-        recommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
-        exploreRecommendationTracks.children.setAll(List(5) { recommendationSkeletonCard() })
+        listOf(
+            recommendationTracks, exploreRecommendationTracks, homeArtistMixTracks,
+            homeTrendingTracks, homeFreshTracks, exploreTrendingTracks, exploreFreshTracks,
+        ).forEach { row -> row.children.setAll(List(5) { recommendationSkeletonCard() }) }
+
         recommendationWorker.submit {
             try {
                 if (disposed || generation != recommendationGeneration.get()) return@submit
-                val played = MusicHistory.all().mapTo(HashSet()) { it.url }
-                val buckets = mutableListOf<List<MusicExtractor.SearchItem>>()
-                if (seed != null) {
-                    runCatching { MusicExtractor.relatedTracks(seed.url) }
+                val related = mutableListOf<MusicRecommendationEngine.Candidate>()
+                seeds.forEachIndexed { index, item ->
+                    if (disposed || generation != recommendationGeneration.get()) return@submit
+                    runCatching { MusicExtractor.relatedTracks(item.url) }
                         .getOrDefault(emptyList())
                         .filter { MusicLibrary.isVisible(it) }
-                        .takeIf { it.isNotEmpty() }
-                        ?.let { buckets += it }
+                        .forEach { related += MusicRecommendationEngine.Candidate(it, 100 - index * 5) }
                 }
-                if (buckets.isEmpty()) {
-                    runCatching { MusicExtractor.popularTracks() }
-                        .getOrDefault(emptyList())
-                        .filter { MusicLibrary.isVisible(it) }
-                        .takeIf { it.isNotEmpty() }
-                        ?.let { buckets += it }
-                }
-                for (artist in artists) {
+
+                val artistTracksFound = mutableListOf<MusicExtractor.SearchItem>()
+                artists.forEach { artist ->
                     if (disposed || generation != recommendationGeneration.get()) return@submit
                     val found = runCatching { MusicExtractor.search("$artist songs") }.getOrDefault(emptyList())
                         .filter { MusicLibrary.isVisible(it) }
-                    if (found.isNotEmpty()) buckets += found.take(12)
-                }
-                if (buckets.isEmpty()) {
-                    val popular = runCatching { MusicExtractor.popularTracks() }.getOrDefault(emptyList())
-                    if (popular.isNotEmpty()) buckets += popular
+                    artistTracksFound += found
                 }
 
-                // Preserve relevance order while preventing a single artist from dominating.
-                val artistCounts = HashMap<String, Int>()
-                val seen = HashSet<String>()
-                val suggestions = mutableListOf<MusicExtractor.SearchItem>()
-                for (item in buckets.flatten()) {
-                    val artist = item.uploader.trim().lowercase().ifBlank { "unknown" }
-                    if (item.url in played || !seen.add(item.url) || (artistCounts[artist] ?: 0) >= 3) continue
-                    if (!MusicLibrary.isVisible(item)) continue
-                    artistCounts[artist] = (artistCounts[artist] ?: 0) + 1
-                    suggestions += item
-                    if (suggestions.size >= 16) break
+                if (disposed || generation != recommendationGeneration.get()) return@submit
+                val trending = runCatching { MusicExtractor.search("trending songs") }.getOrDefault(emptyList())
+                    .filter { MusicLibrary.isVisible(it) }
+                val fresh = runCatching { MusicExtractor.search("new music releases") }.getOrDefault(emptyList())
+                    .filter { MusicLibrary.isVisible(it) }
+                val popular = if (trending.isEmpty()) runCatching { MusicExtractor.popularTracks() }.getOrDefault(emptyList()) else emptyList()
+
+                val pool = buildList {
+                    addAll(related)
+                    artistTracksFound.forEach { add(MusicRecommendationEngine.Candidate(it, 82)) }
+                    trending.forEach { add(MusicRecommendationEngine.Candidate(it, 66)) }
+                    fresh.forEach { add(MusicRecommendationEngine.Candidate(it, 72)) }
+                    popular.forEach { add(MusicRecommendationEngine.Candidate(it, 55)) }
+                }.filter { candidate ->
+                    val duration = candidate.item.durationSeconds
+                    duration == 0L || duration in 45L..1800L
                 }
+                val ranked = MusicRecommendationEngine.rank(
+                    candidates = pool,
+                    history = history,
+                    liked = liked,
+                    seed = seed,
+                    blockedArtists = MusicLibrary.blockedArtists(),
+                    limit = 24,
+                ).filter { MusicLibrary.isVisible(it) }
+
+                val artistMix = artistTracksFound.distinctBy { it.url }
+                    .filter { item -> ranked.any { it.url == item.url } || item.url !in history.take(12).map { it.url }.toSet() }
+                    .take(12)
+                val trendingTracks = (trending + popular).distinctBy { it.url }.take(12)
+                val freshTracks = fresh.distinctBy { it.url }.take(12)
+
                 Platform.runLater {
                     if (disposed || generation != recommendationGeneration.get()) return@runLater
-                    recommendationTracks.children.setAll(
-                        if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.take(8).map { recommendationCard(it) },
-                    )
-                    exploreRecommendationTracks.children.setAll(
-                        if (suggestions.isEmpty()) listOf(musicEmpty("Discover is temporarily unavailable", "Check your connection or search for a song directly."))
-                        else suggestions.drop(8).ifEmpty { suggestions }.take(8).map { recommendationCard(it) },
-                    )
-                    prefetchItems(suggestions.take(2))
+                    fun renderCards(row: HBox, items: List<MusicExtractor.SearchItem>, emptyTitle: String, emptyCopy: String) {
+                        row.children.setAll(
+                            if (items.isEmpty()) listOf(musicEmpty(emptyTitle, emptyCopy))
+                            else items.take(10).map { recommendationCard(it) },
+                        )
+                    }
+                    renderCards(recommendationTracks, ranked.take(10),
+                        "Your mix is taking shape", "Play or like a few tracks to build recommendations around your taste.")
+                    renderCards(exploreRecommendationTracks, ranked.drop(8).ifEmpty { ranked }.take(10),
+                        "Nothing picked yet", "Your personalised discoveries will appear here.")
+                    renderCards(homeArtistMixTracks, artistMix,
+                        "Your artist mix is warming up", "Play a few songs and we'll find more from artists you enjoy.")
+                    renderCards(homeTrendingTracks, trendingTracks,
+                        "Charts are unavailable", "Try again later or search for a track.")
+                    renderCards(homeFreshTracks, freshTracks,
+                        "No fresh releases found", "Explore a genre or search for a new release.")
+                    renderCards(exploreTrendingTracks, trendingTracks,
+                        "Charts are unavailable", "Try again later or search for a track.")
+                    renderCards(exploreFreshTracks, freshTracks,
+                        "No fresh releases found", "Explore a genre or search for a new release.")
+                    prefetchItems(ranked.take(2))
                 }
             } catch (error: Throwable) {
                 Platform.runLater {
                     if (!disposed && generation == recommendationGeneration.get()) {
-                        val message = error.message?.take(100)?.takeIf { it.isNotBlank() } ?: "Check your connection or search for a song directly."
-                        recommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", message))
-                        exploreRecommendationTracks.children.setAll(musicEmpty("Discover is temporarily unavailable", message))
+                        val message = error.message?.take(100)?.takeIf { it.isNotBlank() }
+                            ?: "Check your connection or search for a song directly."
+                        listOf(
+                            recommendationTracks, exploreRecommendationTracks, homeArtistMixTracks,
+                            homeTrendingTracks, homeFreshTracks, exploreTrendingTracks, exploreFreshTracks,
+                        ).forEach { it.children.setAll(musicEmpty("Music discovery is unavailable", message)) }
                     }
                 }
             }
