@@ -1373,15 +1373,16 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun recommendationSkeletonCard(): VBox {
+    private fun recommendationSkeletonCard(coverSize: Double = 168.0): VBox {
+        val cardWidth = coverSize + 20.0
         val cover = Region().apply {
             styleClass += "music-card-skeleton"
-            minWidth = 168.0
-            prefWidth = 168.0
-            maxWidth = 168.0
-            minHeight = 168.0
-            prefHeight = 168.0
-            maxHeight = 168.0
+            minWidth = coverSize
+            prefWidth = coverSize
+            maxWidth = coverSize
+            minHeight = coverSize
+            prefHeight = coverSize
+            maxHeight = coverSize
         }
         val title = Region().apply {
             styleClass += "music-card-skeleton-line"
@@ -1398,9 +1399,9 @@ class MusicPage : StackPane(), Disposable {
             maxHeight = 8.0
         }
         return VBox(9.0, cover, title, artist).apply {
-            minWidth = 188.0
-            prefWidth = 188.0
-            maxWidth = 188.0
+            minWidth = cardWidth
+            prefWidth = cardWidth
+            maxWidth = cardWidth
             styleClass += "music-recommendation-card"
         }
     }
@@ -2319,7 +2320,7 @@ class MusicPage : StackPane(), Disposable {
         }
         val generation = recommendationGeneration.incrementAndGet()
         nowPlayingRecommendationStatus.text = "Finding tracks related to " + playing.title + "…"
-        nowPlayingRecommendations.children.setAll(List(4) { recommendationSkeletonCard() })
+        nowPlayingRecommendations.children.setAll(List(4) { recommendationSkeletonCard(240.0) })
         recommendationWorker.submit {
             val excluded = (queue.map { it.url } + MusicHistory.all().map { it.url } + playing.url).toHashSet()
             val relatedResult = runCatching { MusicExtractor.relatedTracks(playing.url) }
@@ -2482,9 +2483,7 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun renderSidebarQueue() {
-        val upcoming = queue.drop((queueIndex + 1).coerceAtLeast(0)).let { items ->
-            if (sidebarQueueExpanded) items else items.take(4)
-        }
+        val upcoming = queue.drop((queueIndex + 1).coerceAtLeast(0)).take(5)
         sidebarQueueTracks.children.setAll(
             if (upcoming.isEmpty()) listOf(Label("Nothing queued yet").apply { styleClass += "music-sidebar-empty" })
             else upcoming.map { item ->
