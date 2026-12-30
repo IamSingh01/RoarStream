@@ -36,7 +36,6 @@ import javafx.scene.shape.Circle
 import javafx.animation.KeyFrame
 import javafx.animation.KeyValue
 import javafx.animation.Timeline
-import javafx.animation.RotateTransition
 import javafx.util.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
@@ -336,16 +335,6 @@ class MusicPage : StackPane(), Disposable {
         isPreserveRatio = true
         isSmooth = true
         isCache = true
-    }
-    private val fullArtworkRotation = RotateTransition(Duration.seconds(28.0), fullArtwork).apply {
-        byAngle = 360.0
-        cycleCount = Timeline.INDEFINITE
-        interpolator = javafx.animation.Interpolator.LINEAR
-    }
-    private val dockArtworkRotation = RotateTransition(Duration.seconds(28.0), artwork).apply {
-        byAngle = 360.0
-        cycleCount = Timeline.INDEFINITE
-        interpolator = javafx.animation.Interpolator.LINEAR
     }
     private val waveCanvases = mutableListOf<Pair<Canvas, Slider>>()
     private var wavePhase = 0.0
@@ -829,12 +818,14 @@ class MusicPage : StackPane(), Disposable {
             padding = Insets(34.0, 42.0, 34.0, 42.0)
             val art = StackPane(fullArtwork).apply {
                 styleClass += "music-full-art"
-                minWidth = 390.0; prefWidth = 390.0; maxWidth = 390.0
-                minHeight = 390.0; prefHeight = 390.0; maxHeight = 390.0
-                clip = Rectangle(390.0, 390.0).apply { arcWidth = 28.0; arcHeight = 28.0 }
+                minWidth = 220.0; prefWidth = 340.0; maxWidth = 390.0
+                minHeight = 220.0; prefHeight = 340.0; maxHeight = 390.0
+                clip = Rectangle(340.0, 340.0).apply { arcWidth = 28.0; arcHeight = 28.0 }
             }
             val trackDetails = VBox(18.0).apply {
                 alignment = Pos.CENTER_LEFT
+                minWidth = 0.0
+                prefWidth = 360.0
                 maxWidth = 560.0
                 HBox.setHgrow(this, Priority.ALWAYS)
                 children.addAll(
@@ -880,6 +871,23 @@ class MusicPage : StackPane(), Disposable {
                 )
             }
             children.addAll(art, trackDetails)
+            // Keep the two-column Now Playing layout inside the music content viewport.
+            // At the minimum app width the sidebar leaves ~750px for content, so fixed
+            // 390px artwork + 560px controls would push the controls off-screen.
+            widthProperty().addListener { _, _, width ->
+                if (width <= 0.0) return@addListener
+                val innerWidth = (width.toDouble() - 56.0 - 28.0).coerceAtLeast(500.0)
+                val artSize = (innerWidth * 0.43).coerceIn(220.0, 390.0)
+                val detailsWidth = (innerWidth - artSize).coerceAtLeast(280.0)
+                art.minWidth = artSize; art.prefWidth = artSize; art.maxWidth = artSize
+                art.minHeight = artSize; art.prefHeight = artSize; art.maxHeight = artSize
+                fullArtwork.fitWidth = artSize
+                fullArtwork.fitHeight = artSize
+                art.clip = Rectangle(artSize, artSize).apply { arcWidth = 28.0; arcHeight = 28.0 }
+                trackDetails.minWidth = 0.0
+                trackDetails.prefWidth = detailsWidth
+                trackDetails.maxWidth = detailsWidth
+            }
         }
 
         val discoverTab = button("Home", null, "music-tab-active") { }
@@ -2140,15 +2148,11 @@ class MusicPage : StackPane(), Disposable {
         if (restoredPlaying) {
             KeepAwake.on()
             visualizerTimeline.play()
-            fullArtworkRotation.play()
-            dockArtworkRotation.play()
             waveTimeline.play()
             musicBrandAnimationTimeline.play()
         } else {
             KeepAwake.off()
             visualizerTimeline.stop()
-            fullArtworkRotation.stop()
-            dockArtworkRotation.stop()
             waveTimeline.stop()
             musicBrandAnimationTimeline.pause()
         }
@@ -2928,14 +2932,10 @@ class MusicPage : StackPane(), Disposable {
                 if (playing) {
                     progressTimer.playFromStart()
                     visualizerTimeline.play()
-                    fullArtworkRotation.play()
-                    dockArtworkRotation.play()
                     waveTimeline.play()
                     musicBrandAnimationTimeline.play()
                 } else {
                     visualizerTimeline.stop()
-                    fullArtworkRotation.stop()
-                    dockArtworkRotation.stop()
                     waveTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
                     musicBrandAnimationTimeline.pause()
@@ -2960,8 +2960,6 @@ class MusicPage : StackPane(), Disposable {
         sleepTimer?.stop()
         sleepTimer = null
         visualizerTimeline.stop()
-        fullArtworkRotation.stop()
-        dockArtworkRotation.stop()
         waveTimeline.stop()
         musicBrandAnimationTimeline.stop()
         lyricsScrollTimeline.stop()
