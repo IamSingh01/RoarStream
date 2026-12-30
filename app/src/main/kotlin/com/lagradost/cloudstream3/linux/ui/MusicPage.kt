@@ -443,7 +443,6 @@ class MusicPage : StackPane(), Disposable {
             Region(),
             searchBox,
         ).apply {
-            styleClass += "music-top-bar"
             alignment = Pos.CENTER_LEFT
             padding = Insets(10.0, 24.0, 8.0, 24.0)
             HBox.setHgrow(children[1], Priority.ALWAYS)
@@ -557,7 +556,7 @@ class MusicPage : StackPane(), Disposable {
                 Label("Your latest tracks").apply { styleClass += "music-result-count" },
             ).apply { alignment = Pos.CENTER_LEFT },
             recentTracks,
-        ).apply { styleClass += "music-discover-view" }
+        )
         fun exploreSearch(query: String) {
             searchField.text = query
             search()
@@ -926,7 +925,6 @@ class MusicPage : StackPane(), Disposable {
         filtersTab.setOnAction { selectSection("filters") }
         tabContent.children.setAll(discoverView)
         val contentColumn = VBox(20.0, statusLine, tabContent).apply {
-            styleClass += "music-content-column"
             minWidth = 0.0
             VBox.setVgrow(tabContent, Priority.ALWAYS)
             maxWidth = Double.MAX_VALUE
@@ -941,7 +939,6 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(this, Priority.ALWAYS)
         }
         pageContent = HBox(18.0, navBar, scroll, rightRail).apply {
-            styleClass += "music-page-content"
             padding = Insets(10.0, 18.0, 10.0, 18.0)
             minHeight = 0.0
             maxWidth = Double.MAX_VALUE
@@ -949,17 +946,9 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(scroll, Priority.ALWAYS)
         }
         pageContent.widthProperty().addListener { _, _, width ->
-            val availableWidth = width.toDouble()
-            val showContext = availableWidth >= 1180.0
+            val showContext = width.toDouble() >= 1180.0
             rightRail.isVisible = showContext
             rightRail.isManaged = showContext
-
-            // Give the main listening area more room on compact desktop windows
-            // without hiding navigation labels or changing the user's layout.
-            val railWidth = if (availableWidth < 980.0) 180.0 else 204.0
-            navBar.minWidth = railWidth
-            navBar.prefWidth = railWidth
-            navBar.maxWidth = railWidth
         }
         renderHistory()
         renderRecent()
