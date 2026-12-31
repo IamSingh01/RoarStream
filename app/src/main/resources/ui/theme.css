@@ -3522,3 +3522,28 @@
 .home-hero-search-icon { -fx-background-color: -cs-muted; }
 .home-hero-search-clear { -fx-text-fill: -cs-muted; }
 .home-hero-search-clear:hover { -fx-background-color: -cs-surface; }
+
+
+/* Shared flowing selection surface for Settings and Extensions navigation. */
+.settings-nav { -fx-position-shape: true; }
+.settings-nav-glider {
+    -fx-fill: -cs-accent-soft;
+    -fx-stroke: -cs-accent;
+    -fx-stroke-width: 1px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 12, 0.16, 0, 1);
+}
+.settings-nav-item.active {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+.chip-glider {
+    -fx-fill: -cs-accent-soft;
+    -fx-stroke: -cs-accent;
+    -fx-stroke-width: 1px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 10, 0.14, 0, 1);
+}
+.animated-chip.selected {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -cs-accent;
+}
