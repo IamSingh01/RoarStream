@@ -10,6 +10,7 @@ import javafx.animation.KeyValue
 import javafx.animation.PauseTransition
 import javafx.animation.ScaleTransition
 import javafx.animation.Timeline
+import javafx.application.Platform
 import javafx.beans.property.SimpleBooleanProperty
 import javafx.geometry.Pos
 import javafx.scene.Node
@@ -481,22 +482,34 @@ fun skeletonShelf(): Node {
     }
 }
 
-/** Single-selection row of pill chips. */
-class ChipGroup(private val onSelect: (Int) -> Unit) : HBox(8.0) {
+/** Single-selection row of pill chips, optionally with the shared animated selection glider. */
+class ChipGroup(private val onSelect: (Int) -> Unit, private val animated: Boolean = false) : HBox(8.0) {
     private val chips = mutableListOf<Label>()
+    private val glider = Rectangle().apply {
+        styleClass += "chip-glider"
+        arcWidth = 22.0
+        arcHeight = 22.0
+        isManaged = false
+        isMouseTransparent = true
+        isVisible = false
+    }
+    private var glideTimeline: Timeline? = null
     var selected = -1
         private set
 
     init {
         alignment = Pos.CENTER_LEFT
+        if (animated) children += glider
     }
 
     fun setItems(items: List<String>, select: Int = 0) {
         chips.clear()
         children.clear()
+        if (animated) children += glider
         items.forEachIndexed { i, text ->
             // Never shrink a chip into "S…": rows of chips scroll or wrap instead.
-            val chip = label(text, "chip").onClick { select(i) }.apply { minWidth = Region.USE_PREF_SIZE }
+            val chip = label(text, if (animated) "chip animated-chip" else "chip").onClick { select(i) }
+                .apply { minWidth = Region.USE_PREF_SIZE }
             chips += chip
             children += chip
         }
@@ -508,7 +521,34 @@ class ChipGroup(private val onSelect: (Int) -> Unit) : HBox(8.0) {
         chips.getOrNull(selected)?.styleClass?.remove("selected")
         selected = index
         chips[index].styleClass += "selected"
+        if (animated) Platform.runLater { glideTo(index) }
         if (notify) onSelect(index)
+    }
+
+    private fun glideTo(index: Int) {
+        val node = chips.getOrNull(index) ?: return
+        applyCss()
+        layout()
+        val targetX = node.layoutX
+        val targetWidth = node.boundsInParent.width.coerceAtLeast(1.0)
+        val targetHeight = node.boundsInParent.height.coerceAtLeast(1.0)
+        glideTimeline?.stop()
+        glider.layoutY = (height - targetHeight) / 2.0
+        if (!glider.isVisible) {
+            glider.translateX = targetX
+            glider.width = targetWidth
+            glider.height = targetHeight
+            glider.isVisible = true
+        } else {
+            glideTimeline = Timeline(
+                KeyFrame(Duration.ZERO,
+                    KeyValue(glider.translateXProperty(), glider.translateX),
+                    KeyValue(glider.widthProperty(), glider.width)),
+                KeyFrame(Duration.millis(310.0),
+                    KeyValue(glider.translateXProperty(), targetX, Interpolator.SPLINE(0.18, 0.85, 0.25, 1.15)),
+                    KeyValue(glider.widthProperty(), targetWidth, Interpolator.EASE_BOTH))
+            ).apply { playFromStart() }
+        }
     }
 }
 
