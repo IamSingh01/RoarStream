@@ -6,7 +6,7 @@ import com.fasterxml.jackson.annotation.JsonProperty
 /** The official app's repository entry (ExtensionsViewModel.kt), for extensions that list repositories. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class RepositoryData(
-    @JsonProperty("iconUrl") val iconUrl: String?,
+    @JsonProperty("iconUrl") val iconUrl: String? = null,
     @JsonProperty("name") val name: String,
     @JsonProperty("url") val url: String,
     @JsonProperty("description") val description: String? = null,

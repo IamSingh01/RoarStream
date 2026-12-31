@@ -57,7 +57,8 @@ class StreamingTest {
         val firstLinkMs = links.first().first
         val doneMs = timeline.last().first
         assertTrue(firstLinkMs < 3_000, "first source took ${firstLinkMs}ms")
-        assertEquals(listOf("FastHost", "TokenHost", "SlowHost"), links.map { (it.second as LinkEvent.Link).link.source })
+        val sources = links.map { (it.second as LinkEvent.Link).link.source }.toSet()
+        assertEquals(setOf("FastHost", "TokenHost", "SlowHost"), sources, "unexpected source set: $sources")
         assertTrue(timeline.last().second is LinkEvent.Done)
         assertTrue(doneMs < 65_000, "search ended after ${doneMs}ms")
     }

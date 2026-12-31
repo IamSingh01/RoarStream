@@ -14,6 +14,8 @@ kotlin {
     }
 }
 
+val isMacHost = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
+
 dependencies {
     implementation(project(":android-shim"))
     // Translates Dalvik bytecode (classes.dex inside .cs3) to JVM bytecode.
@@ -24,7 +26,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-javafx:1.11.0")
     // Resolve the host platform before selecting platform-specific native runtimes.
     val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-    val mac = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
+    val mac = isMacHost
     val arm = System.getProperty("os.arch") == "aarch64"
     // NewPipe Extractor, which the official app ships: extensions such as YoutubeProvider (official repository) use it.
     implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.1")
@@ -90,16 +92,15 @@ tasks.test {
     jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote")
 }
 
-// macOS (Apple Silicon and Intel): RoarStream.app with its own Java runtime and VLC, and a .dmg, built with the JDK's
-// jpackage on a Mac (CI: .github/workflows/macos.yml). The VLC folder is VLC.app's Contents/MacOS (lib/, plugins/).
-//   ./gradlew :app:packageMac -PvlcDir=/path/to/vlc                      -> build/jpackage-mac/RoarStream.app
-//   ./gradlew :app:packageMac -PvlcDir=... -PjpackageType=dmg             -> build/jpackage-mac/RoarStream-<v>.dmg
+// macOS: build only RoarStream.app with its bundled Java runtime and VLC.
+// installDist is an internal jpackage input; the user-facing output is build/jpackage-mac/RoarStream.app.
+//   ./gradlew :app:packageMac -PvlcDir=/path/to/vlc
 val packageMac by tasks.registering(Exec::class) {
     group = "distribution"
-    dependsOn(tasks.installDist)
-    val lib = layout.buildDirectory.dir("install/RoarStream/lib")
+    dependsOn(tasks.jar)
     val input = layout.buildDirectory.dir("jpackage-mac-input")
     val out = layout.buildDirectory.dir("jpackage-mac")
+    val appImage = layout.buildDirectory.dir("jpackage-mac-app-image")
     val runtime = layout.buildDirectory.dir("jpackage-mac-runtime")
     val javaHome = File(System.getProperty("java.home"))
     val jpackage = javaHome.resolve("bin/jpackage")
@@ -114,7 +115,12 @@ val packageMac by tasks.registering(Exec::class) {
     val iconFile = layout.buildDirectory.file("generated/branding/RoarStream.icns")
     doFirst {
         val inDir = input.get().asFile.apply { deleteRecursively(); mkdirs() }
-        lib.get().asFile.copyRecursively(inDir)
+        // Stage only the application JAR and runtime dependencies directly for jpackage.
+        // Avoid Gradle's installDist output: the .app bundle is the sole distribution artifact.
+        tasks.jar.get().archiveFile.get().asFile.copyTo(inDir.resolve("app.jar"), overwrite = true)
+        configurations.runtimeClasspath.get().files
+            .filter { it.isFile && it.extension.equals("jar", ignoreCase = true) }
+            .forEach { dependency -> dependency.copyTo(inDir.resolve(dependency.name), overwrite = true) }
         // Build the runtime explicitly: MacPorts jpackage can omit libjawt.dylib when it invokes jlink internally.
         val runtimeDir = runtime.get().asFile.apply { deleteRecursively() }
         val jlink = javaHome.resolve("bin/jlink")
@@ -186,18 +192,44 @@ val packageMac by tasks.registering(Exec::class) {
             .inheritIO().start().waitFor()
         check(iconResult == 0 && iconFile.get().asFile.isFile) { "Could not create the RoarStream .icns icon" }
         // VLC's lib/ and plugins/ go into RoarStream.app/Contents/app/vlc; see Os.bundledVlcDir.
-        (findProperty("vlcDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("vlc")) }
+        val configuredVlcDir = (findProperty("vlcDir") as String?)?.let { file(it) }
+        val discoveredVlcDir = configuredVlcDir ?: (
+            listOf(
+                File("/Applications/VLC.app/Contents/MacOS"),
+                File(System.getProperty("user.home"), "Applications/VLC.app/Contents/MacOS"),
+            ).firstOrNull { it.resolve("lib/libvlc.dylib").isFile && it.resolve("plugins").isDirectory }
+                ?: runCatching {
+                    ProcessBuilder("/usr/bin/mdfind", "kMDItemCFBundleIdentifier == 'org.videolan.vlc'")
+                        .start().inputStream.bufferedReader().readLines()
+                        .map { File(it).resolve("Contents/MacOS") }
+                        .firstOrNull { it.resolve("lib/libvlc.dylib").isFile && it.resolve("plugins").isDirectory }
+                }.getOrNull()
+            )
+        if (configuredVlcDir != null) {
+            check(configuredVlcDir.resolve("lib/libvlc.dylib").isFile && configuredVlcDir.resolve("plugins").isDirectory) {
+                "Invalid -PvlcDir: $configuredVlcDir must contain lib/libvlc.dylib and plugins/. Point it to VLC.app/Contents/MacOS."
+            }
+        }
+        discoveredVlcDir?.copyRecursively(inDir.resolve("vlc"))
+            ?: logger.warn("VLC.app was not found; the DMG will be created without bundled VLC. Install VLC or pass -PvlcDir=/path/to/VLC.app/Contents/MacOS.")
         // FFmpeg CLI is used by yt-dlp to merge separate audio/video tracks and process HLS/DASH.
-        (findProperty("ffmpegDir") as String?)?.let { file(it).copyRecursively(inDir.resolve("ffmpeg")) }
+        (findProperty("ffmpegDir") as String?)?.let {
+            val dir = file(it)
+            check(dir.isDirectory && dir.resolve("ffmpeg").isFile) {
+                "Invalid -PffmpegDir: $dir must be a folder containing the ffmpeg executable."
+            }
+            dir.copyRecursively(inDir.resolve("ffmpeg"))
+        }
         if (type == "app-image") {
             out.get().asFile.deleteRecursively()
         } else if (type == "dmg") {
             val destination = out.get().asFile
             destination.deleteRecursively()
             destination.mkdirs()
+            val imageDestination = appImage.get().asFile.apply { deleteRecursively(); mkdirs() }
             val imageArgs = buildList {
                 addAll(listOf(jpackage.path, "--type", "app-image", "--name", "RoarStream", "--app-version", version))
-                addAll(listOf("--vendor", "Aman Singh", "--dest", destination.path))
+                addAll(listOf("--vendor", "Aman Singh", "--dest", imageDestination.path))
                 addAll(listOf("--description", "RoarStream: movies, series, anime and live TV"))
                 addAll(listOf("--input", input.get().asFile.path, "--main-jar", "app.jar", "--main-class", application.mainClass.get()))
                 addAll(listOf("--icon", iconFile.get().asFile.path))
@@ -207,7 +239,7 @@ val packageMac by tasks.registering(Exec::class) {
                 application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
             }
             val result = ProcessBuilder(imageArgs).inheritIO().start().waitFor()
-            check(result == 0 && destination.resolve("RoarStream.app").isDirectory) {
+            check(result == 0 && imageDestination.resolve("RoarStream.app").isDirectory) {
                 "Could not create RoarStream.app before packaging the DMG"
             }
         }
@@ -225,9 +257,20 @@ val packageMac by tasks.registering(Exec::class) {
             application.applicationDefaultJvmArgs.forEach { addAll(listOf("--java-options", it)) }
         } else {
             // The .dmg wraps the app image built (and signed) first, with a link to Applications to drag it to.
-            addAll(listOf("--app-image", out.get().asFile.resolve("RoarStream.app").path))
+            addAll(listOf("--app-image", appImage.get().asFile.resolve("RoarStream.app").path))
         }
     })
+    doLast {
+        if (type == "dmg") appImage.get().asFile.deleteRecursively()
+    }
+}
+
+// On macOS, the normal app build also produces the distributable DMG.
+// Other platforms keep the standard Gradle application distribution tasks.
+if (isMacHost) {
+    tasks.named("build") {
+        dependsOn(packageMac)
+    }
 }
 
 // Google Drive backup: client credentials are supplied by the build environment (GitHub Actions secrets).
@@ -259,4 +302,47 @@ val updateConfig = tasks.register("updateConfig") {
         cert.get().takeIf { it.isNotBlank() }?.let(::file)?.takeIf { it.isFile }?.copyTo(dir.resolve("roarstream-update.pem"))
     }
 }
-sourceSets.main { resources.srcDir(cloudConfig); resources.srcDir(updateConfig) }
+// Build the optional Rust discovery ranker on macOS and embed it as a resource.
+val rustCargo = listOf(
+    File(System.getProperty("user.home"), ".cargo/bin/cargo"),
+    File("/opt/homebrew/bin/cargo"),
+    File("/usr/local/bin/cargo"),
+).firstOrNull { it.isFile }?.absolutePath ?: "cargo"
+val rustAvailable = listOf(
+    File(System.getProperty("user.home"), ".cargo/bin/cargo"),
+    File("/opt/homebrew/bin/cargo"),
+    File("/usr/local/bin/cargo"),
+).any { it.isFile } || (System.getenv("PATH") ?: "").split(File.pathSeparator)
+    .any { File(it, "cargo").isFile }
+val compileMusicEngine by tasks.registering {
+    val manifest = rootProject.file("music-engine/Cargo.toml")
+    val source = rootProject.file("music-engine/src/main.rs")
+    val target = layout.buildDirectory.dir("rust-music-engine")
+    val resource = layout.buildDirectory.file("generated/music-engine-resources/native/roar-music-engine")
+    inputs.files(manifest, source)
+    outputs.file(resource)
+    onlyIf { System.getProperty("os.name").startsWith("Mac", ignoreCase = true) && rustAvailable }
+    doLast {
+        val targetDir = target.get().asFile
+        val result = ProcessBuilder(
+            rustCargo, "build", "--release",
+            "--manifest-path", manifest.absolutePath,
+            "--target-dir", targetDir.absolutePath,
+        ).inheritIO().start().waitFor()
+        check(result == 0) { "Rust Music recommendation engine compilation failed" }
+        val binary = targetDir.resolve("release/roar-music-engine")
+        check(binary.isFile) { "Cargo did not produce the Music recommendation engine binary" }
+        val destination = resource.get().asFile
+        destination.parentFile.mkdirs()
+        binary.copyTo(destination, overwrite = true)
+        check(destination.setExecutable(true, true)) { "Could not mark the Music recommendation engine executable" }
+    }
+}
+sourceSets.main {
+    resources.srcDir(cloudConfig)
+    resources.srcDir(updateConfig)
+    resources.srcDir(layout.buildDirectory.dir("generated/music-engine-resources"))
+}
+tasks.named("processResources") {
+    dependsOn(compileMusicEngine)
+}
