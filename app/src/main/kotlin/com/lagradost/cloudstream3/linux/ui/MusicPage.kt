@@ -2463,7 +2463,9 @@ class MusicPage : StackPane(), Disposable {
         renderQueue()
         // Prepare upcoming tracks immediately, alongside the selected track startup.
         prefetchUpcomingTracks()
-        durationMs = 0L
+        // Show the track's known length immediately instead of 0:00 until VLC reports
+        // the media duration; the real value replaces this once playback starts.
+        durationMs = item.durationSeconds.takeIf { it > 0L }?.times(1000L) ?: 0L
         positionMs = 0L
         progressTimer.stop()
         playPause.isDisable = true
@@ -3348,9 +3350,10 @@ class MusicPage : StackPane(), Disposable {
         gc.clearRect(0.0, 0.0, width, height)
         val progress = (slider.value / 1000.0).coerceIn(0.0, 1.0)
         val center = height / 2.0
-        val playedColor = (slider.lookup(".thumb") as? Region)?.background?.fills?.firstOrNull()?.fill as? Color
-            ?: Color.gray(0.78)
-        val pendingColor = playedColor.deriveColor(0.0, 0.35, 0.75, 0.45)
+        // Follow the active accent colour instead of sampling the thumb's painted
+        // background (which is null until CSS layout runs and fell back to muddy grey).
+        val playedColor = runCatching { Color.web(Theme.accent) }.getOrDefault(Color.web("#3b82f6"))
+        val pendingColor = playedColor.deriveColor(0.0, 0.72, 0.86, 0.32)
         var x = 1.0
         while (x < width - 1.0) {
             val shape = kotlin.math.abs(
