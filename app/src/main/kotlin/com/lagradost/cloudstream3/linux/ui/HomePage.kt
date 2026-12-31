@@ -82,7 +82,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         // and allow normal typing/selection; do not replace its pressed handler.
         styleClass += "home-hero-search-field"
         prefWidth = 360.0; minWidth = 300.0; maxWidth = 360.0
-        prefHeight = 42.0; minHeight = 42.0; maxHeight = 42.0
+        prefHeight = 58.0; minHeight = 58.0; maxHeight = 58.0
         setOnAction { submitHomeSearch() }
     }
     private val homeSearchRow = StackPane(homeSearchField).apply {
@@ -90,7 +90,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         isMouseTransparent = false
         isPickOnBounds = true
         minWidth = 360.0; prefWidth = 360.0; maxWidth = 360.0
-        minHeight = 42.0; prefHeight = 42.0; maxHeight = 42.0
+        minHeight = 58.0; prefHeight = 58.0; maxHeight = 58.0
         val searchIcon = icon(Icons.SEARCH, 17.0).apply {
             styleClass += "home-hero-search-icon"
             isMouseTransparent = true
