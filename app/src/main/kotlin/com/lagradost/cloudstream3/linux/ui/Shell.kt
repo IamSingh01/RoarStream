@@ -126,7 +126,16 @@ class TopBar(private val window: AppWindow) : VBox() {
     }
 
     private fun glideToTab(selected: Tab) {
-        val selectedNode = tabItems.children.firstOrNull { it.userData == selected } ?: return
+        val selectedNode = tabItems.children.firstOrNull { it.userData == selected }
+        // Search, Extensions and Settings live outside the tab strip. Hide the indicator
+        // instead of leaving it parked under the previous tab, which read as a stale
+        // selection while one of the round buttons was active.
+        if (selectedNode == null) {
+            tabGlideTimeline?.stop()
+            tabGlider.opacity = 0.0
+            gliderTab = null
+            return
+        }
         tabs.applyCss()
         tabs.layout()
         tabItems.applyCss()
@@ -136,17 +145,17 @@ class TopBar(private val window: AppWindow) : VBox() {
         val targetHeight = selectedNode.boundsInParent.height.coerceAtLeast(1.0)
         tabGlider.layoutY = (tabs.height - targetHeight) / 2.0
         tabGlideTimeline?.stop()
+        tabGlider.opacity = 0.20
         if (gliderTab == null) {
             tabGlider.width = targetWidth
             tabGlider.translateX = targetX
-            tabGlider.opacity = 1.0
         } else {
             tabGlideTimeline = Timeline(
                 KeyFrame(Duration.ZERO,
                     KeyValue(tabGlider.translateXProperty(), tabGlider.translateX),
                     KeyValue(tabGlider.widthProperty(), tabGlider.width),
                 ),
-                KeyFrame(Duration.millis(310.0),
+                KeyFrame(Duration.millis(220.0),
                     KeyValue(tabGlider.translateXProperty(), targetX, Interpolator.EASE_BOTH),
                     KeyValue(tabGlider.widthProperty(), targetWidth, Interpolator.EASE_BOTH),
                 ),

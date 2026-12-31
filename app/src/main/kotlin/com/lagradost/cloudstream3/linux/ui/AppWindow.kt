@@ -829,7 +829,7 @@ class AppWindow(val stage: Stage) : StackPane() {
             }
 
             // Keep the splash only briefly; extension loading is already underway.
-            delay((250 - (System.currentTimeMillis() - shownAt)).coerceAtLeast(0))
+            delay((1100 - (System.currentTimeMillis() - shownAt)).coerceAtLeast(0))
             if (Profiles.all().size > 1 && (Profiles.askOnStart || Profiles.current.pin != null) && System.getenv("CS_SCREENSHOT") == null) {
                 showOverlay(ProfilePicker(startup = true))
             }

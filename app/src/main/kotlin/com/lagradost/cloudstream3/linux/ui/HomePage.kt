@@ -608,9 +608,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     control("↓↓", "Move to bottom") { orderedPendingRegular.lastIndex }
                     val position = TextField().apply {
                         promptText = "No."
-                        prefWidth = 42.0
-                        minWidth = 42.0
-                        maxWidth = 42.0
+                        prefWidth = 52.0
+                        minWidth = 52.0
+                        maxWidth = 52.0
                         alignment = Pos.CENTER
                         tooltip("Enter a position (1–" + orderedPendingRegular.size + ") and press Enter")
                         setOnMousePressed { it.consume() }
@@ -727,9 +727,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
             val position = TextField().apply {
                 promptText = "No."
-                prefWidth = 42.0
-                minWidth = 42.0
-                maxWidth = 42.0
+                prefWidth = 52.0
+                minWidth = 52.0
+                maxWidth = 52.0
                 alignment = Pos.CENTER
                 tooltip("Enter a position (1–" + orderedNsfwSources.size + ") and press Enter")
                 setOnMousePressed { it.consume() }
@@ -829,9 +829,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     control("↓↓", "Move to bottom") { orderedNsfwPlugins.lastIndex }
                     val position = TextField().apply {
                         promptText = "No."
-                        prefWidth = 42.0
-                        minWidth = 42.0
-                        maxWidth = 42.0
+                        prefWidth = 52.0
+                        minWidth = 52.0
+                        maxWidth = 52.0
                         alignment = Pos.CENTER
                         tooltip("Enter a position (1–" + orderedNsfwPlugins.size + ") and press Enter")
                         setOnMousePressed { it.consume() }
@@ -885,9 +885,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
 
             val position = TextField().apply {
                 promptText = "No."
-                prefWidth = 42.0
-                minWidth = 42.0
-                maxWidth = 42.0
+                prefWidth = 52.0
+                minWidth = 52.0
+                maxWidth = 52.0
                 alignment = Pos.CENTER
                 tooltip("Enter a position (1–" + orderedSources.size + ") and press Enter")
                 setOnMousePressed { it.consume() }
