@@ -626,7 +626,7 @@ class MusicPage : StackPane(), Disposable {
             homeFreshShelf,
             shelfHeading("Recently played", "Pick up where you left off"),
             recentTracks,
-        ).apply { styleClass += "music-home-view" }
+        ).apply { styleClass += "music-home-view music-section-page" }
         fun exploreSearch(query: String) {
             searchField.text = query
             search()
@@ -669,7 +669,7 @@ class MusicPage : StackPane(), Disposable {
             VBox(10.0, shelfHeading("Fresh finds", "Recently released tracks"), exploreFreshShelf),
             VBox(10.0, shelfHeading("Picked for you", "Personalised from your listening"), exploreMadeForYouShelf),
             VBox(10.0, Label("Recently played").apply { styleClass += "music-section-title" }, exploreRecentTracks),
-        ).apply { styleClass += "music-explore-view" }
+        ).apply { styleClass += "music-explore-view music-section-page" }
         fun collectionShelf(items: HBox) = ScrollPane(items).apply {
             isFitToHeight = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
@@ -693,7 +693,15 @@ class MusicPage : StackPane(), Disposable {
         this.searchArtistsSection = searchArtistsSection
         this.searchAlbumsSection = searchAlbumsSection
         this.searchPlaylistsSection = searchPlaylistsSection
-        val searchView = VBox(18.0, resultsHeading, results, searchArtistsSection, searchAlbumsSection, searchPlaylistsSection)
+        fun pageIntro(kicker: String, title: String, copy: String) = VBox(6.0,
+            Label(kicker.uppercase()).apply { styleClass += "music-eyebrow" },
+            Label(title).apply { styleClass += "music-page-intro-title"; isWrapText = true },
+            Label(copy).apply { styleClass += "music-page-intro-copy"; isWrapText = true },
+        ).apply { styleClass += "music-page-intro" }
+        val searchView = VBox(22.0,
+            pageIntro("Search", "Find the sound you're looking for.", "Search tracks, artists, albums and playlists."),
+            resultsHeading, results, searchArtistsSection, searchAlbumsSection, searchPlaylistsSection,
+        ).apply { styleClass += "music-section-page" }
         val historyHeading = HBox(12.0,
             Label("Listening history").apply { styleClass += "music-section-title" },
             Region(),
@@ -731,12 +739,10 @@ class MusicPage : StackPane(), Disposable {
         val sortBar = HBox(7.0, recentSort, mostPlayedSort, alphabeticalSort).apply {
             alignment = Pos.CENTER_LEFT
         }
-        val historyView = VBox(16.0,
-            historyHeading,
-            Label("Only music played in Roar Music appears here.").apply { styleClass += "music-brand-sub" },
-            sortBar,
-            historyTracks,
-        )
+        val historyView = VBox(18.0,
+            pageIntro("Your listening", "Your history, all in one place.", "Revisit tracks you've played in Roar Music."),
+            historyHeading, sortBar, historyTracks,
+        ).apply { styleClass += "music-section-page" }
         val spaceHeading = VBox(7.0,
             Label("YOUR SPACE").apply { styleClass += "music-eyebrow" },
             Label("Your music, your way").apply { styleClass += "music-space-title" },
@@ -814,7 +820,10 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[2], Priority.ALWAYS)
         }
         playlistDetail.children.setAll(playlistDetailHeader, playlistTracks)
-        val playlistsView = VBox(18.0, playlistsHeading, playlistRows, playlistDetail)
+        val playlistsView = VBox(20.0,
+            pageIntro("Collections", "Playlists for every version of you.", "Create a collection, keep favourites together and press play."),
+            playlistsHeading, playlistRows, playlistDetail,
+        ).apply { styleClass += "music-section-page" }
         val queueHeading = HBox(12.0,
             Label("Up next").apply { styleClass += "music-section-title" },
             Label("Songs in your listening queue").apply { styleClass += "music-result-count" },
@@ -824,7 +833,10 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER_LEFT
             HBox.setHgrow(children[2], Priority.ALWAYS)
         }
-        val queueView = VBox(16.0, queueHeading, queueTracks)
+        val queueView = VBox(18.0,
+            pageIntro("Listening next", "Your queue.", "Reorder what plays next, remove tracks or jump straight to a song."),
+            queueHeading, queueTracks,
+        ).apply { styleClass += "music-section-page" }
         val sidebarNowTitle = Label("").apply { styleClass += "music-sidebar-now-title"; textProperty().bind(nowTitle.textProperty()); isWrapText = true }
         val sidebarNowArtist = Label("").apply { styleClass += "music-sidebar-now-artist"; textProperty().bind(nowArtist.textProperty()); isWrapText = true }
         val sidebarNowPlaying = VBox(12.0,
@@ -894,7 +906,7 @@ class MusicPage : StackPane(), Disposable {
         }
         val artistAlbumsShelf = artistCollectionShelf(artistAlbumCollections)
         val artistRelatedShelf = artistCollectionShelf(artistRelatedCollections)
-        val artistView = VBox(18.0,
+        val artistView = VBox(22.0,
             HBox(12.0,
                 button("← Back", null, "music-mode-button") { sectionSelector?.invoke("search") },
                 Region(),
@@ -916,13 +928,13 @@ class MusicPage : StackPane(), Disposable {
             ),
         )
         val filtersView = VBox(18.0,
+            pageIntro("Personal controls", "Tune your music space.", "Manage hidden tracks and artists you've chosen to block."),
             Label("Hidden songs & blocked artists").apply { styleClass += "music-section-title" },
-            Label("Restore songs or allow artists again at any time.").apply { styleClass += "music-brand-sub" },
             Label("Hidden songs").apply { styleClass += "music-library-heading" },
             hiddenTrackRows,
             Label("Blocked artists").apply { styleClass += "music-library-heading" },
             blockedArtistRows,
-        )
+        ).apply { styleClass += "music-section-page" }
         val nowPlayingView = HBox(28.0).apply {
             styleClass += "music-now-playing-view"
             alignment = Pos.TOP_CENTER
