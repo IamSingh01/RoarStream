@@ -1106,6 +1106,18 @@ class MusicPage : StackPane(), Disposable {
             )
             VBox.setVgrow(spacer, Priority.ALWAYS)
         }
+        val navScroll = ScrollPane(navBar).apply {
+            isFitToWidth = true
+            isFitToHeight = false
+            isPannable = true
+            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
+            vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+            styleClass += "music-nav-scroll"
+            minWidth = 226.0
+            prefWidth = 226.0
+            maxWidth = 226.0
+            minHeight = 0.0
+        }
         lateinit var scroll: ScrollPane
         lateinit var pageContent: HBox
         var dockRow: HBox? = null
@@ -1189,7 +1201,7 @@ class MusicPage : StackPane(), Disposable {
             minHeight = 0.0
             HBox.setHgrow(this, Priority.ALWAYS)
         }
-        pageContent = HBox(0.0, navBar, scroll).apply {
+        pageContent = HBox(0.0, navScroll, scroll).apply {
             padding = Insets(0.0)
             minHeight = 0.0
             maxWidth = Double.MAX_VALUE
@@ -1323,17 +1335,17 @@ class MusicPage : StackPane(), Disposable {
             alignment = Pos.CENTER
         }
         fun updateDockCentering() {
-            val available = ((dockRow?.width ?: 0.0) - navBar.width).coerceAtLeast(760.0)
+            val available = ((dockRow?.width ?: 0.0) - navScroll.width).coerceAtLeast(760.0)
             val dockWidth = available.coerceAtMost(1080.0)
             playerDock.minWidth = dockWidth
             playerDock.prefWidth = dockWidth
             playerDock.maxWidth = dockWidth
             val spare = (available - dockWidth).coerceAtLeast(0.0) / 2.0
-            setDockSpacerWidth(dockLeftSpacer, navBar.width + spare)
+            setDockSpacerWidth(dockLeftSpacer, navScroll.width + spare)
             setDockSpacerWidth(dockRightSpacer, spare)
         }
         dockRow?.widthProperty()?.addListener { _, _, _ -> updateDockCentering() }
-        navBar.widthProperty().addListener { _, _, _ -> updateDockCentering() }
+        navScroll.widthProperty().addListener { _, _, _ -> updateDockCentering() }
         // Insets belong to the outer layout so the top bar and dock never touch
         // the screen edges when the native title bar is hidden.
         val layout = VBox(7.0, topBar, pageContent, dockRow!!).apply {
