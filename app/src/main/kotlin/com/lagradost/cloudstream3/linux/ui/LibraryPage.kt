@@ -13,7 +13,7 @@ import java.time.format.DateTimeFormatter
 
 /** Continue Watching, bookmarks and full history. */
 class LibraryPage : StackPane(), Refreshable {
-    private val tabs = ChipGroup { render() }
+    private val tabs = ChipGroup({ render() })
     private val body = VBox(20.0)
     private val scroll = pageScroll(vbox(22.0, label("Library", "h2"), tabs, body).pad(22.0, 36.0, 40.0, 36.0))
 
