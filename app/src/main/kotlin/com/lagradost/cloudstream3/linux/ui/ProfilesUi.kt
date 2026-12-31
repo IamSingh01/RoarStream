@@ -343,7 +343,7 @@ class ProfileEditor(private val existing: Profile?) : StackPane() {
             })
         }
         val ages = listOf(0 to "All ages", 7 to "7+", 10 to "10+", 12 to "12+", 13 to "13+", 16 to "16+")
-        val ageChips = ChipGroup { i -> filter = filter.copy(maxAge = ages[i].first) }.apply {
+        val ageChips = ChipGroup({ i -> filter = filter.copy(maxAge = ages[i].first) }).apply {
             setItems(ages.map { it.second }, ages.indexOfFirst { it.first == filter.maxAge }.coerceAtLeast(0))
         }
         kidsBox.children.setAll(listOfNotNull(parent,
