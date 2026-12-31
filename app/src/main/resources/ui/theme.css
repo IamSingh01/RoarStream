@@ -2989,8 +2989,7 @@
     -fx-min-height: 62px;
     -fx-pref-height: 62px;
 }
-.music-page .music-search-box:focused,
-.music-page .music-search-box:focus-within {
+.music-page .music-search-box:focused {
     -fx-border-color: -cs-accent;
     -fx-effect: dropshadow(gaussian, -cs-accent-glow, 14, 0.12, 0, 0);
 }
@@ -3260,7 +3259,6 @@
     -fx-background-radius: 22px 22px 22px 7px;
     -fx-border-radius: 22px 22px 22px 7px;
 }
-.music-page .music-page .button:focused,
 .music-page .button:focused {
     -fx-border-color: -cs-accent;
     -fx-border-width: 1px;
