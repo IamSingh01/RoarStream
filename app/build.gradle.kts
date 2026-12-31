@@ -92,10 +92,9 @@ tasks.test {
     jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote")
 }
 
-// macOS (Apple Silicon and Intel): RoarStream.app with its own Java runtime and VLC, and a .dmg, built with the JDK's
-// jpackage on a Mac (CI: .github/workflows/macos.yml). The VLC folder is VLC.app's Contents/MacOS (lib/, plugins/).
-//   ./gradlew :app:packageMac -PvlcDir=/path/to/vlc                      -> build/jpackage-mac/RoarStream.app
-//   ./gradlew :app:packageMac -PvlcDir=... -PjpackageType=dmg             -> build/jpackage-mac/RoarStream-<v>.dmg
+// macOS: build only RoarStream.app with its bundled Java runtime and VLC.
+// installDist is an internal jpackage input; the user-facing output is build/jpackage-mac/RoarStream.app.
+//   ./gradlew :app:packageMac -PvlcDir=/path/to/vlc
 val packageMac by tasks.registering(Exec::class) {
     group = "distribution"
     dependsOn(tasks.installDist)
@@ -113,7 +112,7 @@ val packageMac by tasks.registering(Exec::class) {
     )
     val version = file("src/main/kotlin/com/lagradost/cloudstream3/linux/ui/AppWindow.kt").readText()
         .let { Regex("VERSION = \"([0-9.]+)").find(it)!!.groupValues[1] }
-    val type = (findProperty("jpackageType") as String?) ?: "dmg"
+    val type = (findProperty("jpackageType") as String?) ?: "app-image"
     val iconFile = layout.buildDirectory.file("generated/branding/RoarStream.icns")
     doFirst {
         val inDir = input.get().asFile.apply { deleteRecursively(); mkdirs() }
