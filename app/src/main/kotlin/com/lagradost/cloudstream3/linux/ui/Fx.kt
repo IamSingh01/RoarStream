@@ -129,7 +129,12 @@ fun button(text: String?, iconPath: String? = null, vararg classes: String, acti
         setOnAction { action() }
     }
 
-fun <T : Node> T.tooltip(text: String): T = apply { Tooltip.install(this, Tooltip(text).apply { showDelay = Duration.millis(300.0) }) }
+fun <T : Node> T.tooltip(text: String): T = apply {
+    Tooltip.install(this, Tooltip(text).apply {
+        showDelay = Duration.millis(250.0)
+        showDuration = Duration.seconds(30.0)
+    })
+}
 
 fun hbox(spacing: Double = 8.0, vararg children: Node) = HBox(spacing, *children).apply { alignment = Pos.CENTER_LEFT }
 
