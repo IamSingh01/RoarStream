@@ -36,6 +36,7 @@ import javafx.scene.layout.VBox
 import javafx.scene.shape.Rectangle
 import javafx.scene.shape.Circle
 import javafx.animation.KeyFrame
+import javafx.animation.Interpolator
 import javafx.animation.KeyValue
 import javafx.animation.Timeline
 import javafx.util.Duration
@@ -89,6 +90,7 @@ class MusicPage : StackPane(), Disposable {
         Thread(task, "music-lyrics").apply { isDaemon = true }
     }
     private val lyricsGeneration = AtomicInteger()
+    private var sectionTransition: Timeline? = null
     private val lyricsTimedRows = mutableListOf<Pair<Long, Label>>()
     private var activeLyricIndex = -1
     private val lyricsRows = VBox(12.0).apply {
@@ -1134,6 +1136,21 @@ class MusicPage : StackPane(), Disposable {
                 "now-playing" -> nowPlayingView
                 else -> discoverView
             })
+            // A restrained expressive entrance keeps navigation feeling responsive
+            // without delaying section changes or touching playback state.
+            sectionTransition?.stop()
+            tabContent.opacity = 0.0
+            tabContent.translateY = 9.0
+            sectionTransition = Timeline(
+                KeyFrame(Duration.ZERO,
+                    KeyValue(tabContent.opacityProperty(), 0.0),
+                    KeyValue(tabContent.translateYProperty(), 9.0),
+                ),
+                KeyFrame(Duration.millis(230.0),
+                    KeyValue(tabContent.opacityProperty(), 1.0, Interpolator.EASE_OUT),
+                    KeyValue(tabContent.translateYProperty(), 0.0, Interpolator.EASE_OUT),
+                ),
+            ).apply { playFromStart() }
             Platform.runLater { if (section == activeSection) scroll.vvalue = 0.0 }
             listOf(discoverTab, searchTab, libraryTab, playlistsTab, historyTab, nowPlayingTab, queueTabButton, filtersTab).forEach {
                 it.styleClass.remove("music-tab-active")
