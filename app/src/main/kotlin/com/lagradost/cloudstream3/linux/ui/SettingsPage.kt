@@ -145,7 +145,7 @@ class SettingsPage : StackPane(), Refreshable {
                     KeyValue(navGlider.translateYProperty(), navGlider.translateY),
                     KeyValue(navGlider.heightProperty(), navGlider.height)),
                 KeyFrame(Duration.millis(310.0),
-                    KeyValue(navGlider.translateYProperty(), targetY, Interpolator.SPLINE(0.18, 0.85, 0.25, 1.15)),
+                    KeyValue(navGlider.translateYProperty(), targetY, Interpolator.EASE_BOTH),
                     KeyValue(navGlider.heightProperty(), targetHeight, Interpolator.EASE_BOTH))
             ).apply { playFromStart() }
         }
