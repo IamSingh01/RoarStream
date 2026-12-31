@@ -22,8 +22,8 @@ class TopBar(private val window: AppWindow) : VBox() {
     private val actions = HBox(12.0).apply { alignment = Pos.CENTER_LEFT; isPickOnBounds = false }
     private val tabGlider = Rectangle().apply {
         styleClass += "nav-tab-glider"
-        arcWidth = 999.0
-        arcHeight = 999.0
+        arcWidth = 14.0
+        arcHeight = 14.0
         height = 32.0
         isManaged = false
         isMouseTransparent = true
