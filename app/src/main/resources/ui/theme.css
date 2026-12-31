@@ -2918,3 +2918,350 @@
     -fx-text-fill: -cs-muted;
     -fx-font-size: 10px;
 }
+
+
+/* Material 3 Expressive — Roar Music visual language.
+   Theme tokens stay inherited from RoarStream so Liquid Glass and light/dark themes remain intact. */
+.music-page .music-home-view,
+.music-page .music-explore-view,
+.music-page .music-space-view {
+    -fx-spacing: 30px;
+    -fx-padding: 24px 34px 38px 34px;
+}
+.music-page .music-page-heading,
+.music-page .music-space-title {
+    -fx-font-size: 30px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: -0.7px;
+}
+.music-page .music-section-title {
+    -fx-font-size: 21px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: -0.35px;
+}
+.music-page .music-eyebrow,
+.music-page .music-ambient-caption {
+    -fx-font-size: 10px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: 1.65px;
+}
+.music-page .music-hero {
+    -fx-background-color:
+        radial-gradient(center 92% 12%, radius 70%, -cs-accent-soft, transparent 74%),
+        linear-gradient(to bottom right, -cs-surface-2 0%, -cs-surface 58%, -cs-bg 100%);
+    -fx-background-radius: 30px 30px 30px 12px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 30px 30px 30px 12px;
+    -fx-padding: 38px 42px;
+    -fx-effect: dropshadow(gaussian, -cs-scrim, 22, 0.10, 0, 7);
+}
+.music-page .music-hero-title {
+    -fx-font-size: 38px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: -1.1px;
+}
+.music-page .music-hero-subtitle {
+    -fx-font-size: 14px;
+    -fx-line-spacing: 2px;
+}
+.music-page .music-hero-action,
+.music-page .music-space-primary,
+.music-page .music-search-button {
+    -fx-background-color: -cs-accent;
+    -fx-background-radius: 18px 18px 18px 6px;
+    -fx-border-color: transparent;
+    -fx-font-size: 13px;
+    -fx-font-weight: 850;
+    -fx-padding: 12px 20px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 13, 0.16, 0, 3);
+}
+.music-page .music-hero-action:hover,
+.music-page .music-space-primary:hover,
+.music-page .music-search-button:hover {
+    -fx-background-color: -cs-accent-hover;
+}
+.music-page .music-search-box {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 24px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 24px;
+    -fx-padding: 6px 7px 6px 20px;
+    -fx-min-height: 62px;
+    -fx-pref-height: 62px;
+}
+.music-page .music-search-box:focused,
+.music-page .music-search-box:focus-within {
+    -fx-border-color: -cs-accent;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 14, 0.12, 0, 0);
+}
+.music-page .music-mode-button {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 999px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 999px;
+    -fx-padding: 10px 17px;
+    -fx-font-size: 12px;
+    -fx-font-weight: 800;
+}
+.music-page .music-mode-button:hover,
+.music-page .music-mode-button:focused {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: -cs-accent;
+    -fx-text-fill: -cs-text;
+}
+.music-page .music-recommendation-card {
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 20px 20px 20px 8px;
+    -fx-border-color: transparent;
+    -fx-padding: 10px;
+    -fx-spacing: 10px;
+}
+.music-page .music-recommendation-card:hover {
+    -fx-background-color: -cs-surface-2;
+    -fx-effect: dropshadow(gaussian, -cs-scrim, 15, 0.12, 0, 4);
+}
+.music-page .music-recommendation-cover,
+.music-page .music-collection-cover {
+    -fx-background-radius: 16px 16px 16px 5px;
+}
+.music-page .music-card-title,
+.music-page .music-track-title,
+.music-page .music-sidebar-queue-title {
+    -fx-font-size: 13px;
+    -fx-font-weight: 800;
+}
+.music-page .music-card-artist,
+.music-page .music-track-artist {
+    -fx-font-size: 11px;
+}
+.music-page .music-track-row,
+.music-page .music-queue-row,
+.music-page .music-sidebar-queue-row {
+    -fx-background-radius: 15px;
+    -fx-padding: 10px 14px;
+}
+.music-page .music-track-row:hover,
+.music-page .music-queue-row:hover,
+.music-page .music-sidebar-queue-row:hover {
+    -fx-background-color: -cs-surface-2;
+}
+.music-page .music-track-row:focused,
+.music-page .music-queue-row:focused {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: -cs-accent;
+    -fx-border-radius: 15px;
+}
+.music-page .music-artist-hero {
+    -fx-background-color:
+        radial-gradient(center 88% 8%, radius 62%, -cs-accent-soft, transparent 72%),
+        linear-gradient(to bottom right, -cs-surface-2, -cs-surface);
+    -fx-background-radius: 28px 28px 28px 10px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 28px 28px 28px 10px;
+    -fx-padding: 22px;
+}
+.music-page .music-artist-hero-title {
+    -fx-font-size: 30px;
+    -fx-font-weight: 900;
+}
+.music-page .music-artist-avatar-frame {
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-border-color: -cs-accent-soft;
+    -fx-border-width: 2px;
+}
+.music-page .music-collection-card,
+.music-page .music-playlist-row {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 20px 20px 20px 8px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 20px 20px 20px 8px;
+    -fx-padding: 15px;
+}
+.music-page .music-collection-card:hover,
+.music-page .music-playlist-row:hover {
+    -fx-background-color: -cs-surface-3;
+    -fx-border-color: -cs-accent-soft;
+}
+.music-page .music-space-header {
+    -fx-background-color:
+        radial-gradient(center 100% 0%, radius 80%, -cs-accent-soft, transparent 72%),
+        linear-gradient(to bottom right, -cs-surface-2, -cs-surface);
+    -fx-background-radius: 26px 26px 26px 8px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 26px 26px 26px 8px;
+}
+.music-page .music-space-shortcut {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 20px 20px 20px 7px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 20px 20px 20px 7px;
+    -fx-padding: 13px;
+}
+.music-page .music-space-shortcut:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: -cs-accent;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 16, 0.14, 0, 3);
+}
+.music-page .music-empty-state {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 26px 26px 26px 8px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 26px 26px 26px 8px;
+    -fx-padding: 28px;
+}
+.music-page .music-empty-icon {
+    -fx-background-color: -cs-accent-soft;
+    -fx-background-radius: 22px 22px 22px 7px;
+}
+.music-page .music-nav-rail {
+    -fx-background-color: -cs-rail;
+    -fx-background-radius: 0 22px 22px 0;
+    -fx-border-color: transparent -cs-line transparent transparent;
+    -fx-padding: 18px 12px;
+}
+.music-page .music-nav-rail .music-tab,
+.music-page .music-nav-rail .music-tab-active {
+    -fx-background-radius: 15px 15px 15px 5px;
+    -fx-border-radius: 15px 15px 15px 5px;
+    -fx-min-height: 44px;
+    -fx-pref-height: 44px;
+    -fx-max-height: 44px;
+    -fx-font-size: 13px;
+    -fx-font-weight: 750;
+}
+.music-page .music-nav-rail .music-tab-active {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: transparent;
+    -fx-text-fill: -cs-text;
+}
+.music-page .music-control-main {
+    -fx-background-color: -cs-accent;
+    -fx-background-radius: 22px 22px 22px 7px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 17, 0.22, 0, 3);
+}
+.music-page .music-control-main:hover {
+    -fx-background-color: -cs-accent-hover;
+}
+.music-page .music-control-secondary,
+.music-page .music-mode-icon,
+.music-page .music-like-button,
+.music-page .music-queue-dock-button,
+.music-page .music-row-play {
+    -fx-background-radius: 15px;
+}
+.music-page .music-control-secondary:hover,
+.music-page .music-mode-icon:hover,
+.music-page .music-like-button:hover,
+.music-page .music-row-play:hover {
+    -fx-background-color: -cs-accent-soft;
+}
+.music-page .music-mode-active,
+.music-page .music-queue-current {
+    -fx-background-color: -cs-accent-soft;
+    -fx-text-fill: -cs-text;
+}
+.music-page .music-player-dock {
+    -fx-background-color: linear-gradient(to bottom, -cs-surface-2, -cs-rail);
+    -fx-background-radius: 24px 24px 8px 8px;
+    -fx-border-color: -cs-line;
+    -fx-border-width: 1px;
+    -fx-border-radius: 24px 24px 8px 8px;
+    -fx-padding: 12px 24px;
+    -fx-effect: dropshadow(gaussian, -cs-scrim, 22, 0.18, 0, -4);
+}
+.music-page .music-now-playing-view {
+    -fx-background-color:
+        radial-gradient(center 12% 8%, radius 78%, -cs-accent-soft, transparent 76%),
+        linear-gradient(to bottom right, -cs-surface-2, -cs-surface 58%, -cs-bg);
+    -fx-background-radius: 32px 32px 32px 10px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 32px 32px 32px 10px;
+    -fx-border-width: 1px;
+    -fx-padding: 30px;
+    -fx-spacing: 28px;
+}
+.music-page .music-now-playing-view .music-full-art {
+    -fx-background-radius: 28px 28px 28px 9px;
+    -fx-border-radius: 28px 28px 28px 9px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 32, 0.22, 0, 11);
+}
+.music-page .music-now-playing-view .music-full-title {
+    -fx-font-size: 32px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: -0.7px;
+}
+.music-page .music-now-playing-view .music-full-artist {
+    -fx-font-size: 16px;
+    -fx-font-weight: 600;
+}
+.music-page .music-now-playing-view .music-control-main {
+    -fx-min-width: 66px;
+    -fx-pref-width: 66px;
+    -fx-max-width: 66px;
+    -fx-min-height: 66px;
+    -fx-pref-height: 66px;
+    -fx-max-height: 66px;
+    -fx-background-radius: 25px 25px 25px 8px;
+}
+.music-page .music-now-playing-view .music-lyrics-panel {
+    -fx-background-color: linear-gradient(to bottom right, -cs-surface-2, -cs-surface);
+    -fx-background-radius: 24px 24px 24px 8px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 24px 24px 24px 8px;
+    -fx-padding: 18px 20px;
+}
+.music-page .music-now-playing-view .music-lyric-line {
+    -fx-font-size: 17px;
+    -fx-font-weight: 650;
+    -fx-padding: 9px 14px;
+}
+.music-page .music-now-playing-view .music-lyric-active {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 25px;
+    -fx-font-weight: 900;
+}
+.music-page .music-seek .track {
+    -fx-background-color: -cs-surface-3;
+    -fx-background-radius: 99px;
+    -fx-pref-height: 7px;
+}
+.music-page .music-seek .colored-track {
+    -fx-background-color: -cs-accent;
+    -fx-background-radius: 99px;
+}
+.music-page .music-seek .thumb {
+    -fx-background-color: -cs-text;
+    -fx-pref-width: 14px;
+    -fx-pref-height: 14px;
+    -fx-background-radius: 99px;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 9, 0.22, 0, 1);
+}
+.music-page .music-speed-button {
+    -fx-background-color: -cs-surface-3;
+    -fx-background-radius: 14px 14px 14px 5px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 14px 14px 14px 5px;
+}
+.music-page .music-queue-list {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+}
+.music-page .music-queue-row {
+    -fx-background-radius: 16px 16px 16px 6px;
+    -fx-padding: 10px 14px;
+}
+.music-page .music-queue-current {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: -cs-accent;
+    -fx-border-radius: 16px 16px 16px 6px;
+}
+.music-page .music-lyrics-panel {
+    -fx-background-radius: 22px 22px 22px 7px;
+    -fx-border-radius: 22px 22px 22px 7px;
+}
+.music-page .music-page .button:focused,
+.music-page .button:focused {
+    -fx-border-color: -cs-accent;
+    -fx-border-width: 1px;
+}
