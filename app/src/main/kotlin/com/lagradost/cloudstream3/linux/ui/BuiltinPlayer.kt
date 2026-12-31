@@ -264,15 +264,15 @@ class BuiltinPlayer(
             iconButton(Icons.BACK, "Back") { back() }.apply { styleClass += "player-back-button" },
         ).apply { styleClass += "player-top"; maxWidth = Double.MAX_VALUE }
 
-        // Keep every control in one horizontal row. The previous StackPane placed
-        // three independent groups on top of each other when the right group grew.
-        val transport = hbox(5.0,
-            muteButton, volume,
-            spacer(),
+        val leftControls = hbox(5.0, muteButton, volume).apply {
+            alignment = Pos.CENTER_LEFT
+        }
+        val centerControls = hbox(5.0,
             iconButton(Icons.REPLAY_10, "Back 10 s (←)") { skip(-10_000) },
             playButton,
             iconButton(Icons.FORWARD_10, "Forward 10 s (→)") { skip(10_000) },
-            spacer(),
+        ).apply { alignment = Pos.CENTER }
+        val rightControls = hbox(3.0,
             *listOfNotNull(next?.let { iconButton(Icons.SKIP_NEXT, "Next episode (N)") { playNext() } }).toTypedArray(),
             iconButton(Icons.SPEED, "Playback speed") { showSpeed() },
             iconButton(Icons.SOURCES, "Sources (S)") { showSources() },
@@ -283,9 +283,16 @@ class BuiltinPlayer(
             iconButton(Icons.DOWNLOAD, "Download this media") { DownloadsUi.start(api, response, playable) },
             iconButton(Icons.PICTURE_IN_PICTURE, "Picture in picture") { enterPip() },
             iconButton(Icons.FULLSCREEN, "Full screen (F)") { toggleFullscreen() },
-        ).apply {
+        ).apply { alignment = Pos.CENTER_RIGHT }
+        val transport = StackPane(leftControls, centerControls, rightControls).apply {
             styleClass += "player-control-row"
             alignment = Pos.CENTER
+            StackPane.setAlignment(leftControls, Pos.CENTER_LEFT)
+            StackPane.setAlignment(centerControls, Pos.CENTER)
+            StackPane.setAlignment(rightControls, Pos.CENTER_RIGHT)
+            prefWidth = 900.0
+            maxWidth = Double.MAX_VALUE
+            minHeight = 42.0
         }
         val timeline = hbox(8.0, timeLabel, seek, durationLabel).apply {
             styleClass += "player-timeline"
@@ -342,15 +349,17 @@ class BuiltinPlayer(
             }
         }
         addEventFilter(MouseEvent.MOUSE_RELEASED) { pipDragStarted = false }
-        video.addEventFilter(MouseEvent.MOUSE_CLICKED) { e ->
+        // Detect taps during the capture phase on the player root. This works with
+        // macOS trackpad tap-to-click even when the frame ImageView is the event target.
+        addEventFilter(MouseEvent.MOUSE_PRESSED) { e ->
             if (e.button != MouseButton.PRIMARY) return@addEventFilter
+            val targetPath = generateSequence(e.target as? Node) { it.parent }.toList()
+            if (video !in targetPath) return@addEventFilter
             if (pipDragMoved) { pipDragMoved = false; e.consume(); return@addEventFilter }
             if (menu.isVisible) { menu.close(); e.consume(); return@addEventFilter }
 
-            // Count successive video-surface taps ourselves: macOS trackpad tap-to-click
-            // does not consistently provide JavaFX clickCount == 2.
             val now = System.nanoTime()
-            if (lastVideoTapNanos != 0L && now - lastVideoTapNanos <= 350_000_000L) {
+            if (lastVideoTapNanos != 0L && now - lastVideoTapNanos <= 500_000_000L) {
                 videoTapTimer.stop()
                 lastVideoTapNanos = 0L
                 toggleFullscreen()
