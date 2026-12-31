@@ -3468,3 +3468,24 @@
     -fx-border-width: 1px;
     -fx-border-radius: 5px;
 }
+
+
+/* Keep the Music navigation usable at compact window heights.
+   The rail scrolls independently instead of letting lower tabs fall behind the dock. */
+.music-page .music-nav-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+.music-page .music-nav-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+.music-page .music-nav-scroll .scroll-bar:vertical {
+    -fx-pref-width: 5px;
+    -fx-padding: 2px 0;
+}
+.music-page .music-nav-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: -cs-line;
+    -fx-background-radius: 99px;
+}
