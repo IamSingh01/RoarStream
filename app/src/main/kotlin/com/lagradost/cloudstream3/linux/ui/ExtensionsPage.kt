@@ -117,14 +117,14 @@ class ExtensionsPage : StackPane(), Refreshable {
     }
     private val language = ComboBox<String>().apply { items.setAll("All languages"); selectionModel.select(0) }
     private val repoFilter = ComboBox<String>().apply { items.setAll("All repositories"); selectionModel.select(0) }
-    private val view = ChipGroup { selected ->
+    private val view = ChipGroup({ selected ->
         if (selected != 0) {
             showAllExtensions = false
             currentPage = 0
         }
         applyFilter(resetPage = false)
-    }
-    private val types = ChipGroup { applyFilter(resetPage = false) }
+    }, animated = true)
+    private val types = ChipGroup({ applyFilter(resetPage = false) }, animated = true)
     private var rows: List<ExtRow> = emptyList()
     // Provider count changes on extension/add-on mutations, not on every search keystroke.
     private var loadedProviderCount = 0
@@ -266,7 +266,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         val addons = StremioPane()
         val body = StackPane(extensions)
         // Two kinds of sources: CloudStream extensions (repositories) and Stremio add-ons (manifest URLs).
-        val kind = ChipGroup { i -> body.children.setAll(if (i == 0) extensions else addons.also { it.render() }) }.apply {
+        val kind = ChipGroup({ i -> body.children.setAll(if (i == 0) extensions else addons.also { it.render() }) }, animated = true).apply {
             setItems(listOf("CloudStream extensions", "Stremio add-ons"), 0)
             id = "ext-kind"
         }
