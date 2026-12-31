@@ -309,7 +309,7 @@ class DetailsPage(
         val groups = groups()
         // A handful of seasons fit as chips; long-running shows (One Piece…) get a dropdown.
         val selector: Node = if (groups.size <= 8) {
-            ChipGroup { i -> groupIndex = i; renderEpisodes() }.apply { setItems(groups.map { "${it.first}  ${it.second.size}" }, groupIndex) }
+            ChipGroup({ i -> groupIndex = i; renderEpisodes() }).apply { setItems(groups.map { "${it.first}  ${it.second.size}" }, groupIndex) }
         } else {
             javafx.scene.control.ComboBox<String>().apply {
                 items.setAll(groups.map { "${it.first}  (${it.second.size})" })
