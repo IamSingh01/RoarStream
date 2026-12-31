@@ -3489,3 +3489,36 @@
     -fx-background-color: -cs-line;
     -fx-background-radius: 99px;
 }
+
+
+/* Match the Music search treatment on Home without changing its 360px width. */
+.home-hero-search-field {
+    -fx-min-height: 58px;
+    -fx-pref-height: 58px;
+    -fx-max-height: 58px;
+    -fx-background-color: -cs-surface-2;
+    -fx-background-insets: 0;
+    -fx-background-radius: 18px;
+    -fx-border-color: -cs-line;
+    -fx-border-width: 1px;
+    -fx-border-insets: 0;
+    -fx-border-radius: 18px;
+    -fx-padding: 10px 44px 10px 44px;
+    -fx-font-size: 15px;
+    -fx-text-fill: -cs-text;
+    -fx-prompt-text-fill: -cs-muted;
+    -fx-effect: none;
+}
+.home-hero-search-field:hover {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: -cs-line;
+}
+.home-hero-search-field:focused {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: -cs-accent;
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 14, 0.12, 0, 0);
+}
+.home-hero-search-field .text { -fx-fill: -cs-text; }
+.home-hero-search-icon { -fx-background-color: -cs-muted; }
+.home-hero-search-clear { -fx-text-fill: -cs-muted; }
+.home-hero-search-clear:hover { -fx-background-color: -cs-surface; }
