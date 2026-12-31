@@ -3263,3 +3263,90 @@
     -fx-border-color: -cs-accent;
     -fx-border-width: 1px;
 }
+
+
+/* Expressive section headers and content rhythm shared by every Music destination. */
+.music-page .music-section-page {
+    -fx-spacing: 22px;
+    -fx-padding: 24px 34px 40px 34px;
+}
+.music-page .music-page-intro {
+    -fx-spacing: 7px;
+    -fx-padding: 8px 0 10px 0;
+}
+.music-page .music-page-intro-title {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 34px;
+    -fx-font-weight: 900;
+    -fx-letter-spacing: -0.8px;
+}
+.music-page .music-page-intro-copy {
+    -fx-text-fill: -cs-muted;
+    -fx-font-size: 13px;
+    -fx-font-weight: 550;
+}
+.music-page .music-section-page > .music-section-title {
+    -fx-padding: 8px 0 4px 0;
+}
+.music-page .music-section-page .music-library-heading {
+    -fx-font-size: 16px;
+    -fx-font-weight: 850;
+}
+.music-page .music-section-page .music-brand-sub {
+    -fx-font-size: 12px;
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-section-page .music-clear-history {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 14px 14px 14px 5px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 14px 14px 14px 5px;
+    -fx-padding: 9px 14px;
+    -fx-font-weight: 800;
+}
+.music-page .music-section-page .music-clear-history:hover {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: -cs-accent;
+}
+.music-page .music-artist-hero {
+    -fx-min-height: 204px;
+    -fx-padding: 28px;
+}
+.music-page .music-artist-description {
+    -fx-font-size: 13px;
+    -fx-text-fill: -cs-muted;
+}
+.music-page .music-now-playing-view .music-full-art {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: -cs-line;
+    -fx-border-width: 1px;
+}
+.music-page .music-now-playing-view .music-full-title {
+    -fx-line-spacing: 1px;
+}
+.music-page .music-now-playing-view .music-icon-action {
+    -fx-background-radius: 16px 16px 16px 6px;
+    -fx-border-radius: 16px 16px 16px 6px;
+}
+.music-page .music-now-playing-view .music-icon-action:hover {
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 12, 0.14, 0, 2);
+}
+.music-page .music-now-playing-view .music-control-secondary {
+    -fx-background-radius: 18px 18px 18px 6px;
+}
+.music-page .music-now-playing-view .music-control-secondary:hover {
+    -fx-background-color: -cs-accent-soft;
+}
+.music-page .music-player-dock .music-control-main {
+    -fx-background-radius: 18px 18px 18px 6px;
+}
+.music-page .music-player-dock .music-control-secondary,
+.music-page .music-player-dock .music-mode-icon,
+.music-page .music-player-dock .music-like-button {
+    -fx-background-radius: 13px;
+}
+.music-page .music-player-dock .music-control-secondary:hover,
+.music-page .music-player-dock .music-mode-icon:hover,
+.music-page .music-player-dock .music-like-button:hover {
+    -fx-background-color: -cs-accent-soft;
+}
