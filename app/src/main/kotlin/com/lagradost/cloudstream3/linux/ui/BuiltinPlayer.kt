@@ -241,6 +241,8 @@ class BuiltinPlayer(
         val opts = mrl(link).second
         if (!engine.open(file.toURI().toString(), opts, at.takeIf { it > 1000 })) onError()
     }
+    private val videoTapTimer = PauseTransition(Duration.millis(350.0))
+    private var lastVideoTapNanos = 0L
     private val hideTimer = PauseTransition(Duration.seconds(2.8)).apply { setOnFinished { hideControls() } }
     private var controlsVisible = true
     private val skipButton = button("Skip intro", Icons.SKIP_NEXT, "player-skip") { skipSegment() }.apply { isVisible = false }
@@ -262,17 +264,15 @@ class BuiltinPlayer(
             iconButton(Icons.BACK, "Back") { back() }.apply { styleClass += "player-back-button" },
         ).apply { styleClass += "player-top"; maxWidth = Double.MAX_VALUE }
 
-        val leftControls = hbox(5.0, muteButton, volume).apply {
-            alignment = Pos.CENTER_LEFT
-        }
-        // Keep transport controls geometrically centered. A single HBox with spacers
-        // shifts the play cluster because the right-hand action group is much wider.
-        val centerControls = hbox(5.0,
+        // Keep every control in one horizontal row. The previous StackPane placed
+        // three independent groups on top of each other when the right group grew.
+        val transport = hbox(5.0,
+            muteButton, volume,
+            spacer(),
             iconButton(Icons.REPLAY_10, "Back 10 s (←)") { skip(-10_000) },
             playButton,
             iconButton(Icons.FORWARD_10, "Forward 10 s (→)") { skip(10_000) },
-        ).apply { alignment = Pos.CENTER }
-        val rightControls = hbox(3.0,
+            spacer(),
             *listOfNotNull(next?.let { iconButton(Icons.SKIP_NEXT, "Next episode (N)") { playNext() } }).toTypedArray(),
             iconButton(Icons.SPEED, "Playback speed") { showSpeed() },
             iconButton(Icons.SOURCES, "Sources (S)") { showSources() },
@@ -283,16 +283,9 @@ class BuiltinPlayer(
             iconButton(Icons.DOWNLOAD, "Download this media") { DownloadsUi.start(api, response, playable) },
             iconButton(Icons.PICTURE_IN_PICTURE, "Picture in picture") { enterPip() },
             iconButton(Icons.FULLSCREEN, "Full screen (F)") { toggleFullscreen() },
-        ).apply { alignment = Pos.CENTER_RIGHT }
-        val transport = StackPane(leftControls, centerControls, rightControls).apply {
+        ).apply {
             styleClass += "player-control-row"
             alignment = Pos.CENTER
-            StackPane.setAlignment(leftControls, Pos.CENTER_LEFT)
-            StackPane.setAlignment(centerControls, Pos.CENTER)
-            StackPane.setAlignment(rightControls, Pos.CENTER_RIGHT)
-            prefWidth = 900.0
-            maxWidth = Double.MAX_VALUE
-            minHeight = 42.0
         }
         val timeline = hbox(8.0, timeLabel, seek, durationLabel).apply {
             styleClass += "player-timeline"
@@ -353,12 +346,23 @@ class BuiltinPlayer(
             if (e.button != MouseButton.PRIMARY) return@addEventFilter
             if (pipDragMoved) { pipDragMoved = false; e.consume(); return@addEventFilter }
             if (menu.isVisible) { menu.close(); e.consume(); return@addEventFilter }
-            if (e.clickCount >= 2) {
+
+            // Count successive video-surface taps ourselves: macOS trackpad tap-to-click
+            // does not consistently provide JavaFX clickCount == 2.
+            val now = System.nanoTime()
+            if (lastVideoTapNanos != 0L && now - lastVideoTapNanos <= 350_000_000L) {
+                videoTapTimer.stop()
+                lastVideoTapNanos = 0L
                 toggleFullscreen()
-                e.consume()
             } else {
-                togglePause()
+                lastVideoTapNanos = now
+                videoTapTimer.setOnFinished {
+                    lastVideoTapNanos = 0L
+                    togglePause()
+                }
+                videoTapTimer.playFromStart()
             }
+            e.consume()
         }
         video.setOnScroll { e: ScrollEvent -> setVolume(volume.value.toInt() + if (e.deltaY > 0) 5 else -5) }
         menu.onClosed = { if (pipStage != null) showPipChrome() else scheduleHide() }
