@@ -3432,3 +3432,39 @@
 .empty-state { -fx-background-color: -cs-surface-2; -fx-background-radius: 24px 24px 24px 8px; -fx-border-color: -cs-line; -fx-border-radius: 24px 24px 24px 8px; -fx-padding: 26px; }
 .hero { -fx-background-radius: 28px 28px 28px 9px; }
 .hero-title { -fx-font-size: 36px; -fx-font-weight: 850; -fx-letter-spacing: -0.8px; }
+
+
+/* Music waveform seek bars: the Canvas is the only progress visual.
+   Override older generic Slider rules so no second straight line is drawn. */
+.music-page .music-wave-slider .track,
+.music-page .music-wave-slider .colored-track {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-color: transparent;
+    -fx-opacity: 0;
+}
+.music-page .music-wave-slider .thumb {
+    -fx-background-color: -cs-text;
+    -fx-pref-width: 8px;
+    -fx-pref-height: 8px;
+    -fx-background-radius: 99px;
+}
+
+/* Playback rate is a compact badge over the speed glyph, never separate black text. */
+.music-page .music-speed-button {
+    -fx-content-display: graphic-only;
+    -fx-alignment: center;
+    -fx-padding: 4px;
+    -fx-background-radius: 14px;
+}
+.music-page .music-speed-button .music-speed-value {
+    -fx-background-color: -cs-accent;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 8px;
+    -fx-font-weight: 900;
+    -fx-padding: 1px 3px;
+    -fx-background-radius: 5px;
+    -fx-border-color: -cs-surface;
+    -fx-border-width: 1px;
+    -fx-border-radius: 5px;
+}
