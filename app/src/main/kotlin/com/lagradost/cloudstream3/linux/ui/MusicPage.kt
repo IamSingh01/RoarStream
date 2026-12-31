@@ -2033,7 +2033,8 @@ class MusicPage : StackPane(), Disposable {
         }
         val length = Label(if (item.durationSeconds > 0) duration(item.durationSeconds) else "—")
             .apply { styleClass += "music-track-duration" }
-        val like = button(null, null, "music-like-button") { toggleLiked(item, like) }.apply {
+        lateinit var like: Button
+        like = button(null, null, "music-like-button") { toggleLiked(item, like) }.apply {
             graphic = icon(if (MusicLibrary.contains(item.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 18.0)
             tooltip(if (MusicLibrary.contains(item.url)) "Remove from library" else "Save to library")
             setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
