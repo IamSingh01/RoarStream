@@ -3493,9 +3493,9 @@
 
 /* Match the Music search treatment on Home without changing its 360px width. */
 .home-hero-search-field {
-    -fx-min-height: 58px;
-    -fx-pref-height: 58px;
-    -fx-max-height: 58px;
+    -fx-min-height: 42px;
+    -fx-pref-height: 42px;
+    -fx-max-height: 42px;
     -fx-background-color: -cs-surface-2;
     -fx-background-insets: 0;
     -fx-background-radius: 18px;
