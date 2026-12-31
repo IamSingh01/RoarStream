@@ -1570,7 +1570,11 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         val (_, api, section, list) = row
         return Shelf(list.name, onViewAll = { Nav.window.push(GridPage(api, list.name, section, list.list)) },
             trailing = if (mixed) label(api.name, "tag") else null).apply {
-            list.list.forEach { item -> add(PosterCard.of(item, api, showDownloadInMenu = false) { Nav.open(api, item) }) }
+            list.list.forEach { item ->
+                add(PosterCard.of(item, api, showDownloadInMenu = false) { Nav.open(api, item) }.apply {
+                    properties["roar.homeFocusKey"] = "${api.name}|${item.url}"
+                })
+            }
         }
     }
 

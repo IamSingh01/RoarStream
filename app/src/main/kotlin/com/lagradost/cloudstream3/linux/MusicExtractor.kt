@@ -14,6 +14,10 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamExtractor
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
+import org.json.JSONArray
 import java.io.IOException
 import java.io.File
 import java.net.InetSocketAddress
@@ -32,6 +36,17 @@ object MusicExtractor {
         val durationSeconds: Long,
         val thumbnailUrl: String = "",
         val uploaderAvatarUrl: String = "",
+    )
+
+    enum class CollectionKind { ARTIST, ALBUM, PLAYLIST }
+
+    data class CollectionItem(
+        val title: String,
+        val url: String,
+        val creator: String,
+        val thumbnailUrl: String,
+        val itemCount: Long = -1L,
+        val kind: CollectionKind,
     )
 
     data class ResolvedMedia(
@@ -89,6 +104,8 @@ object MusicExtractor {
 
     private data class Cached<T>(val value: T, val expiresAt: Long)
     private val searchCache = ConcurrentHashMap<String, Cached<List<SearchItem>>>()
+    private val collectionSearchCache = ConcurrentHashMap<String, Cached<List<CollectionItem>>>()
+    private val relatedCache = ConcurrentHashMap<String, Cached<List<SearchItem>>>()
     private val audioCache = ConcurrentHashMap<String, Cached<ResolvedMedia>>()
     private val prefetchedAudioCache = ConcurrentHashMap<String, Cached<PrefetchedAudio>>()
     private val prefetchJobs = ConcurrentHashMap<String, CompletableFuture<PrefetchedAudio>>()
@@ -110,12 +127,13 @@ object MusicExtractor {
         initialized = true
     }
 
-    fun search(query: String): List<SearchItem> {
+    fun search(query: String, includeSecondPage: Boolean = true): List<SearchItem> {
         ensureInitialized()
         val normalized = query.trim().replace(Regex("\\s+"), " ")
         if (normalized.length < 2) return emptyList()
+        val cacheKey = if (includeSecondPage) normalized else "$normalized::first-page"
         val now = System.currentTimeMillis()
-        searchCache[normalized]?.takeIf { it.expiresAt > now }?.let { return it.value }
+        searchCache[cacheKey]?.takeIf { it.expiresAt > now }?.let { return it.value }
         val service = ServiceList.YouTube
         val handler = service.getSearchQHFactory().fromQuery(
             normalized,
@@ -143,25 +161,99 @@ object MusicExtractor {
                     )
                 }
                 .distinctBy { it.url }
-        val musicResults = mapItems(extractor.initialPage.items)
-        val found = if (musicResults.isNotEmpty()) musicResults else runCatching {
-            val videoHandler = service.getSearchQHFactory().fromQuery(
-                normalized,
-                listOf(YoutubeSearchQueryHandlerFactory.VIDEOS),
-                null,
-            )
-            mapItems(SearchInfo.getInfo(service, videoHandler).relatedItems)
-        }.getOrDefault(emptyList())
-        searchCache[normalized] = Cached(found, now + 45_000L)
+        val firstPage = extractor.initialPage
+        val musicResults = mapItems(firstPage.items)
+        val secondPage = if (includeSecondPage) {
+            firstPage.nextPage?.let { page ->
+                runCatching { mapItems(extractor.getPage(page).items) }.getOrDefault(emptyList())
+            }.orEmpty()
+        } else emptyList()
+        val found = (musicResults + secondPage).distinctBy { it.url }.ifEmpty {
+            runCatching {
+                val videoHandler = service.getSearchQHFactory().fromQuery(
+                    normalized,
+                    listOf(YoutubeSearchQueryHandlerFactory.VIDEOS),
+                    null,
+                )
+                mapItems(SearchInfo.getInfo(service, videoHandler).relatedItems)
+            }.getOrDefault(emptyList())
+        }
+        searchCache[cacheKey] = Cached(found, now + 45_000L)
         if (searchCache.size > 80) searchCache.entries.removeIf { it.value.expiresAt <= now }
         return found
     }
 
-    /** YouTube Music's own related-video feed for a track; much more relevant than title-only search. */
+    /** Search songs, artists, albums and playlists through YouTube Music's native search filters. */
+    fun searchCollections(query: String, kind: CollectionKind): List<CollectionItem> {
+        ensureInitialized()
+        val normalized = query.trim().replace(Regex("\\s+"), " ")
+        if (normalized.length < 2) return emptyList()
+        val filter = when (kind) {
+            CollectionKind.ARTIST -> YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS
+            CollectionKind.ALBUM -> YoutubeSearchQueryHandlerFactory.MUSIC_ALBUMS
+            CollectionKind.PLAYLIST -> YoutubeSearchQueryHandlerFactory.MUSIC_PLAYLISTS
+        }
+        val cacheKey = "${kind.name}:$normalized"
+        val now = System.currentTimeMillis()
+        collectionSearchCache[cacheKey]?.takeIf { it.expiresAt > now }?.let { return it.value }
+        val handler = ServiceList.YouTube.getSearchQHFactory().fromQuery(normalized, listOf(filter), null)
+        val extractor = YoutubeMusicSearchExtractor(ServiceList.YouTube, handler)
+        extractor.fetchPage()
+        val found = when (kind) {
+            CollectionKind.ARTIST -> extractor.initialPage.items.filterIsInstance<ChannelInfoItem>().mapNotNull { item ->
+                val url = item.url?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
+                CollectionItem(item.name.orEmpty(), url, "", item.thumbnails.maxByOrNull {
+                    it.width.toLong().coerceAtLeast(0L) * it.height.toLong().coerceAtLeast(0L)
+                }?.url.orEmpty(), item.subscriberCount, kind)
+            }
+            CollectionKind.ALBUM, CollectionKind.PLAYLIST -> extractor.initialPage.items.filterIsInstance<PlaylistInfoItem>().mapNotNull { item ->
+                val url = item.url?.takeIf { it.startsWith("http") } ?: return@mapNotNull null
+                CollectionItem(item.name.orEmpty(), url, item.uploaderName.orEmpty(), item.thumbnails.maxByOrNull {
+                    it.width.toLong().coerceAtLeast(0L) * it.height.toLong().coerceAtLeast(0L)
+                }?.url.orEmpty(), item.streamCount, kind)
+            }
+        }.distinctBy { it.url }
+        collectionSearchCache[cacheKey] = Cached(found, now + 90_000L)
+        if (collectionSearchCache.size > 60) collectionSearchCache.entries.removeIf { it.value.expiresAt <= now }
+        return found
+    }
+
+    /** Resolve an album or playlist into playable tracks; artist collections use the Music songs filter. */
+    fun collectionTracks(collection: CollectionItem): List<SearchItem> {
+        if (collection.kind == CollectionKind.ARTIST) return search("${collection.title} songs")
+        val info = PlaylistInfo.getInfo(ServiceList.YouTube, collection.url)
+        val streamItems = info.relatedItems.toMutableList()
+        var nextPage = info.nextPage
+        var pages = 0
+        while (nextPage != null && pages < 4 && streamItems.size < 200) {
+            val page = PlaylistInfo.getMoreItems(ServiceList.YouTube, collection.url, nextPage)
+            streamItems += page.items
+            nextPage = page.nextPage
+            pages++
+        }
+        return streamItems.mapNotNull { item ->
+            val url = item.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                ?: return@mapNotNull null
+            SearchItem(
+                title = item.name.orEmpty().ifBlank { "Untitled track" },
+                url = url,
+                uploader = item.uploaderName.orEmpty().removeSuffix(" - Topic").ifBlank { collection.creator },
+                durationSeconds = item.duration,
+                thumbnailUrl = (item.thumbnails.maxByOrNull {
+                    it.width.toLong().coerceAtLeast(0L) * it.height.toLong().coerceAtLeast(0L)
+                } ?: item.thumbnails.firstOrNull())?.url.orEmpty(),
+                uploaderAvatarUrl = item.uploaderAvatars.maxByOrNull { it.width.toLong() * it.height.toLong() }?.url.orEmpty(),
+            )
+        }.distinctBy { it.url }
+    }
+
+    /** Related tracks are cached independently so multiple shelves don't refetch the same seed. */
     fun relatedTracks(url: String): List<SearchItem> {
         ensureInitialized()
+        val now = System.currentTimeMillis()
+        relatedCache[url]?.takeIf { it.expiresAt > now }?.let { return it.value }
         val info = StreamInfo.getInfo(ServiceList.YouTube, url)
-        return info.relatedItems
+        val found = info.relatedItems
             .filterIsInstance<StreamInfoItem>()
             .asSequence()
             .filter { it.url != url && it.duration in 60L..1800L }
@@ -181,6 +273,9 @@ object MusicExtractor {
             .distinctBy { it.url }
             .take(30)
             .toList()
+        relatedCache[url] = Cached(found, now + 5 * 60_000L)
+        if (relatedCache.size > 80) relatedCache.entries.removeIf { it.value.expiresAt <= now }
+        return found
     }
 
     /** Search-based chart fallback for first-run discovery when there is no listening history. */
@@ -452,83 +547,126 @@ object MusicExtractor {
 
     data class LyricLine(val timeMs: Long, val text: String)
 
+    private val lyricCache = ConcurrentHashMap<String, Pair<Long, List<LyricLine>>>()
+
     /**
-     * Fetch time-synchronised lyrics from LRCLIB. Search results are matched
-     * against the active track instead of blindly taking the first result.
+     * LRCLIB lookup with title/artist fallbacks and proper JSON parsing.
+     * Prefer time-synced lyrics, but keep plain lyrics as a useful fallback.
      */
-    fun syncedLyrics(item: SearchItem): List<LyricLine> {
-        val query = java.net.URLEncoder.encode("${item.title} ${item.uploader}", Charsets.UTF_8.name())
-        val request = okhttp3.Request.Builder()
-            .url("https://lrclib.net/api/search?q=$query")
-            .header("User-Agent", "RoarStream/1.0 (desktop music player)")
-            .get()
-            .build()
+    fun syncedLyrics(item: SearchItem, forceRefresh: Boolean = false, queryOverride: String? = null): List<LyricLine> {
+        val cached = lyricCache[item.url]
+        if (!forceRefresh && cached != null && System.currentTimeMillis() - cached.first < 6 * 60 * 60_000L) {
+            return cached.second
+        }
+
+        fun normalise(value: String): String = value.lowercase()
+            .replace(Regex("\\((official|lyrics?|audio|video|visuali[sz]er)[^)]*\\)"), " ")
+            .replace(Regex("\\[(official|lyrics?|audio|video|visuali[sz]er)[^]]*]"), " ")
+            .replace(Regex("\\b(feat|ft)\\.?\\s+.*$"), " ")
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
+
+        val cleanTitle = item.title
+            .replace(Regex("\\s*[-–|]\\s*(official.*|lyrics?.*|audio.*|video.*)$", RegexOption.IGNORE_CASE), "")
+            .trim()
+        val manualTitle = queryOverride?.trim()?.takeIf { it.isNotBlank() }
+        val wantedTitle = normalise(manualTitle ?: cleanTitle)
+        val wantedArtist = if (manualTitle != null) "" else normalise(item.uploader.removeSuffix(" - Topic"))
+        val queries = (listOfNotNull(manualTitle) + listOf(
+            "${cleanTitle} ${item.uploader}",
+            cleanTitle,
+            "${cleanTitle} ${item.uploader.removeSuffix(" - Topic")}",
+        )).distinct().filter { it.isNotBlank() }
+
         val client = app.baseClient.newBuilder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(12, TimeUnit.SECONDS)
-            .callTimeout(18, TimeUnit.SECONDS)
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
             .build()
-        val json = client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Lyrics lookup failed (HTTP ${response.code})")
-            response.body?.string().orEmpty()
-        }
-        val objects = Regex("\\{[^{}]*\\}").findAll(json).map { it.value }.toList()
-        fun field(obj: String, name: String): String? {
-            val raw = Regex("\"$name\"\\s*:\\s*(null|\"(?:\\\\.|[^\"\\\\])*\")")
-                .find(obj)?.groupValues?.getOrNull(1) ?: return null
-            if (raw == "null") return null
-            return decodeJsonString(raw.substring(1, raw.length - 1))
-        }
-        fun number(obj: String, name: String): Double? =
-            Regex("\"$name\"\\s*:\\s*(-?[0-9]+(?:\\.[0-9]+)?)")
-                .find(obj)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
 
-        val wantedTitle = item.title.trim().lowercase()
-        val wantedArtist = item.uploader.trim().lowercase().removeSuffix(" - topic")
-        val candidate = objects.mapNotNull { obj ->
-            val title = field(obj, "trackName") ?: return@mapNotNull null
-            val artist = field(obj, "artistName").orEmpty()
-            val synced = field(obj, "syncedLyrics")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val titleNorm = title.trim().lowercase()
-            val artistNorm = artist.trim().lowercase().removeSuffix(" - topic")
-            val titleScore = when {
-                titleNorm == wantedTitle -> 4
-                titleNorm.contains(wantedTitle) || wantedTitle.contains(titleNorm) -> 2
-                else -> 0
-            }
-            val artistScore = when {
-                artistNorm == wantedArtist -> 3
-                artistNorm.contains(wantedArtist) || wantedArtist.contains(artistNorm) -> 1
-                else -> 0
-            }
-            val duration = number(obj, "duration")
-            val durationScore = if (duration != null && item.durationSeconds > 0 &&
-                kotlin.math.abs(duration - item.durationSeconds) <= 8.0) 2 else 0
-            Triple(titleScore + artistScore + durationScore, synced, durationScore)
-        }.maxByOrNull { it.first } ?: return emptyList()
-
-        if (candidate.first < 4) return emptyList()
-        val timestamp = Regex("\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]")
-        return candidate.second.lineSequence().flatMap { line ->
-            val matches = timestamp.findAll(line).toList()
-            if (matches.isEmpty()) emptySequence()
-            else {
-                val text = line.replace(timestamp, "").trim()
-                if (text.isBlank()) emptySequence()
-                else matches.asSequence().map { match ->
-                    val minutes = match.groupValues[1].toLongOrNull() ?: 0L
-                    val seconds = match.groupValues[2].toLongOrNull() ?: 0L
-                    val fraction = match.groupValues[3]
-                    val millis = when (fraction.length) {
-                        1 -> (fraction.toLongOrNull() ?: 0L) * 100L
-                        2 -> (fraction.toLongOrNull() ?: 0L) * 10L
-                        3 -> fraction.toLongOrNull() ?: 0L
-                        else -> 0L
+        var bestScore = Int.MIN_VALUE
+        var bestLines = emptyList<LyricLine>()
+        for (queryText in queries) {
+            val query = java.net.URLEncoder.encode(queryText, Charsets.UTF_8.name())
+            val request = okhttp3.Request.Builder()
+                .url("https://lrclib.net/api/search?q=$query")
+                .header("User-Agent", "RoarStream/1.0 (desktop music player)")
+                .get()
+                .build()
+            val matches = runCatching {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) emptyList()
+                    else JSONArray(response.body?.string().orEmpty()).let { array ->
+                        (0 until array.length()).mapNotNull { index ->
+                            array.optJSONObject(index)
+                        }
                     }
-                    LyricLine((minutes * 60_000L) + (seconds * 1_000L) + millis, text)
+                }
+            }.getOrDefault(emptyList())
+
+            for (match in matches) {
+                val title = match.optString("trackName", "").takeIf { it != "null" }.orEmpty()
+                val artist = match.optString("artistName", "").takeIf { it != "null" }.orEmpty()
+                if (title.isBlank()) continue
+                val titleNorm = normalise(title)
+                val artistNorm = normalise(artist.removeSuffix(" - Topic"))
+                val titleScore = when {
+                    titleNorm == wantedTitle -> 8
+                    titleNorm.contains(wantedTitle) || wantedTitle.contains(titleNorm) -> 5
+                    else -> {
+                        val wantedTokens = wantedTitle.split(" ").filter { it.length > 2 }.toSet()
+                        val candidateTokens = titleNorm.split(" ").filter { it.length > 2 }.toSet()
+                        if (wantedTokens.isEmpty()) 0
+                        else ((wantedTokens intersect candidateTokens).size * 5 / wantedTokens.size).coerceAtMost(4)
+                    }
+                }
+                val artistScore = when {
+                    wantedArtist.isBlank() || artistNorm.isBlank() -> 0
+                    artistNorm == wantedArtist -> 4
+                    artistNorm.contains(wantedArtist) || wantedArtist.contains(artistNorm) -> 2
+                    else -> 0
+                }
+                val candidateDuration = match.optDouble("duration", -1.0)
+                val durationScore = if (candidateDuration > 0.0 && item.durationSeconds > 0 &&
+                    kotlin.math.abs(candidateDuration - item.durationSeconds) <= 12.0) 2 else 0
+                val score = titleScore + artistScore + durationScore
+                if (score < 5 || score <= bestScore) continue
+
+                val synced = match.optString("syncedLyrics", "").takeIf { it != "null" }.orEmpty()
+                val plain = match.optString("plainLyrics", "").takeIf { it != "null" }.orEmpty()
+                val timestamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
+                val timedLines = synced.lineSequence().flatMap { line ->
+                    val stamps = timestamp.findAll(line).toList()
+                    if (stamps.isEmpty()) emptySequence()
+                    else {
+                        val text = line.replace(timestamp, "").trim()
+                        if (text.isBlank()) emptySequence()
+                        else stamps.asSequence().map { stamp ->
+                            val minutes = stamp.groupValues[1].toLongOrNull() ?: 0L
+                            val seconds = stamp.groupValues[2].toLongOrNull() ?: 0L
+                            val fraction = stamp.groupValues[3]
+                            val millis = when (fraction.length) {
+                                1 -> (fraction.toLongOrNull() ?: 0L) * 100L
+                                2 -> (fraction.toLongOrNull() ?: 0L) * 10L
+                                3 -> fraction.toLongOrNull() ?: 0L
+                                else -> 0L
+                            }
+                            LyricLine(minutes * 60_000L + seconds * 1_000L + millis, text)
+                        }
+                    }
+                }.sortedBy { it.timeMs }.toList()
+                val plainLines = if (timedLines.isNotEmpty()) timedLines else plain
+                    .lineSequence().map { it.trim() }.filter { it.isNotBlank() }
+                    .map { LyricLine(-1L, it) }.toList()
+                if (plainLines.isNotEmpty()) {
+                    bestScore = score
+                    bestLines = plainLines
                 }
             }
-        }.sortedBy { it.timeMs }.toList()
+            if (bestScore >= 8) break
+        }
+        if (bestLines.isNotEmpty()) lyricCache[item.url] = System.currentTimeMillis() to bestLines
+        return bestLines
     }
 
     private fun decodeJsonString(value: String): String {

@@ -82,6 +82,8 @@ class PosterCard(
 ) : VBox() {
     init {
         styleClass += "poster-card"
+        // Cards participate directly in keyboard focus so Back can restore the exact title.
+        isFocusTraversable = true
         maxWidth = width
         prefWidth = width
         val image = ImageView()

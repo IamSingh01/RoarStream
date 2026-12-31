@@ -145,6 +145,11 @@ class AppWindow(val stage: Stage) : StackPane() {
     private val backStacks = mutableMapOf<Tab, ArrayDeque<Node>>()
     private var splash: Node? = null
     private val pageFocus = java.util.WeakHashMap<Node, Node>()
+    // A catalogue refresh may replace the focused card while a details page is open.
+    // Keep its position in the page's keyboard focus order as a fallback.
+    private val pageFocusIndex = java.util.WeakHashMap<Node, Int>()
+    // Stable catalogue identity survives replacement of a Home PosterCard during refresh.
+    private val pageFocusKey = java.util.WeakHashMap<Node, String>()
 
     // A single cancellable transition prevents overlapping animations when users switch
     // tabs rapidly. Layout bounds are never animated, so page scrolling stays independent.
@@ -184,13 +189,42 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     private fun savePageFocus(page: Node?) {
         val owner = scene?.focusOwner ?: return
-        if (page != null && isInside(owner, page)) pageFocus[page] = owner
+        if (page != null && isInside(owner, page)) {
+            pageFocus[page] = owner
+            pageFocusIndex[page] = focusables(page).indexOf(owner).takeIf { it >= 0 } ?: 0
+            val stableKey = generateSequence(owner as Node?) { it.parent }
+                .takeWhile { it !== page }
+                .firstNotNullOfOrNull { it.properties["roar.homeFocusKey"] as? String }
+            if (stableKey == null) pageFocusKey.remove(page) else pageFocusKey[page] = stableKey
+        }
     }
 
     private fun restorePageFocus(page: Node?) {
-        val target = page?.let { pageFocus[it] } ?: return
+        if (page == null) return
+        // A Home shelf can be rebuilt by an asynchronous catalog update while its
+        // details page is open. Prefer the exact original card, but fall back to the
+        // same keyboard-focus position when that card has been replaced.
         Platform.runLater {
-            if (target.scene === scene && target.isVisible && !target.isDisabled) target.requestFocus()
+            Platform.runLater {
+                if (page !== content.children.firstOrNull()) return@runLater
+                val remembered = pageFocus[page]
+                val stableKey = pageFocusKey[page]
+                val keyedCard = stableKey?.let { key ->
+                    focusables(page).firstOrNull { it.properties["roar.homeFocusKey"] == key }
+                }
+                val target = remembered?.takeIf {
+                    it.scene === scene && it.isVisible && !it.isDisabled && isInside(it, page)
+                } ?: keyedCard ?: focusables(page).getOrNull(pageFocusIndex[page] ?: 0)
+                if (target != null && target.scene === scene && target.isVisible && !target.isDisabled) {
+                    target.requestFocus()
+                    // If the remembered card is outside the viewport, bring it back into
+                    // view without changing the page's previously saved scroll position.
+                    generateSequence(target.parent) { it.parent }
+                        .takeWhile { it !== page }
+                        .filterIsInstance<ScrollPane>()
+                        .forEach { it.reveal(target) }
+                }
+            }
         }
     }
 

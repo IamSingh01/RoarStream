@@ -90,13 +90,26 @@ object CloudBackup {
      * Read a credential from Keychain. On the first upgraded launch, migrate an existing plaintext
      * preference into Keychain and delete the old preference only after the Keychain write succeeds.
      */
-    private suspend fun credential(name: String): String? = withContext(Dispatchers.IO) {
-        if (!KeychainCredentials.available) return@withContext prefs.getString(name, null)
-        KeychainCredentials.read(name)?.let { return@withContext it }
-        val legacy = prefs.getString(name, null) ?: return@withContext null
-        KeychainCredentials.write(name, legacy)
-        prefs.edit().remove(name).putBoolean("credentials_in_keychain", true).commit()
-        legacy
+    // Avoid repeated macOS Keychain subprocess reads during a live session. The Keychain
+    // remains the persistent source; this cache is cleared on sign-out.
+    private val credentialCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private suspend fun credential(name: String): String? {
+        credentialCache[name]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            if (!KeychainCredentials.available) {
+                return@withContext prefs.getString(name, null)?.also { credentialCache[name] = it }
+            }
+            KeychainCredentials.read(name)?.let {
+                credentialCache[name] = it
+                return@withContext it
+            }
+            val legacy = prefs.getString(name, null) ?: return@withContext null
+            KeychainCredentials.write(name, legacy)
+            prefs.edit().remove(name).putBoolean("credentials_in_keychain", true).commit()
+            credentialCache[name] = legacy
+            legacy
+        }
     }
 
     private suspend fun storeCredential(name: String, value: String) = withContext(Dispatchers.IO) {
@@ -106,6 +119,7 @@ object CloudBackup {
         } else {
             prefs.edit().putString(name, value).commit()
         }
+        credentialCache[name] = value
     }
 
     private suspend fun deleteCredentials() = withContext(Dispatchers.IO) {
@@ -113,6 +127,7 @@ object CloudBackup {
             KeychainCredentials.delete("access")
             KeychainCredentials.delete("refresh")
         }
+        credentialCache.clear()
         prefs.edit().remove("access").remove("refresh").remove("access_until")
             .putBoolean("credentials_in_keychain", false).commit()
     }
@@ -242,7 +257,9 @@ object CloudBackup {
             val o = runCatching { JSONObject(body) }.getOrNull() ?: continue
             if (code == 200 && o.has("access_token")) {
                 saveTokens(o)
-                prefs.edit().putString("email", runCatching { fetchEmail() }.getOrNull()).apply()
+                // Use the freshly issued token directly: this also avoids a Keychain read racing the
+                // first account lookup immediately after the credential has been stored.
+                prefs.edit().putString("email", runCatching { fetchEmail(o.getString("access_token")) }.getOrNull()).apply()
                 publish()
                 return true
             }
@@ -293,8 +310,11 @@ object CloudBackup {
         return code to body
     }
 
-    private suspend fun fetchEmail(): String? {
-        val (code, body) = drive(Request.Builder().url("${endpoints.drive}/about?fields=user(emailAddress,displayName)"))
+    private suspend fun fetchEmail(accessToken: String): String? {
+        val (code, body) = call(Request.Builder()
+            .url("${endpoints.drive}/about?fields=user(emailAddress,displayName)")
+            .header("Authorization", "Bearer $accessToken")
+            .build())
         if (code != 200) return null
         val user = JSONObject(body).optJSONObject("user") ?: return null
         return user.optString("emailAddress").ifBlank { user.optString("displayName") }.ifBlank { null }
@@ -469,7 +489,14 @@ object CloudBackup {
         runCatching { Library.notifyChanged() }
         if (stores.any { it.startsWith("rebuild_preference") }) runCatching { PluginManager.installMissing(includeNew = false) }
         // Another device's theme: shown at once.
-        if (stores.any { it.startsWith("profile_settings") }) javafx.application.Platform.runLater { runCatching { com.lagradost.cloudstream3.linux.ui.Theme.changed() } }
+        if (stores.any { it.startsWith("profile_settings") }) {
+            // Tests and headless startup may not have initialized JavaFX yet.
+            runCatching {
+                javafx.application.Platform.runLater {
+                    runCatching { com.lagradost.cloudstream3.linux.ui.Theme.changed() }
+                }
+            }
+        }
     }
 
     /**

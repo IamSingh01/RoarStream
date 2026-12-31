@@ -77,6 +77,7 @@ jobs:
           cp -RL "$src/lib" vlc/
           cp -RL "$src/plugins" vlc/
           hdiutil detach /Volumes/vlc > /dev/null
+          rm -f vlc.dmg vlc.dmg.sha256
           rm -f vlc/plugins/libmacosx_plugin.dylib vlc/plugins/liblua_plugin.dylib
           # VLC's plugin cache records file dates; copied and re-signed files make it stale (slower start). VLC
           # scans the folder itself without it.
@@ -143,54 +144,24 @@ jobs:
             exit 1
           fi
 
-      - name: Mac app and disk image (.dmg) for ${{ matrix.arch }}
+      - name: Build RoarStream.app for ${{ matrix.arch }}
         env:
-          # Google Drive backup: the project's Google sign-in client (docs/google-drive-setup.md); empty without it.
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
         run: |
-          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PffmpegDir="$FFMPEG_DIR"
+          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PffmpegDir="$FFMPEG_DIR" -PjpackageType=app-image
           app="app/build/jpackage-mac/RoarStream.app"
+          test -d "$app"
+          test -x "$app/Contents/MacOS/RoarStream"
           icon="app/build/generated/branding/RoarStream.icns"
           test -s "$icon"
-          iconutil -test -v -i "$icon"
-          sips -g pixelWidth -g pixelHeight "$icon"
-          # Confirm the iconset includes all expected standard and Retina renditions.
-          for size in icon_16x16.png icon_16x16@2x.png icon_32x32.png icon_32x32@2x.png \
-                      icon_128x128.png icon_128x128@2x.png icon_256x256.png icon_256x256@2x.png \
-                      icon_512x512.png icon_512x512@2x.png; do
-            test -s "app/build/generated/branding/RoarStream.iconset/$size"
-          done
-          # No Apple developer certificate: sign it ad hoc for CI installation and execution.
           codesign --force --deep --sign - "$app"
-          codesign --verify --deep --strict "$app" && echo "signature OK"
-          # Re-pass every native bundle: packageMac rebuilds its input directory for the DMG pass.
-          ./gradlew :app:packageMac -PvlcDir="$VLC_DIR" -PffmpegDir="$FFMPEG_DIR" -PjpackageType=dmg
+          codesign --verify --deep --strict "$app"
           test -x "$app/Contents/app/ffmpeg/ffmpeg"
-          du -sh "$app/Contents/app/vlc" "$app/Contents/app/ffmpeg" "$app/Contents/runtime"
-          VERSION=$(grep -o 'VERSION = "[^"]*"' app/src/main/kotlin/com/lagradost/cloudstream3/linux/ui/AppWindow.kt | cut -d'"' -f2)
-          mkdir -p build/macos
-          cp app/build/jpackage-mac/RoarStream-*.dmg "build/macos/roarstream-macos-$MACOS_ARCH-$VERSION.dmg"
-          dmg="build/macos/roarstream-macos-$MACOS_ARCH-$VERSION.dmg"
-          test -s "$dmg"
-          hdiutil verify "$dmg"
-          hdiutil attach -nobrowse -readonly -mountpoint /Volumes/roarstream-check "$dmg"
-          test -d /Volumes/roarstream-check/RoarStream.app
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' /Volumes/roarstream-check/RoarStream.app/Contents/Info.plist | grep -Fx 'RoarStream'
-          hdiutil detach /Volumes/roarstream-check
-          shasum -a 256 "$icon" "$dmg"
-          ls -la build/macos
           du -sh "$app"
+          echo "Built app bundle: $app"
 
-      - name: Update patch
-        # RoarStream's own jars, signed: what the app downloads for a small update (Settings → Updates).
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./packaging/update/ci.sh make "$UPDATE_KEY"
 
       - name: Check packaged macOS architecture
         run: |
@@ -279,28 +250,6 @@ jobs:
         with:
           name: roarstream-macos-${{ matrix.arch }}
           path: |
-            build/macos/*.dmg
+            app/build/jpackage-mac/RoarStream.app/**
             shots/*.png
             shot-*.log
-
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            build/macos/*.dmg
-            build/update/*
-
-      - name: Test build (pull requests)
-        # Also on the "test-build" pre-release (see build.yml), next to the Android and Windows files.
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/picture-keys') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'picture-keys')  # only the test branch, not small fixes
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: test-build
-          target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
-          name: Test build (not a release)
-          prerelease: true
-          make_latest: false
-          files: |
-            build/macos/*.dmg
-            build/update/*

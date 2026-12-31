@@ -241,6 +241,8 @@ class BuiltinPlayer(
         val opts = mrl(link).second
         if (!engine.open(file.toURI().toString(), opts, at.takeIf { it > 1000 })) onError()
     }
+    private val videoTapTimer = PauseTransition(Duration.millis(350.0))
+    private var lastVideoTapNanos = 0L
     private val hideTimer = PauseTransition(Duration.seconds(2.8)).apply { setOnFinished { hideControls() } }
     private var controlsVisible = true
     private val skipButton = button("Skip intro", Icons.SKIP_NEXT, "player-skip") { skipSegment() }.apply { isVisible = false }
@@ -265,8 +267,6 @@ class BuiltinPlayer(
         val leftControls = hbox(5.0, muteButton, volume).apply {
             alignment = Pos.CENTER_LEFT
         }
-        // Keep transport controls geometrically centered. A single HBox with spacers
-        // shifts the play cluster because the right-hand action group is much wider.
         val centerControls = hbox(5.0,
             iconButton(Icons.REPLAY_10, "Back 10 s (←)") { skip(-10_000) },
             playButton,
@@ -349,16 +349,29 @@ class BuiltinPlayer(
             }
         }
         addEventFilter(MouseEvent.MOUSE_RELEASED) { pipDragStarted = false }
-        video.addEventFilter(MouseEvent.MOUSE_CLICKED) { e ->
+        // Detect taps during the capture phase on the player root. This works with
+        // macOS trackpad tap-to-click even when the frame ImageView is the event target.
+        addEventFilter(MouseEvent.MOUSE_PRESSED) { e ->
             if (e.button != MouseButton.PRIMARY) return@addEventFilter
+            val targetPath = generateSequence(e.target as? Node) { it.parent }.toList()
+            if (video !in targetPath) return@addEventFilter
             if (pipDragMoved) { pipDragMoved = false; e.consume(); return@addEventFilter }
             if (menu.isVisible) { menu.close(); e.consume(); return@addEventFilter }
-            if (e.clickCount >= 2) {
+
+            val now = System.nanoTime()
+            if (lastVideoTapNanos != 0L && now - lastVideoTapNanos <= 500_000_000L) {
+                videoTapTimer.stop()
+                lastVideoTapNanos = 0L
                 toggleFullscreen()
-                e.consume()
             } else {
-                togglePause()
+                lastVideoTapNanos = now
+                videoTapTimer.setOnFinished {
+                    lastVideoTapNanos = 0L
+                    togglePause()
+                }
+                videoTapTimer.playFromStart()
             }
+            e.consume()
         }
         video.setOnScroll { e: ScrollEvent -> setVolume(volume.value.toInt() + if (e.deltaY > 0) 5 else -5) }
         menu.onClosed = { if (pipStage != null) showPipChrome() else scheduleHide() }

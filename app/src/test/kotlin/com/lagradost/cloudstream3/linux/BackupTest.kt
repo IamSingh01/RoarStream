@@ -94,9 +94,9 @@ class BackupTest {
             "linux_settings" to mapOf("home_source_order" to "ProviderB|ProviderA"),
             "profile_settings" to mapOf("theme" to "dark", "player_engine" to "VLC"),
             "profiles" to mapOf("current" to "default", "list" to "[]"),
-            "custom_web_extensions" to mapOf("sites" to "[{\\"name\\":\\"My Site\\"}]"),
-            "livetv_sources" to mapOf("sources" to "[{\\"id\\":\\"iptv-1\\"}]"),
-            "stremio_addons" to mapOf("addons" to "[{\\"url\\":\\"https://example.test/manifest.json\\"}]"),
+            "custom_web_extensions" to mapOf("sites" to "[{\"name\":\"My Site\"}]"),
+            "livetv_sources" to mapOf("sources" to "[{\"id\":\"iptv-1\"}]"),
+            "stremio_addons" to mapOf("addons" to "[{\"url\":\"https://example.test/manifest.json\"}]"),
         )
         stores.forEach { (name, values) ->
             val p = Platform.context.getSharedPreferences(name, 0)
