@@ -37,7 +37,7 @@ class LiveTvPage : StackPane(), Refreshable, TopBarActions, Disposable {
     private var offline = false
     private var job: Job? = null
     private val heroHolder = StackPane().apply { minWidth = 0.0 }
-    private val chips = ChipGroup { i -> group = chipKeys.getOrNull(i); renderBody() }
+    private val chips = ChipGroup({ i -> group = chipKeys.getOrNull(i); renderBody() })
     private var chipKeys: List<String?> = emptyList()
     private val body = VBox(30.0)
     private val chipsNode = chipsScroll()
