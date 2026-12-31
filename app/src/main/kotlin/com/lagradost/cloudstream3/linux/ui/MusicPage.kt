@@ -928,7 +928,7 @@ class MusicPage : StackPane(), Disposable {
                 Label("Similar artists").apply { styleClass += "music-library-heading" },
                 artistRelatedShelf,
             ),
-        )
+        ).apply { styleClass += "music-section-page" }
         val filtersView = VBox(18.0,
             pageIntro("Personal controls", "Tune your music space.", "Manage hidden tracks and artists you've chosen to block."),
             Label("Hidden songs & blocked artists").apply { styleClass += "music-section-title" },
@@ -3560,6 +3560,8 @@ class MusicPage : StackPane(), Disposable {
         waveTimeline.stop()
         musicBrandAnimationTimeline.stop()
         heroVisualizerTimeline.stop()
+        sectionTransition?.stop()
+        sectionTransition = null
         lyricsScrollTimeline.stop()
         recommendationRefreshTimeline.stop()
         searchGeneration.incrementAndGet()
