@@ -1,6 +1,11 @@
 package com.lagradost.cloudstream3.linux.ui
 
 import com.lagradost.cloudstream3.linux.Profiles
+import javafx.animation.Interpolator
+import javafx.animation.KeyFrame
+import javafx.animation.KeyValue
+import javafx.animation.Timeline
+import javafx.application.Platform
 import javafx.geometry.Insets
 import javafx.geometry.Pos
 import javafx.scene.Node
@@ -9,11 +14,28 @@ import javafx.scene.layout.Pane
 import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
+import javafx.scene.shape.Rectangle
+import javafx.util.Duration
 
 /** Horizontal main navigation for RoarStream desktop. */
 class TopBar(private val window: AppWindow) : VBox() {
     private val actions = HBox(12.0).apply { alignment = Pos.CENTER_LEFT; isPickOnBounds = false }
-    private val tabs = HBox(2.0).apply { styleClass += "nav-tabs"; alignment = Pos.CENTER }
+    private val tabGlider = Rectangle().apply {
+        styleClass += "nav-tab-glider"
+        arcWidth = 999.0
+        arcHeight = 999.0
+        height = 32.0
+        isManaged = false
+        isMouseTransparent = true
+    }
+    private val tabItems = HBox(2.0).apply { alignment = Pos.CENTER; isPickOnBounds = false }
+    private val tabs = StackPane().apply {
+        styleClass += "nav-tabs"
+        alignment = Pos.CENTER_LEFT
+        children.addAll(tabGlider, tabItems)
+    }
+    private var tabGlideTimeline: Timeline? = null
+    private var gliderTab: Tab? = null
     private val round = HBox(12.0).apply { alignment = Pos.CENTER }
     private val actionRow = hbox(10.0, actions).pad(0.0, 40.0, 0.0, 40.0).apply {
         HBox.setHgrow(actions, javafx.scene.layout.Priority.ALWAYS)
@@ -65,16 +87,18 @@ class TopBar(private val window: AppWindow) : VBox() {
 
     fun render() {
         val kids = Profiles.isKids
-        tabs.children.setAll(
+        tabItems.children.setAll(
             listOf(Tab.HOME, Tab.MUSIC, Tab.LIVE, Tab.WHATS_NEW, Tab.LIBRARY)
                 .filter { (!kids || it.forKids) && (it != Tab.LIVE || com.lagradost.cloudstream3.linux.LiveTv.availableToProfile) }
                 .map { item ->
                     label(item.label, "nav-tab").apply {
+                        userData = item
                         if (item == tab) styleClass += "active"
                         onClick { if (item == Tab.HOME && window.currentTab == Tab.HOME) window.showHomeRoot() else window.show(item) }
                     }
                 }
         )
+        Platform.runLater { glideToTab(tab) }
         fun roundButton(item: Tab, iconName: String, action: () -> Unit) =
             StackPane(icon(iconName, 18.0)).apply {
                 styleClass += "nav-round"
@@ -99,6 +123,36 @@ class TopBar(private val window: AppWindow) : VBox() {
             },
             avatar
         ))
+    }
+
+    private fun glideToTab(selected: Tab) {
+        val selectedNode = tabItems.children.firstOrNull { it.userData == selected } ?: return
+        tabs.applyCss()
+        tabs.layout()
+        tabItems.applyCss()
+        tabItems.layout()
+        val targetX = tabItems.layoutX + selectedNode.layoutX
+        val targetWidth = selectedNode.boundsInParent.width.coerceAtLeast(1.0)
+        val targetHeight = selectedNode.boundsInParent.height.coerceAtLeast(1.0)
+        tabGlider.layoutY = (tabs.height - targetHeight) / 2.0
+        tabGlideTimeline?.stop()
+        if (gliderTab == null) {
+            tabGlider.width = targetWidth
+            tabGlider.translateX = targetX
+            tabGlider.opacity = 1.0
+        } else {
+            tabGlideTimeline = Timeline(
+                KeyFrame(Duration.ZERO,
+                    KeyValue(tabGlider.translateXProperty(), tabGlider.translateX),
+                    KeyValue(tabGlider.widthProperty(), tabGlider.width),
+                ),
+                KeyFrame(Duration.millis(310.0),
+                    KeyValue(tabGlider.translateXProperty(), targetX, Interpolator.EASE_BOTH),
+                    KeyValue(tabGlider.widthProperty(), targetWidth, Interpolator.EASE_BOTH),
+                ),
+            ).apply { playFromStart() }
+        }
+        gliderTab = selected
     }
 
     fun pageChanged(node: Node, selectedTab: Tab) {
