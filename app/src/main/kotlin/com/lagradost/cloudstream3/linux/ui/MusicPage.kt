@@ -1584,15 +1584,71 @@ class MusicPage : StackPane(), Disposable {
         )
     }
 
-    private fun toggleLiked(item: MusicExtractor.SearchItem) {
+    private fun toggleLiked(item: MusicExtractor.SearchItem, sourceButton: Button? = null) {
         val added = MusicLibrary.toggle(item)
+        sourceButton?.let { animateLiquidHeart(it, added, 18.0) }
         if (currentItem?.url == item.url) {
-            fullLikeButton?.graphic = icon(if (added) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 20.0)
-            dockLikeButton?.graphic = icon(if (added) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 18.0)
+            fullLikeButton?.let { animateLiquidHeart(it, added, 20.0) }
+            dockLikeButton?.let { animateLiquidHeart(it, added, 18.0) }
         }
         renderLibrary()
         loadRecommendations()
         Toasts.show(if (added) "Saved to your library" else "Removed from your library")
+    }
+
+    /** A quick glassy pulse with an expanding, fading rim when a track is liked. */
+    private fun animateLiquidHeart(button: Button, liked: Boolean, iconSize: Double) {
+        val heart = icon(if (liked) Icons.HEART_FILLED else Icons.HEART_OUTLINE, iconSize)
+        if (!liked) {
+            button.graphic = heart
+            button.scaleX = 1.0
+            button.scaleY = 1.0
+            return
+        }
+        val rim = Circle(iconSize * 0.46).apply {
+            fill = Color.TRANSPARENT
+            stroke = Color.web("#ff78a5")
+            strokeWidth = 1.5
+            opacity = 0.0
+            isMouseTransparent = true
+        }
+        button.graphic = StackPane(rim, heart).apply {
+            alignment = Pos.CENTER
+            minWidth = 30.0; prefWidth = 30.0; maxWidth = 30.0
+            minHeight = 30.0; prefHeight = 30.0; maxHeight = 30.0
+        }
+        heart.scaleX = 0.62
+        heart.scaleY = 0.62
+        rim.scaleX = 0.35
+        rim.scaleY = 0.35
+        val pulse = Timeline(
+            KeyFrame(Duration.ZERO,
+                KeyValue(heart.scaleXProperty(), 0.62),
+                KeyValue(heart.scaleYProperty(), 0.62),
+                KeyValue(rim.scaleXProperty(), 0.35),
+                KeyValue(rim.scaleYProperty(), 0.35),
+                KeyValue(rim.opacityProperty(), 0.72),
+            ),
+            KeyFrame(Duration.millis(125.0),
+                KeyValue(heart.scaleXProperty(), 1.28),
+                KeyValue(heart.scaleYProperty(), 1.28),
+                KeyValue(rim.scaleXProperty(), 1.25),
+                KeyValue(rim.scaleYProperty(), 1.25),
+                KeyValue(rim.opacityProperty(), 0.38),
+            ),
+            KeyFrame(Duration.millis(245.0),
+                KeyValue(heart.scaleXProperty(), 0.94),
+                KeyValue(heart.scaleYProperty(), 0.94),
+                KeyValue(rim.scaleXProperty(), 1.8),
+                KeyValue(rim.scaleYProperty(), 1.8),
+                KeyValue(rim.opacityProperty(), 0.0),
+            ),
+            KeyFrame(Duration.millis(360.0),
+                KeyValue(heart.scaleXProperty(), 1.0),
+                KeyValue(heart.scaleYProperty(), 1.0),
+            ),
+        )
+        pulse.playFromStart()
     }
 
     private fun renderRecent() {
@@ -1977,7 +2033,8 @@ class MusicPage : StackPane(), Disposable {
         }
         val length = Label(if (item.durationSeconds > 0) duration(item.durationSeconds) else "—")
             .apply { styleClass += "music-track-duration" }
-        val like = button(if (MusicLibrary.contains(item.url)) "♥" else "♡", null, "music-like-button") { toggleLiked(item) }.apply {
+        val like = button(null, null, "music-like-button") { toggleLiked(item, like) }.apply {
+            graphic = icon(if (MusicLibrary.contains(item.url)) Icons.HEART_FILLED else Icons.HEART_OUTLINE, 18.0)
             tooltip(if (MusicLibrary.contains(item.url)) "Remove from library" else "Save to library")
             setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
