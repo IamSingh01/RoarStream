@@ -16,6 +16,11 @@ import com.lagradost.cloudstream3.linux.PluginManager
 import com.lagradost.cloudstream3.linux.RepositoryManager
 import com.lagradost.cloudstream3.linux.Settings
 import com.lagradost.cloudstream3.linux.StorageInfo
+import javafx.animation.Interpolator
+import javafx.animation.KeyFrame
+import javafx.animation.KeyValue
+import javafx.animation.Timeline
+import javafx.application.Platform
 import javafx.geometry.Pos
 import javafx.scene.Node
 import javafx.scene.control.ComboBox
@@ -32,6 +37,8 @@ import javafx.scene.layout.Priority
 import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
+import javafx.scene.shape.Rectangle
+import javafx.util.Duration
 import javafx.stage.FileChooser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -65,6 +72,16 @@ class SettingsPage : StackPane(), Refreshable {
     private val index = mutableListOf<Triple<String, String, String>>()
     private var indexBuilt = false
     private val nav = VBox()
+    private val navGlider = Rectangle().apply {
+        styleClass += "settings-nav-glider"
+        arcWidth = 18.0
+        arcHeight = 18.0
+        isManaged = false
+        isMouseTransparent = true
+        opacity = 0.0
+    }
+    private var navGlideTimeline: Timeline? = null
+    private var gliderCategory: String? = null
     private val body = VBox(18.0)
     // Keep category controls mounted between visits; rebuilding complex sections on every tap
     // was causing avoidable UI-thread work and visible navigation lag.
@@ -89,7 +106,7 @@ class SettingsPage : StackPane(), Refreshable {
     override fun onShow() = Unit
 
     private fun renderNav() {
-        nav.children.setAll(categories.map { c ->
+        nav.children.setAll(listOf(navGlider) + categories.map { c ->
             label(c.title, "settings-nav-item").apply {
                 graphic = icon(c.icon, 18.0)
                 if (c.id == current || c.id == parentOf[current]) styleClass += "active"
@@ -105,6 +122,34 @@ class SettingsPage : StackPane(), Refreshable {
                 }
             }
         })
+        Platform.runLater { glideToCategory(current) }
+    }
+
+    /** The same moving selection surface used by the main navigation, adapted vertically. */
+    private fun glideToCategory(id: String) {
+        val selected = categories.indexOfFirst { it.id == (parentOf[id] ?: id) }
+        val node = nav.children.getOrNull(selected + 1) ?: return
+        nav.applyCss()
+        nav.layout()
+        val targetY = node.layoutY
+        val targetHeight = node.boundsInParent.height.coerceAtLeast(1.0)
+        navGlideTimeline?.stop()
+        navGlider.width = nav.width.coerceAtLeast(1.0)
+        if (gliderCategory == null) {
+            navGlider.translateY = targetY
+            navGlider.height = targetHeight
+            navGlider.opacity = 1.0
+        } else {
+            navGlideTimeline = Timeline(
+                KeyFrame(Duration.ZERO,
+                    KeyValue(navGlider.translateYProperty(), navGlider.translateY),
+                    KeyValue(navGlider.heightProperty(), navGlider.height)),
+                KeyFrame(Duration.millis(310.0),
+                    KeyValue(navGlider.translateYProperty(), targetY, Interpolator.SPLINE(0.18, 0.85, 0.25, 1.15)),
+                    KeyValue(navGlider.heightProperty(), targetHeight, Interpolator.EASE_BOTH))
+            ).apply { playFromStart() }
+        }
+        gliderCategory = id
     }
 
     fun open(id: String) {
