@@ -184,7 +184,8 @@ class MusicPage : StackPane(), Disposable {
     private var dockSleepTimerButton: Button? = null
     private var dockSpeedButton: Button? = null
     private var dockVolumeSlider: Slider? = null
-    private var rootFullSpeedButton: Button? = null
+    private var dockSpeedValueLabel: Label? = null
+    private var fullSpeedValueLabel: Label? = null
     private var fullSpeedButton: Button? = null
     private var sectionSelector: ((String) -> Unit)? = null
     private var queueToggleSelector: (() -> Unit)? = null
@@ -962,13 +963,14 @@ class MusicPage : StackPane(), Disposable {
                         button(null, Icons.HEART_OUTLINE, "music-like-button music-full-like music-icon-action") {
                             currentItem?.let { toggleLiked(it) }
                         }.also { fullLikeButton = it }.apply { tooltip("Save to library") },
-                        button("1×", "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-speed-button music-icon-action") {
+                        button(null, "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-speed-button music-icon-action") {
                             fullSpeedButton?.let { showPlaybackSpeedMenu(it) }
                         }.also { fullSpeedButton = it }.apply {
                             tooltip("Playback speed")
-                            minWidth = 104.0; prefWidth = 104.0; maxWidth = 104.0
+                            graphic = speedGraphic(playbackRateLabel(playbackSpeed)) { fullSpeedValueLabel = it }
+                            contentDisplay = ContentDisplay.GRAPHIC_ONLY
+                            minWidth = 48.0; prefWidth = 48.0; maxWidth = 48.0
                             minHeight = 46.0; prefHeight = 46.0; maxHeight = 46.0
-                            contentDisplay = ContentDisplay.LEFT
                             alignment = Pos.CENTER
                         },
                         button(null, Icons.SHUFFLE, "music-mode-icon music-icon-action") {
@@ -984,7 +986,7 @@ class MusicPage : StackPane(), Disposable {
                             queueToggleSelector?.invoke()
                         }.apply { tooltip("Open queue") },
                     ).apply { alignment = Pos.CENTER },
-                    HBox(10.0, fullElapsed, waveSeekControl(fullSeek), fullRemaining).apply {
+                    HBox(10.0, fullElapsed, waveSeekControl(fullSeek, 420.0), fullRemaining).apply {
                         alignment = Pos.CENTER
                         maxWidth = Double.MAX_VALUE
                         fullElapsed.minWidth = 48.0; fullElapsed.prefWidth = 48.0
@@ -1249,14 +1251,15 @@ class MusicPage : StackPane(), Disposable {
             setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
         dockLikeButton = dockLike
-        val speedButton = button("Speed", "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-speed-button") {
+        val speedButton = button(null, "M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "music-mode-icon music-speed-button") {
             dockSpeedButton?.let { showPlaybackSpeedMenu(it) }
         }.apply {
             tooltip("Playback speed")
-            setMinSize(86.0, 36.0); setPrefSize(86.0, 36.0); setMaxSize(86.0, 36.0)
+            graphic = speedGraphic(playbackRateLabel(playbackSpeed)) { dockSpeedValueLabel = it }
+            contentDisplay = ContentDisplay.GRAPHIC_ONLY
+            setMinSize(42.0, 36.0); setPrefSize(42.0, 36.0); setMaxSize(42.0, 36.0)
         }
         dockSpeedButton = speedButton
-        rootFullSpeedButton = speedButton
         val controls = HBox(9.0, dockLike, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
             alignment = Pos.CENTER
             minHeight = 42.0
@@ -1271,7 +1274,7 @@ class MusicPage : StackPane(), Disposable {
             }
         }
         dockVolumeSlider = volumeSlider
-        val timeline = HBox(12.0, elapsed, waveSeekControl(seek), remaining).apply {
+        val timeline = HBox(12.0, elapsed, waveSeekControl(seek, 360.0), remaining).apply {
             alignment = Pos.CENTER
             elapsed.minWidth = 44.0; elapsed.prefWidth = 44.0
             remaining.minWidth = 50.0; remaining.prefWidth = 50.0
@@ -2866,14 +2869,23 @@ class MusicPage : StackPane(), Disposable {
         menu.show(anchor, javafx.geometry.Side.TOP, 0.0, 5.0)
     }
 
+    private fun speedGraphic(value: String, capture: (Label) -> Unit): StackPane {
+        val valueLabel = Label(value).apply { styleClass += "music-speed-value" }
+        capture(valueLabel)
+        return StackPane(icon("M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", 19.0), valueLabel).apply {
+            minWidth = 28.0; prefWidth = 28.0; maxWidth = 28.0
+            minHeight = 28.0; prefHeight = 28.0; maxHeight = 28.0
+            StackPane.setAlignment(valueLabel, Pos.BOTTOM_RIGHT)
+            StackPane.setMargin(valueLabel, Insets(0.0, -5.0, -3.0, 0.0))
+        }
+    }
+
     private fun fullPlayerSpeedLabel() {
         val label = playbackRateLabel(playbackSpeed)
         val tooltip = "Playback speed · $label"
-        rootFullSpeedButton?.text = label
-        rootFullSpeedButton?.tooltip(tooltip)
-        dockSpeedButton?.text = label
+        dockSpeedValueLabel?.text = label
+        fullSpeedValueLabel?.text = label
         dockSpeedButton?.tooltip(tooltip)
-        fullSpeedButton?.text = label
         fullSpeedButton?.tooltip(tooltip)
     }
 
@@ -3291,7 +3303,7 @@ class MusicPage : StackPane(), Disposable {
         }
     }
 
-    private fun waveSeekControl(slider: Slider): StackPane {
+    private fun waveSeekControl(slider: Slider, preferredWidth: Double): StackPane {
         slider.styleClass += "music-wave-slider"
         val canvas = Canvas(320.0, 20.0).apply {
             isMouseTransparent = true
@@ -3302,9 +3314,15 @@ class MusicPage : StackPane(), Disposable {
         slider.widthProperty().addListener { _, _, _ -> drawWave(canvas, slider) }
         return StackPane(canvas, slider).apply {
             alignment = Pos.CENTER
+            minWidth = 0.0
+            prefWidth = preferredWidth
+            maxWidth = preferredWidth
             minHeight = 24.0
             prefHeight = 24.0
             maxHeight = 24.0
+            slider.minWidth = 0.0
+            slider.prefWidth = preferredWidth
+            slider.maxWidth = Double.MAX_VALUE
             slider.maxHeight = 24.0
             Platform.runLater { drawWave(canvas, slider) }
         }
