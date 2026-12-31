@@ -545,7 +545,7 @@ class ChipGroup(private val onSelect: (Int) -> Unit, private val animated: Boole
                     KeyValue(glider.translateXProperty(), glider.translateX),
                     KeyValue(glider.widthProperty(), glider.width)),
                 KeyFrame(Duration.millis(310.0),
-                    KeyValue(glider.translateXProperty(), targetX, Interpolator.SPLINE(0.18, 0.85, 0.25, 1.15)),
+                    KeyValue(glider.translateXProperty(), targetX, Interpolator.EASE_BOTH),
                     KeyValue(glider.widthProperty(), targetWidth, Interpolator.EASE_BOTH))
             ).apply { playFromStart() }
         }
