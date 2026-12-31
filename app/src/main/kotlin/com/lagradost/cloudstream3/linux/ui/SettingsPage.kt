@@ -938,7 +938,7 @@ class SettingsPage : StackPane(), Refreshable {
                 "Added ${source.name}: $count channels. They're in Live TV."
             }
         }
-        val tabs = ChipGroup { i -> kind = kinds[i].first; layoutFields() }.apply { setItems(kinds.map { it.second }, 1) }
+        val tabs = ChipGroup({ i -> kind = kinds[i].first; layoutFields() }).apply { setItems(kinds.map { it.second }, 1) }
         layoutFields()
         // iptv-org's whole list (10,000+ channels) is mostly region-locked elsewhere: say so, and offer one country.
         val indexHint = label("That's iptv-org's whole list: 10,000+ channels from every country, and many play only in their own country " +
