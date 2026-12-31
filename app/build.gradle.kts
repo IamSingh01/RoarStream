@@ -97,8 +97,7 @@ tasks.test {
 //   ./gradlew :app:packageMac -PvlcDir=/path/to/vlc
 val packageMac by tasks.registering(Exec::class) {
     group = "distribution"
-    dependsOn(tasks.installDist)
-    val lib = layout.buildDirectory.dir("install/RoarStream/lib")
+    dependsOn(tasks.jar)
     val input = layout.buildDirectory.dir("jpackage-mac-input")
     val out = layout.buildDirectory.dir("jpackage-mac")
     val appImage = layout.buildDirectory.dir("jpackage-mac-app-image")
@@ -116,7 +115,12 @@ val packageMac by tasks.registering(Exec::class) {
     val iconFile = layout.buildDirectory.file("generated/branding/RoarStream.icns")
     doFirst {
         val inDir = input.get().asFile.apply { deleteRecursively(); mkdirs() }
-        lib.get().asFile.copyRecursively(inDir)
+        // Stage only the application JAR and runtime dependencies directly for jpackage.
+        // Avoid Gradle's installDist output: the .app bundle is the sole distribution artifact.
+        tasks.jar.get().archiveFile.get().asFile.copyTo(inDir.resolve("app.jar"), overwrite = true)
+        configurations.runtimeClasspath.get().files
+            .filter { it.isFile && it.extension.equals("jar", ignoreCase = true) }
+            .forEach { dependency -> dependency.copyTo(inDir.resolve(dependency.name), overwrite = true) }
         // Build the runtime explicitly: MacPorts jpackage can omit libjawt.dylib when it invokes jlink internally.
         val runtimeDir = runtime.get().asFile.apply { deleteRecursively() }
         val jlink = javaHome.resolve("bin/jlink")
