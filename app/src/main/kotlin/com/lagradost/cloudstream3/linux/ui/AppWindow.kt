@@ -829,7 +829,7 @@ class AppWindow(val stage: Stage) : StackPane() {
             }
 
             // Keep the splash only briefly; extension loading is already underway.
-            delay((1100 - (System.currentTimeMillis() - shownAt)).coerceAtLeast(0))
+            delay((250 - (System.currentTimeMillis() - shownAt)).coerceAtLeast(0))
             if (Profiles.all().size > 1 && (Profiles.askOnStart || Profiles.current.pin != null) && System.getenv("CS_SCREENSHOT") == null) {
                 showOverlay(ProfilePicker(startup = true))
             }
@@ -881,16 +881,17 @@ class AppWindow(val stage: Stage) : StackPane() {
                     val visible = content.children.firstOrNull()
                     if (visible != null) topBar.pageChanged(visible, currentTab)
 
-                    // Re-attach Home after the splash has completely left the scene.
-                    // This mirrors the user's manual workaround (open another tab, then
-                    // return Home) without exposing a visible tab switch or user interaction.
-                    // Explicit refresh also retries the persisted Home source if its provider
-                    // registered while Home was covered by the splash.
+                    // Rebind Home after the splash has completely left the scene without
+                    // building and switching to another page. Refresh its top-bar actions,
+                    // render against the providers registered meanwhile, and retry the
+                    // persisted Home source if its provider registered during the splash.
                     if (currentTab == Tab.HOME) {
-                        show(Tab.LIBRARY)
-                        show(Tab.HOME)
-                        (pages[Tab.HOME] as? HomePage)?.ensureStartupReady()
-                        System.err.println("I/startup: silently reactivated Home after splash")
+                        (pages[Tab.HOME] as? HomePage)?.let { home ->
+                            refreshTopBarActions(home)
+                            home.onShow()
+                            home.ensureStartupReady()
+                        }
+                        System.err.println("I/startup: rebound Home after splash")
                     }
                 }
             }
