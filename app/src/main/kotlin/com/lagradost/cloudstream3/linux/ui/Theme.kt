@@ -19,6 +19,12 @@ enum class ThemePreset(val label: String, val mode: ThemeMode, val accent: Strin
     SUNSET_DUSK("Sunset Dusk", ThemeMode.DARK, "#f97316"),
     PAPER("Paper", ThemeMode.LIGHT, "#e8194f"),
     MINT_DAY("Mint Day", ThemeMode.LIGHT, "#0f9f75"),
+    NEON_VIOLET("Neon Violet", ThemeMode.DARK, "#8b5cf6"),
+    GRAPHITE("Graphite", ThemeMode.DARK, "#94a3b8"),
+    EMBER("Ember", ThemeMode.DARK, "#f59e0b"),
+    CYBER_CYAN("Cyber Cyan", ThemeMode.MIDNIGHT, "#06b6d4"),
+    COBALT_GLASS("Cobalt Glass", ThemeMode.GLASS, "#2563eb"),
+    EMERALD_GLASS("Emerald Glass", ThemeMode.GLASS, "#10b981"),
 }
 
 enum class Accent(val label: String, val hex: String) {

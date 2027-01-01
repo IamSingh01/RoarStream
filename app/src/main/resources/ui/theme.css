@@ -3858,3 +3858,32 @@
     -fx-font-weight: bold;
 }
 .settings-nav-item.active .icon { -fx-background-color: -cs-accent; }
+
+/* ================= Extra UI polish: hover feedback, slim scrollbars ================= */
+.poster-card:hover .poster-title { -fx-text-fill: -cs-accent; }
+.poster-card:hover .poster-frame {
+    -fx-effect: dropshadow(gaussian, -cs-accent-glow, 12, 0.12, 0, 0);
+}
+.card:hover, .ext-card:hover, .provider-card:hover { -fx-border-color: -cs-accent-soft; }
+.music-page .music-recommendation-card:hover .music-card-title { -fx-text-fill: -cs-accent; }
+.music-page .music-track-row:hover .music-track-title { -fx-text-fill: -cs-accent; }
+
+/* Slim, modern scrollbars that follow the theme accent. */
+.scroll-pane .scroll-bar:vertical, .scroll-pane .scroll-bar:horizontal {
+    -fx-background-color: transparent;
+    -fx-pref-width: 9px;
+    -fx-pref-height: 9px;
+    -fx-padding: 1px;
+}
+.scroll-pane .scroll-bar .track {
+    -fx-background-color: transparent;
+    -fx-background-radius: 99px;
+}
+.scroll-pane .scroll-bar .thumb {
+    -fx-background-color: derive(-cs-muted, -35%);
+    -fx-background-radius: 99px;
+    -fx-background-insets: 1px;
+}
+.scroll-pane .scroll-bar:hover .thumb { -fx-background-color: -cs-accent; }
+.scroll-pane .scroll-bar .increment-button,
+.scroll-pane .scroll-bar .decrement-button { -fx-padding: 0; -fx-opacity: 0; }
