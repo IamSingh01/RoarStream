@@ -21,7 +21,49 @@ object Discover {
 
     private const val BASE = "https://v3-cinemeta.strem.io"
     private val cache = ConcurrentHashMap<String, Pair<Long, List<Hit>>>()
-    private const val CACHE_MS = 5 * 60 * 1000
+    private const val CACHE_MS = 30 * 60 * 1000
+    private const val DISK_TTL_MS = 12 * 60 * 60 * 1000
+    private val diskFile by lazy { java.io.File(com.lagradost.cloudstream3.linux.AppDirs.data, "cache/discover-cache.json").apply { parentFile?.mkdirs() } }
+    private val diskLoaded = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @Synchronized
+    private fun loadDisk() {
+        if (!diskLoaded.compareAndSet(false, true)) return
+        runCatching {
+            if (!diskFile.isFile) return@runCatching
+            val root = JSONObject(diskFile.readText())
+            val now = System.currentTimeMillis()
+            root.keys().forEach { key ->
+                val obj = root.optJSONObject(key) ?: return@forEach
+                val at = obj.optLong("at")
+                if (now - at > DISK_TTL_MS) return@forEach
+                val array = obj.optJSONArray("hits") ?: return@forEach
+                val hits = (0 until array.length()).mapNotNull { i ->
+                    val h = array.optJSONObject(i) ?: return@mapNotNull null
+                    Hit(h.optString("name"), h.optString("poster").takeIf { it.isNotBlank() && it != "null" }, h.optString("type"), h.optString("rating").takeIf { it.isNotBlank() && it != "null" })
+                }
+                if (hits.isNotEmpty()) cache[key] = at to hits
+            }
+        }
+    }
+
+    @Synchronized
+    private fun saveDisk() {
+        runCatching {
+            val root = JSONObject()
+            cache.forEach { (key, value) ->
+                val (at, hits) = value
+                val arr = org.json.JSONArray()
+                hits.forEach { h ->
+                    arr.put(JSONObject().apply {
+                        put("name", h.name); put("poster", h.poster ?: ""); put("type", h.type); put("rating", h.rating ?: "")
+                    })
+                }
+                root.put(key, JSONObject().apply { put("at", at); put("hits", arr) })
+            }
+            diskFile.writeText(root.toString())
+        }
+    }
 
     val genres = listOf(
         "Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama",
@@ -30,6 +72,7 @@ object Discover {
 
     suspend fun catalog(type: String, catalogId: String, genre: String? = null): List<Hit> {
         val key = "$type/$catalogId/${genre.orEmpty()}"
+        loadDisk()
         cache[key]?.let { (at, hits) -> if (System.currentTimeMillis() - at < CACHE_MS) return hits }
         val hits = withContext(Dispatchers.IO) {
             val suffix = genre?.takeIf { it.isNotBlank() }?.let { "/genre=" + URLEncoder.encode(it, "UTF-8").replace("+", "%20") }.orEmpty()
@@ -50,7 +93,13 @@ object Discover {
                 }
             }.getOrDefault(emptyList())
         }
-        cache[key] = System.currentTimeMillis() to hits
+        if (hits.isNotEmpty()) {
+            cache[key] = System.currentTimeMillis() to hits
+            saveDisk()
+        } else {
+            // Network failed: fall back to the last saved copy if it is still valid.
+            cache[key]?.let { return it.second }
+        }
         return hits
     }
 
