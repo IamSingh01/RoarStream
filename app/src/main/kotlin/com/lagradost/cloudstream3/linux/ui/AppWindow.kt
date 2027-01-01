@@ -561,6 +561,20 @@ class AppWindow(val stage: Stage) : StackPane() {
         // Retained sub-pages are already alive; calling onShow on DetailsPage would rebuild
         // its content and risk disturbing the user's exact scroll position.
         if (node === pages[tab]) (node as? Refreshable)?.onShow()
+
+        // Switching tabs always starts the newly opened page at the top. Pages used to
+        // restore a stale saved offset after their content had been rebuilt, which made
+        // navigation land half-way down the page (or jump back up) unpredictably.
+        if (previous != null && previous !== node) {
+            Platform.runLater {
+                Platform.runLater {
+                    if (content.children.firstOrNull() !== node) return@runLater
+                    node.lookupAll(".scroll-pane").forEach { pane ->
+                        if (pane is ScrollPane && pane.scene != null) pane.vvalue = 0.0
+                    }
+                }
+            }
+        }
     }
 
     /** Logo action: explicitly return to the Home root, unlike the Home navbar tab. */
