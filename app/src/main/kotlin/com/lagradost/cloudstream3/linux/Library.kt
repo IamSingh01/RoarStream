@@ -105,7 +105,11 @@ object Library {
     const val WATCHED_AT = 0.8
     const val MIN_CONTINUE_SECONDS = 60.0
 
-    fun continueWatching(): List<WatchEntry> = history().filter { it.position >= MIN_CONTINUE_SECONDS && it.progress < WATCHED_AT }
+    fun continueWatching(): List<WatchEntry> = history()
+        .filter { it.position >= MIN_CONTINUE_SECONDS && it.progress < WATCHED_AT }
+        // The same film/show can be opened from several extensions: keep only the most
+        // recent entry for each title/episode so Continue Watching never shows duplicates.
+        .distinctBy { normalizedTitle(it.name) + "|" + (it.episodeLabel ?: it.episodeData) }
 
     fun lastWatched(apiName: String, url: String): WatchEntry? = history().find { it.apiName == apiName && it.url == url }
 

@@ -389,7 +389,7 @@ class SearchPage : StackPane(), Refreshable {
             styleClass += "discover-chips"
             Discover.genres.forEach { genre ->
                 children += button(genre, null, "btn-ghost", "btn-small") {
-                    showDiscover("$genre movies", listOf("movie" to genre))
+                    showDiscover("$genre", listOf("movie" to genre, "series" to genre))
                 }.apply { tooltip("Browse $genre movies and series") }
             }
         }
@@ -408,6 +408,8 @@ class SearchPage : StackPane(), Refreshable {
             val specs = listOf(
                 Triple("Popular movies", "movie", Discover.Plan("movie", "top", null, "")),
                 Triple("Popular series", "series", Discover.Plan("series", "top", null, "")),
+                Triple("Top rated movies", "movie", Discover.Plan("movie", "imdbRating", null, "")),
+                Triple("Top rated series", "series", Discover.Plan("series", "imdbRating", null, "")),
                 Triple("New movies ($currentYear)", "movie", Discover.Plan("movie", "year", currentYear.toString(), "")),
                 Triple("New series ($currentYear)", "series", Discover.Plan("series", "year", currentYear.toString(), "")),
             )

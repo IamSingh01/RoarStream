@@ -130,13 +130,20 @@ object Theme {
         // Translucent layers: whatever is behind (glass backdrop or wallpaper) shows through.
         ThemeMode.GLASS -> {
             // Panel opacity input from Settings → Appearance (1.0 = the original look).
+            // The translucent surfaces are tinted with the active accent so every glass
+            // panel follows the chosen colour instead of staying neutral grey.
             val f = glassOpacity
+            val tint = accent
             fun a(base: Double) = (base * f).coerceIn(0.02, 0.96)
             Palette(
-                "#0b0820", "rgba(255,255,255,${a(0.09)})", "rgba(255,255,255,${a(0.075)})",
-                "rgba(255,255,255,${a(0.11)})", "rgba(255,255,255,${a(0.17)})", "rgba(255,255,255,${a(0.16)})",
-                "#ffffff", "rgba(236,236,255,0.74)", "rgba(220,220,245,0.50)",
-                "rgba(8,6,24,${(0.55 * f).coerceIn(0.25, 0.9)})", "rgba(255,255,255,${a(0.10)})",
+                "#0b0820",
+                rgba(tint, (0.18 * f).coerceIn(0.04, 0.55)),
+                rgba(tint, (0.13 * f).coerceIn(0.03, 0.48)),
+                rgba(tint, (0.20 * f).coerceIn(0.05, 0.58)),
+                rgba(tint, (0.28 * f).coerceIn(0.07, 0.68)),
+                "rgba(255,255,255,${a(0.16)})",
+                "#ffffff", "rgba(236,236,255,0.78)", "rgba(220,220,245,0.52)",
+                "rgba(8,6,24,${(0.55 * f).coerceIn(0.25, 0.9)})", rgba(tint, (0.16 * f).coerceIn(0.04, 0.5)),
             )
         }
         ThemeMode.LIGHT -> Palette("#f4f4f7", "#ffffff", "#ffffff", "#f0f0f4", "#e3e3ea", "rgba(0,0,0,0.09)", "#15151b", "#5d5d6b", "#8a8a98", "rgba(20,20,30,0.45)", "rgba(0,0,0,0.05)")
