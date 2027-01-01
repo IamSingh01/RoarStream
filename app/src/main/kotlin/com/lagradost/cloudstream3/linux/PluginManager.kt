@@ -90,7 +90,7 @@ object PluginManager {
     private val registerLock = Any()
     private val loadLocks = ConcurrentHashMap<String, Mutex>()
     // Plugin registration uses a JVM monitor; cap background loaders and keep them off Engine's provider workers.
-    private val extensionLoadSemaphore = Semaphore(3)
+    private val extensionLoadSemaphore = Semaphore(Runtime.getRuntime().availableProcessors().coerceIn(4, 8))
 
     fun installed(): List<PluginData> =
         prefs.getString(PLUGINS_KEY, null)?.let { mapper.readValue<List<PluginData>>(it) } ?: emptyList()
