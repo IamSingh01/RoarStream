@@ -526,8 +526,10 @@ class ChipGroup(private val onSelect: (Int) -> Unit, private val animated: Boole
         if (animated) children += glider
         items.forEachIndexed { i, text ->
             // Never shrink a chip into "S…": rows of chips scroll or wrap instead.
-            val chip = label(text, if (animated) "chip animated-chip" else "chip").onClick { select(i) }
-                .apply { minWidth = Region.USE_PREF_SIZE }
+            val chip = label(text, "chip").apply {
+                if (animated) styleClass += "animated-chip"
+                minWidth = Region.USE_PREF_SIZE
+            }.onClick { select(i) }
             chips += chip
             children += chip
         }
