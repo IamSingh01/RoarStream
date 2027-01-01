@@ -3636,3 +3636,20 @@
 .hero-shade-left { -fx-background-color: linear-gradient(to right, -cs-bg-96 0%, -cs-bg-85 36%, -cs-bg-0 74%); }
 .hero-shade-bottom { -fx-background-color: linear-gradient(to bottom, -cs-bg-0 46%, -cs-bg-85 80%, -cs-bg 100%); }
 .hero-big-title { -fx-effect: null; }
+
+/* Readable selection states: active tab/chip text on the tinted selection pill. */
+.nav-tab.active { -fx-text-fill: -cs-text; -fx-font-weight: bold; }
+.nav-tabs { -fx-padding: 4 4 4 4; }
+.chip.selected {
+    -fx-background-color: -cs-accent;
+    -fx-border-color: -cs-accent;
+    -fx-text-fill: #ffffff;
+}
+.chip.selected .text { -fx-fill: #ffffff; }
+.animated-chip.selected {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: -cs-text;
+}
+.animated-chip.selected .text { -fx-fill: -cs-text; }
+.chip-glider { -fx-fill: -cs-accent-soft; -fx-stroke: -cs-accent; }

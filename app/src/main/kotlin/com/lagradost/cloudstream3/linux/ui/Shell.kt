@@ -24,7 +24,7 @@ class TopBar(private val window: AppWindow) : VBox() {
         styleClass += "nav-tab-glider"
         arcWidth = 12.0
         arcHeight = 12.0
-        height = 34.0
+        height = 30.0
         isManaged = false
         isMouseTransparent = true
     }
