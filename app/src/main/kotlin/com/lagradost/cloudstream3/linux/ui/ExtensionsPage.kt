@@ -1085,6 +1085,19 @@ class ExtensionsPage : StackPane(), Refreshable {
         stage.showAndWait()
     }
 
+    /** Turns a test failure into a plain diagnosis instead of a raw exception dump. */
+    private fun classifyTestError(error: Throwable): String {
+        val text = (error.message ?: "") + " " + error.javaClass.simpleName
+        return when {
+            Regex("HTTP 40[13]\\b").containsMatchIn(text) -> "HTTP 40${if ("403" in text) "3 · blocked/needs login" else "1 · needs login"}"
+            Regex("HTTP 404\\b|HTTP 410\\b").containsMatchIn(text) -> "dead link · HTTP 404/410"
+            Regex("HTTP 5\\d\\d\\b").containsMatchIn(text) -> Regex("HTTP (5\\d\\d)").find(text)?.let { "server error · HTTP ${it.groupValues[1]}" } ?: "server error"
+            Regex("timeout|timed out|SocketTimeout", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "timed out"
+            Regex("Unable to resolve|UnknownHost|No route|ConnectException|refused", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "unreachable host"
+            else -> "${error.javaClass.simpleName}: ${error.message ?: "no details"}"
+        }
+    }
+
     private fun testExtensions() {
         val installed = PluginManager.installed()
         val sources = LiveTv.sources().filter { it.enabled }
@@ -1109,14 +1122,18 @@ class ExtensionsPage : StackPane(), Refreshable {
                 // Record each provider independently; a partially working extension must not hide
                 // which of its providers failed.
                 val providerResults = java.util.concurrent.ConcurrentHashMap<String, String>()
+                val providerComputeMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
                 if (allApis.isNotEmpty()) {
+                    val startedAt = System.nanoTime()
                     withTimeoutOrNull(90_000) {
                         Engine.search("test", allApis).collect { batch ->
                             val owner = providersByName.entries.firstOrNull { (_, apis) -> apis.any { it === batch.api } }?.key
                             if (owner != null) {
                                 val key = "$owner::${batch.api.name}"
-                                providerResults[key] = if (batch.error == null) "PASSED · search responded" else
-                                    "FAILED · ${batch.error.javaClass.simpleName}: ${batch.error.message ?: "no details"}"
+                                val elapsed = (System.nanoTime() - startedAt) / 1_000_000
+                                providerComputeMs[key] = elapsed
+                                providerResults[key] = if (batch.error == null) "PASSED · ${elapsed}ms · search responded" else
+                                    "FAILED · ${classifyTestError(batch.error)}"
                             }
                         }
                     }
@@ -1137,6 +1154,11 @@ class ExtensionsPage : StackPane(), Refreshable {
                             }
                         }
                     }
+                }
+
+                // Fastest working providers first so the report can be scanned in priority order.
+                working.sortBy { line ->
+                    Regex("· (\\d+)ms ·").find(line)?.groupValues?.get(1)?.toLongOrNull() ?: Long.MAX_VALUE
                 }
 
                 // Live TV / IPTV sources are separate from CloudStream catalog extensions.
