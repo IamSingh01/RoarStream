@@ -3843,3 +3843,18 @@
 /* Menus: lighter list rendering for very large menus. */
 .popover-row { -fx-background-radius: 11px; -fx-padding: 7px 11px; }
 .popover-row.selected { -fx-background-color: -cs-accent-soft; -fx-border-color: -cs-accent; -fx-border-radius: 11px; }
+
+/* Fixed, identical top bar across pages; Home hero sits just below it. */
+.hero-full { -fx-padding: 10px 26px 0 26px; }
+.topbar-actions { -fx-min-height: 50px; -fx-pref-height: 50px; -fx-max-height: 50px; }
+/* Clean, flat selection in Settings sidebar (no pill or double outline). */
+.settings-nav-item.active, .settings-nav-item:selected {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 8px;
+    -fx-border-radius: 8px;
+    -fx-text-fill: -cs-accent;
+    -fx-font-weight: bold;
+}
+.settings-nav-item.active .icon { -fx-background-color: -cs-accent; }

@@ -596,9 +596,10 @@ class AppWindow(val stage: Stage) : StackPane() {
         com.lagradost.cloudstream3.linux.Glitch.screen = (node as? GlitchNamed)?.glitchName ?: "${currentTab.label}" +
             (if (node !== pages[currentTab]) " → ${node.javaClass.simpleName.removeSuffix("Page")}" else "")
         com.lagradost.cloudstream3.linux.Glitch.step("Opened ${com.lagradost.cloudstream3.linux.Glitch.screen}")
-        val fullBleed = node is HomePage || node is LiveTvPage
-        content.padding = if (fullBleed) Insets.EMPTY else Insets(TopBar.HEIGHT + 4.0, 0.0, 0.0, 0.0)
-        topBar.setSolid(!fullBleed)
+        // The top bar keeps the same height on every page; only the content below it
+        // changes, so navigation never shifts the chrome up or down.
+        content.padding = Insets(TopBar.HEIGHT + 4.0, 0.0, 0.0, 0.0)
+        topBar.setSolid(true)
         topBar.pageChanged(node, currentTab)
         // The initial Home can be attached while startup/splash layout is still settling.
         // Reapply its page-owned controls after the scene pulse so they are not lost during boot.

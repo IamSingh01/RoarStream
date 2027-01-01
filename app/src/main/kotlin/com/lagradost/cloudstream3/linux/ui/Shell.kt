@@ -170,8 +170,9 @@ class TopBar(private val window: AppWindow) : VBox() {
         tab = selectedTab
         val pageActions = (node as? TopBarActions)?.topBarActions().orEmpty()
         actions.children.setAll(pageActions)
-        actionRow.isVisible = pageActions.isNotEmpty()
-        actionRow.isManaged = actionRow.isVisible
+        // Reserve the action row on every page so the top bar is exactly the same height.
+        actionRow.isVisible = true
+        actionRow.isManaged = true
         render()
     }
 
