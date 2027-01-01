@@ -291,7 +291,7 @@ class SettingsPage : StackPane(), Refreshable {
         selected: () -> Set<String>,
         update: (Set<String>) -> Unit,
     ): Node {
-        val chips = FlowPane(6.0, 6.0).apply { maxWidth = 520.0 }
+        val chips = FlowPane(8.0, 10.0).apply { maxWidth = 520.0 }
         fun render() {
             val active = selected()
             chips.children.setAll(options.map { option ->
