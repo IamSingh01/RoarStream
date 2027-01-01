@@ -30,15 +30,15 @@ import java.io.File
  */
 object Avatars {
     /** Every avatar collection shown in the profile editor. Keep the original artwork and classic characters. */
-    private val classicCharacters = listOf("smile", "cat", "bear", "panda", "robot", "alien", "ghost", "fox", "frog", "owl", "monster", "astro", "lion", "tiger", "wolf", "panther")
+    private val classicCharacters = listOf("smile", "cat", "bear", "panda", "robot", "alien", "ghost", "fox", "frog", "owl", "monster", "astro", "tiger", "wolf", "panther")
     private val classicColours = listOf("blue", "red", "green", "purple", "orange", "pink", "teal", "yellow")
+    private val lionPictures = listOf("art:lion") + classicColours.map { "lion:$it" }
     private val originalArtwork = listOf(
-        "goat-white", "goat-blue", "goat-gold", "goat-green", "goat-pink", "goat-grey", "goat-midnight", "goat-orange", "goat-coral",
-        "goat-king", "goat-dj", "goat-cap", "goat-cowboy", "goat-professor", "goat-party",
         "cow", "sheep", "pig", "dog", "kitten", "cat", "duck", "chicken", "ram", "rabbit", "horse", "donkey", "llama", "rooster", "bear",
-        "elephant", "gorilla", "giraffe", "raccoon", "penguin", "fox", "red-panda", "owl", "shark", "lion"
+        "elephant", "gorilla", "giraffe", "raccoon", "penguin", "fox", "red-panda", "owl", "shark"
     )
     val groups: List<Pair<String, List<String>>> get() = listOf(
+        "RoarStream lions" to lionPictures,
         "RoarStream artwork" to originalArtwork.map { "art:$it" },
         "Classic characters" to classicCharacters.flatMap { character -> classicColours.map { colour -> "$character:$colour" } }
     ) + AvatarMaker.styles.map { (id, name) -> name to AvatarMaker.presets(id).map { AvatarMaker.encode(it) } }
