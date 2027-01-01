@@ -1112,7 +1112,9 @@ class MusicPage : StackPane(), Disposable {
         val navScroll = ScrollPane(navBar).apply {
             isFitToWidth = true
             isFitToHeight = false
-            isPannable = true
+            // The sidebar is a vertical list only: dragging or a horizontal trackpad
+            // swipe must not slide the rail sideways.
+            isPannable = false
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
             vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
             styleClass += "music-nav-scroll"
@@ -1120,6 +1122,9 @@ class MusicPage : StackPane(), Disposable {
             prefWidth = 226.0
             maxWidth = 226.0
             minHeight = 0.0
+            addEventFilter(javafx.scene.input.ScrollEvent.SCROLL) { e ->
+                if (e.deltaX != 0.0 && kotlin.math.abs(e.deltaX) >= kotlin.math.abs(e.deltaY)) e.consume()
+            }
         }
         lateinit var scroll: ScrollPane
         lateinit var pageContent: HBox
@@ -2890,14 +2895,16 @@ class MusicPage : StackPane(), Disposable {
         menu.show(anchor, javafx.geometry.Side.TOP, 0.0, 5.0)
     }
 
-    private fun speedGraphic(value: String, capture: (Label) -> Unit): StackPane {
+    private fun speedGraphic(value: String, capture: (Label) -> Unit): javafx.scene.layout.HBox {
         val valueLabel = Label(value).apply { styleClass += "music-speed-value" }
         capture(valueLabel)
-        return StackPane(icon("M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", 19.0), valueLabel).apply {
-            minWidth = 28.0; prefWidth = 28.0; maxWidth = 28.0
-            minHeight = 28.0; prefHeight = 28.0; maxHeight = 28.0
-            StackPane.setAlignment(valueLabel, Pos.BOTTOM_RIGHT)
-            StackPane.setMargin(valueLabel, Insets(0.0, -5.0, -3.0, 0.0))
+        return javafx.scene.layout.HBox(4.0,
+            icon("M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", 17.0).apply { styleClass += "music-speed-icon" },
+            valueLabel,
+        ).apply {
+            alignment = Pos.CENTER
+            minWidth = 0.0
+            minHeight = 0.0
         }
     }
 

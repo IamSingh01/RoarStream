@@ -132,7 +132,8 @@ fun button(text: String?, iconPath: String? = null, vararg classes: String, acti
 fun <T : Node> T.tooltip(text: String): T = apply {
     Tooltip.install(this, Tooltip(text).apply {
         showDelay = Duration.millis(250.0)
-        showDuration = Duration.seconds(30.0)
+        // Keep the label visible for as long as the pointer rests on the control.
+        showDuration = Duration.INDEFINITE
     })
 }
 
