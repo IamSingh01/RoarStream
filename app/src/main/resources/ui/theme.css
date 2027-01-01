@@ -3694,3 +3694,10 @@ CS
     -fx-text-fill: -cs-text;
 }
 .music-page .music-home-header .music-hero-subtitle { -fx-text-fill: -cs-muted; -fx-font-size: 14px; }
+
+/* Appearance: selected preset and mode cards use the accent clearly in every theme. */
+.preset-card.selected, .mode-card.selected {
+    -fx-border-color: -cs-accent;
+    -fx-border-width: 2px;
+    -fx-border-radius: 12px;
+}

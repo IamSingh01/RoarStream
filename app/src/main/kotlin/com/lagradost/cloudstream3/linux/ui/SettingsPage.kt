@@ -155,6 +155,9 @@ class SettingsPage : StackPane(), Refreshable {
     fun open(id: String) {
         current = id
         renderNav()
+        // Appearance reflects the live theme, so rebuild it each time instead of
+        // showing a stale cached selection after a preset/mode/accent change.
+        if (id == "appearance") categoryContent.remove(id)
         val c = (categories + subPages).first { it.id == id }
         val parent = parentOf[id]?.let { p -> categories.first { it.id == p } }
         val title: Node = if (parent == null) label(c.title, "h2") else hbox(12.0,
@@ -489,12 +492,12 @@ class SettingsPage : StackPane(), Refreshable {
         }
         return listOf(
             section("Theme",
-                row("Presets", "One click for a matching mode and accent colour.", Region()),
+                row("Themes", "Ready-made looks — picking one sets the base style and accent together.", Region()),
                 presets.pad(0.0, 0.0, 12.0, 0.0),
-                row("Mode", "Dark, true-black AMOLED (saves power on OLED screens), midnight blue, light, or liquid glass (translucent panels over a soft colour backdrop or your wallpaper).", Region()),
+                row("Base style", "The colours of the app: dark, true-black AMOLED, midnight blue, light, or liquid glass (translucent panels over a soft colour backdrop or your wallpaper).", Region()),
                 modes.pad(0.0, 0.0, 12.0, 0.0),
                 row("Glass strength", "How solid Liquid glass panels are. Lower is clearer, higher is more opaque (Liquid glass mode).", glassOpacity),
-                row("Accent colour", "Buttons, highlights and the player's progress bar. Enter a hex colour for your own.", accents),
+                row("Accent colour", "Used for buttons, highlights and the player's progress bar. This customises the selected style — pick a Theme above to set it automatically.", accents),
             ),
             section("Home & details",
                 row("Featured slider", "Rotate the big banner on Home through the first catalog's top titles.",

@@ -66,7 +66,6 @@ class DesktopApp : Application() {
         stage.title = AppInfo.NAME
         // The window icon is the logo in the current theme colour.
         stage.icons.setAll(Logo.image(256.0))
-        Theme.onChange { stage.icons.setAll(Logo.image(256.0)) }
         stage.minWidth = 980.0
         stage.minHeight = 640.0
         stage.scene = scene
