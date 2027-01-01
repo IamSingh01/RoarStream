@@ -1251,17 +1251,25 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 }
             else -> {
                 // A previously selected provider may be temporarily absent while an add-on
-                // is restoring, or may have been uninstalled. Never replace that preference
-                // with the first alphabetic provider (commonly Cinemeta).
-                // Keep the persisted Home snapshot while the saved provider is still loading.
-                current = null
-                job?.cancel()
-                hero?.stop()
-                hero = null
-                loading = false
-                sourceButton.text = "Restoring saved source"
-                sourceButton.isVisible = true
-                render()
+                // is restoring, or may have been uninstalled. Start with the first available
+                // Home source so the catalogue begins loading immediately in parallel with the
+                // remaining extensions; the saved source takes over as soon as it registers.
+                val fallback = if (current == null) sources.firstOrNull { it.hasHomePage } else null
+                if (fallback != null) {
+                    select(fallback, force = true, preserveSnapshot = true)
+                    if (!wanted.isNullOrBlank() && Settings.lastHomeProvider != wanted) {
+                        Settings.lastHomeProvider = wanted
+                    }
+                } else if (current == null) {
+                    current = null
+                    job?.cancel()
+                    hero?.stop()
+                    hero = null
+                    loading = false
+                    sourceButton.text = "Restoring saved source"
+                    sourceButton.isVisible = true
+                    render()
+                }
             }
         }
     }
