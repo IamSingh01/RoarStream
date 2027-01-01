@@ -548,7 +548,7 @@ class MusicPage : StackPane(), Disposable {
             searchBox,
         ).apply {
             alignment = Pos.CENTER_LEFT
-            padding = Insets(12.0, 28.0, 10.0, 28.0)
+            padding = Insets(10.0, 28.0, 14.0, 28.0)
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
@@ -1253,7 +1253,7 @@ class MusicPage : StackPane(), Disposable {
         shuffleControl = shuffleButton
         repeatControl = repeatButton
         val sleepButton = button(null, "M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1-1v8l5 3 1-1.7-4-2.3V2h-2z", "music-mode-icon") { dockSleepTimerButton?.let { showSleepTimerDialog(it) } }.apply {
-            tooltip("Sleep timer · Off"); setMinSize(38.0, 36.0); setPrefSize(38.0, 36.0); setMaxSize(38.0, 36.0)
+            tooltip("Sleep timer · Off"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
         }
         dockSleepTimerButton = sleepButton
         val queueButton = button(null, "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-mode-icon") { queueToggleSelector?.invoke() }.apply {
@@ -1272,7 +1272,7 @@ class MusicPage : StackPane(), Disposable {
             tooltip("Playback speed")
             graphic = speedGraphic(playbackRateLabel(playbackSpeed)) { dockSpeedValueLabel = it }
             contentDisplay = ContentDisplay.GRAPHIC_ONLY
-            setMinSize(42.0, 36.0); setPrefSize(42.0, 36.0); setMaxSize(42.0, 36.0)
+            setMinSize(48.0, 34.0); setPrefSize(48.0, 34.0); setMaxSize(48.0, 34.0)
         }
         dockSpeedButton = speedButton
         val controls = HBox(9.0, dockLike, shuffleButton, previousButton, playPause, nextButton, repeatButton).apply {
@@ -1357,9 +1357,9 @@ class MusicPage : StackPane(), Disposable {
             VBox.setVgrow(pageContent, Priority.ALWAYS)
         }
         updateDockCentering()
-        topBar.minHeight = 48.0
-        topBar.prefHeight = 48.0
-        topBar.maxHeight = 48.0
+        topBar.minHeight = 76.0
+        topBar.prefHeight = 76.0
+        topBar.maxHeight = 76.0
         playerDock.minHeight = 92.0
         playerDock.prefHeight = 92.0
         playerDock.maxHeight = 92.0

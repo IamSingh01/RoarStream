@@ -3570,3 +3570,69 @@
 .discover-ask-field:focused { -fx-background-color: transparent; -fx-border-color: transparent; }
 .discover-chips { -fx-padding: 0 0 4px 0; }
 .discover-shelves { -fx-padding: 6px 0 0 0; }
+
+/* ================= UI polish pass: crisp search fields, aligned music dock ================= */
+
+/* Crisp search boxes: no offscreen shadow effects (they made the text look blurry). */
+.home-hero-search-field,
+.home-hero-search-field:focused,
+.global-search-page #search-query-field,
+.global-search-page #search-query-field:hover,
+.global-search-page #search-query-field:focused,
+.discover-ask-field,
+.discover-ask-field:focused,
+.music-page .music-search-box,
+.music-page .music-search-box:focused {
+    -fx-effect: null;
+}
+.home-hero-search-field { -fx-font-family: "Inter"; -fx-font-weight: 500; -fx-prompt-text-fill: rgba(255,255,255,0.72); }
+.global-search-page #search-query-field { -fx-font-family: "Inter"; -fx-font-weight: 500; -fx-prompt-text-fill: rgba(226,224,242,0.70); }
+.discover-ask-field { -fx-font-family: "Inter"; -fx-font-weight: 500; -fx-prompt-text-fill: -cs-muted; }
+.music-page .music-search-field {
+    -fx-font-family: "Inter";
+    -fx-font-weight: 500;
+    -fx-font-size: 15px;
+    -fx-prompt-text-fill: -cs-muted;
+}
+
+/* Mini-player: every control is one centred circle with the same metrics. */
+.music-page .music-player-dock .btn-icon,
+.music-page .music-player-dock .music-control-main,
+.music-page .music-player-dock .music-control-secondary,
+.music-page .music-player-dock .music-mode-icon,
+.music-page .music-player-dock .music-like-button {
+    -fx-background-insets: 0;
+    -fx-border-insets: 0;
+    -fx-padding: 0;
+    -fx-alignment: center;
+    -fx-content-display: graphic-only;
+    -fx-graphic-text-gap: 0;
+    -fx-background-radius: 999px;
+    -fx-border-radius: 999px;
+    -fx-border-width: 1px;
+}
+.music-page .music-player-dock .music-control-main {
+    -fx-background-color: -cs-accent;
+    -fx-border-color: transparent;
+}
+.music-page .music-player-dock .music-control-secondary,
+.music-page .music-player-dock .music-mode-icon,
+.music-page .music-player-dock .music-like-button {
+    -fx-background-color: -cs-chip;
+    -fx-border-color: -cs-line;
+}
+.music-page .music-player-dock .music-control-secondary:hover,
+.music-page .music-player-dock .music-mode-icon:hover,
+.music-page .music-player-dock .music-like-button:hover {
+    -fx-background-color: -cs-surface-2;
+    -fx-border-color: -cs-accent-soft;
+}
+.music-page .music-player-dock .music-speed-button {
+    -fx-padding: 0 6px 0 6px;
+    -fx-graphic-text-gap: 4px;
+}
+
+/* Light-theme hero readability over bright artwork. */
+.hero-shade-left { -fx-background-color: linear-gradient(to right, -cs-bg-96 0%, -cs-bg-85 36%, -cs-bg-0 74%); }
+.hero-shade-bottom { -fx-background-color: linear-gradient(to bottom, -cs-bg-0 46%, -cs-bg-85 80%, -cs-bg 100%); }
+.hero-big-title { -fx-effect: null; }
