@@ -159,6 +159,16 @@ object PluginManager {
 
         val selected = all.firstOrNull {
             it.internalName.equals(Settings.lastHomePlugin, ignoreCase = true)
+        } ?: wantedProvider?.takeIf { it.isNotBlank() }?.let { wanted ->
+            // Heuristic: find the plugin that owns the saved Home provider by its
+            // display name / internal name, so that extension loads first.
+            val needle = wanted.lowercase().filter { it.isLetterOrDigit() }
+            all.firstOrNull { data ->
+                val candidates = listOfNotNull(data.name, data.internalName)
+                    .map { it.lowercase().filter { c -> c.isLetterOrDigit() } }
+                    .filter { it.isNotBlank() }
+                candidates.any { it == needle || it.contains(needle) || needle.contains(it) && it.length >= 3 }
+            }
         }
         val preferredProviderNames = buildSet {
             wantedProvider?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) }
@@ -188,9 +198,9 @@ object PluginManager {
 
         var homeOwnerFound = savedHomeIsAvailable()
 
-        if (selected != null) {
-            System.err.println("I/startup-home: loading saved Home extension first: ${selected.internalName}")
-            homeOwnerFound = ownsHome(loadOne(selected))
+        val selectedJob = selected?.let { data ->
+            System.err.println("I/startup-home: loading saved Home extension first: ${data.internalName}")
+            async(Dispatchers.Default) { extensionLoadSemaphore.withPermit { loadOne(data) } }
         }
 
         // If a legacy profile has no saved plugin ID, don't probe installed extensions
@@ -207,7 +217,11 @@ object PluginManager {
             System.err.println("I/startup-home: selected Home provider registered; loading remaining extensions in parallel with Home")
         }
 
-        pending.map { data -> async(Dispatchers.Default) { extensionLoadSemaphore.withPermit { loadOne(data) } } }.awaitAll()
+        // Others load concurrently with the selected extension so one slow plugin can
+        // never hold the rest of the registry (or the Home feed) hostage.
+        val pendingJobs = pending.map { data -> async(Dispatchers.Default) { extensionLoadSemaphore.withPermit { loadOne(data) } } }
+        selectedJob?.let { homeOwnerFound = ownsHome(it.await()) }
+        pendingJobs.awaitAll()
 
         _progress.value = LoadProgress(all.size, all.size)
         changed()
