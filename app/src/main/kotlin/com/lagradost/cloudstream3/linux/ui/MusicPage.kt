@@ -495,13 +495,14 @@ class MusicPage : StackPane(), Disposable {
         cycleCount = Timeline.INDEFINITE
         setAutoReverse(true)
     }
+    private var homeExploreButton: Button? = null
     private val heroVisualizerBars = List(11) { index ->
         Region().apply {
             styleClass += "music-hero-visualizer-bar"
-            minWidth = 7.0; prefWidth = 7.0; maxWidth = 7.0
-            minHeight = 18.0 + (index % 4) * 10.0
+            minWidth = 8.0; prefWidth = 8.0; maxWidth = 8.0
+            minHeight = 34.0 + (index % 4) * 12.0
             prefHeight = minHeight; maxHeight = minHeight
-            scaleY = 0.28
+            scaleY = 0.34
         }
     }
     private val heroVisualizerTimeline = Timeline(
@@ -552,21 +553,36 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
-        val homeHero = VBox(13.0,
-            Label("YOUR DAILY ROTATION").apply { styleClass += "music-eyebrow" },
+        val heroExplore = button("Explore new music", null, "music-hero-action") {
+            sectionSelector?.invoke("explore")
+        }.also { homeExploreButton = it }
+        val heroEqualizer = HBox(6.0, *heroVisualizerBars.toTypedArray()).apply {
+            alignment = Pos.CENTER
+            styleClass += "music-hero-equalizer"
+            minWidth = 250.0; prefWidth = 280.0; maxWidth = 300.0
+            minHeight = 96.0; prefHeight = 96.0
+        }
+        val heroCopy = VBox(12.0,
+            Label("ROAR MUSIC  ·  MADE FOR YOUR MOMENT").apply { styleClass += "music-hero-kicker" },
             Label("A little more you in every song.").apply {
-                styleClass += "music-hero-title"
+                styleClass += "music-hero-headline"
                 isWrapText = true
+                maxWidth = 560.0
             },
             Label("Fresh discoveries, familiar favourites and everything in between.")
                 .apply { styleClass += "music-hero-subtitle"; isWrapText = true },
-            button("Explore new music", null, "music-hero-action") {
-                sectionSelector?.invoke("explore")
-            },
-        ).apply {
+            heroExplore,
+        ).apply { alignment = Pos.CENTER_LEFT; maxWidth = 600.0 }
+        val heroMark = VBox(10.0,
+            heroEqualizer,
+            Label("DISCOVER  ·  LISTEN  ·  REPEAT").apply { styleClass += "music-hero-tagline" },
+        ).apply { alignment = Pos.CENTER; styleClass += "music-hero-mark" }
+        val homeHero = javafx.scene.layout.HBox(26.0, heroCopy, spacer(), heroMark).apply {
             alignment = Pos.CENTER_LEFT
-            maxWidth = 640.0
-            styleClass += "music-home-header"
+            styleClass += "music-hero-banner"
+            maxWidth = Double.MAX_VALUE
+            padding = Insets(26.0, 30.0, 26.0, 30.0)
+            minHeight = 190.0
         }
 
         val resultsHeading = HBox(12.0,
@@ -1337,6 +1353,9 @@ class MusicPage : StackPane(), Disposable {
         playerDock.maxHeight = 92.0
         children.setAll(layout)
         recommendationRefreshTimeline.play()
+        heroVisualizerTimeline.play()
+        updateHomeExploreButton()
+        Theme.onChange { updateHomeExploreButton() }
 
         // Rehydrate the last listening context without silently starting audio.
         // The mini-player is immediately useful after relaunch; Play resolves a
@@ -1668,6 +1687,15 @@ class MusicPage : StackPane(), Disposable {
             ),
         )
         pulse.playFromStart()
+    }
+
+    /** Keeps the hero's Explore button readable on bright and dark accent colours alike. */
+    private fun updateHomeExploreButton() {
+        val b = homeExploreButton ?: return
+        val c = runCatching { javafx.scene.paint.Color.web(Theme.accent) }.getOrNull() ?: return
+        val luma = 0.299 * c.red + 0.587 * c.green + 0.114 * c.blue
+        val ink = if (luma > 0.6) "#101014" else "#ffffff"
+        b.style = "-fx-background-color: ${Theme.accent}; -fx-text-fill: $ink; -fx-font-weight: 700;"
     }
 
     private fun renderRecent() {
@@ -2632,7 +2660,7 @@ class MusicPage : StackPane(), Disposable {
             visualizerTimeline.stop()
             waveTimeline.stop()
             musicBrandAnimationTimeline.pause()
-            heroVisualizerTimeline.pause()
+            heroVisualizerTimeline.play()
         }
         hidePlayerLoading(message)
     }
@@ -3562,7 +3590,7 @@ class MusicPage : StackPane(), Disposable {
                     waveTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
                     musicBrandAnimationTimeline.pause()
-                    heroVisualizerTimeline.pause()
+                    heroVisualizerTimeline.play()
                 }
             }
         }

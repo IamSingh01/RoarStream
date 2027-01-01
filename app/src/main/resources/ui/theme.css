@@ -3705,3 +3705,41 @@ CS
 /* Performance: drop expensive full-surface blur shadows in scrolling areas. */
 .poster-frame, .card, .sheet, .popover, .hero-full, .nav-pill, .topbar-actions,
 .music-page .music-player-dock, .music-page .music-hero { -fx-effect: null; }
+
+/* ================= Roar Music hero banner: animated equalizer + editorial copy ================= */
+.music-page .music-hero-banner {
+    -fx-background-color:
+        radial-gradient(center 84% 20%, radius 68%, -cs-accent-soft, transparent 70%),
+        linear-gradient(to bottom right, -cs-surface-2 0%, -cs-surface 58%, -cs-bg 100%);
+    -fx-background-radius: 24px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 24px;
+    -fx-border-width: 1px;
+    -fx-effect: null;
+}
+.music-page .music-hero-kicker {
+    -fx-text-fill: -cs-accent;
+    -fx-font-size: 10px;
+    -fx-font-weight: 700;
+    -fx-letter-spacing: 1.5px;
+}
+.music-page .music-hero-headline {
+    -fx-text-fill: -cs-text;
+    -fx-font-size: 34px;
+    -fx-font-weight: 800;
+    -fx-letter-spacing: -0.6px;
+    -fx-line-spacing: -2px;
+}
+.music-page .music-hero-tagline { -fx-text-fill: -cs-muted; -fx-font-size: 9px; -fx-font-weight: 700; -fx-letter-spacing: 1.4px; }
+.music-page .music-hero-equalizer {
+    -fx-background-color: -cs-accent-soft;
+    -fx-background-radius: 20px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 20px;
+    -fx-padding: 12px 18px;
+}
+.music-page .music-hero-visualizer-bar {
+    -fx-background-color: -cs-accent;
+    -fx-background-radius: 99px;
+}
+.music-page .music-hero-mark { -fx-padding: 0; }
