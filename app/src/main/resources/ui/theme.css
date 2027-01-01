@@ -3668,9 +3668,6 @@
 .music-page .music-hero-title { -fx-font-size: 32px; -fx-font-weight: 800; -fx-letter-spacing: -0.5px; }
 .music-page .music-hero-subtitle { -fx-font-size: 13.5px; }
 .music-page .music-hero-visual-tag { -fx-text-fill: -cs-muted; }
-CS
-# no Kotlin changes this time
-./gradlew :app:compileKotlin -q 2>&1 | tail -3; echo compile=$?
 
 /* Selected settings item: accent fill with white text in every theme. */
 .settings-nav-item.active, .settings-nav-item:selected {
