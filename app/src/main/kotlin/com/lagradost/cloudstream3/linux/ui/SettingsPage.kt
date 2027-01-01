@@ -106,7 +106,9 @@ class SettingsPage : StackPane(), Refreshable {
     override fun onShow() = Unit
 
     private fun renderNav() {
-        nav.children.setAll(listOf(navGlider) + categories.map { c ->
+        // The active row paints its own accent background; no separate sliding pill
+        // sits behind it (it washed out the label in light themes).
+        nav.children.setAll(categories.map { c ->
             label(c.title, "settings-nav-item").apply {
                 graphic = icon(c.icon, 18.0)
                 if (c.id == current || c.id == parentOf[current]) styleClass += "active"
@@ -122,7 +124,6 @@ class SettingsPage : StackPane(), Refreshable {
                 }
             }
         })
-        Platform.runLater { glideToCategory(current) }
     }
 
     /** The same moving selection surface used by the main navigation, adapted vertically. */
