@@ -2896,15 +2896,22 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun speedGraphic(value: String, capture: (Label) -> Unit): javafx.scene.layout.HBox {
-        val valueLabel = Label(value).apply { styleClass += "music-speed-value" }
+        val valueLabel = Label(value).apply {
+            styleClass += "music-speed-value"
+            style = "-fx-text-fill: -cs-text; -fx-font-weight: 600; -fx-padding: 0 0 0 1;"
+        }
         capture(valueLabel)
-        return javafx.scene.layout.HBox(4.0,
-            icon("M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", 17.0).apply { styleClass += "music-speed-icon" },
-            valueLabel,
-        ).apply {
-            alignment = Pos.CENTER
-            minWidth = 0.0
-            minHeight = 0.0
+        val clock = icon("M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", 16.0).apply {
+            styleClass += "music-speed-icon"
+            // Paint the clock explicitly so neither the dock nor the full player can
+            // inherit a transparent fill from a later theme override.
+            style = style + " -fx-background-color: -cs-text;"
+        }
+        return javafx.scene.layout.HBox(5.0, clock, valueLabel).apply {
+            alignment = Pos.CENTER_LEFT
+            minWidth = 34.0; prefWidth = 34.0
+            minHeight = 18.0; prefHeight = 18.0
+            isPickOnBounds = false
         }
     }
 
