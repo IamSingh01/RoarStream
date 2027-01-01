@@ -493,6 +493,7 @@ class SettingsPage : StackPane(), Refreshable {
                 presets.pad(0.0, 0.0, 12.0, 0.0),
                 row("Mode", "Dark, true-black AMOLED (saves power on OLED screens), midnight blue, light, or liquid glass (translucent panels over a soft colour backdrop or your wallpaper).", Region()),
                 modes.pad(0.0, 0.0, 12.0, 0.0),
+                row("Glass strength", "How solid Liquid glass panels are. Lower is clearer, higher is more opaque (Liquid glass mode).", glassOpacity),
                 row("Accent colour", "Buttons, highlights and the player's progress bar. Enter a hex colour for your own.", accents),
             ),
             section("Home & details",
@@ -520,7 +521,6 @@ class SettingsPage : StackPane(), Refreshable {
                     )),
                 row("Dim", "Darkens (or lightens) the wallpaper so text stays readable.", dim),
                 row("Blur", "Soft-focus the wallpaper.", Switch(Theme.wallpaperBlur) { Theme.wallpaperBlur = it }),
-                row("Glass strength", "How solid Liquid glass panels are. Lower is clearer, higher is more opaque (Liquid glass mode).", glassOpacity),
             ),
         )
     }
