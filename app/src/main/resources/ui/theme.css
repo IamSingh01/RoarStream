@@ -3585,7 +3585,7 @@
 .music-page .music-search-box:focused {
     -fx-effect: null;
 }
-.home-hero-search-field { -fx-font-family: "Inter"; -fx-font-weight: 500; -fx-prompt-text-fill: rgba(255,255,255,0.72); }
+.home-hero-search-field { -fx-font-family: "Inter"; -fx-font-weight: 500; -fx-prompt-text-fill: -cs-muted; }
 .global-search-page #search-query-field { -fx-font-family: "Inter"; -fx-font-weight: 500; -fx-prompt-text-fill: rgba(226,224,242,0.70); }
 .discover-ask-field { -fx-font-family: "Inter"; -fx-font-weight: 500; -fx-prompt-text-fill: -cs-muted; }
 .music-page .music-search-field {
