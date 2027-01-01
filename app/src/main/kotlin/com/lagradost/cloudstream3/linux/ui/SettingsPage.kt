@@ -230,7 +230,11 @@ class SettingsPage : StackPane(), Refreshable {
 
     /** Point an extension at a new domain when its site moves, until its repository publishes an update. */
     private fun siteAddresses(): Node {
-        val apis = Engine.allProviders().filter { it.mainUrl.startsWith("http") && it !is StremioApi }
+        // Respect the profile's NSFW/kids filter: hidden adult extensions don't belong in Settings.
+        val apis = Engine.allProviders().filter {
+            it.mainUrl.startsWith("http") && it !is StremioApi &&
+                com.lagradost.cloudstream3.linux.ContentFilter.allows(it)
+        }
         val rows = apis.map { api ->
             val original = SiteOverrides.original(api)
             val field = TextField(SiteOverrides.get(api) ?: "").apply {
