@@ -163,6 +163,8 @@ class SettingsPage : StackPane(), Refreshable {
             categoryContent.remove(id)
             appearanceStale = false
         }
+        // Extension/provider lists follow live filters (NSFW/kids), so always rebuild them.
+        if (id == "extensions" || id == "providers") categoryContent.remove(id)
         val c = (categories + subPages).first { it.id == id }
         val parent = parentOf[id]?.let { p -> categories.first { it.id == p } }
         val title: Node = if (parent == null) label(c.title, "h2") else hbox(12.0,
