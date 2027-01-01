@@ -3896,3 +3896,15 @@
 }
 .player-volume { -fx-pref-width: 64px; -fx-max-width: 64px; }
 .player-timeline { -fx-spacing: 8px; }
+
+/* Restore the previous full-bleed RoarStream hero. */
+.hero-full { -fx-background-color: -cs-bg; -fx-padding: 0; -fx-effect: null; }
+.hero-content-layer { -fx-background-color: linear-gradient(to right, -cs-bg-96 0%, -cs-bg-85 34%, -cs-bg-0 76%); }
+.hero-big-title { -fx-font-size: 46px; -fx-line-spacing: -1px; -fx-font-weight: 800; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.42), 16, 0, 0, 2); }
+.hero-panel {
+    -fx-background-color: linear-gradient(to right, -cs-bg-85 0%, -cs-bg-60 62%, transparent 100%);
+    -fx-border-color: transparent transparent transparent -cs-accent;
+    -fx-border-width: 0 0 0 3px;
+    -fx-background-radius: 6px;
+    -fx-padding: 14px 22px 12px 20px;
+}

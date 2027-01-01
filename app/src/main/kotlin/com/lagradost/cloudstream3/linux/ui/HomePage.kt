@@ -1635,19 +1635,21 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             styleClass += "hero-full"
             // Tall, but leave room for the first row to peek in.
             // Leave usable space for the first content row on shorter windows and high display scaling.
-            val height = Nav.window.heightProperty().map { (it.toDouble() * 0.66).coerceIn(360.0, 640.0) }
+            val height = Nav.window.heightProperty().map { (it.toDouble() * 0.74).coerceIn(390.0, 760.0) }
             minHeightProperty().bind(height); prefHeightProperty().bind(height); maxHeightProperty().bind(height)
             minWidth = 0.0
+            // Soft bottom fade so the banner melts into the page like the original design.
             clip = javafx.scene.shape.Rectangle().apply {
                 widthProperty().bind(this@Hero.widthProperty()); heightProperty().bind(this@Hero.heightProperty())
-                arcWidth = 40.0; arcHeight = 40.0
+                fill = javafx.scene.paint.LinearGradient(0.0, 0.0, 0.0, 1.0, true, javafx.scene.paint.CycleMethod.NO_CYCLE,
+                    javafx.scene.paint.Stop(0.0, javafx.scene.paint.Color.BLACK), javafx.scene.paint.Stop(0.82, javafx.scene.paint.Color.BLACK),
+                    javafx.scene.paint.Stop(1.0, javafx.scene.paint.Color.TRANSPARENT))
             }
-            val card = StackPane(slides).apply { styleClass += "hero-card" }
-            children += card
+            children += slides
             if (items.size > 1) {
                 children += dots
                 StackPane.setAlignment(dots, Pos.BOTTOM_RIGHT)
-                StackPane.setMargin(dots, javafx.geometry.Insets(0.0, 46.0, 26.0, 0.0))
+                StackPane.setMargin(dots, javafx.geometry.Insets(0.0, 44.0, 124.0, 0.0))
             }
             slides.children += slide(0)
             renderDots()
@@ -1772,7 +1774,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val textLayer = StackPane(text).apply {
                 styleClass += "hero-content-layer"
                 alignment = Pos.BOTTOM_LEFT
-                pad(38.0, 40.0, 32.0, 40.0)
+                pad(TopBar.HEIGHT + 20, 40.0, 96.0, 40.0)
                 isPickOnBounds = false
             }
             // On a short window (or 150% display scaling), keep the title and actions visible
@@ -1792,14 +1794,14 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             heightProperty().addListener { _, _, value -> updateCompactLayout(value.toDouble()) }
             updateCompactLayout(height)
             layers += textLayer
-            if (item.posterUrl != null) {
-                // The vertical poster always anchors the right side of the hero card.
+            if (wide == null) {
+                // Without a wide picture, the poster stands on the right, as before.
                 val poster = ImageView()
                 Images.load(poster, item.posterUrl, 230.0, 345.0, item.posterHeaders)
                 val frame = StackPane(poster).apply { styleClass += "poster-frame"; setMaxSize(230.0, 345.0) }
                 roundedClip(frame, 14.0)
                 frame.style = "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.8), 34, 0.2, 0, 10);"
-                layers += StackPane(frame).apply { alignment = Pos.CENTER_RIGHT; pad(26.0, 46.0, 26.0, 0.0); isPickOnBounds = false }
+                layers += StackPane(frame).apply { alignment = Pos.CENTER_RIGHT; pad(TopBar.HEIGHT, 72.0, 110.0, 0.0); isPickOnBounds = false }
             }
             return StackPane(*layers.toTypedArray()).apply { minWidth = 0.0 }
         }
