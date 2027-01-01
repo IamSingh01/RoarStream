@@ -3769,3 +3769,12 @@
 .music-page .music-sidebar-footnote { -fx-opacity: 0; -fx-max-height: 0; -fx-padding: 0; }
 .music-page .music-nav-rail .music-top-brand { -fx-font-size: 13px; }
 .music-page .music-nav-rail .music-top-tagline { -fx-font-size: 9px; }
+
+/* Music hero wave panel: crisp neon sine lines, no blur or pill background. */
+.music-page .music-hero-equalizer {
+    -fx-background-color: transparent;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+    -fx-effect: null;
+}

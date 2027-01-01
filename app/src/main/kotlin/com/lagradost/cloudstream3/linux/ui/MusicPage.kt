@@ -496,40 +496,39 @@ class MusicPage : StackPane(), Disposable {
         setAutoReverse(true)
     }
     private var homeExploreButton: Button? = null
-    private val heroVisualizerBars = List(11) { index ->
-        Region().apply {
-            styleClass += "music-hero-visualizer-bar"
-            minWidth = 8.0; prefWidth = 8.0; maxWidth = 8.0
-            minHeight = 34.0 + (index % 4) * 12.0
-            prefHeight = minHeight; maxHeight = minHeight
-            scaleY = 0.34
+    private val heroWaveCanvas = javafx.scene.canvas.Canvas(300.0, 96.0)
+    private var heroWavePhase = 0.0
+
+    /** Flowing neon wave lines in the hero: three layered, phase-shifted sine waves in the accent colour. */
+    private fun drawHeroWave() {
+        val gc = heroWaveCanvas.graphicsContext2D
+        val w = heroWaveCanvas.width
+        val h = heroWaveCanvas.height
+        gc.clearRect(0.0, 0.0, w, h)
+        val base = runCatching { javafx.scene.paint.Color.web(Theme.accent) }.getOrDefault(javafx.scene.paint.Color.web("#3b82f6"))
+        for (layer in 0..2) {
+            val y0 = h * (0.34 + layer * 0.16)
+            val amp = h * (0.20 - layer * 0.035)
+            val hueShift = ((layer * 18.0 + heroWavePhase * 5.0) % 46.0) - 23.0
+            gc.stroke = base.deriveColor(hueShift, 1.0, 1.0, 0.86 - layer * 0.22)
+            gc.lineWidth = 2.6 - layer * 0.45
+            gc.beginPath()
+            var x = 0.0
+            var first = true
+            while (x <= w) {
+                val y = y0 + kotlin.math.sin(x * 0.042 + heroWavePhase * (1.0 + layer * 0.35) + layer * 1.25) * amp
+                if (first) { gc.moveTo(x, y); first = false } else gc.lineTo(x, y)
+                x += 3.0
+            }
+            gc.stroke()
         }
     }
     private val heroVisualizerTimeline = Timeline(
-        KeyFrame(Duration.ZERO, *heroVisualizerBars.mapIndexed { i, bar ->
-            KeyValue(bar.scaleYProperty(), listOf(0.28, 0.72, 0.42, 0.95, 0.55, 0.82, 0.35, 0.9, 0.48, 0.76, 0.3)[i])
-        }.toTypedArray()),
-        KeyFrame(Duration.millis(320.0), *heroVisualizerBars.mapIndexed { i, bar ->
-            KeyValue(bar.scaleYProperty(), listOf(0.9, 0.36, 0.82, 0.42, 0.98, 0.3, 0.76, 0.48, 0.88, 0.34, 0.72)[i])
-        }.toTypedArray()),
-        KeyFrame(Duration.millis(680.0), *heroVisualizerBars.mapIndexed { i, bar ->
-            KeyValue(bar.scaleYProperty(), listOf(0.4, 0.95, 0.32, 0.78, 0.44, 0.9, 0.38, 0.84, 0.3, 0.96, 0.5)[i])
-        }.toTypedArray()),
-    ).apply { cycleCount = Timeline.INDEFINITE; setAutoReverse(true) }
-    private var heroColorPhase = 0.0
-    private fun updateHeroColors() {
-        heroColorPhase += 1.0
-        val base = runCatching { javafx.scene.paint.Color.web(Theme.accent) }.getOrNull() ?: return
-        heroVisualizerBars.forEachIndexed { i, bar ->
-            val hue = ((i * 13.0 + heroColorPhase * 24.0) % 70.0) - 35.0
-            val c = base.deriveColor(hue, 1.0, 1.0, 0.95)
-            val hex = "#%02x%02x%02x".format((c.red * 255).toInt().coerceIn(0, 255), (c.green * 255).toInt().coerceIn(0, 255), (c.blue * 255).toInt().coerceIn(0, 255))
-            bar.style = "-fx-background-color: $hex; -fx-background-radius: 99px;"
-        }
-    }
-    private val heroColorTimeline = Timeline(KeyFrame(Duration.millis(1500.0), { updateHeroColors() })).apply {
-        cycleCount = Timeline.INDEFINITE
-    }
+        KeyFrame(Duration.millis(45.0), {
+            heroWavePhase += 0.11
+            drawHeroWave()
+        }),
+    ).apply { cycleCount = Timeline.INDEFINITE }
 
     init {
         styleClass += "music-page"
@@ -570,10 +569,10 @@ class MusicPage : StackPane(), Disposable {
         val heroExplore = button("Explore new music", null, "music-hero-action") {
             sectionSelector?.invoke("explore")
         }.also { homeExploreButton = it }
-        val heroEqualizer = HBox(6.0, *heroVisualizerBars.toTypedArray()).apply {
+        val heroEqualizer = StackPane(heroWaveCanvas).apply {
             alignment = Pos.CENTER
             styleClass += "music-hero-equalizer"
-            minWidth = 250.0; prefWidth = 280.0; maxWidth = 300.0
+            minWidth = 300.0; prefWidth = 300.0; maxWidth = 300.0
             minHeight = 96.0; prefHeight = 96.0
         }
         val heroCopy = VBox(12.0,
@@ -1368,7 +1367,8 @@ class MusicPage : StackPane(), Disposable {
         children.setAll(layout)
         recommendationRefreshTimeline.play()
         updateHomeExploreButton()
-        Theme.onChange { updateHomeExploreButton() }
+        javafx.application.Platform.runLater { drawHeroWave() }
+        Theme.onChange { updateHomeExploreButton(); drawHeroWave() }
 
         // Rehydrate the last listening context without silently starting audio.
         // The mini-player is immediately useful after relaunch; Play resolves a
@@ -2668,14 +2668,12 @@ class MusicPage : StackPane(), Disposable {
             waveTimeline.play()
             musicBrandAnimationTimeline.play()
             heroVisualizerTimeline.play()
-            heroColorTimeline.play()
         } else {
             KeepAwake.off()
             visualizerTimeline.stop()
             waveTimeline.stop()
             musicBrandAnimationTimeline.pause()
             heroVisualizerTimeline.pause()
-            heroColorTimeline.pause()
         }
         hidePlayerLoading(message)
     }
@@ -3600,15 +3598,13 @@ class MusicPage : StackPane(), Disposable {
                     waveTimeline.play()
                     musicBrandAnimationTimeline.play()
                     heroVisualizerTimeline.play()
-                    heroColorTimeline.play()
-                } else {
+                        } else {
                     visualizerTimeline.stop()
                     waveTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
                     musicBrandAnimationTimeline.pause()
                     heroVisualizerTimeline.pause()
-                    heroColorTimeline.pause()
-                }
+                        }
             }
         }
     }
@@ -3632,7 +3628,6 @@ class MusicPage : StackPane(), Disposable {
         waveTimeline.stop()
         musicBrandAnimationTimeline.stop()
         heroVisualizerTimeline.stop()
-        heroColorTimeline.stop()
         sectionTransition?.stop()
         sectionTransition = null
         lyricsScrollTimeline.stop()
