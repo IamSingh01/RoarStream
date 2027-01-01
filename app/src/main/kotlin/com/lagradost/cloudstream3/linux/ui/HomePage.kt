@@ -1227,8 +1227,20 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             source.hasHomePage && source.apis.any { api -> com.lagradost.cloudstream3.TvType.NSFW in api.supportedTypes }
         } else -1
 
+        // The saved provider name and the extension's registered provider name can differ
+        // (for example "4khdHub" vs "4KHDHub 2"). Match by normalised name so Home can
+        // start loading as soon as the saved extension is registered, without waiting
+        // for every other extension to finish.
+        val wantedNorm = wanted?.lowercase()?.filter { it.isLetterOrDigit() }.orEmpty()
+        val loosePreferred = if (wantedNorm.isBlank()) -1 else sources.indexOfFirst { source ->
+            source.hasHomePage && source.apis.any { api ->
+                val n = api.name.lowercase().filter { it.isLetterOrDigit() }
+                n.isNotBlank() && (n == wantedNorm || n.contains(wantedNorm) || wantedNorm.contains(n) && n.length >= 4)
+            }
+        }
         when {
             preferred >= 0 -> select(sources[preferred], force = true, preserveSnapshot = true)
+            loosePreferred >= 0 -> select(sources[loosePreferred], force = true, preserveSnapshot = true)
             legacyNsfwPreferred >= 0 -> select(sources[legacyNsfwPreferred], force = true, preserveSnapshot = true)
             wanted.isNullOrBlank() -> sources.firstOrNull()?.let { select(it, force = true) }
                 ?: run {
