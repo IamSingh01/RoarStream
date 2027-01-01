@@ -3750,3 +3750,22 @@
     -fx-border-width: 1px;
 }
 .music-page .music-nav-rail { -fx-background-color: transparent; -fx-background-radius: 18px; -fx-border-color: transparent; }
+
+/* ================= Music hero & sidebar polish ================= */
+.music-page .music-hero-equalizer { -fx-effect: null; }
+.music-page .music-hero-visualizer-bar { -fx-effect: null; -fx-background-radius: 99px; }
+.music-page .music-now-playing-view .music-control-main .icon,
+.music-page .music-player-dock .music-control-main .icon { -fx-background-color: #ffffff; }
+
+/* Compact sidebar so all items including Now Playing fit without clipping. */
+.music-page .music-nav-rail { -fx-spacing: 4px; -fx-padding: 8px 10px 8px 14px; }
+.music-page .music-nav-rail .music-tab,
+.music-page .music-nav-rail .music-tab-active {
+    -fx-min-height: 30px; -fx-pref-height: 30px; -fx-max-height: 30px;
+    -fx-padding: 3px 9px; -fx-font-size: 12px;
+}
+.music-page .music-nav-rail .music-tab-now-playing { -fx-min-height: 44px; -fx-pref-height: 44px; -fx-max-height: 44px; }
+.music-page .music-nav-heading { -fx-padding: 2px 0 0 0; -fx-font-size: 10px; }
+.music-page .music-sidebar-footnote { -fx-opacity: 0; -fx-max-height: 0; -fx-padding: 0; }
+.music-page .music-nav-rail .music-top-brand { -fx-font-size: 13px; }
+.music-page .music-nav-rail .music-top-tagline { -fx-font-size: 9px; }

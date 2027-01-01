@@ -133,7 +133,7 @@ class ExtensionsPage : StackPane(), Refreshable {
     private var scrollRestoreGeneration = 0L
     // Build extension cards in small batches instead of creating every installed extension
     // as soon as the page opens. Additional batches are added as the user scrolls down.
-    private val pageSize = 30
+    private val pageSize = 16
     private var currentPage = 0
     private var showAllExtensions = false
     // Reuse recent card nodes across provider-state updates, but bound retained JavaFX
