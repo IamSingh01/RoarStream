@@ -632,7 +632,7 @@ class MusicPage : StackPane(), Disposable {
             homeFreshShelf,
             shelfHeading("Recently played", "Pick up where you left off"),
             recentTracks,
-        ).apply { styleClass += "music-home-view music-section-page" }
+        ).apply { styleClass.addAll("music-home-view", "music-section-page") }
         fun exploreSearch(query: String) {
             searchField.text = query
             search()
@@ -675,7 +675,7 @@ class MusicPage : StackPane(), Disposable {
             VBox(10.0, shelfHeading("Fresh finds", "Recently released tracks"), exploreFreshShelf),
             VBox(10.0, shelfHeading("Picked for you", "Personalised from your listening"), exploreMadeForYouShelf),
             VBox(10.0, Label("Recently played").apply { styleClass += "music-section-title" }, exploreRecentTracks),
-        ).apply { styleClass += "music-explore-view music-section-page" }
+        ).apply { styleClass.addAll("music-explore-view", "music-section-page") }
         fun collectionShelf(items: HBox) = ScrollPane(items).apply {
             isFitToHeight = true
             hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
