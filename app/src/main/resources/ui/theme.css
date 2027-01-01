@@ -3798,3 +3798,48 @@
     -fx-border-color: transparent;
     -fx-padding: 0;
 }
+
+/* ================= Material 3 Expressive polish + GPU-friendly effects ================= */
+/* Large flat surfaces: remove expensive blur shadows so scrolling big pages stays smooth. */
+.card, .ext-card, .provider-card, .poster-card, .hero-card, .music-hero, .empty-state,
+.music-page .music-player-dock, .music-page .music-hero, .nav-pill, .popover, .sheet {
+    -fx-effect: null;
+}
+/* Rounded, tonal Material surfaces. */
+.card, .ext-card, .provider-card, .sheet, .popover, .empty-state {
+    -fx-background-radius: 18px;
+    -fx-border-radius: 18px;
+}
+.btn { -fx-background-radius: 12px; -fx-padding: 9px 18px; -fx-font-weight: 600; }
+.btn-small { -fx-background-radius: 10px; -fx-padding: 6px 13px; -fx-font-size: 12px; }
+.btn:pressed { -fx-opacity: 0.82; }
+.btn-accent, .hero-play { -fx-background-color: -cs-accent; -fx-text-fill: #ffffff; }
+.btn-accent:hover, .hero-play:hover { -fx-background-color: -cs-accent-hover; }
+.chip { -fx-background-radius: 9px; -fx-border-radius: 9px; -fx-padding: 7px 13px; -fx-font-weight: 600; }
+.animated-chip.selected, .chip.selected {
+    -fx-background-color: -cs-accent;
+    -fx-text-fill: #ffffff;
+}
+.animated-chip.selected .text, .chip.selected .text { -fx-fill: #ffffff; }
+/* Settings / filter rows selection is clearly visible in the accent container. */
+.settings-nav-item.active, .settings-nav-item:selected {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: -cs-accent;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-text-fill: -cs-text;
+}
+.combo-box-popup .list-view .list-cell:filled:selected,
+.combo-box-popup .list-view .list-cell:filled:hover {
+    -fx-background-color: -cs-accent;
+    -fx-text-fill: #ffffff;
+}
+/* Expressive focus ring for keyboard navigation. */
+.button:focused, .btn:focused, .chip:focused, .nav-tab:focused {
+    -fx-border-color: -cs-accent;
+    -fx-border-width: 1.5px;
+    -fx-border-radius: 10px;
+}
+/* Menus: lighter list rendering for very large menus. */
+.popover-row { -fx-background-radius: 11px; -fx-padding: 7px 11px; }
+.popover-row.selected { -fx-background-color: -cs-accent-soft; -fx-border-color: -cs-accent; -fx-border-radius: 11px; }

@@ -1168,7 +1168,7 @@ class MusicPage : StackPane(), Disposable {
                     KeyValue(tabContent.opacityProperty(), 0.0),
                     KeyValue(tabContent.translateYProperty(), 9.0),
                 ),
-                KeyFrame(Duration.millis(230.0),
+                KeyFrame(Duration.millis(150.0),
                     KeyValue(tabContent.opacityProperty(), 1.0, Interpolator.EASE_OUT),
                     KeyValue(tabContent.translateYProperty(), 0.0, Interpolator.EASE_OUT),
                 ),

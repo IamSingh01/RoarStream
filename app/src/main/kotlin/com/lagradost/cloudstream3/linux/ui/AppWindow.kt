@@ -156,7 +156,7 @@ class AppWindow(val stage: Stage) : StackPane() {
     private var pageTransition: ParallelTransition? = null
     private var pageTransitionNode: Node? = null
 
-    private fun transitionPage(node: Node, offset: Double, millis: Double = 160.0) {
+    private fun transitionPage(node: Node, offset: Double, millis: Double = 110.0) {
         pageTransition?.stop()
         pageTransitionNode?.let { previous ->
             previous.opacity = 1.0
@@ -554,7 +554,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         // Main-tab changes use the same lightweight motion as detail-page navigation.
         // Skip the initial attach; animate only a real switch between different pages.
         if (previous != null && previous !== node) {
-            transitionPage(node, 12.0, 150.0)
+            transitionPage(node, 10.0, 110.0)
         }
 
         // Root pages still need their visibility hook (notably Home's initial/revisit render).
@@ -653,7 +653,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         }
         // A short fade plus a subtle horizontal movement makes sub-page navigation
         // feel continuous without animating layout bounds or disturbing scroll state.
-        transitionPage(node, 18.0, 180.0)
+        transitionPage(node, 14.0, 120.0)
     }
 
     fun back(): Boolean {
@@ -664,7 +664,7 @@ class AppWindow(val stage: Stage) : StackPane() {
         if (node !== pages[currentTab]) (node as? Refreshable)?.onShow()
         restorePageFocus(node)
         // Mirror the push transition when returning to the previous page.
-        transitionPage(node, -18.0, 180.0)
+        transitionPage(node, -14.0, 120.0)
         return true
     }
 
