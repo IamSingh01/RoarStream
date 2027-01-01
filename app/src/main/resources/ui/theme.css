@@ -3628,3 +3628,46 @@
 .music-page .music-nav-heading { -fx-padding: 4px 0 1px 0; }
 .music-page .music-nav-rail .music-tab-now-playing { -fx-min-height: 50px; -fx-pref-height: 50px; }
 .music-page .music-sidebar-footnote { -fx-font-size: 10px; }
+
+/* ================= Theme-aware music menus ================= */
+.music-compact-menu {
+    -fx-background-color: -cs-surface-2;
+    -fx-background-radius: 12px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 12px;
+    -fx-border-width: 1px;
+    -fx-padding: 5px;
+    -fx-effect: null;
+}
+.music-compact-menu .menu-item { -fx-background-radius: 7px; }
+.music-compact-menu .menu-item .label { -fx-text-fill: -cs-text; }
+.music-compact-menu .menu-item:focused, .music-compact-menu .menu-item:hover { -fx-background-color: -cs-accent-soft; }
+.music-compact-menu .menu-item:focused .label, .music-compact-menu .menu-item:hover .label { -fx-text-fill: -cs-accent; }
+.context-menu { -fx-background-color: -cs-surface-2; -fx-border-color: -cs-line; -fx-border-radius: 10px; -fx-background-radius: 10px; }
+.context-menu .menu-item .label { -fx-text-fill: -cs-text; }
+.context-menu .menu-item:focused, .context-menu .menu-item:hover { -fx-background-color: -cs-accent-soft; }
+.context-menu .menu-item:focused .label, .context-menu .menu-item:hover .label { -fx-text-fill: -cs-accent; }
+
+/* ================= Music hero: clean accent band, no grey visualizer box ================= */
+.music-page .music-hero {
+    -fx-background-color:
+        radial-gradient(center 88% 14%, radius 70%, -cs-accent-soft, transparent 72%),
+        linear-gradient(to right, -cs-surface-2 0%, -cs-surface 62%, -cs-surface-2 100%);
+    -fx-background-radius: 24px;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 28px 34px;
+    -fx-min-height: 196px;
+}
+.music-page .music-ambient-visual {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+.music-page .music-hero-title { -fx-font-size: 32px; -fx-font-weight: 800; -fx-letter-spacing: -0.5px; }
+.music-page .music-hero-subtitle { -fx-font-size: 13.5px; }
+.music-page .music-hero-visual-tag { -fx-text-fill: -cs-muted; }
+CS
+# no Kotlin changes this time
+./gradlew :app:compileKotlin -q 2>&1 | tail -3; echo compile=$?
