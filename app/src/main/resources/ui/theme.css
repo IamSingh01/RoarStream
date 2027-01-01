@@ -3778,3 +3778,32 @@
     -fx-padding: 0;
     -fx-effect: null;
 }
+
+/* ================= Contrast safety: white ink on every accent-filled control ================= */
+.btn-accent, .btn-accent:hover,
+.hero-play, .hero-play:hover,
+.chip.selected, .animated-chip.selected,
+.nav-tab.active, .settings-nav-item.active, .settings-nav-item:selected,
+.popover-row.selected {
+    -fx-text-fill: #ffffff;
+}
+.btn-accent .icon, .hero-play .icon,
+.chip.selected .icon, .animated-chip.selected .icon,
+.nav-tab.active .icon, .settings-nav-item.active .icon, .settings-nav-item:selected .icon,
+.popover-row.selected .icon {
+    -fx-background-color: #ffffff;
+}
+.chip.selected .text, .animated-chip.selected .text, .nav-tab.active .text,
+.settings-nav-item.active .text, .popover-row.selected .text { -fx-fill: #ffffff; }
+.popover-row.selected {
+    -fx-background-color: -cs-accent;
+    -fx-border-color: -cs-accent;
+}
+.popover-row.selected .popover-text { -fx-text-fill: #ffffff; }
+.popover-row.selected .faint, .popover-row.selected .small { -fx-text-fill: rgba(255,255,255,0.8); }
+
+/* Version and accent tags readable on both dark and light themes. */
+.tag.accent { -fx-background-color: -cs-accent; -fx-border-color: -cs-accent; -fx-text-fill: #ffffff; }
+.tag { -fx-border-radius: 8px; }
+.music-page .music-tab-active { -fx-text-fill: -cs-text; }
+.music-page .music-tab-active .icon { -fx-background-color: -cs-accent; }
