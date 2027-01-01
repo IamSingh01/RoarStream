@@ -3653,3 +3653,51 @@
 }
 .animated-chip.selected .text { -fx-fill: -cs-text; }
 .chip-glider { -fx-fill: -cs-accent-soft; -fx-stroke: -cs-accent; }
+
+/* ================= Typography scale + hero polish ================= */
+.label { -fx-font-size: 13px; }
+.h1 { -fx-font-size: 26px; -fx-font-weight: 700; }
+.h2 { -fx-font-size: 19px; -fx-font-weight: 700; }
+.h3 { -fx-font-size: 15px; -fx-font-weight: 700; }
+.section-label { -fx-font-size: 11px; -fx-font-weight: 700; -fx-letter-spacing: 0.8px; }
+.global-search-title { -fx-font-size: 26px; -fx-font-weight: 700; letter-spacing: -0.4px; }
+.global-search-subtitle { -fx-font-size: 13px; }
+.music-page .music-page-heading { -fx-font-size: 25px; -fx-font-weight: 700; -fx-letter-spacing: -0.4px; }
+.music-page .music-page-intro-title { -fx-font-size: 28px; -fx-font-weight: 700; -fx-letter-spacing: -0.4px; }
+.music-page .music-page-intro-copy { -fx-font-size: 13px; -fx-font-weight: 400; }
+.music-page .music-section-title { -fx-font-size: 18px; -fx-font-weight: 700; -fx-letter-spacing: -0.2px; }
+.music-page .music-eyebrow { -fx-font-size: 10px; -fx-font-weight: 700; -fx-letter-spacing: 1.3px; }
+.music-page .music-hero-title { -fx-font-size: 32px; -fx-font-weight: 800; -fx-letter-spacing: -0.7px; -fx-line-spacing: -2px; }
+.music-page .music-hero-subtitle { -fx-font-size: 13.5px; -fx-font-weight: 400; }
+.music-page .music-result-count, .music-page .music-sidebar-footnote { -fx-font-size: 11px; }
+.music-page .music-card-title, .music-page .music-track-title { -fx-font-size: 13px; -fx-font-weight: 650; }
+.music-page .music-card-artist, .music-page .music-track-artist { -fx-font-size: 11.5px; -fx-font-weight: 400; }
+.music-page .music-library-heading { -fx-font-size: 13px; -fx-font-weight: 700; }
+.music-page .music-time { -fx-font-size: 11px; -fx-font-weight: 600; }
+.shelf-title { -fx-font-size: 17px; -fx-font-weight: 700; }
+.poster-card .poster-title { -fx-font-size: 12.5px; -fx-font-weight: 600; }
+.settings-nav-item { -fx-font-size: 13px; }
+.page-title, .settings-title, .library-title { -fx-font-size: 26px; -fx-font-weight: 700; }
+
+/* Home hero: calmer title scale, cleaner controls and readable meta. */
+.hero-big-title {
+    -fx-font-size: 46px;
+    -fx-font-weight: 800;
+    -fx-line-spacing: -1px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.42), 16, 0, 0, 2);
+}
+.hero-meta-item { -fx-font-size: 13px; -fx-font-weight: 600; }
+.hero-rank { -fx-font-size: 12px; -fx-font-weight: 600; }
+.hero-plot { -fx-font-size: 13.5px; -fx-line-spacing: 3px; }
+.hero-play, .hero-info { -fx-font-size: 14px; -fx-padding: 10px 22px; }
+
+/* Music hero: consistent rhythm, a visible accent visual and balanced copy. */
+.music-page .music-hero { -fx-padding: 32px 38px; -fx-min-height: 252px; }
+.music-page .music-hero-visualizer {
+    -fx-background-color: linear-gradient(to bottom right, -cs-accent-soft, -cs-surface-2);
+    -fx-background-radius: 20px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 20px;
+    -fx-border-width: 1px;
+    -fx-padding: 14px 18px;
+}
