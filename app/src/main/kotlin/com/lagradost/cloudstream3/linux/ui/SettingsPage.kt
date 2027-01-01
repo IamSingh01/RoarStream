@@ -397,6 +397,9 @@ class SettingsPage : StackPane(), Refreshable {
         val done = { value: Boolean ->
             Settings.showNsfw = value
             PluginManager.bumpVersion()
+            // Extension/provider lists reflect the filter immediately, not on next launch.
+            categoryContent.remove("extensions")
+            categoryContent.remove("providers")
             open("profiles")
         }
         if (!on) return done(false)

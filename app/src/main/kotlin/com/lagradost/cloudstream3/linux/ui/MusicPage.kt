@@ -924,7 +924,7 @@ class MusicPage : StackPane(), Disposable {
             padding = Insets(24.0)
             minHeight = 188.0
         }
-        val artistBlock = button("Blacklist artist", null, "music-mode-button") { toggleArtistBlock(activeArtist) }
+        val artistBlock = button("Blacklist artist", null, "music-mode-button", "music-block-button") { toggleArtistBlock(activeArtist) }
         artistBlockButton = artistBlock
         fun artistCollectionShelf(items: HBox) = ScrollPane(items).apply {
             isFitToHeight = true
@@ -2292,6 +2292,14 @@ class MusicPage : StackPane(), Disposable {
         Toasts.show("Blocked artist · $artist")
     }
 
+    private fun updateArtistBlockButton(artist: String) {
+        val button = artistBlockButton ?: return
+        val blocked = MusicLibrary.isArtistBlocked(artist)
+        button.text = if (blocked) "Unblock artist" else "Blacklist artist"
+        button.styleClass.removeAll("is-block", "is-unblock")
+        button.styleClass += if (blocked) "is-unblock" else "is-block"
+    }
+
     private fun toggleArtistBlock(artist: String) {
         if (artist.isBlank()) return
         if (MusicLibrary.isArtistBlocked(artist)) {
@@ -2301,7 +2309,7 @@ class MusicPage : StackPane(), Disposable {
             blockArtist(artist)
         }
         refreshMusicViews()
-        artistBlockButton?.text = if (MusicLibrary.isArtistBlocked(artist)) "Unblock artist" else "Blacklist artist"
+        updateArtistBlockButton(artist)
     }
 
     private fun openArtist(artist: String) {
@@ -2314,7 +2322,7 @@ class MusicPage : StackPane(), Disposable {
         artistRelatedCollections.children.clear()
         artistBlockButton?.isVisible = true
         artistBlockButton?.isManaged = true
-        artistBlockButton?.text = if (MusicLibrary.isArtistBlocked(name)) "Unblock artist" else "Blacklist artist"
+        updateArtistBlockButton(name)
         sectionSelector?.invoke("artist")
         val generation = artistGeneration.incrementAndGet()
         if (MusicLibrary.isArtistBlocked(name)) {

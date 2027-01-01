@@ -3838,3 +3838,25 @@
 .settings-nav-item .icon { -fx-opacity: 0.92; }
 .picker-edit { -fx-min-width: 34px; -fx-min-height: 34px; -fx-max-width: 34px; -fx-max-height: 34px; }
 .picker-edit .icon { -fx-background-color: #ffffff; }
+
+/* Artist block/unblock states have their own semantic colours, never the accent. */
+.music-page .music-block-button.is-block {
+    -fx-background-color: rgba(255, 77, 94, 0.16);
+    -fx-border-color: rgba(255, 77, 94, 0.72);
+    -fx-text-fill: #ff8a95;
+}
+.music-page .music-block-button.is-block .text { -fx-fill: #ff8a95; }
+.music-page .music-block-button.is-block:hover {
+    -fx-background-color: rgba(255, 77, 94, 0.28);
+    -fx-border-color: #ff4d5e;
+}
+.music-page .music-block-button.is-unblock {
+    -fx-background-color: rgba(34, 197, 94, 0.16);
+    -fx-border-color: rgba(34, 197, 94, 0.72);
+    -fx-text-fill: #75e0a7;
+}
+.music-page .music-block-button.is-unblock .text { -fx-fill: #75e0a7; }
+.music-page .music-block-button.is-unblock:hover {
+    -fx-background-color: rgba(34, 197, 94, 0.28);
+    -fx-border-color: #22c55e;
+}
