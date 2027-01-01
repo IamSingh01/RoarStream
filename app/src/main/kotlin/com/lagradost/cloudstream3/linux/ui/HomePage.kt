@@ -204,7 +204,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             ui.launch { refreshWebExtensionSources() }
         }
         ui.launch {
-            PluginManager.version.debounce(300).collect { version ->
+            PluginManager.version.debounce(150).collect { version ->
                 // Extension registration can bump this version several times in a burst.
                 // True debounce waits until registration settles before rebuilding Home.
                 homeTrace("provider registry settled version=$version")

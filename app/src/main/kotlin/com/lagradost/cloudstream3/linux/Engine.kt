@@ -83,7 +83,7 @@ object Engine {
     private val homeFailures = java.util.concurrent.ConcurrentHashMap<String, String>()
     // Large combined feeds can contain hundreds of catalogs. Reuse fresh cache entries
     // and cap concurrent live requests so slow providers cannot monopolize the worker pool.
-    private val homeRequestSemaphore = Semaphore(12)
+    private val homeRequestSemaphore = Semaphore(24)
     fun homeFailure(provider: String): String? = homeFailures[provider]
 
     /** Sorted by name: extensions load in parallel, so registration order isn't stable. */

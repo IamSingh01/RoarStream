@@ -717,8 +717,10 @@ class SettingsPage : StackPane(), Refreshable {
                     ui.launch {
                         withContext(Dispatchers.IO) { StorageInfo.clear(e.dir) }
                         if (e.dir.name == "images") Images.clearDisk()
+                        // Update the displayed size immediately instead of relying on the
+                        // cached settings content to be rebuilt.
+                        size.text = withContext(Dispatchers.IO) { StorageInfo.human(StorageInfo.size(e.dir)) }
                         Toasts.show("${e.label} cleared")
-                        open("storage")
                     }
                 } else Region(),
             ))
