@@ -516,6 +516,20 @@ class MusicPage : StackPane(), Disposable {
             KeyValue(bar.scaleYProperty(), listOf(0.4, 0.95, 0.32, 0.78, 0.44, 0.9, 0.38, 0.84, 0.3, 0.96, 0.5)[i])
         }.toTypedArray()),
     ).apply { cycleCount = Timeline.INDEFINITE; setAutoReverse(true) }
+    private var heroColorPhase = 0.0
+    private fun updateHeroColors() {
+        heroColorPhase += 1.0
+        val base = runCatching { javafx.scene.paint.Color.web(Theme.accent) }.getOrNull() ?: return
+        heroVisualizerBars.forEachIndexed { i, bar ->
+            val hue = ((i * 13.0 + heroColorPhase * 24.0) % 70.0) - 35.0
+            val c = base.deriveColor(hue, 1.0, 1.0, 0.95)
+            val hex = "#%02x%02x%02x".format((c.red * 255).toInt().coerceIn(0, 255), (c.green * 255).toInt().coerceIn(0, 255), (c.blue * 255).toInt().coerceIn(0, 255))
+            bar.style = "-fx-background-color: $hex; -fx-background-radius: 99px;"
+        }
+    }
+    private val heroColorTimeline = Timeline(KeyFrame(Duration.millis(1500.0), { updateHeroColors() })).apply {
+        cycleCount = Timeline.INDEFINITE
+    }
 
     init {
         styleClass += "music-page"
@@ -1353,7 +1367,6 @@ class MusicPage : StackPane(), Disposable {
         playerDock.maxHeight = 92.0
         children.setAll(layout)
         recommendationRefreshTimeline.play()
-        heroVisualizerTimeline.play()
         updateHomeExploreButton()
         Theme.onChange { updateHomeExploreButton() }
 
@@ -2655,12 +2668,14 @@ class MusicPage : StackPane(), Disposable {
             waveTimeline.play()
             musicBrandAnimationTimeline.play()
             heroVisualizerTimeline.play()
+            heroColorTimeline.play()
         } else {
             KeepAwake.off()
             visualizerTimeline.stop()
             waveTimeline.stop()
             musicBrandAnimationTimeline.pause()
-            heroVisualizerTimeline.play()
+            heroVisualizerTimeline.pause()
+            heroColorTimeline.pause()
         }
         hidePlayerLoading(message)
     }
@@ -3585,12 +3600,14 @@ class MusicPage : StackPane(), Disposable {
                     waveTimeline.play()
                     musicBrandAnimationTimeline.play()
                     heroVisualizerTimeline.play()
+                    heroColorTimeline.play()
                 } else {
                     visualizerTimeline.stop()
                     waveTimeline.stop()
                     visualizerBars.forEach { it.scaleY = 0.22 }
                     musicBrandAnimationTimeline.pause()
-                    heroVisualizerTimeline.play()
+                    heroVisualizerTimeline.pause()
+                    heroColorTimeline.pause()
                 }
             }
         }
@@ -3615,6 +3632,7 @@ class MusicPage : StackPane(), Disposable {
         waveTimeline.stop()
         musicBrandAnimationTimeline.stop()
         heroVisualizerTimeline.stop()
+        heroColorTimeline.stop()
         sectionTransition?.stop()
         sectionTransition = null
         lyricsScrollTimeline.stop()
