@@ -3713,8 +3713,8 @@
     -fx-font-weight: bold;
 }
 .nav-tabs { -fx-padding: 0 4 0 4; }
-.btn-accent, .btn-primary { -fx-text-fill: #ffffff; }
-.btn-accent .icon, .btn-primary .icon { -fx-background-color: #ffffff; }
+.btn-accent { -fx-text-fill: #ffffff; }
+.btn-accent .icon { -fx-background-color: #ffffff; }
 .chip.selected { -fx-background-color: -cs-accent; -fx-border-color: -cs-accent; -fx-text-fill: #ffffff; }
 .chip.selected .text { -fx-fill: #ffffff; }
 .animated-chip.selected { -fx-text-fill: -cs-text; }

@@ -107,7 +107,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         StackPane.setAlignment(clear, Pos.CENTER_RIGHT)
         StackPane.setMargin(clear, javafx.geometry.Insets(0.0, 13.0, 2.0, 0.0))
     }
-    private val body = VBox(34.0).apply { pad(0.0, 40.0, 48.0, 40.0) }
+    private val body = VBox(34.0).apply { pad(26.0, 40.0, 48.0, 40.0) }
     private val scroll = pageScroll(VBox(heroHolder, body))
     private var savedScrollValue = 0.0
     private var topBarUpdateQueued = false
@@ -1765,7 +1765,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val info = button("More Info", Icons.INFO, "hero-info") { Nav.open(api, item) }
             val text = vbox(14.0, *listOfNotNull(
                 title, meta, rank, plot,
-                hbox(12.0, play, info).pad(6.0, 0.0, 0.0, 0.0)
+                hbox(12.0, play, info).pad(8.0, 0.0, 14.0, 0.0)
             ).toTypedArray()).apply {
                 alignment = Pos.BOTTOM_LEFT
                 maxWidth = 680.0
