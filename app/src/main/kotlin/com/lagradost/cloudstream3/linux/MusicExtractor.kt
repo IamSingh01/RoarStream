@@ -314,9 +314,31 @@ object MusicExtractor {
             )
         }
         val resolved = resolvedCandidates.first().copy(fallbacks = resolvedCandidates.drop(1))
-        audioCache[url] = Cached(resolved, now + 90_000L)
+        audioCache[url] = Cached(resolved, now + 10 * 60_000L)
         if (audioCache.size > 80) audioCache.entries.removeIf { it.value.expiresAt <= now }
         return resolved
+    }
+
+    private val warmJobs = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<ResolvedMedia>>()
+
+    /**
+     * Resolve a track's direct audio URL ahead of time without downloading the file,
+     * so pressing play only has to open VLC. Concurrent requests for the same track
+     * share one NewPipe lookup.
+     */
+    fun warmAudio(url: String) {
+        val now = System.currentTimeMillis()
+        if (audioCache[url]?.takeIf { it.expiresAt > now } != null) return
+        val pending = java.util.concurrent.CompletableFuture<ResolvedMedia>()
+        val existing = warmJobs.putIfAbsent(url, pending)
+        if (existing != null) return
+        try {
+            pending.complete(resolveAudio(url))
+        } catch (error: Throwable) {
+            pending.completeExceptionally(error)
+        } finally {
+            warmJobs.remove(url, pending)
+        }
     }
 
     private fun offlineDirectory(): File =

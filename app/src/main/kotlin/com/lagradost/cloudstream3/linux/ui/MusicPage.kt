@@ -72,6 +72,9 @@ class MusicPage : StackPane(), Disposable {
     private val prefetchWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-audio-prefetch").apply { isDaemon = true }
     }
+    private val warmWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "music-warm").apply { isDaemon = true }
+    }
     private val recommendationWorker = Executors.newSingleThreadExecutor { task ->
         Thread(task, "music-recommendations").apply { isDaemon = true }
     }
@@ -1743,6 +1746,8 @@ class MusicPage : StackPane(), Disposable {
                     if (items.isEmpty()) listOf(musicEmpty(emptyTitle, emptyCopy))
                     else items.take(10).map { recommendationCard(it) },
                 )
+                // Warm the first two picks so the top card starts near-instantly.
+                if (row === recommendationTracks) items.take(2).forEach(::warm)
             }
             renderCards(recommendationTracks, snapshot.personalised.take(10),
                 "Your mix is taking shape", "Play or like a few tracks to build recommendations around your taste.")
@@ -1959,6 +1964,7 @@ class MusicPage : StackPane(), Disposable {
             maxWidth = cardWidth
             styleClass += "music-recommendation-card"
             cursor = Cursor.HAND
+            setOnMouseEntered { warm(item) }
             // The whole recommendation card plays the track. Keep nested controls
             // independent so queue, more-menu and artist actions still work.
             addEventFilter(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { event ->
@@ -2133,6 +2139,7 @@ class MusicPage : StackPane(), Disposable {
             styleClass += "music-track-row"
             alignment = Pos.CENTER_LEFT
             padding = Insets(8.0, 14.0, 8.0, 14.0)
+            setOnMouseEntered { warm(item) }
             minHeight = 68.0
             maxWidth = Double.MAX_VALUE
             cursor = Cursor.HAND
@@ -2520,7 +2527,7 @@ class MusicPage : StackPane(), Disposable {
                     runCatching { next.setVolume(volumePercent) }
                     val options = buildList {
                         if (prefetched == null && offline == null) {
-                            add(":network-caching=2500")
+                            add(":network-caching=1000")
                             media?.proxyAddress?.let { add(":http-proxy=$it") }
                         }
                     }
@@ -2728,7 +2735,7 @@ class MusicPage : StackPane(), Disposable {
             player = next
             runCatching { next.setVolume(volumePercent) }
             val options = buildList {
-                add(":network-caching=2500")
+                add(":network-caching=1000")
                 media.proxyAddress?.let { add(":http-proxy=$it") }
             }
             if (next.open(media.url, options, positionMs.takeIf { it > 0L }, media.headers)) {
@@ -3130,6 +3137,12 @@ class MusicPage : StackPane(), Disposable {
      * NewPipe returns short-lived direct media URLs, so keep this window small and
      * refresh it as the queue advances instead of resolving only at the last moment.
      */
+    /** Resolve a track's audio URL in the background so Play starts without the NewPipe delay. */
+    private fun warm(item: MusicExtractor.SearchItem) {
+        if (disposed) return
+        warmWorker.submit { runCatching { MusicExtractor.warmAudio(item.url) } }
+    }
+
     private fun prefetchItems(items: List<MusicExtractor.SearchItem>) {
         if (disposed) return
         items.filter { MusicLibrary.isVisible(it) }.distinctBy { it.url }.forEach { item ->
@@ -3614,6 +3627,7 @@ class MusicPage : StackPane(), Disposable {
         lyricsGeneration.incrementAndGet()
         lyricsWorker.shutdownNow()
         prefetchWorker.shutdownNow()
+        warmWorker.shutdownNow()
         listOfNotNull(previous, transitionPrevious).distinct().forEach { engine ->
             Thread({
                 runCatching { engine.stop() }

@@ -75,6 +75,11 @@ object Theme {
     /** For drawing a preview of the other style (Settings): no listeners are told. */
     internal fun setLogoRainbowQuietly(v: Boolean) { prefs.edit().putString("theme_logo", if (v) "rainbow" else "accent").apply() }
 
+    /** How solid Liquid glass panels are: below 1 is clearer, above 1 more opaque. */
+    var glassOpacity: Double
+        get() = prefs.getFloat("theme_glass_opacity", 1f).toDouble().coerceIn(0.5, 1.8)
+        set(v) { prefs.edit().putFloat("theme_glass_opacity", v.toFloat().coerceIn(0.5f, 1.8f)).apply(); changed() }
+
     /** Optional wallpaper image file behind every page. */
     var wallpaper: String?
         get() = prefs.getString("theme_wallpaper", null)?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
@@ -124,7 +129,17 @@ object Theme {
         ThemeMode.AMOLED -> Palette("#000000", "#000000", "#0b0b0d", "#131316", "#1d1d21", "rgba(255,255,255,0.08)", "#f5f5f7", "#9d9da8", "#66666f", "rgba(0,0,0,0.75)", "rgba(255,255,255,0.06)")
         ThemeMode.MIDNIGHT -> Palette("#0a0f1c", "#0d1324", "#121a2e", "#18223a", "#22304d", "rgba(160,190,255,0.10)", "#eef2fb", "#9aa6c2", "#66728e", "rgba(3,6,15,0.7)", "rgba(160,190,255,0.07)")
         // Translucent layers: whatever is behind (glass backdrop or wallpaper) shows through.
-        ThemeMode.GLASS -> Palette("#0b0820", "rgba(255,255,255,0.09)", "rgba(255,255,255,0.075)", "rgba(255,255,255,0.11)", "rgba(255,255,255,0.17)", "rgba(255,255,255,0.16)", "#ffffff", "rgba(236,236,255,0.74)", "rgba(220,220,245,0.50)", "rgba(8,6,24,0.55)", "rgba(255,255,255,0.10)")
+        ThemeMode.GLASS -> {
+            // Panel opacity input from Settings → Appearance (1.0 = the original look).
+            val f = glassOpacity
+            fun a(base: Double) = (base * f).coerceIn(0.02, 0.96)
+            Palette(
+                "#0b0820", "rgba(255,255,255,${a(0.09)})", "rgba(255,255,255,${a(0.075)})",
+                "rgba(255,255,255,${a(0.11)})", "rgba(255,255,255,${a(0.17)})", "rgba(255,255,255,${a(0.16)})",
+                "#ffffff", "rgba(236,236,255,0.74)", "rgba(220,220,245,0.50)",
+                "rgba(8,6,24,${(0.55 * f).coerceIn(0.25, 0.9)})", "rgba(255,255,255,${a(0.10)})",
+            )
+        }
         ThemeMode.LIGHT -> Palette("#f4f4f7", "#ffffff", "#ffffff", "#f0f0f4", "#e3e3ea", "rgba(0,0,0,0.09)", "#15151b", "#5d5d6b", "#8a8a98", "rgba(20,20,30,0.45)", "rgba(0,0,0,0.05)")
     }
 

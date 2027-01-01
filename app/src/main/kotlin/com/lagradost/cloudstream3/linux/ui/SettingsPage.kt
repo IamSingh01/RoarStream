@@ -480,6 +480,13 @@ class SettingsPage : StackPane(), Refreshable {
             valueChangingProperty().addListener { _, _, changing -> if (!changing) Theme.wallpaperDim = value }
             setOnMouseReleased { Theme.wallpaperDim = value }
         }
+        val glassOpacity = Slider(0.5, 1.8, Theme.glassOpacity).apply {
+            prefWidth = 240.0; minWidth = 240.0; maxWidth = 240.0
+            blockIncrement = 0.1
+            valueChangingProperty().addListener { _, _, changing -> if (!changing) Theme.glassOpacity = value }
+            setOnMouseReleased { Theme.glassOpacity = value }
+            tooltip("How solid the liquid glass panels are")
+        }
         return listOf(
             section("Theme",
                 row("Presets", "One click for a matching mode and accent colour.", Region()),
@@ -513,6 +520,7 @@ class SettingsPage : StackPane(), Refreshable {
                     )),
                 row("Dim", "Darkens (or lightens) the wallpaper so text stays readable.", dim),
                 row("Blur", "Soft-focus the wallpaper.", Switch(Theme.wallpaperBlur) { Theme.wallpaperBlur = it }),
+                row("Glass strength", "How solid Liquid glass panels are. Lower is clearer, higher is more opaque (Liquid glass mode).", glassOpacity),
             ),
         )
     }

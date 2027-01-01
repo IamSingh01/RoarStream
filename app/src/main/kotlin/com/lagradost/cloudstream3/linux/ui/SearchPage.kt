@@ -12,6 +12,7 @@ import com.lagradost.cloudstream3.linux.SearchHistory
 import javafx.animation.PauseTransition
 import javafx.application.Platform
 import javafx.geometry.Pos
+import javafx.scene.Node
 import javafx.scene.control.ComboBox
 import javafx.scene.control.ProgressIndicator
 import javafx.scene.control.ScrollPane
@@ -21,6 +22,10 @@ import javafx.scene.layout.StackPane
 import javafx.scene.layout.VBox
 import javafx.util.Duration
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -313,6 +318,7 @@ class SearchPage : StackPane(), Refreshable {
                     "Ready when you are",
                     "Search movies, series and anime across your installed extensions. Start typing above to see suggestions.",
                 ).apply { styleClass += "global-search-empty" },
+                discoverPanel,
             )
             return
         }
@@ -358,7 +364,150 @@ class SearchPage : StackPane(), Refreshable {
             styleClass += "recent-search-section"
             maxWidth = 760.0
         }
-        results.children.setAll(section)
+        results.children.setAll(section, discoverPanel)
+    }
+
+    private val discoverPanel: Node by lazy { buildDiscoverPanel() }
+
+    private fun buildDiscoverPanel(): Node {
+        val askField = TextField().apply {
+            styleClass += "discover-ask-field"
+            promptText = "Ask for something to watch — e.g. “funny family movies”, “new series”, “90s action”"
+            maxWidth = 760.0
+        }
+        val ask = {
+            val prompt = askField.text.trim()
+            if (prompt.length >= 2) { askField.clear(); runAsk(prompt) }
+        }
+        askField.setOnAction { ask() }
+        val askRow = hbox(10.0,
+            icon(Icons.SPARK, 18.0).apply { styleClass += "accent-icon" },
+            askField,
+            button("Ask", null, "btn-accent", "btn-small") { ask() },
+        ).apply { styleClass += "discover-ask-row"; alignment = Pos.CENTER_LEFT }
+        val chips = FlowPane(8.0, 8.0).apply {
+            styleClass += "discover-chips"
+            Discover.genres.forEach { genre ->
+                children += button(genre, null, "btn-ghost", "btn-small") {
+                    showDiscover("$genre movies", listOf("movie" to genre))
+                }.apply { tooltip("Browse $genre movies and series") }
+            }
+        }
+        val shelves = VBox(26.0).apply { styleClass += "discover-shelves" }
+        val root = VBox(16.0,
+            hbox(10.0, label("Discover", "h3"), spacer(),
+                label("Trending, new and popular — click a title to search your extensions", "muted", "small")),
+            askRow,
+            chips,
+            shelves,
+        ).apply { styleClass += "discover-section" }
+        ui.launch {
+            val currentYear = java.time.Year.now().value
+            val specs = listOf(
+                Triple("Popular movies", "movie", Discover.Plan("movie", "top", null, "")),
+                Triple("Popular series", "series", Discover.Plan("series", "top", null, "")),
+                Triple("New movies ($currentYear)", "movie", Discover.Plan("movie", "year", currentYear.toString(), "")),
+                Triple("New series ($currentYear)", "series", Discover.Plan("series", "year", currentYear.toString(), "")),
+            )
+            val loaded = coroutineScope {
+                specs.map { (title, type, plan) ->
+                    async(Dispatchers.IO) { title to Discover.catalog(type, plan.catalogId, plan.genre) }
+                }.awaitAll()
+            }
+            if (results.children.firstOrNull() === root || results.children.contains(root)) {
+                shelves.children.setAll(loaded.mapNotNull { (title, hits) ->
+                    if (hits.isEmpty()) null else discoverShelf(title, hits)
+                })
+                if (shelves.children.isEmpty()) shelves.children.setAll(
+                    label("Discover is unavailable right now — check your connection.", "muted"),
+                )
+            }
+        }
+        return root
+    }
+
+    private fun discoverShelf(title: String, hits: List<Discover.Hit>): Node =
+        Shelf(title).apply {
+            hits.forEach { hit ->
+                add(PosterCard(
+                    hit.name, hit.poster,
+                    topLeft = hit.rating?.let { "★ $it" },
+                    width = 150.0, height = 225.0,
+                ) {
+                    picking = true
+                    field.text = hit.name
+                    picking = false
+                    hideSuggestions()
+                    run(hit.name)
+                })
+            }
+        }
+
+    private fun showDiscover(title: String, queries: List<Pair<String, String>>) {
+        job?.cancel()
+        debounce.stop()
+        hideSuggestions()
+        results.children.clear()
+        status.children.setAll(
+            ProgressIndicator().apply { setPrefSize(16.0, 16.0) },
+            label("Loading $title…", "muted"),
+        )
+        job = ui.launch {
+            val loaded = coroutineScope {
+                queries.map { (type, genre) ->
+                    async(Dispatchers.IO) { Discover.catalog(type, "top", genre) to type }
+                }.awaitAll()
+            }
+            val shelves: List<Node> = loaded.flatMap { (hits, type) ->
+                if (hits.isEmpty()) emptyList<Node>() else listOf<Node>(
+                    discoverShelf("$title · ${if (type == "series") "Series" else "Movies"}", hits),
+                )
+            }
+            status.children.clear()
+            if (shelves.isEmpty()) {
+                results.children.setAll(emptyState(Icons.SEARCH, "Nothing to show for $title",
+                    "Discover could not be reached. Check your connection and try again."))
+            } else {
+                results.children.setAll(*shelves.toTypedArray())
+                searchScroll.vvalue = 0.0
+            }
+        }
+    }
+
+    private fun runAsk(prompt: String) {
+        val plan = Discover.ask(prompt)
+        SearchHistory.add(prompt)
+        job?.cancel()
+        debounce.stop()
+        hideSuggestions()
+        results.children.clear()
+        status.children.setAll(
+            ProgressIndicator().apply { setPrefSize(16.0, 16.0) },
+            label("Finding something for “$prompt”…", "muted").apply { isWrapText = true },
+        )
+        job = ui.launch {
+            val types = if (plan.type == "series") listOf("series") else listOf("movie", "series")
+            val loaded = coroutineScope {
+                types.map { type ->
+                    async(Dispatchers.IO) { type to Discover.catalog(type, plan.catalogId, plan.genre) }
+                }.awaitAll()
+            }
+            val shelves: List<Node> = loaded.flatMap { (type, hits) ->
+                if (hits.isEmpty()) emptyList<Node>() else listOf<Node>(
+                    discoverShelf("${plan.label} · ${if (type == "series") "Series" else "Movies"}", hits),
+                )
+            }
+            if (shelves.isEmpty()) {
+                status.children.clear()
+                results.children.setAll(emptyState(Icons.SPARK, "Nothing matched that request",
+                    "Try a different wording, or search your extensions directly.",
+                    button("Search “$prompt”", Icons.SEARCH, "btn-accent") { field.text = prompt; run(prompt) }))
+            } else {
+                status.children.clear()
+                results.children.setAll(*shelves.toTypedArray())
+                searchScroll.vvalue = 0.0
+            }
+        }
     }
 
     private fun suggest() {

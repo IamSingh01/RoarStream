@@ -403,6 +403,9 @@ class Shelf(title: String, private val onViewAll: (() -> Unit)? = null, trailing
     }
     private var target = 0.0
     private var animation: Timeline? = null
+    // Horizontal offset remembered per shelf so returning from a details page or
+    // switching tabs lands back at the same card in the row.
+    private val positionKey = title.trim().lowercase()
 
     init {
         val header = HBox(10.0, label(title, "shelf-title"), spacer()).apply { styleClass += "shelf-header" }
@@ -434,9 +437,23 @@ class Shelf(title: String, private val onViewAll: (() -> Unit)? = null, trailing
             animation?.stop()
             animation = null
             row.translateX = target
+            positions[positionKey] = target
             e.consume()
         }
+        positions[positionKey]?.let { saved ->
+            fun restore() = Platform.runLater {
+                Platform.runLater {
+                    target = saved.coerceIn(-maxOffset(), 0.0)
+                    row.translateX = target
+                }
+            }
+            if (scene != null) restore() else sceneProperty().addListener { _, _, sc -> if (sc != null) restore() }
+        }
         children.addAll(header, stack)
+    }
+
+    companion object {
+        private val positions = java.util.concurrent.ConcurrentHashMap<String, Double>()
     }
 
     private fun updateArrows(left: Node, right: Node, show: Boolean) {
@@ -456,6 +473,7 @@ class Shelf(title: String, private val onViewAll: (() -> Unit)? = null, trailing
 
     private fun move(to: Double) {
         target = to.coerceIn(-maxOffset(), 0.0)
+        positions[positionKey] = target
         animation?.stop()
         animation = Timeline(KeyFrame(Duration.millis(260.0), KeyValue(row.translateXProperty(), target, Interpolator.EASE_OUT))).apply { play() }
     }

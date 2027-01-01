@@ -3561,3 +3561,12 @@
     -fx-border-color: transparent;
     -fx-text-fill: -cs-accent;
 }
+
+/* ---------- Search page Discover / Ask ---------- */
+.discover-section { -fx-padding: 6px 0 0 0; }
+.discover-ask-row { -fx-background-color: -cs-surface; -fx-background-radius: 999px; -fx-border-color: -cs-line; -fx-border-radius: 999px; -fx-padding: 6px 8px 6px 16px; }
+.discover-ask-row:focus-within { -fx-border-color: -cs-accent; }
+.discover-ask-field { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -cs-text; -fx-prompt-text-fill: -cs-faint; -fx-padding: 8px 10px; -fx-font-size: 13px; }
+.discover-ask-field:focused { -fx-background-color: transparent; -fx-border-color: transparent; }
+.discover-chips { -fx-padding: 0 0 4px 0; }
+.discover-shelves { -fx-padding: 6px 0 0 0; }

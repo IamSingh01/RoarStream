@@ -386,8 +386,44 @@ class BuiltinPlayer(
         requestFocus()
         val resume = Library.progress(api.name, playable.data)
             ?.takeIf { it.duration > 0 && it.position / it.duration < 0.92 && it.position > 5 }?.position
+        stallRetries = 0
+        lastStallResetAt = System.currentTimeMillis()
+        lastProgressAt = System.currentTimeMillis()
+        stallWatch.playFromStart()
         open(current, startAt = resume?.times(1000)?.toLong())
         showControls()
+    }
+
+    // Watchdog: a stream that stops delivering data while VLC thinks it is still
+    // "playing" would otherwise freeze on a spinner forever. Reconnect at the same
+    // position twice, then fall back to the next source.
+    private var lastProgressAt = 0L
+    private var lastProgressMs = -1L
+    private var stallRetries = 0
+    private var lastStallResetAt = 0L
+    private val stallWatch = Timeline(KeyFrame(Duration.seconds(2.0), { checkStall() })).apply {
+        cycleCount = Timeline.INDEFINITE
+    }
+
+    private fun checkStall() {
+        if (finished) return
+        val now = System.currentTimeMillis()
+        if (!playing || seek.dragging || pendingSeek != null) {
+            lastProgressAt = now
+            return
+        }
+        if (lastProgressAt == 0L) { lastProgressAt = now; return }
+        if (now - lastProgressAt < 15_000) return
+        lastProgressAt = now
+        stallRetries++
+        if (stallRetries <= 2) {
+            flash("Stream stalled — reconnecting…")
+            com.lagradost.cloudstream3.linux.Glitch.step("Stream stalled at ${position}ms; reconnecting (attempt $stallRetries)")
+            open(current, startAt = position.takeIf { it > 2_000 && api !is com.lagradost.cloudstream3.linux.LiveApi })
+        } else {
+            stallRetries = 0
+            onError()
+        }
     }
 
     private var openedAt = 0L
@@ -401,6 +437,8 @@ class BuiltinPlayer(
 
     private fun open(link: ExtractorLink, startAt: Long?) {
         openedAt = System.currentTimeMillis()
+        lastProgressAt = System.currentTimeMillis()
+        lastProgressMs = -1L
         liveWatch?.stop()
         if (api is com.lagradost.cloudstream3.linux.LiveApi) liveWatch = javafx.animation.PauseTransition(javafx.util.Duration.seconds(12.0)).apply {
             setOnFinished { if (!finished && current === link && position == 0L) onError() }
@@ -465,7 +503,7 @@ class BuiltinPlayer(
         val options = buildList {
             add(":http-user-agent=$ua")
             referer?.let { add(":http-referrer=$it") }
-            add(":network-caching=${if (Settings.batterySaver) 3000 else 1500}")
+            add(":network-caching=${if (Settings.batterySaver) 3000 else 1200}")
             link.audioTracks.forEach { add(":input-slave=${it.url}") }
         }
         // A playlist given inline (data: address, NetMirror): VLC can't open those; the proxy serves it.
@@ -504,6 +542,7 @@ class BuiltinPlayer(
         record()
         hideTimer.stop()
         pipHideTimer.stop()
+        stallWatch.stop()
         pipStage?.let { stage ->
             stage.scene?.root = StackPane()
             stage.close()
@@ -543,6 +582,7 @@ class BuiltinPlayer(
 
     private inner class Events : EngineEvents {
         override fun playing() = fx {
+            lastProgressAt = System.currentTimeMillis()
             com.lagradost.cloudstream3.linux.KeepAwake.on()
             sources.markWorking(current.url)
             // Next time (Continue Watching, Resume) this title starts with the same source.
@@ -584,6 +624,15 @@ class BuiltinPlayer(
 
         override fun timeChanged(ms: Long) = fx {
             val newTime = ms
+            val now = System.currentTimeMillis()
+            if (newTime != lastProgressMs) {
+                lastProgressMs = newTime
+                lastProgressAt = now
+                if (now - lastStallResetAt > 30_000) {
+                    lastStallResetAt = now
+                    stallRetries = 0
+                }
+            }
             position = newTime
             if (!seek.dragging) seek.set(newTime, duration)
             timeLabel.text = format(newTime)
