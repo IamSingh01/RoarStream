@@ -272,7 +272,7 @@ class BuiltinPlayer(
             playButton,
             iconButton(Icons.FORWARD_10, "Forward 10 s (→)") { skip(10_000) },
         ).apply { alignment = Pos.CENTER }
-        val rightControls = hbox(6.0,
+        val rightControls = hbox(2.0,
             *listOfNotNull(next?.let { iconButton(Icons.SKIP_NEXT, "Next episode (N)") { playNext() } }).toTypedArray(),
             iconButton(Icons.SPEED, "Playback speed") { showSpeed() },
             iconButton(Icons.SOURCES, "Sources (S)") { showSources() },
@@ -290,9 +290,9 @@ class BuiltinPlayer(
             StackPane.setAlignment(leftControls, Pos.CENTER_LEFT)
             StackPane.setAlignment(centerControls, Pos.CENTER)
             StackPane.setAlignment(rightControls, Pos.CENTER_RIGHT)
-            prefWidth = 1000.0
-            maxWidth = 1000.0
-            minHeight = 44.0
+            prefWidth = 900.0
+            maxWidth = Double.MAX_VALUE
+            minHeight = 42.0
         }
         val timeline = hbox(8.0, timeLabel, seek, durationLabel).apply {
             styleClass += "player-timeline"
@@ -302,8 +302,8 @@ class BuiltinPlayer(
         }
         bottom = VBox(7.0, transport, timeline).apply {
             styleClass += "player-bottom"
-            prefWidth = 1000.0
-            maxWidth = 1000.0
+            prefWidth = 900.0
+            maxWidth = 900.0
         }
 
         chrome = VBox(top, spacer(), bottom).apply {

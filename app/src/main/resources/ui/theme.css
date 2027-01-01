@@ -3879,3 +3879,20 @@
     -fx-background-radius: 6px;
     -fx-padding: 14px 22px 12px 20px;
 }
+
+/* IINA-style compact player bar: smaller translucent panel, tighter buttons. */
+.player-bottom {
+    -fx-background-color: rgba(18, 18, 22, 0.78);
+    -fx-background-radius: 16px;
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-border-radius: 16px;
+    -fx-padding: 10px 14px 8px 14px;
+    -fx-effect: null;
+}
+.player-control-row { -fx-spacing: 2; }
+.player-button {
+    -fx-min-width: 28px; -fx-min-height: 28px;
+    -fx-padding: 5px;
+}
+.player-volume { -fx-pref-width: 64px; -fx-max-width: 64px; }
+.player-timeline { -fx-spacing: 8px; }
