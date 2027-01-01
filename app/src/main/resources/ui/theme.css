@@ -3918,3 +3918,28 @@
     -fx-background-radius: 10px;
     -fx-border-radius: 10px;
 }
+
+/* Profile picker: calmer editorial screen, smaller avatars, larger edit affordance. */
+.picker-card {
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 26px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 26px;
+    -fx-border-width: 1px;
+    -fx-effect: null;
+}
+.picker-title { -fx-font-size: 26px; -fx-font-weight: 700; -fx-letter-spacing: -0.3px; }
+.picker-name { -fx-font-size: 14px; -fx-font-weight: 600; }
+.picker-avatar { -fx-background-radius: 20px; -fx-border-radius: 20px; -fx-border-width: 2px; -fx-padding: 2px; }
+.picker-tile:hover .picker-avatar { -fx-border-color: -cs-text; }
+.picker-tile.current .picker-avatar { -fx-border-color: -cs-accent; }
+.picker-edit {
+    -fx-min-width: 30px; -fx-min-height: 30px; -fx-max-width: 30px; -fx-max-height: 30px;
+    -fx-background-color: rgba(10, 10, 14, 0.78);
+    -fx-background-radius: 999px;
+    -fx-border-color: rgba(255,255,255,0.5);
+    -fx-border-radius: 999px;
+    -fx-border-width: 1px;
+}
+.picker-edit .icon { -fx-background-color: #ffffff; }
+.picker-add { -fx-background-radius: 20px; -fx-border-radius: 20px; -fx-border-width: 1.5px; }

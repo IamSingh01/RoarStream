@@ -84,7 +84,7 @@ object ProfileMenu {
 /** "Who's watching?": the profiles as big avatars, plus add and edit. */
 class ProfilePicker(private val startup: Boolean, private var manage: Boolean = false) : StackPane(), Disposable, Blocking {
     override val blocking get() = startup
-    private val grid = FlowPane(28.0, 28.0).apply { alignment = Pos.CENTER; maxWidth = 980.0 }
+    private val grid = FlowPane(20.0, 20.0).apply { alignment = Pos.CENTER; maxWidth = 900.0 }
     private val title = label("", "picker-title")
     private val manageButton = button("", Icons.EDIT, "btn-ghost") {
         if (Profiles.isKids) { Nav.window.closeOverlay(force = true); ProfileSwitch.exitKids() } else { manage = !manage; render() }
@@ -93,7 +93,11 @@ class ProfilePicker(private val startup: Boolean, private var manage: Boolean = 
     init {
         styleClass += "profile-picker"
         val close = button(null, Icons.CLOSE, "btn-ghost") { Nav.window.closeOverlay() }.tooltip("Close (Esc)")
-        val center = vbox(36.0, Logo(64.0), title, grid, manageButton).apply { alignment = Pos.CENTER }
+        val center = vbox(20.0, Logo(42.0), title, grid, manageButton).apply {
+            alignment = Pos.CENTER
+            styleClass += "picker-card"
+            padding = javafx.geometry.Insets(24.0, 34.0, 22.0, 34.0)
+        }
         children += center
         if (!startup) {
             children += close
@@ -116,8 +120,8 @@ class ProfilePicker(private val startup: Boolean, private var manage: Boolean = 
     }
 
     private fun tile(p: Profile): Node {
-        val face = StackPane(Avatars.node(p.avatar, 128.0)).apply { styleClass += "picker-avatar" }
-        if (manage) face.children += StackPane(icon(Icons.EDIT, 22.0)).apply { styleClass += "picker-edit" }
+        val face = StackPane(Avatars.node(p.avatar, 96.0)).apply { styleClass += "picker-avatar" }
+        if (manage) face.children += StackPane(icon(Icons.EDIT, 16.0)).apply { styleClass += "picker-edit" }
         else if (p.pin != null) face.children += StackPane(icon(Icons.LOCK, 14.0)).apply {
             styleClass += "picker-lock"; maxWidth = 26.0; maxHeight = 26.0
             StackPane.setAlignment(this, Pos.BOTTOM_RIGHT); StackPane.setMargin(this, javafx.geometry.Insets(6.0))
@@ -143,7 +147,7 @@ class ProfilePicker(private val startup: Boolean, private var manage: Boolean = 
     }
 
     private fun addTile(): Node = vbox(10.0,
-        StackPane(icon(Icons.ADD, 48.0)).apply { styleClass += "picker-add"; setMinSize(128.0, 128.0); setMaxSize(128.0, 128.0) },
+        StackPane(icon(Icons.ADD, 34.0)).apply { styleClass += "picker-add"; setMinSize(96.0, 96.0); setMaxSize(96.0, 96.0) },
         label("Add profile", "picker-name"),
     ).apply {
         alignment = Pos.TOP_CENTER
