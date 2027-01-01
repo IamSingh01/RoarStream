@@ -105,7 +105,13 @@ class TopBar(private val window: AppWindow) : VBox() {
             StackPane(icon(iconName, 18.0)).apply {
                 styleClass += "nav-round"
                 if (item == tab) styleClass += "active"
-                onClick { action() }
+                // React on press so a trackpad tap opens the page on the first click.
+                setOnMousePressed { event ->
+                    if (event.button == javafx.scene.input.MouseButton.PRIMARY) {
+                        event.consume()
+                        action()
+                    }
+                }
                 tooltip(item.label)
             }
         val profile = Profiles.current

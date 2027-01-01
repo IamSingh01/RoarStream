@@ -155,35 +155,18 @@ class AppWindow(val stage: Stage) : StackPane() {
     private var pageTransition: ParallelTransition? = null
     private var pageTransitionNode: Node? = null
 
-    private fun transitionPage(node: Node, offset: Double, millis: Double = 110.0) {
+    private fun transitionPage(node: Node, offset: Double, millis: Double = 0.0) {
+        // Page changes are instant: animating large JavaFX page trees caused visible
+        // stutter and input lag while navigating. Reset any previous transition state.
         pageTransition?.stop()
+        pageTransition = null
         pageTransitionNode?.let { previous ->
             previous.opacity = 1.0
             previous.translateX = 0.0
         }
-        pageTransitionNode = node
-        node.opacity = 0.0
-        node.translateX = offset
-        val fade = FadeTransition(Duration.millis(millis), node).apply {
-            fromValue = 0.0
-            toValue = 1.0
-        }
-        val slide = TranslateTransition(Duration.millis(millis), node).apply {
-            fromX = offset
-            toX = 0.0
-            interpolator = Interpolator.EASE_OUT
-        }
-        pageTransition = ParallelTransition(fade, slide).apply {
-            setOnFinished {
-                node.opacity = 1.0
-                node.translateX = 0.0
-                if (pageTransition === this) {
-                    pageTransition = null
-                    pageTransitionNode = null
-                }
-            }
-            play()
-        }
+        pageTransitionNode = null
+        node.opacity = 1.0
+        node.translateX = 0.0
     }
 
     private fun savePageFocus(page: Node?) {

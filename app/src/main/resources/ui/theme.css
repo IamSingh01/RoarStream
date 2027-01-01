@@ -3701,3 +3701,7 @@ CS
     -fx-border-width: 2px;
     -fx-border-radius: 12px;
 }
+
+/* Performance: drop expensive full-surface blur shadows in scrolling areas. */
+.poster-frame, .card, .sheet, .popover, .hero-full, .nav-pill, .topbar-actions,
+.music-page .music-player-dock, .music-page .music-hero { -fx-effect: null; }

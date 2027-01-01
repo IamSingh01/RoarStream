@@ -71,6 +71,7 @@ class SettingsPage : StackPane(), Refreshable {
     /** Every setting's title and description, for search. */
     private val index = mutableListOf<Triple<String, String, String>>()
     private var indexBuilt = false
+    private var appearanceStale = true
     private val nav = VBox()
     private val navGlider = Rectangle().apply {
         styleClass += "settings-nav-glider"
@@ -96,6 +97,7 @@ class SettingsPage : StackPane(), Refreshable {
         val right = pageScroll(body.pad(6.0, 6.0, 28.0, 6.0))
         HBox.setHgrow(right, Priority.ALWAYS)
         children += HBox(18.0, left, right).pad(18.0, 24.0, 0.0, 18.0)
+        Theme.onChange { appearanceStale = true }
         renderNav()
         open(current)
     }
@@ -156,9 +158,11 @@ class SettingsPage : StackPane(), Refreshable {
     fun open(id: String) {
         current = id
         renderNav()
-        // Appearance reflects the live theme, so rebuild it each time instead of
-        // showing a stale cached selection after a preset/mode/accent change.
-        if (id == "appearance") categoryContent.remove(id)
+        // Rebuild Appearance only when a theme change made its selection state stale.
+        if (id == "appearance" && appearanceStale) {
+            categoryContent.remove(id)
+            appearanceStale = false
+        }
         val c = (categories + subPages).first { it.id == id }
         val parent = parentOf[id]?.let { p -> categories.first { it.id == p } }
         val title: Node = if (parent == null) label(c.title, "h2") else hbox(12.0,
