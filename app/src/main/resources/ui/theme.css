@@ -3817,3 +3817,24 @@
 }
 .music-page .music-nav-rail .music-tab-now-playing { -fx-min-height: 50px; -fx-pref-height: 50px; -fx-max-height: 50px; }
 .music-page .music-nav-heading { -fx-padding: 4px 0 1px 0; -fx-font-size: 10.5px; }
+
+/* Accent-filled Music actions always use white readable text and icons. */
+.music-page .music-space-primary,
+.music-page .music-space-primary:hover,
+.music-page .music-hero-action,
+.music-page .music-hero-action:hover,
+.music-page .music-search-button,
+.music-page .music-sidebar-player-action { -fx-text-fill: #ffffff; }
+.music-page .music-space-primary .text,
+.music-page .music-hero-action .text,
+.music-page .music-search-button .text { -fx-fill: #ffffff; }
+.music-page .music-space-primary .icon,
+.music-page .music-hero-action .icon,
+.music-page .music-search-button .icon { -fx-background-color: #ffffff; }
+.music-page .music-search-filters, .music-page .chip { -fx-font-size: 12px; }
+
+/* Consistent, smaller icons in sidebars and profile manager. */
+.settings-nav-item { -fx-graphic-text-gap: 10px; }
+.settings-nav-item .icon { -fx-opacity: 0.92; }
+.picker-edit { -fx-min-width: 34px; -fx-min-height: 34px; -fx-max-width: 34px; -fx-max-height: 34px; }
+.picker-edit .icon { -fx-background-color: #ffffff; }

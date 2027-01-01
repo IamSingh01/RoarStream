@@ -117,7 +117,7 @@ class ProfilePicker(private val startup: Boolean, private var manage: Boolean = 
 
     private fun tile(p: Profile): Node {
         val face = StackPane(Avatars.node(p.avatar, 128.0)).apply { styleClass += "picker-avatar" }
-        if (manage) face.children += StackPane(icon(Icons.EDIT, 34.0)).apply { styleClass += "picker-edit" }
+        if (manage) face.children += StackPane(icon(Icons.EDIT, 22.0)).apply { styleClass += "picker-edit" }
         else if (p.pin != null) face.children += StackPane(icon(Icons.LOCK, 14.0)).apply {
             styleClass += "picker-lock"; maxWidth = 26.0; maxHeight = 26.0
             StackPane.setAlignment(this, Pos.BOTTOM_RIGHT); StackPane.setMargin(this, javafx.geometry.Insets(6.0))

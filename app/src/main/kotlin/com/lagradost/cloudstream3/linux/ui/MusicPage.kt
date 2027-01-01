@@ -241,6 +241,11 @@ class MusicPage : StackPane(), Disposable {
     private var searchArtistsSection: VBox? = null
     private var searchAlbumsSection: VBox? = null
     private var searchPlaylistsSection: VBox? = null
+    private var searchFilters: ChipGroup? = null
+    private var searchFilter = "all"
+    private var searchHasArtists = false
+    private var searchHasAlbums = false
+    private var searchHasPlaylists = false
     private val video = VideoView()
     private val playPause = button(null, Icons.PLAY, "music-control-main") { togglePlayback() }.apply {
         tooltip("Play / pause")
@@ -499,35 +504,35 @@ class MusicPage : StackPane(), Disposable {
     private val heroWaveCanvas = javafx.scene.canvas.Canvas(300.0, 96.0)
     private var heroWavePhase = 0.0
 
-    /** Futuristic orbital rings: three rotating comet arcs with travelling light dots, in the accent colour. */
+    /** Crisp canvas equalizer: mirrored rounded bars with an accent gradient, smooth wave motion. */
     private fun drawHeroWave() {
         val gc = heroWaveCanvas.graphicsContext2D
         val w = heroWaveCanvas.width
         val h = heroWaveCanvas.height
         gc.clearRect(0.0, 0.0, w, h)
         val base = runCatching { javafx.scene.paint.Color.web(Theme.accent) }.getOrDefault(javafx.scene.paint.Color.web("#3b82f6"))
-        val cx = w / 2.0
-        val cy = h / 2.0
-        for (i in 0..2) {
-            val rw = w * (0.86 - i * 0.20)
-            val rh = h * (0.78 - i * 0.20)
-            val x = cx - rw / 2.0
-            val y = cy - rh / 2.0
-            val hueShift = ((i * 16.0 + heroWavePhase * 3.0) % 40.0) - 20.0
-            gc.stroke = base.deriveColor(hueShift, 1.0, 1.0, 0.24 + i * 0.12)
-            gc.lineWidth = 1.2
-            gc.strokeOval(x, y, rw, rh)
-            val sweep = 46.0 + i * 14.0
-            val start = heroWavePhase * (34.0 + i * 14.0) + i * 118.0
-            gc.stroke = base.deriveColor(hueShift, 1.0, 1.12, 0.95 - i * 0.10)
-            gc.lineWidth = 3.0 - i * 0.4
-            gc.strokeArc(x, y, rw, rh, start, sweep, javafx.scene.shape.ArcType.OPEN)
-            val angle = Math.toRadians(-start)
-            val px = cx + kotlin.math.cos(angle) * rw / 2.0
-            val py = cy - kotlin.math.sin(angle) * rh / 2.0
-            val dot = 5.0 - i * 0.8
-            gc.fill = base.deriveColor(hueShift, 1.0, 1.2, 0.98)
-            gc.fillOval(px - dot / 2.0, py - dot / 2.0, dot, dot)
+        val count = 17
+        val barW = 6.0
+        val gap = 7.0
+        val total = count * barW + (count - 1) * gap
+        val startX = (w - total) / 2.0
+        val mid = count / 2
+        val t = heroWavePhase
+        for (i in 0 until count) {
+            val d = kotlin.math.abs(i - mid) / mid.toDouble()
+            val wave1 = kotlin.math.sin(t * 2.1 + i * 0.55) * 0.5 + 0.5
+            val wave2 = kotlin.math.sin(t * 1.25 - i * 0.32 + 1.1) * 0.5 + 0.5
+            val energy = (0.30 + 0.70 * (wave1 * wave2 * 1.35 + 0.12)).coerceIn(0.16, 1.0)
+            val barH = (h * (0.86 - d * 0.46) * energy).coerceAtLeast(7.0)
+            val x = startX + i * (barW + gap)
+            val y = (h - barH) / 2.0
+            val hue = ((i - mid) * 2.2) % 360.0
+            val bottom = base.deriveColor(hue, 1.0, 1.0, 1.0)
+            val top = base.deriveColor(hue, 0.85, 1.35, 1.0)
+            gc.fill = javafx.scene.paint.LinearGradient(0.0, 0.0, 0.0, 1.0, false,
+                javafx.scene.paint.CycleMethod.NO_CYCLE,
+                javafx.scene.paint.Stop(0.0, top), javafx.scene.paint.Stop(1.0, bottom))
+            gc.fillRoundRect(x, y, barW, barH, barW, barW)
         }
     }
     private val heroVisualizerTimeline = Timeline(
@@ -714,9 +719,18 @@ class MusicPage : StackPane(), Disposable {
             Label(title).apply { styleClass += "music-page-intro-title"; isWrapText = true },
             Label(copy).apply { styleClass += "music-page-intro-copy"; isWrapText = true },
         ).apply { styleClass += "music-page-intro" }
+        val searchFilterRow = ChipGroup({ i ->
+            searchFilter = listOf("all", "songs", "artists", "albums", "playlists")[i]
+            applySearchFilter()
+        }, animated = true).apply {
+            setItems(listOf("All", "Songs", "Artists", "Albums", "Playlists"))
+            select(0, notify = false)
+            isVisible = false
+            isManaged = false
+        }.also { searchFilters = it }
         val searchView = VBox(22.0,
             pageIntro("Search", "Find the sound you're looking for.", "Search tracks, artists, albums and playlists."),
-            resultsHeading, results, searchArtistsSection, searchAlbumsSection, searchPlaylistsSection,
+            resultsHeading, searchFilterRow, results, searchArtistsSection, searchAlbumsSection, searchPlaylistsSection,
         ).apply { styleClass += "music-section-page" }
         val historyHeading = HBox(12.0,
             Label("Listening history").apply { styleClass += "music-section-title" },
@@ -1440,9 +1454,11 @@ class MusicPage : StackPane(), Disposable {
                     searchArtistCollections.children.setAll(artists.take(10).map { collectionCard(it) })
                     searchAlbumCollections.children.setAll(albums.take(10).map { collectionCard(it) })
                     searchPlaylistCollections.children.setAll(playlists.take(10).map { collectionCard(it) })
-                    searchArtistsSection?.let { it.isVisible = artists.isNotEmpty(); it.isManaged = artists.isNotEmpty() }
-                    searchAlbumsSection?.let { it.isVisible = albums.isNotEmpty(); it.isManaged = albums.isNotEmpty() }
-                    searchPlaylistsSection?.let { it.isVisible = playlists.isNotEmpty(); it.isManaged = playlists.isNotEmpty() }
+                    searchHasArtists = artists.isNotEmpty()
+                    searchHasAlbums = albums.isNotEmpty()
+                    searchHasPlaylists = playlists.isNotEmpty()
+                    searchFilters?.let { it.isVisible = true; it.isManaged = true }
+                    applySearchFilter()
                     resultCount.text = "${found.size} songs · ${artists.size} artists · ${albums.size} albums · ${playlists.size} playlists"
                     hideLoading(if (found.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty()) "No results found. Try another search." else " ")
                 }
@@ -1457,6 +1473,25 @@ class MusicPage : StackPane(), Disposable {
         }
     }
  
+    /** Shows only the result kind chosen in the Songs / Artists / Albums / Playlists filter. */
+    private fun applySearchFilter() {
+        val kind = searchFilter
+        val showSongs = kind == "all" || kind == "songs"
+        results.isVisible = showSongs; results.isManaged = showSongs
+        searchArtistsSection?.let {
+            val show = searchHasArtists && (kind == "all" || kind == "artists")
+            it.isVisible = show; it.isManaged = show
+        }
+        searchAlbumsSection?.let {
+            val show = searchHasAlbums && (kind == "all" || kind == "albums")
+            it.isVisible = show; it.isManaged = show
+        }
+        searchPlaylistsSection?.let {
+            val show = searchHasPlaylists && (kind == "all" || kind == "playlists")
+            it.isVisible = show; it.isManaged = show
+        }
+    }
+
     private fun renderHistory() {
         val entries = MusicHistory.all().filter { MusicLibrary.isVisible(it.asSearchItem()) }
         val sorted = when (historySortMode) {
@@ -2303,7 +2338,15 @@ class MusicPage : StackPane(), Disposable {
                     .filterNot { it.title.equals(name, true) }
                     .distinctBy { it.url }
                     .take(10)
-                val avatar = tracks.firstNotNullOfOrNull { it.uploaderAvatarUrl.takeIf(String::isNotBlank) }
+                val artistProfile = runCatching {
+                    MusicExtractor.searchCollections(name, MusicExtractor.CollectionKind.ARTIST)
+                }.getOrDefault(emptyList()).firstOrNull { it.title.equals(name, ignoreCase = true) }
+                val avatar = listOfNotNull(
+                    artistProfile?.thumbnailUrl?.takeIf(String::isNotBlank),
+                    albums.firstOrNull { it.title.contains(name, ignoreCase = true) }?.thumbnailUrl?.takeIf(String::isNotBlank),
+                    similarArtists.firstOrNull()?.thumbnailUrl?.takeIf(String::isNotBlank),
+                    tracks.firstNotNullOfOrNull { it.uploaderAvatarUrl.takeIf(String::isNotBlank) },
+                ).firstOrNull()
                 Platform.runLater {
                     if (disposed || generation != artistGeneration.get() || activeArtist != name) return@runLater
                     if (!avatar.isNullOrBlank()) artistAvatarView?.let { Images.load(it, avatar, 136.0, 136.0) }

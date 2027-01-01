@@ -112,7 +112,7 @@ class SettingsPage : StackPane(), Refreshable {
         // sits behind it (it washed out the label in light themes).
         nav.children.setAll(categories.map { c ->
             label(c.title, "settings-nav-item").apply {
-                graphic = icon(c.icon, 18.0)
+                graphic = icon(c.icon, 16.0)
                 if (c.id == current || c.id == parentOf[current]) styleClass += "active"
                 // Fire on press rather than waiting for click synthesis. This makes a
                 // single trackpad tap navigate immediately, including the first tap when
