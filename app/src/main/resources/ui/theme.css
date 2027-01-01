@@ -3554,11 +3554,17 @@
 .hero-rank { -fx-font-size: 12px; -fx-font-weight: 600; -fx-text-fill: -cs-text; -fx-background-color: -cs-chip; -fx-background-radius: 7; -fx-padding: 6 10 6 10; }
 .hero-plot { -fx-font-size: 13.5px; -fx-text-fill: -cs-muted; -fx-line-spacing: 3; }
 
-/* Home hero card (code wraps slides in .hero-card). */
-.hero-full { -fx-background-color: transparent; -fx-padding: 10px 26px 0 26px; }
-.hero-card { -fx-background-color: -cs-surface; -fx-background-radius: 22px; -fx-border-color: -cs-line; -fx-border-radius: 22px; -fx-border-width: 1px; }
-.hero-content-layer { -fx-background-color: linear-gradient(to right, -cs-bg-96 0%, -cs-bg-85 32%, -cs-bg-0 74%); }
-.hero-big-title { -fx-font-size: 44px; -fx-line-spacing: -1px; }
+/* Home hero: full-bleed cinematic banner with a clean editorial text panel. */
+.hero-full { -fx-background-color: -cs-bg; }
+.hero-content-layer { -fx-background-color: linear-gradient(to right, -cs-bg-96 0%, -cs-bg-85 34%, -cs-bg-0 76%); }
+.hero-big-title { -fx-font-size: 46px; -fx-line-spacing: -1px; -fx-font-weight: 800; }
+.hero-panel {
+    -fx-background-color: linear-gradient(to right, -cs-bg-85 0%, -cs-bg-60 62%, transparent 100%);
+    -fx-border-color: transparent transparent transparent -cs-accent;
+    -fx-border-width: 0 0 0 3px;
+    -fx-background-radius: 6px;
+    -fx-padding: 14px 22px 12px 20px;
+}
 .hero-play { -fx-background-color: -cs-accent; -fx-text-fill: #ffffff; -fx-font-weight: 700; }
 .hero-play .icon { -fx-background-color: #ffffff; }
 .hero-info { -fx-background-color: -cs-chip; -fx-border-color: -cs-line; -fx-text-fill: -cs-text; }
