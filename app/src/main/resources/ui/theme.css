@@ -3671,3 +3671,26 @@
 CS
 # no Kotlin changes this time
 ./gradlew :app:compileKotlin -q 2>&1 | tail -3; echo compile=$?
+
+/* Selected settings item: accent fill with white text in every theme. */
+.settings-nav-item.active, .settings-nav-item:selected {
+    -fx-background-color: -cs-accent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 8px;
+    -fx-border-radius: 8px;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+.settings-nav-item.active .icon, .settings-nav-item:selected .icon { -fx-background-color: #ffffff; }
+
+/* Music Home: editorial section header (no banner box, no visualizer card). */
+.music-page .music-home-header { -fx-padding: 2px 0 4px 0; }
+.music-page .music-home-header .music-hero-title {
+    -fx-font-size: 36px;
+    -fx-font-weight: 800;
+    -fx-letter-spacing: -0.8px;
+    -fx-line-spacing: -2px;
+    -fx-text-fill: -cs-text;
+}
+.music-page .music-home-header .music-hero-subtitle { -fx-text-fill: -cs-muted; -fx-font-size: 14px; }

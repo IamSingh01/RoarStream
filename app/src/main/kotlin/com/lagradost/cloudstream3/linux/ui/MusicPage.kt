@@ -552,9 +552,9 @@ class MusicPage : StackPane(), Disposable {
             HBox.setHgrow(children[1], Priority.ALWAYS)
         }
 
-        val heroCopy = VBox(13.0,
+        val homeHero = VBox(13.0,
             Label("YOUR DAILY ROTATION").apply { styleClass += "music-eyebrow" },
-            Label("A little more\nyou in every song.").apply {
+            Label("A little more you in every song.").apply {
                 styleClass += "music-hero-title"
                 isWrapText = true
             },
@@ -565,34 +565,8 @@ class MusicPage : StackPane(), Disposable {
             },
         ).apply {
             alignment = Pos.CENTER_LEFT
-            maxWidth = 460.0
-        }
-        val heroVisualizer = HBox(7.0, *heroVisualizerBars.toTypedArray()).apply {
-            alignment = Pos.CENTER
-            minWidth = 250.0; prefWidth = 280.0; maxWidth = 300.0
-            minHeight = 116.0; prefHeight = 116.0
-            styleClass += "music-hero-visualizer"
-        }
-        val heroMark = VBox(18.0,
-            Label("MADE FOR YOUR MOMENT").apply { styleClass += "music-ambient-caption" },
-            heroVisualizer,
-            Label("DISCOVER  ·  LISTEN  ·  REPEAT").apply { styleClass += "music-hero-visual-tag" },
-        ).apply {
-            alignment = Pos.CENTER
-            styleClass += "music-ambient-visual"
-            minWidth = 250.0
-            prefWidth = 290.0
-            maxWidth = 310.0
-        }
-        val hero = StackPane().apply {
-            styleClass += "music-hero"
-            alignment = Pos.CENTER_LEFT
-            padding = Insets(28.0, 34.0, 28.0, 36.0)
-            minHeight = 218.0
-            maxWidth = Double.MAX_VALUE
-            children.addAll(heroCopy, heroMark)
-            StackPane.setAlignment(heroMark, Pos.CENTER_RIGHT)
-            StackPane.setMargin(heroMark, Insets(0.0, 12.0, 0.0, 0.0))
+            maxWidth = 640.0
+            styleClass += "music-home-header"
         }
 
         val resultsHeading = HBox(12.0,
@@ -621,7 +595,7 @@ class MusicPage : StackPane(), Disposable {
         ).apply { alignment = Pos.CENTER_LEFT }
 
         val discoverView = VBox(20.0,
-            hero,
+            homeHero,
             shelfHeading("Made for you", "Built from your listening"),
             homeMadeForYouShelf,
             shelfHeading("Because you listened", "More from artists you follow"),
