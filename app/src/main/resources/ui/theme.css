@@ -3617,3 +3617,14 @@
 .music-page .music-search-box, .music-page .music-search-box:focused { -fx-effect: null; }
 .global-search-page #search-query-field { -fx-font-family: "Inter"; -fx-font-weight: 500; }
 .music-page .music-search-field { -fx-font-family: "Inter"; -fx-font-weight: 500; -fx-font-size: 15px; }
+
+/* Music sidebar: fits on screen without scrolling; every item including Filters is visible. */
+.music-page .music-nav-scroll { -fx-background-color: -cs-rail; }
+.music-page .music-nav-scroll > .viewport { -fx-background-color: -cs-rail; }
+.music-page .music-nav-rail { -fx-spacing: 7px; -fx-padding: 10px 12px 10px 16px; }
+.music-page .music-nav-rail .music-tab, .music-page .music-nav-rail .music-tab-active {
+    -fx-min-height: 34px; -fx-pref-height: 34px; -fx-padding: 5px 10px;
+}
+.music-page .music-nav-heading { -fx-padding: 4px 0 1px 0; }
+.music-page .music-nav-rail .music-tab-now-playing { -fx-min-height: 50px; -fx-pref-height: 50px; }
+.music-page .music-sidebar-footnote { -fx-font-size: 10px; }

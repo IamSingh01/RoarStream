@@ -1083,12 +1083,12 @@ class MusicPage : StackPane(), Disposable {
         }
         queueTabButton = button("Queue (0)", "M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h12v2H3v-2z", "music-tab") { }
         val filtersTab = button("Filters", "M3 5h18M6 12h12M10 19h4", "music-tab") { }
-        val navBar = VBox(18.0).apply {
+        val navBar = VBox(9.0).apply {
             styleClass += "music-nav-rail"
             minWidth = 226.0
             prefWidth = 226.0
             maxWidth = 226.0
-            padding = Insets(26.0, 16.0, 20.0, 16.0)
+            padding = Insets(14.0, 12.0, 12.0, 16.0)
             val brand = HBox(10.0,
                 Logo(38.0),
                 VBox(3.0,
@@ -1109,22 +1109,15 @@ class MusicPage : StackPane(), Disposable {
             )
             VBox.setVgrow(spacer, Priority.ALWAYS)
         }
-        val navScroll = ScrollPane(navBar).apply {
-            isFitToWidth = true
-            isFitToHeight = false
-            // The sidebar is a vertical list only: dragging or a horizontal trackpad
-            // swipe must not slide the rail sideways.
-            isPannable = false
-            hbarPolicy = ScrollPane.ScrollBarPolicy.NEVER
-            vbarPolicy = ScrollPane.ScrollBarPolicy.AS_NEEDED
+        // The full navigation (branding, browse, library, filters and now playing) is
+        // shown in place without its own scroll region, so every item is always visible.
+        val navScroll = StackPane(navBar).apply {
             styleClass += "music-nav-scroll"
+            alignment = Pos.TOP_LEFT
             minWidth = 226.0
             prefWidth = 226.0
             maxWidth = 226.0
             minHeight = 0.0
-            addEventFilter(javafx.scene.input.ScrollEvent.SCROLL) { e ->
-                if (e.deltaX != 0.0 && kotlin.math.abs(e.deltaX) >= kotlin.math.abs(e.deltaY)) e.consume()
-            }
         }
         lateinit var scroll: ScrollPane
         lateinit var pageContent: HBox
