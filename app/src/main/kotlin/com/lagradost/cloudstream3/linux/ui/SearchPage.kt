@@ -372,7 +372,7 @@ class SearchPage : StackPane(), Refreshable {
     private fun buildDiscoverPanel(): Node {
         val askField = TextField().apply {
             styleClass += "discover-ask-field"
-            promptText = "Ask for something to watch — e.g. “funny family movies”, “new series”, “90s action”"
+            promptText = "Ask for something to watch, e.g. “funny family movies”"
             maxWidth = 760.0
         }
         val ask = {
@@ -393,7 +393,9 @@ class SearchPage : StackPane(), Refreshable {
                 }.apply { tooltip("Browse $genre movies and series") }
             }
         }
-        val shelves = VBox(26.0).apply { styleClass += "discover-shelves" }
+        val shelves = VBox(26.0,
+            hbox(10.0, ProgressIndicator().apply { setPrefSize(16.0, 16.0) }, label("Loading Discover…", "muted")),
+        ).apply { styleClass += "discover-shelves" }
         val root = VBox(16.0,
             hbox(10.0, label("Discover", "h3"), spacer(),
                 label("Trending, new and popular — click a title to search your extensions", "muted", "small")),
