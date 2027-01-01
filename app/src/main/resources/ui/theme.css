@@ -3807,3 +3807,13 @@
 .tag { -fx-border-radius: 8px; }
 .music-page .music-tab-active { -fx-text-fill: -cs-text; }
 .music-page .music-tab-active .icon { -fx-background-color: -cs-accent; }
+
+/* Music sidebar: comfortable spacing while still fitting without scrolling. */
+.music-page .music-nav-rail { -fx-spacing: 6px; -fx-padding: 12px 12px 12px 16px; }
+.music-page .music-nav-rail .music-tab,
+.music-page .music-nav-rail .music-tab-active {
+    -fx-min-height: 34px; -fx-pref-height: 34px; -fx-max-height: 34px;
+    -fx-padding: 5px 11px; -fx-font-size: 12.5px;
+}
+.music-page .music-nav-rail .music-tab-now-playing { -fx-min-height: 50px; -fx-pref-height: 50px; -fx-max-height: 50px; }
+.music-page .music-nav-heading { -fx-padding: 4px 0 1px 0; -fx-font-size: 10.5px; }

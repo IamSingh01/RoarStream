@@ -499,28 +499,35 @@ class MusicPage : StackPane(), Disposable {
     private val heroWaveCanvas = javafx.scene.canvas.Canvas(300.0, 96.0)
     private var heroWavePhase = 0.0
 
-    /** Flowing neon wave lines in the hero: three layered, phase-shifted sine waves in the accent colour. */
+    /** Futuristic orbital rings: three rotating comet arcs with travelling light dots, in the accent colour. */
     private fun drawHeroWave() {
         val gc = heroWaveCanvas.graphicsContext2D
         val w = heroWaveCanvas.width
         val h = heroWaveCanvas.height
         gc.clearRect(0.0, 0.0, w, h)
         val base = runCatching { javafx.scene.paint.Color.web(Theme.accent) }.getOrDefault(javafx.scene.paint.Color.web("#3b82f6"))
-        for (layer in 0..2) {
-            val y0 = h * (0.34 + layer * 0.16)
-            val amp = h * (0.20 - layer * 0.035)
-            val hueShift = ((layer * 18.0 + heroWavePhase * 5.0) % 46.0) - 23.0
-            gc.stroke = base.deriveColor(hueShift, 1.0, 1.0, 0.86 - layer * 0.22)
-            gc.lineWidth = 2.6 - layer * 0.45
-            gc.beginPath()
-            var x = 0.0
-            var first = true
-            while (x <= w) {
-                val y = y0 + kotlin.math.sin(x * 0.042 + heroWavePhase * (1.0 + layer * 0.35) + layer * 1.25) * amp
-                if (first) { gc.moveTo(x, y); first = false } else gc.lineTo(x, y)
-                x += 3.0
-            }
-            gc.stroke()
+        val cx = w / 2.0
+        val cy = h / 2.0
+        for (i in 0..2) {
+            val rw = w * (0.86 - i * 0.20)
+            val rh = h * (0.78 - i * 0.20)
+            val x = cx - rw / 2.0
+            val y = cy - rh / 2.0
+            val hueShift = ((i * 16.0 + heroWavePhase * 3.0) % 40.0) - 20.0
+            gc.stroke = base.deriveColor(hueShift, 1.0, 1.0, 0.24 + i * 0.12)
+            gc.lineWidth = 1.2
+            gc.strokeOval(x, y, rw, rh)
+            val sweep = 46.0 + i * 14.0
+            val start = heroWavePhase * (34.0 + i * 14.0) + i * 118.0
+            gc.stroke = base.deriveColor(hueShift, 1.0, 1.12, 0.95 - i * 0.10)
+            gc.lineWidth = 3.0 - i * 0.4
+            gc.strokeArc(x, y, rw, rh, start, sweep, javafx.scene.shape.ArcType.OPEN)
+            val angle = Math.toRadians(-start)
+            val px = cx + kotlin.math.cos(angle) * rw / 2.0
+            val py = cy - kotlin.math.sin(angle) * rh / 2.0
+            val dot = 5.0 - i * 0.8
+            gc.fill = base.deriveColor(hueShift, 1.0, 1.2, 0.98)
+            gc.fillOval(px - dot / 2.0, py - dot / 2.0, dot, dot)
         }
     }
     private val heroVisualizerTimeline = Timeline(
