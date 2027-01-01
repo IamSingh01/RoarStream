@@ -3733,3 +3733,22 @@
 .hero-info { -fx-background-color: -cs-chip; -fx-border-color: -cs-line; -fx-text-fill: -cs-text; }
 .hero-info .icon { -fx-background-color: -cs-text; }
 .hero-info:hover { -fx-background-color: -cs-surface-3; -fx-border-color: -cs-accent-soft; }
+
+/* Chip-tab selectors (Extensions, filter strips): underline instead of a pill highlight. */
+.chip-glider {
+    -fx-opacity: 0;
+    -fx-fill: transparent;
+    -fx-stroke: transparent;
+    -fx-effect: null;
+}
+.animated-chip { -fx-border-color: transparent; -fx-border-width: 0 0 2 0; -fx-border-radius: 0; -fx-background-radius: 0; }
+.animated-chip:hover { -fx-background-color: transparent; -fx-text-fill: -cs-text; }
+.animated-chip.selected {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent -cs-accent transparent;
+    -fx-border-width: 0 0 2 0;
+    -fx-border-radius: 0;
+    -fx-text-fill: -cs-accent;
+    -fx-font-weight: bold;
+}
+.animated-chip.selected .text { -fx-fill: -cs-accent; }
