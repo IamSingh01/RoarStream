@@ -3860,3 +3860,22 @@
     -fx-background-color: rgba(34, 197, 94, 0.28);
     -fx-border-color: #22c55e;
 }
+
+/* ================= New RoarStream Home hero: contained editorial card ================= */
+.hero-full { -fx-background-color: transparent; -fx-padding: 12px 26px 0 26px; -fx-effect: null; }
+.hero-card {
+    -fx-background-color: -cs-surface;
+    -fx-background-radius: 22px;
+    -fx-border-color: -cs-line;
+    -fx-border-radius: 22px;
+    -fx-border-width: 1px;
+}
+.hero-content-layer { -fx-background-color: linear-gradient(to right, -cs-bg-96 0%, -cs-bg-85 36%, -cs-bg-0 78%); }
+.hero-big-title { -fx-font-size: 42px; -fx-line-spacing: -1px; -fx-font-weight: 800; -fx-effect: none; }
+.hero-panel {
+    -fx-background-color: linear-gradient(to right, -cs-bg-85 0%, -cs-bg-60 62%, transparent 100%);
+    -fx-border-color: transparent transparent transparent -cs-accent;
+    -fx-border-width: 0 0 0 3px;
+    -fx-background-radius: 6px;
+    -fx-padding: 14px 22px 12px 20px;
+}

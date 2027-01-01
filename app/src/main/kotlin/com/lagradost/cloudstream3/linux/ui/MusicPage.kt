@@ -2480,6 +2480,11 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun play(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null) {
+        // Blocked artists and hidden songs must never start playing, however they were selected.
+        if (!MusicLibrary.isVisible(item)) {
+            Toasts.show("Blocked or hidden — not playing ${item.title}")
+            return
+        }
         queueGeneration.incrementAndGet()
         if (Vlc.factory == null) {
             status.text = "The built-in VLC player is unavailable."
@@ -3272,6 +3277,10 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun playNext(item: MusicExtractor.SearchItem) {
+        if (!MusicLibrary.isVisible(item)) {
+            Toasts.show("Blocked or hidden — not adding ${item.title}")
+            return
+        }
         if (currentItem == null || queueIndex !in queue.indices) {
             play(item)
             return
