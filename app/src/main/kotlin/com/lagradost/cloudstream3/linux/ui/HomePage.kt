@@ -1772,6 +1772,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 isPickOnBounds = false
             }
             val textLayer = StackPane(text).apply {
+                styleClass += "hero-content-layer"
                 alignment = Pos.BOTTOM_LEFT
                 pad(TopBar.HEIGHT + 20, 40.0, 96.0, 40.0)
                 isPickOnBounds = false
@@ -1800,7 +1801,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 val frame = StackPane(poster).apply { styleClass += "poster-frame"; setMaxSize(230.0, 345.0) }
                 roundedClip(frame, 14.0)
                 frame.style = "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.8), 34, 0.2, 0, 10);"
-                layers += StackPane(frame).apply { alignment = Pos.CENTER_RIGHT; pad(TopBar.HEIGHT, 72.0, 110.0, 0.0); isPickOnBounds = false }
+                layers += StackPane(frame).apply { alignment = Pos.CENTER_RIGHT; pad(TopBar.HEIGHT + 14, 72.0, 110.0, 0.0); isPickOnBounds = false }
             }
             return StackPane(*layers.toTypedArray()).apply { minWidth = 0.0 }
         }

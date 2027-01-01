@@ -32,7 +32,9 @@ class TopBar(private val window: AppWindow) : VBox() {
     private val tabs = StackPane().apply {
         styleClass += "nav-tabs"
         alignment = Pos.CENTER_LEFT
-        children.addAll(tabGlider, tabItems)
+        // The active tab is marked with an underline and accent text, without the
+        // pill/oval selection that sat underneath the label.
+        children.add(tabItems)
     }
     private var tabGlideTimeline: Timeline? = null
     private var gliderTab: Tab? = null

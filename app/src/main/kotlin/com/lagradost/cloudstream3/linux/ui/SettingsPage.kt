@@ -489,8 +489,6 @@ class SettingsPage : StackPane(), Refreshable {
         }
         return listOf(
             section("Theme",
-                row("Presets", "One click for a matching mode and accent colour.", Region()),
-                presets.pad(0.0, 0.0, 12.0, 0.0),
                 row("Mode", "Dark, true-black AMOLED (saves power on OLED screens), midnight blue, light, or liquid glass (translucent panels over a soft colour backdrop or your wallpaper).", Region()),
                 modes.pad(0.0, 0.0, 12.0, 0.0),
                 row("Glass strength", "How solid Liquid glass panels are. Lower is clearer, higher is more opaque (Liquid glass mode).", glassOpacity),
