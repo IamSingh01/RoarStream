@@ -3908,3 +3908,13 @@
     -fx-background-radius: 6px;
     -fx-padding: 14px 22px 12px 20px;
 }
+
+/* Profile menu: consistent rounded selection with breathing room inside the panel. */
+.profile-menu { -fx-padding: 6px; }
+.profile-menu .popover-row { -fx-background-radius: 10px; -fx-border-radius: 10px; }
+.profile-menu .popover-row.selected {
+    -fx-background-color: -cs-accent;
+    -fx-border-color: -cs-accent;
+    -fx-background-radius: 10px;
+    -fx-border-radius: 10px;
+}

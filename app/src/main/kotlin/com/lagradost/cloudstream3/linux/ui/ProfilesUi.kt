@@ -77,7 +77,7 @@ object ProfileMenu {
             rows += Popover.row(icon(Icons.LOCK, 18.0), "Exit kids profile", "parent PIN") { ProfileSwitch.exitKids() }
             rows += Popover.row(icon(Icons.PEOPLE, 18.0), "Who's watching?") { Nav.window.showOverlay(ProfilePicker(startup = false)) }
         }
-        Popover.show(anchor, Popover.panel(*rows.toTypedArray()))
+        Popover.show(anchor, Popover.panel(*rows.toTypedArray()).apply { styleClass += "profile-menu" })
     }
 }
 
