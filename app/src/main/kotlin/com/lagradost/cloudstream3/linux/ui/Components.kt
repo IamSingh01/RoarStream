@@ -140,6 +140,11 @@ class PosterCard(
             maxHeight = 34.0
         }
         children.addAll(frame, name)
+        // Give the card keyboard focus when the pointer opens it, so Back can return
+        // the cursor to this exact card instead of the hero/top of the page.
+        setOnMousePressed { event ->
+            if (event.button == javafx.scene.input.MouseButton.PRIMARY) requestFocus()
+        }
         onClick(onOpen)
     }
 
