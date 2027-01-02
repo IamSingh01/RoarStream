@@ -3960,3 +3960,31 @@
 .hero-play, .hero-info { -fx-padding: 10px 24px; -fx-font-size: 14px; }
 .hero-dot { -fx-min-width: 8; -fx-max-width: 8; -fx-min-height: 8; -fx-max-height: 8; }
 .hero-dot.active { -fx-min-width: 24; -fx-max-width: 24; }
+
+/* Netflix-style profile picker: big round avatars, no card frame around tiles. */
+.picker-card { -fx-background-color: transparent; -fx-border-color: transparent; -fx-border-width: 0; -fx-padding: 16px; }
+.picker-title { -fx-font-size: 32px; -fx-font-weight: 700; -fx-letter-spacing: -0.5px; -fx-text-fill: -cs-text; }
+.picker-tile { -fx-min-width: 160px; -fx-max-width: 160px; -fx-background-color: transparent; }
+.picker-avatar {
+    -fx-background-radius: 16px;
+    -fx-border-radius: 16px;
+    -fx-border-width: 3px;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+}
+.picker-tile:hover .picker-avatar { -fx-border-color: rgba(255,255,255,0.75); }
+.picker-tile.current .picker-avatar { -fx-border-color: -cs-accent; }
+.picker-name { -fx-font-size: 15px; -fx-font-weight: 600; -fx-text-fill: -cs-muted; }
+.picker-tile:hover .picker-name, .picker-tile.current .picker-name { -fx-text-fill: -cs-text; }
+.picker-edit {
+    -fx-min-width: 36px; -fx-min-height: 36px; -fx-max-width: 36px; -fx-max-height: 36px;
+    -fx-background-color: rgba(10, 10, 14, 0.80);
+    -fx-background-radius: 999px;
+    -fx-border-color: rgba(255,255,255,0.65);
+    -fx-border-radius: 999px;
+    -fx-border-width: 1.5px;
+}
+.picker-edit .icon { -fx-background-color: #ffffff; }
+.picker-add { -fx-background-radius: 16px; -fx-border-radius: 16px; -fx-border-width: 2px; -fx-background-color: -cs-chip; -fx-border-color: -cs-line; }
+.picker-add .icon { -fx-background-color: -cs-muted; }
