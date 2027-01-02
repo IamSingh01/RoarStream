@@ -555,6 +555,24 @@ class MusicPage : StackPane(), Disposable {
     init {
         styleClass += "music-page"
         addEventFilter(KeyEvent.KEY_PRESSED) { event -> handleMusicShortcut(event) }
+        // Tactile symbol morph: every music button's icon pops, turns and settles on press.
+        addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED) { e ->
+            if (e.button == javafx.scene.input.MouseButton.PRIMARY) {
+                val btn = generateSequence(e.target as? Node) { it.parent }
+                    .takeWhile { it !== this }
+                    .filterIsInstance<javafx.scene.control.Button>()
+                    .firstOrNull()
+                val g = btn?.graphic
+                if (g != null) {
+                    val tl = Timeline(
+                        KeyFrame(Duration.millis(0), KeyValue(g.scaleXProperty(), 1.0), KeyValue(g.scaleYProperty(), 1.0), KeyValue(g.rotateProperty(), 0.0)),
+                        KeyFrame(Duration.millis(80), KeyValue(g.scaleXProperty(), 0.76), KeyValue(g.scaleYProperty(), 0.76), KeyValue(g.rotateProperty(), 16.0)),
+                        KeyFrame(Duration.millis(200), KeyValue(g.scaleXProperty(), 1.0), KeyValue(g.scaleYProperty(), 1.0), KeyValue(g.rotateProperty(), 0.0)),
+                    )
+                    tl.play()
+                }
+            }
+        }
         video.isVisible = false
         video.isManaged = false
         video.minHeight = 0.0
