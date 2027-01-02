@@ -4000,3 +4000,17 @@
 .music-page .music-hero-equalizer,
 .music-page .music-now-playing-view { -fx-effect: null; }
 .music-page .music-scroll, .music-page .music-scroll > .viewport { -fx-background-color: transparent; }
+
+/* Profile picker: no boxed selection around the avatar — Netflix-style clean tiles. */
+.picker-tile, .picker-tile:hover, .picker-tile.current {
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-color: transparent;
+}
+.picker-avatar, .picker-tile:hover .picker-avatar, .picker-tile.current .picker-avatar {
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-color: transparent;
+}
+.picker-tile.current .picker-name { -fx-text-fill: -cs-accent; }
+.picker-tile.current .picker-name { -fx-border-color: transparent transparent -cs-accent transparent; -fx-border-width: 0 0 2px 0; -fx-padding: 0 0 2px 0; }
