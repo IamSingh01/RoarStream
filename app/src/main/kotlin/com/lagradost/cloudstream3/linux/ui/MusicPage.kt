@@ -2514,9 +2514,18 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun play(item: MusicExtractor.SearchItem, queueItems: List<MusicExtractor.SearchItem>? = null) {
-        // Blocked artists and hidden songs must never start playing, however they were selected.
+        // Blocked artists and hidden songs must never start playing: skip to the next
+        // playable track in the queue instead of getting stuck on a toast.
         if (!MusicLibrary.isVisible(item)) {
-            Toasts.show("Blocked or hidden — not playing ${item.title}")
+            val source = queueItems ?: queue
+            val idx = source.indexOfFirst { it.url == item.url }
+            val nextVisible = if (idx >= 0) source.drop(idx + 1).firstOrNull { MusicLibrary.isVisible(it) } else null
+            if (nextVisible != null) {
+                Toasts.show("Skipped a hidden/blocked track")
+                play(nextVisible, queueItems)
+            } else {
+                Toasts.show("Blocked or hidden — nothing playable")
+            }
             return
         }
         queueGeneration.incrementAndGet()
@@ -3484,7 +3493,7 @@ class MusicPage : StackPane(), Disposable {
         waveCanvases += canvas to slider
         slider.valueProperty().addListener { _, _, _ -> drawWave(canvas, slider) }
         slider.widthProperty().addListener { _, _, _ -> drawWave(canvas, slider) }
-        return StackPane(canvas, slider).apply {
+        val control = StackPane(canvas, slider).apply {
             alignment = Pos.CENTER
             minWidth = 0.0
             prefWidth = preferredWidth
@@ -3498,6 +3507,26 @@ class MusicPage : StackPane(), Disposable {
             slider.maxHeight = 24.0
             Platform.runLater { drawWave(canvas, slider) }
         }
+        var lastScrubAt = 0L
+        fun scrubAt(x: Double) {
+            val w = control.width
+            if (w <= 0.0 || durationMs <= 0L || player?.isSeekable != true) return
+            val now = System.currentTimeMillis()
+            if (now - lastScrubAt < 70) return
+            lastScrubAt = now
+            slider.value = (x / w).coerceIn(0.0, 1.0) * 1000.0
+            seekToSlider(slider)
+        }
+        control.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED) { e ->
+            if (e.button == javafx.scene.input.MouseButton.PRIMARY) { scrubAt(e.x); e.consume() }
+        }
+        control.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_DRAGGED) { e ->
+            if (e.isPrimaryButtonDown) { scrubAt(e.x); e.consume() }
+        }
+        control.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_RELEASED) { e ->
+            if (e.button == javafx.scene.input.MouseButton.PRIMARY) { scrubAt(e.x); e.consume() }
+        }
+        return control
     }
 
     private fun drawWave(canvas: Canvas, slider: Slider) {

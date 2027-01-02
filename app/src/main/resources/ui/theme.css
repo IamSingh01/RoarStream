@@ -4032,3 +4032,17 @@
 .music-page .music-clear-history .text { -fx-fill: #ffffff; }
 .music-queue-grip { -fx-text-fill: -cs-muted; -fx-font-size: 15px; -fx-padding: 0 2px 0 0; -fx-cursor: hand; }
 .music-queue-row { -fx-cursor: hand; }
+
+/* Video player: accent mesh gradient chrome. */
+.builtin-player {
+    -fx-background-color:
+        radial-gradient(center 14% 12%, radius 62%, -cs-accent-soft, transparent 72%),
+        radial-gradient(center 88% 86%, radius 56%, rgba(139, 92, 246, 0.22), transparent 72%),
+        radial-gradient(center 35% 90%, radius 44%, rgba(34, 211, 238, 0.12), transparent 70%),
+        linear-gradient(to bottom right, -cs-bg, #0c0c14 60%, -cs-bg);
+}
+.player-bottom {
+    -fx-background-color:
+        radial-gradient(center 18% 20%, radius 80%, -cs-accent-soft, transparent 75%),
+        linear-gradient(to right, rgba(18, 18, 26, 0.88), rgba(28, 22, 46, 0.88));
+}
