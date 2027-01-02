@@ -565,9 +565,9 @@ class MusicPage : StackPane(), Disposable {
                 val g = btn?.graphic
                 if (g != null) {
                     val tl = Timeline(
-                        KeyFrame(Duration.millis(0), KeyValue(g.scaleXProperty(), 1.0), KeyValue(g.scaleYProperty(), 1.0), KeyValue(g.rotateProperty(), 0.0)),
-                        KeyFrame(Duration.millis(80), KeyValue(g.scaleXProperty(), 0.76), KeyValue(g.scaleYProperty(), 0.76), KeyValue(g.rotateProperty(), 16.0)),
-                        KeyFrame(Duration.millis(200), KeyValue(g.scaleXProperty(), 1.0), KeyValue(g.scaleYProperty(), 1.0), KeyValue(g.rotateProperty(), 0.0)),
+                        KeyFrame(Duration.millis(0.0), KeyValue(g.scaleXProperty(), 1.0), KeyValue(g.scaleYProperty(), 1.0), KeyValue(g.rotateProperty(), 0.0)),
+                        KeyFrame(Duration.millis(80.0), KeyValue(g.scaleXProperty(), 0.76), KeyValue(g.scaleYProperty(), 0.76), KeyValue(g.rotateProperty(), 16.0)),
+                        KeyFrame(Duration.millis(200.0), KeyValue(g.scaleXProperty(), 1.0), KeyValue(g.scaleYProperty(), 1.0), KeyValue(g.rotateProperty(), 0.0)),
                     )
                     tl.play()
                 }
