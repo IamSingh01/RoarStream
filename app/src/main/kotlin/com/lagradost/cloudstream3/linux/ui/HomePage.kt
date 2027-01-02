@@ -1270,7 +1270,9 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     hero?.stop()
                     hero = null
                     loading = false
-                    sourceButton.text = "Restoring saved source"
+                    // Show the remembered extension name immediately while it loads,
+                    // instead of a generic placeholder.
+                    sourceButton.text = wanted?.takeIf { it.isNotBlank() } ?: "Select extension"
                     sourceButton.isVisible = true
                     render()
                 }
