@@ -127,7 +127,11 @@ class LibraryPage : StackPane(), Refreshable {
             }
         }
         return vbox(12.0,
-            hbox(10.0, spacer(), button("Clear history", Icons.DELETE, "btn-danger", "btn-small") { Library.clearHistory() }),
+            hbox(10.0, spacer(), button("Clear history", Icons.DELETE, "btn-danger", "btn-small") {
+                val cleared = Library.history()
+                Library.clearHistory()
+                Toasts.show("Watch history cleared", "Undo" to { Library.restoreHistory(cleared) }, 6.0)
+            }),
             VBox(*rows.toTypedArray()).apply { styleClass += "card"; pad(6.0) },
         )
     }
@@ -151,9 +155,13 @@ class HistoryPage : StackPane(), Refreshable {
                 label("History", "h2"),
                 spacer(),
                 label("Clear", "link-button").onClick {
+                    val cleared = Library.history()
                     Library.clearHistory()
                     render()
-                    Toasts.show("Watch history cleared")
+                    Toasts.show("Watch history cleared", "Undo" to {
+                        Library.restoreHistory(cleared)
+                        render()
+                    }, 6.0)
                 },
             ),
             body,

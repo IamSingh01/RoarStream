@@ -136,6 +136,10 @@ object Library {
 
     fun clearHistory() = write("history", emptyList<WatchEntry>())
 
+    /** Undo for Clear history: puts the removed entries back exactly as they were. */
+    @Synchronized
+    fun restoreHistory(entries: List<WatchEntry>) = write("history", entries)
+
     /**
      * Marks episodes (or a film) as watched: each gets a finished progress, and the title's
      * history entry points at the last one, so it leaves Continue Watching and shows as watched.

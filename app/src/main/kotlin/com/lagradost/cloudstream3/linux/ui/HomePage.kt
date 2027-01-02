@@ -1376,10 +1376,15 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
         historyShelf = if (recent.isEmpty()) null else Shelf(
             "History",
             trailing = label("Clear", "link-button").onClick {
+                val cleared = Library.history()
                 Library.clearHistory()
                 historyShelf = null
                 render()
-                Toasts.show("Watch history cleared")
+                Toasts.show("Watch history cleared", "Undo" to {
+                    Library.restoreHistory(cleared)
+                    renderContinue()
+                    render()
+                }, 6.0)
             },
         ).apply {
             recent.take(5).forEach { e ->
@@ -1702,7 +1707,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
             val next = slide(index).apply { opacity = 0.0 }
             val old = slides.children.lastOrNull()
             slides.children += next
-            javafx.animation.FadeTransition(javafx.util.Duration.millis(700.0), next).apply {
+            javafx.animation.FadeTransition(javafx.util.Duration.millis(320.0), next).apply {
                 toValue = 1.0
                 setOnFinished { old?.let { keepFocus(); slides.children.remove(it) } }
                 play()
