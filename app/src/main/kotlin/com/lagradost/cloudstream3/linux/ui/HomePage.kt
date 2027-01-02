@@ -1675,7 +1675,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 children += dots
                 // Keep the slide indicators clear of the poster artwork (Netflix-style bottom centre).
                 StackPane.setAlignment(dots, Pos.BOTTOM_CENTER)
-                StackPane.setMargin(dots, javafx.geometry.Insets(0.0, 0.0, 24.0, 0.0))
+                StackPane.setMargin(dots, javafx.geometry.Insets(0.0, 0.0, 70.0, 0.0))
             }
             slides.children += slide(0)
             renderDots()
