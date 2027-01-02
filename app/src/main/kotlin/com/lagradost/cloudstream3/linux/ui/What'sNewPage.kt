@@ -211,7 +211,7 @@ class WhatsNewPage : StackPane(), Refreshable, Disposable {
                 ui.launch { refreshCatalogues() }
             },
             button("Remove from list", Icons.DELETE, "btn-ghost") {
-                Library.removeShowFromHistory(entry.name)
+                Library.removeShowFromHistoryUndoable(entry.name)
                 render()
             },
         ).apply { alignment = Pos.CENTER_RIGHT }

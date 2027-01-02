@@ -116,7 +116,7 @@ class LibraryPage : StackPane(), Refreshable {
                     tooltip(if (e.finished) "Mark as not watched" else "Mark as watched")
                     addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { it.consume() }
                 },
-                button(null, Icons.DELETE, "btn-ghost", "btn-small") { Library.removeHistory(e.apiName, e.url) }.apply {
+                button(null, Icons.DELETE, "btn-ghost", "btn-small") { Library.removeHistoryUndoable(e.apiName, e.url) }.apply {
                     tooltip("Remove from history")
                     addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { it.consume() }
                 },
@@ -196,7 +196,7 @@ class HistoryPage : StackPane(), Refreshable {
                     addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { it.consume() }
                 },
                 button(null, Icons.DELETE, "btn-ghost", "btn-small") {
-                    Library.removeHistory(e.apiName, e.url)
+                    Library.removeHistoryUndoable(e.apiName, e.url)
                 }.apply {
                     tooltip("Remove from history")
                     addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED) { it.consume() }

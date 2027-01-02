@@ -1393,7 +1393,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 add(HistoryCard(e.name, detail, e.posterUrl, e.progress, {
                     Nav.open(e.apiName, e.url, e.name, e.posterUrl)
                 }, {
-                    Library.removeHistory(e.apiName, e.url)
+                    Library.removeHistoryUndoable(e.apiName, e.url)
                     render()
                 }, {
                     ui.launch {
@@ -1420,7 +1420,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                         render()
                     },
                     CardAction(Icons.CLOSE, "Remove from History") {
-                        Library.removeHistory(e.apiName, e.url)
+                        Library.removeHistoryUndoable(e.apiName, e.url)
                         Toasts.show("Removed ${e.name} from History")
                         render()
                     },
@@ -1440,7 +1440,7 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                                 render()
                             },
                             Popover.row(icon(Icons.CLOSE, 18.0), "Remove from History") {
-                                Library.removeHistory(e.apiName, e.url)
+                                Library.removeHistoryUndoable(e.apiName, e.url)
                                 Toasts.show("Removed ${e.name} from History")
                                 render()
                             },
@@ -1936,12 +1936,12 @@ fun continueActions(e: com.lagradost.cloudstream3.linux.WatchEntry): List<CardAc
         Library.markWatched(e); Toasts.show("Marked ${e.episodeLabel ?: e.name} as watched")
     },
     CardAction(Icons.CLOSE, "Remove from Continue Watching") {
-        Library.removeHistory(e.apiName, e.url); Toasts.show("Removed ${e.name} from Continue Watching")
+        Library.removeHistoryUndoable(e.apiName, e.url); Toasts.show("Removed ${e.name} from Continue Watching")
     },
     CardAction(Icons.MORE, "More") { anchor ->
         Popover.show(anchor, Popover.panel(
             Popover.row(icon(Icons.CHECK, 18.0), "Mark as watched") { Library.markWatched(e) },
-            Popover.row(icon(Icons.CLOSE, 18.0), "Remove from Continue Watching") { Library.removeHistory(e.apiName, e.url) },
+            Popover.row(icon(Icons.CLOSE, 18.0), "Remove from Continue Watching") { Library.removeHistoryUndoable(e.apiName, e.url) },
             Popover.separator(),
             Popover.row(icon(Icons.INFO, 18.0), "Details") { Nav.open(e.apiName, e.url, e.name, e.posterUrl) },
         ))

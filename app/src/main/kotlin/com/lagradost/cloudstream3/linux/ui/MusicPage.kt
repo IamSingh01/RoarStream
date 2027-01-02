@@ -1149,6 +1149,12 @@ class MusicPage : StackPane(), Disposable {
         fun selectSection(section: String) {
             if (section != "queue") sectionBeforeQueue = section
             activeSection = section
+            // Only animate the hero equalizer while a hero-bearing section is actually open.
+            if (section == "discover" || section == "explore") {
+                if (player?.isPlaying == true) heroVisualizerTimeline.play()
+            } else {
+                heroVisualizerTimeline.pause()
+            }
             dockRow?.let {
                 it.isVisible = section != "now-playing"
                 it.isManaged = section != "now-playing"

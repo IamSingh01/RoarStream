@@ -3988,3 +3988,15 @@
 .picker-edit .icon { -fx-background-color: #ffffff; }
 .picker-add { -fx-background-radius: 16px; -fx-border-radius: 16px; -fx-border-width: 2px; -fx-background-color: -cs-chip; -fx-border-color: -cs-line; }
 .picker-add .icon { -fx-background-color: -cs-muted; }
+
+/* Music scrolling: drop decorative effects on scrolling surfaces for a steady frame rate. */
+.music-page .music-recommendation-card,
+.music-page .music-recommendation-card:hover,
+.music-page .music-collection-card,
+.music-page .music-track-row,
+.music-page .music-hero,
+.music-page .music-artist-hero,
+.music-page .music-player-dock,
+.music-page .music-hero-equalizer,
+.music-page .music-now-playing-view { -fx-effect: null; }
+.music-page .music-scroll, .music-page .music-scroll > .viewport { -fx-background-color: transparent; }

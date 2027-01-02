@@ -127,6 +127,26 @@ object Library {
     @Synchronized
     fun removeHistory(apiName: String, url: String) = write("history", history().filterNot { it.apiName == apiName && it.url == url })
 
+    /** Removes one history entry and offers an immediate Undo. */
+    @Synchronized
+    fun removeHistoryUndoable(apiName: String, url: String) {
+        val before = history()
+        removeHistory(apiName, url)
+        com.lagradost.cloudstream3.linux.ui.Toasts.show("Removed from history", "Undo" to {
+            write("history", before)
+        }, 6.0)
+    }
+
+    /** Dismisses a show and offers Undo. */
+    @Synchronized
+    fun removeShowFromHistoryUndoable(title: String) {
+        val before = history()
+        removeShowFromHistory(title)
+        com.lagradost.cloudstream3.linux.ui.Toasts.show("Removed $title from history", "Undo" to {
+            write("history", before)
+        }, 6.0)
+    }
+
     /** Dismiss a show across providers so it stays out of the watch queue. */
     @Synchronized
     fun removeShowFromHistory(title: String) {
