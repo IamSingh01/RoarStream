@@ -372,6 +372,11 @@ class MusicPage : StackPane(), Disposable {
     private val fullSeek = Slider(0.0, 1000.0, 0.0).apply {
         styleClass += "music-seek"
         isDisable = true
+        var lastScrub = 0L
+        setOnMouseDragged {
+            val now = System.currentTimeMillis()
+            if (now - lastScrub >= 120) { lastScrub = now; seekToSlider(this) }
+        }
         setOnMouseReleased { seekToSlider(this) }
         valueChangingProperty().addListener { _, was, changing -> if (was && !changing) seekToSlider(this) }
     }
@@ -426,6 +431,11 @@ class MusicPage : StackPane(), Disposable {
     private val seek = Slider(0.0, 1000.0, 0.0).apply {
         styleClass += "music-seek"
         isDisable = true
+        var lastScrub = 0L
+        setOnMouseDragged {
+            val now = System.currentTimeMillis()
+            if (now - lastScrub >= 120) { lastScrub = now; seekToSlider() }
+        }
         setOnMouseReleased { seekToSlider() }
         valueChangingProperty().addListener { _, was, changing -> if (was && !changing) seekToSlider() }
     }

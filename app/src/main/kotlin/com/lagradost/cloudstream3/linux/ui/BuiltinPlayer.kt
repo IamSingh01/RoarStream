@@ -1588,6 +1588,7 @@ class SeekBar(private val onSeek: (Long) -> Unit) : StackPane() {
     private var length = 0L
     var dragging = false
         private set
+    private var lastScrubAt = 0L
 
     init {
         styleClass += "seek-bar"
@@ -1614,6 +1615,12 @@ class SeekBar(private val onSeek: (Long) -> Unit) : StackPane() {
         setOnMousePressed { e -> dragging = true; at(e.x) }
         setOnMouseDragged { e ->
             at(e.x)
+            // Live scrubbing: seek while dragging, throttled so VLC isn't flooded.
+            val now = System.currentTimeMillis()
+            if (length > 0 && now - lastScrubAt >= 120) {
+                lastScrubAt = now
+                onSeek(timeAt(e.x))
+            }
             if (isOverSeekLine(e.x, e.y)) {
                 if ("seek-line-hover" !in styleClass) styleClass += "seek-line-hover"
                 showPreview(e.x)
