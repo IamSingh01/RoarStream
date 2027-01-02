@@ -1254,7 +1254,15 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 // is restoring, or may have been uninstalled. Start with the first available
                 // Home source so the catalogue begins loading immediately in parallel with the
                 // remaining extensions; the saved source takes over as soon as it registers.
-                val fallback = if (current == null) sources.firstOrNull { it.hasHomePage } else null
+                val fallback = if (current == null) {
+                    val homeCapable = sources.filter { it.hasHomePage }
+                    // Never let an arbitrary custom webpage become the startup Home source.
+                    homeCapable.firstOrNull { source ->
+                        source.apis.none { api ->
+                            com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(api.name)
+                        }
+                    } ?: homeCapable.firstOrNull()
+                } else null
                 if (fallback != null) {
                     select(fallback, force = true, preserveSnapshot = true)
                     if (!wanted.isNullOrBlank() && Settings.lastHomeProvider != wanted) {
