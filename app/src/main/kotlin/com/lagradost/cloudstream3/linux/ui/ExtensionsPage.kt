@@ -39,6 +39,10 @@ import javafx.stage.Modality
 import javafx.scene.Scene
 import javafx.animation.ScaleTransition
 import javafx.util.Duration
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
@@ -1138,6 +1142,34 @@ class ExtensionsPage : StackPane(), Refreshable {
                         }
                     }
                 }
+                // Also verify that each provider's Home catalogue really loads (not just that search answers).
+                val catalogueResults = java.util.concurrent.ConcurrentHashMap<String, String>()
+                if (allApis.isNotEmpty()) {
+                    kotlinx.coroutines.withTimeoutOrNull(60_000) {
+                        coroutineScope {
+                            allApis.map { api ->
+                                async(Dispatchers.IO) {
+                                    val owner = providersByName.entries.firstOrNull { (_, apis) -> apis.any { it === api } }?.key
+                                    if (owner != null) {
+                                        val key = "$owner::${api.name}"
+                                        val section = runCatching { api.mainPage.firstOrNull() }.getOrNull()
+                                        if (section == null) {
+                                            catalogueResults[key] = "CATALOGUE FAILED · no Home catalogs defined"
+                                        } else {
+                                            try {
+                                                val page = Engine.homePage(api, section, 1, timeoutMs = 12_000)
+                                                val count = page?.items?.sumOf { it.list.size } ?: 0
+                                                catalogueResults[key] = if (count > 0) "CATALOGUE OK · $count items" else "CATALOGUE FAILED · returned 0 items"
+                                            } catch (error: Throwable) {
+                                                catalogueResults[key] = "CATALOGUE FAILED · ${classifyTestError(error)}"
+                                            }
+                                        }
+                                    }
+                                }
+                            }.awaitAll()
+                        }
+                    }
+                }
                 installed.forEach { data ->
                     val name = data.name ?: data.internalName
                     val loadFailure = PluginManager.failures[data.internalName]
@@ -1148,9 +1180,15 @@ class ExtensionsPage : StackPane(), Refreshable {
                         providers.isEmpty() -> skipped += "• $name — loaded, but registered no catalog providers"
                         else -> {
                             providers.forEach { api ->
-                                val result = providerResults["${data.internalName}::${api.name}"]
-                                val line = "• $name / ${api.name} — ${result ?: "NO RESULT · provider did not return before the 90-second test limit"}"
-                                if (result?.startsWith("PASSED") == true) working += line else failed += line
+                                val key = "${data.internalName}::${api.name}"
+                                val result = providerResults[key]
+                                val catalogue = catalogueResults[key]
+                                val parts = listOfNotNull(
+                                    result ?: "NO RESULT · provider did not return before the 90-second test limit",
+                                    catalogue,
+                                )
+                                val line = "• $name / ${api.name} — ${parts.joinToString(" | ")}"
+                                if (result?.startsWith("PASSED") == true && catalogue?.startsWith("CATALOGUE OK") == true) working += line else failed += line
                             }
                         }
                     }
