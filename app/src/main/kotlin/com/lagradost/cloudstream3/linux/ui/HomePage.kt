@@ -1250,13 +1250,12 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                     render()
                 }
             else -> {
-                // A previously selected provider may be temporarily absent while an add-on
-                // is restoring, or may have been uninstalled. Start with the first available
-                // Home source so the catalogue begins loading immediately in parallel with the
-                // remaining extensions; the saved source takes over as soon as it registers.
-                val fallback = if (current == null) {
+                // Wait for the saved extension to register (it is loaded first) so its cached
+                // Home snapshot appears as the first screen. Only after every extension has
+                // finished and the saved source still doesn't exist, fall back to another
+                // regular extension — never to an arbitrary custom webpage.
+                val fallback = if (current == null && PluginManager.initialLoadComplete.value) {
                     val homeCapable = sources.filter { it.hasHomePage }
-                    // Never let an arbitrary custom webpage become the startup Home source.
                     homeCapable.firstOrNull { source ->
                         source.apis.none { api ->
                             com.lagradost.cloudstream3.linux.WebExtensions.isCustomProvider(api.name)
@@ -1265,9 +1264,6 @@ class HomePage : StackPane(), Refreshable, TopBarActions {
                 } else null
                 if (fallback != null) {
                     select(fallback, force = true, preserveSnapshot = true)
-                    if (!wanted.isNullOrBlank() && Settings.lastHomeProvider != wanted) {
-                        Settings.lastHomeProvider = wanted
-                    }
                 } else if (current == null) {
                     current = null
                     job?.cancel()
