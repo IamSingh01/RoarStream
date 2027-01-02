@@ -3384,7 +3384,7 @@ class MusicPage : StackPane(), Disposable {
             queueTracks.children.setAll(musicEmpty("Your queue is empty", "Use the + button on any song to add it here."))
             return
         }
-        queueTracks.children.setAll(queue.mapIndexed { index, item ->
+        val queueRows = queue.mapIndexed { index, item ->
             val cover = ImageView().apply {
                 fitWidth = 44.0; fitHeight = 44.0; isPreserveRatio = false; isSmooth = true
                 Images.load(this, item.thumbnailUrl, 44.0, 44.0)
@@ -3411,11 +3411,33 @@ class MusicPage : StackPane(), Disposable {
             val remove = button(null, Icons.CLOSE, "music-queue-remove") { removeFromQueue(index) }.apply {
                 tooltip("Remove from queue"); setMinSize(34.0, 34.0); setPrefSize(34.0, 34.0); setMaxSize(34.0, 34.0)
             }
-            HBox(10.0, cover, details, moveUp, moveDown, playItem, more, remove).apply {
+            HBox(10.0, Label("⋮⋮").apply { styleClass += "music-queue-grip" }, cover, details, moveUp, moveDown, playItem, more, remove).apply {
                 styleClass += "music-queue-row"; alignment = Pos.CENTER_LEFT
                 padding = Insets(9.0, 13.0, 9.0, 13.0); maxWidth = Double.MAX_VALUE
             }
-        })
+        }
+        // Drag a row up or down to reorder the queue; buttons inside the row stay clickable.
+        queueRows.forEachIndexed { idx, row ->
+            var origin = -1
+            row.setOnMousePressed { e ->
+                if (e.button == javafx.scene.input.MouseButton.PRIMARY &&
+                    generateSequence(e.target as? javafx.scene.Node) { it.parent }.takeWhile { it !== row }.none { it is Button }) {
+                    origin = idx
+                }
+            }
+            row.setOnMouseReleased { e ->
+                if (origin >= 0) {
+                    val y = e.sceneY
+                    val target = queueRows.indexOfFirst { other ->
+                        val b = other.localToScene(other.boundsInLocal)
+                        y in b.minY..b.maxY
+                    }
+                    if (target >= 0 && target != origin) moveQueue(origin, target)
+                }
+                origin = -1
+            }
+        }
+        queueTracks.children.setAll(queueRows)
     }
 
     private fun seekToSlider(source: Slider = seek) {

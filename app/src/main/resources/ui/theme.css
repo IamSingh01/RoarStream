@@ -4022,3 +4022,13 @@
 
 /* Profile avatar matches the top-bar button size. */
 .nav-avatar { -fx-min-width: 42px; -fx-min-height: 42px; -fx-max-width: 42px; -fx-max-height: 42px; }
+
+/* Clear queue/history buttons: readable white text on the accent-tinted button. */
+.music-page .music-clear-history {
+    -fx-background-color: -cs-accent-soft;
+    -fx-border-color: -cs-line;
+    -fx-text-fill: #ffffff;
+}
+.music-page .music-clear-history .text { -fx-fill: #ffffff; }
+.music-queue-grip { -fx-text-fill: -cs-muted; -fx-font-size: 15px; -fx-padding: 0 2px 0 0; -fx-cursor: hand; }
+.music-queue-row { -fx-cursor: hand; }
