@@ -4014,3 +4014,8 @@
 }
 .picker-tile.current .picker-name { -fx-text-fill: -cs-accent; }
 .picker-tile.current .picker-name { -fx-border-color: transparent transparent -cs-accent transparent; -fx-border-width: 0 0 2px 0; -fx-padding: 0 0 2px 0; }
+
+/* Web extensions tab + lighter extension cards while scrolling. */
+.web-extensions-pane { -fx-spacing: 18px; }
+.ext-card { -fx-effect: null; }
+.ext-card:hover { -fx-effect: null; }

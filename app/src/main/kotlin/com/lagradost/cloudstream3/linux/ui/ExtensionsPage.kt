@@ -266,12 +266,19 @@ class ExtensionsPage : StackPane(), Refreshable {
         grid.widthProperty().addListener { _, _, _ -> sizeCards() }
 
         val pageControls = hbox(8.0).apply { alignment = Pos.CENTER }
-        val extensions = VBox(18.0, header, repoCard, webpageCard, filterRow, statusRow, types, grid, pageControls)
+        val extensions = VBox(18.0, header, repoCard, filterRow, statusRow, types, grid, pageControls)
         val addons = StremioPane()
+        val webExtensions = VBox(18.0, header, webpageCard).apply { styleClass += "web-extensions-pane" }
         val body = StackPane(extensions)
-        // Two kinds of sources: CloudStream extensions (repositories) and Stremio add-ons (manifest URLs).
-        val kind = ChipGroup({ i -> body.children.setAll(if (i == 0) extensions else addons.also { it.render() }) }, animated = true).apply {
-            setItems(listOf("CloudStream extensions", "Stremio add-ons"), 0)
+        // Three kinds of sources: CloudStream extensions, Stremio add-ons and custom websites.
+        val kind = ChipGroup({ i ->
+            body.children.setAll(when (i) {
+                0 -> extensions
+                1 -> addons.also { it.render() }
+                else -> webExtensions
+            })
+        }, animated = true).apply {
+            setItems(listOf("CloudStream extensions", "Stremio add-ons", "Web extensions"), 0)
             id = "ext-kind"
         }
         val page = VBox(18.0, kind, body).pad(22.0, 36.0, 32.0, 36.0)
