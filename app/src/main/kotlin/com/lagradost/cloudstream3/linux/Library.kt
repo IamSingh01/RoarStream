@@ -363,4 +363,8 @@ object Library {
         write("bookmarks", if (exists) current.filterNot { it.apiName == b.apiName && it.url == b.url } else listOf(b) + current)
         return !exists
     }
+
+    /** Restores the bookmarks list (Undo after removing a title from My list). */
+    @Synchronized
+    fun restoreBookmarks(entries: List<Bookmark>) = write("bookmarks", entries)
 }

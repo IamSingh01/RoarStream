@@ -259,6 +259,42 @@ object Downloads {
         schedule()
     }
 
+    data class Deleted(val item: Item, val moved: List<Pair<File, File>>)
+
+    /** Deletes a download but keeps its files for a few seconds so Undo can bring it back. */
+    @Synchronized
+    fun deleteWithUndo(id: String): Deleted? {
+        jobs.remove(id)?.cancel()
+        val item = items.remove(id) ?: return null
+        val moved = mutableListOf<Pair<File, File>>()
+        item.file?.let { path ->
+            val original = File(path)
+            if (original.isFile) {
+                val parked = File("$path.undo")
+                if (original.renameTo(parked)) moved += original to parked
+            }
+            File("$path.part").let { if (it.isFile) { val parked = File("$path.part.undo"); if (it.renameTo(parked)) moved += File("$path.part") to parked } }
+        }
+        item.subtitles.forEach { path ->
+            val original = File(path)
+            if (original.isFile) { val parked = File("$path.undo"); if (original.renameTo(parked)) moved += original to parked }
+        }
+        save(); changed()
+        Thread {
+            runCatching { Thread.sleep(9_000) }
+            moved.forEach { runCatching { it.second.delete() } }
+        }.apply { isDaemon = true }.start()
+        return Deleted(item, moved)
+    }
+
+    @Synchronized
+    fun restoreDeleted(deleted: Deleted) {
+        deleted.moved.forEach { (original, parked) -> runCatching { if (parked.isFile) parked.renameTo(original) } }
+        items[deleted.item.id] = deleted.item
+        save(); changed()
+        schedule()
+    }
+
     @Synchronized
     private fun schedule() {
         val running = items.values.count { it.state == State.RUNNING && jobs[it.id]?.isActive == true }

@@ -167,8 +167,14 @@ object DownloadsUi {
             State.FAILED -> rows += Popover.row(icon(Icons.REFRESH, 18.0), "Try again") { Downloads.retry(item.id) }
         }
         rows += Popover.row(icon(Icons.FOLDER, 18.0), "Show in folder") { openFolder() }
-        rows += Popover.row(icon(Icons.DELETE, 18.0), if (item.state == State.DONE) "Delete download" else "Cancel and delete") { Downloads.delete(item.id) }
+        rows += Popover.row(icon(Icons.DELETE, 18.0), if (item.state == State.DONE) "Delete download" else "Cancel and delete") { deleteWithUndo(item) }
         Popover.show(anchor, Popover.panel(*rows.toTypedArray()), alignRight = false)
+    }
+
+    /** Deletes a download and offers a few seconds of Undo. */
+    fun deleteWithUndo(item: Downloads.Item) {
+        val deleted = Downloads.deleteWithUndo(item.id) ?: run { Downloads.delete(item.id); return }
+        Toasts.show("Download deleted", "Undo" to { Downloads.restoreDeleted(deleted) }, 8.0)
     }
 
     fun play(item: Downloads.Item) {
@@ -256,7 +262,7 @@ object DownloadsUi {
             }
         }
         val deleteButton = button(null, Icons.DELETE, "btn-ghost", "btn-small") {
-            Downloads.get(item.id)?.let { Downloads.delete(it.id) }
+            Downloads.get(item.id)?.let { deleteWithUndo(it) }
         }
         actions.children.setAll(playButton, toggleButton, sourceButton, deleteButton)
         val row = hbox(14.0, VBox(3.0, title, stat).apply { minWidth = 260.0; maxWidth = 420.0 }, bar, spacer(), actions).apply {
