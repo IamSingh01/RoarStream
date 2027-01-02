@@ -2561,7 +2561,7 @@ class MusicPage : StackPane(), Disposable {
         transitionSnapshot = snapshot
         val generation = playGeneration.incrementAndGet()
         if (queueItems != null) {
-            val nextQueue = queueItems.distinctBy { it.url }
+            val nextQueue = queueItems.filter { MusicLibrary.isVisible(it) }.distinctBy { it.url }
             if (queue.map { it.url } != nextQueue.map { it.url }) shuffleHistory.clear()
             queue.clear()
             queue.addAll(nextQueue)
@@ -2580,7 +2580,7 @@ class MusicPage : StackPane(), Disposable {
             }
             queue.clear()
             queue.add(item)
-            queue.addAll(upcoming.filterNot { it.url == item.url })
+            queue.addAll(upcoming.filter { MusicLibrary.isVisible(it) && it.url != item.url })
             queueIndex = 0
             shuffleHistory.clear()
         }
@@ -2866,6 +2866,17 @@ class MusicPage : StackPane(), Disposable {
                 player = null
                 retryNextAudioFormat(generation)
             }
+        }
+    }
+
+    /** Pause music when a movie or episode starts playing in the video player. */
+    fun pauseForVideo() {
+        val active = player ?: return
+        if (active.isPlaying) {
+            runCatching { active.pause() }
+            visualizerTimeline.stop()
+            waveTimeline.stop()
+            heroVisualizerTimeline.pause()
         }
     }
 
@@ -3343,6 +3354,10 @@ class MusicPage : StackPane(), Disposable {
     }
 
     private fun addToQueue(item: MusicExtractor.SearchItem) {
+        if (!MusicLibrary.isVisible(item)) {
+            Toasts.show("Blocked or hidden — not added to the queue")
+            return
+        }
         if (queue.any { it.url == item.url }) {
             Toasts.show("Already in your queue")
             return

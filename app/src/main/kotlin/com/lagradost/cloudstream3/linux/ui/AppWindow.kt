@@ -738,6 +738,8 @@ class AppWindow(val stage: Stage) : StackPane() {
 
     /** While the player fills the window, hide everything else so JavaFX does no extra work. */
     fun enterPlayer(surface: Node) {
+        // Starting a movie/episode silences any music playing in the background.
+        (pages[Tab.MUSIC] as? MusicPage)?.pauseForVideo()
         savePageFocus(backStack.lastOrNull() ?: pages[currentTab])
         // Playback hides the page but must not lose its scroll position when the
         // player closes, even if watch-progress callbacks refresh the page meanwhile.

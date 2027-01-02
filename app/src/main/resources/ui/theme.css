@@ -4045,3 +4045,21 @@
 .picker-tile, .picker-tile:hover, .picker-tile.current { -fx-border-width: 0; -fx-border-color: transparent; -fx-background-color: transparent; }
 .picker-avatar, .picker-tile:hover .picker-avatar, .picker-tile.current .picker-avatar { -fx-border-width: 0; -fx-border-color: transparent; }
 .picker-tile.current .picker-name { -fx-text-fill: -cs-accent; -fx-border-color: transparent transparent -cs-accent transparent; -fx-border-width: 0 0 2px 0; -fx-padding: 0 0 2px 0; }
+
+/* Video player: visible accent mesh gradient across chrome and side menus. */
+.player-bottom {
+    -fx-background-color:
+        radial-gradient(center 10% 20%, radius 90%, -cs-accent-soft, transparent 72%),
+        radial-gradient(center 88% 82%, radius 70%, rgba(139, 92, 246, 0.34), transparent 72%),
+        radial-gradient(center 50% 120%, radius 60%, rgba(34, 211, 238, 0.18), transparent 70%),
+        linear-gradient(to right, rgba(16, 16, 24, 0.90), rgba(26, 20, 44, 0.92));
+}
+.player-menu {
+    -fx-background-color:
+        radial-gradient(center 16% 12%, radius 80%, -cs-accent-soft, transparent 72%),
+        radial-gradient(center 86% 88%, radius 70%, rgba(139, 92, 246, 0.30), transparent 72%),
+        linear-gradient(to bottom right, rgba(24, 20, 40, 0.96), rgba(12, 12, 20, 0.96));
+}
+.player-top { -fx-background-color: linear-gradient(to bottom, rgba(12, 12, 18, 0.72), transparent); }
+.music-wave-slider { -fx-cursor: hand; }
+.player-bottom .seek-bar { -fx-cursor: hand; }
