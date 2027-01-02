@@ -210,7 +210,7 @@ class PinPrompt(title: String, private val onCancel: (() -> Unit)? = null, priva
 
 /** Create or edit a profile: name, avatar, PIN, and the kids settings. */
 class ProfileEditor(private val existing: Profile?) : StackPane() {
-    private var avatar = existing?.avatar ?: Avatars.random()
+    private var avatar = existing?.avatar ?: "art:lion"
     private val name = TextField(existing?.name ?: "").apply { promptText = "Name"; styleClass += "text-input" }
     private var kids = existing?.kids ?: false
     private var filter = existing?.filter ?: KidsFilter()

@@ -31,7 +31,7 @@ import java.io.File
 object Avatars {
     /** Every avatar collection shown in the profile editor. Keep the original artwork and classic characters. */
     private val originalArtwork = listOf(
-        "lion", "lion-royal", "lion-ember", "lion-frost", "lion-gold",
+        "lion", "lioness", "tiger", "panther", "leopard", "snow-leopard",
         "cow", "sheep", "pig", "dog", "kitten", "cat", "duck", "chicken", "ram", "rabbit", "horse", "donkey", "llama", "rooster", "bear",
         "elephant", "gorilla", "giraffe", "raccoon", "penguin", "fox", "red-panda", "owl", "shark"
     )
