@@ -811,8 +811,6 @@
 .picker-title { -fx-font-family: "Inter Display ExtraBold", "Inter"; -fx-font-weight: 800; -fx-font-size: 40px; }
 .picker-tile { -fx-cursor: hand; -fx-min-width: 150; -fx-max-width: 150; }
 .picker-avatar { -fx-background-radius: 24; -fx-border-color: transparent; -fx-border-width: 3; -fx-border-radius: 26; -fx-padding: 3; }
-.picker-tile:hover .picker-avatar { -fx-border-color: -cs-text; }
-.picker-tile.current .picker-avatar { -fx-border-color: -cs-accent; }
 .picker-name { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: -cs-muted; }
 .picker-tile:hover .picker-name { -fx-text-fill: -cs-text; }
 .picker-kids { -fx-font-size: 10.5px; -fx-font-weight: bold; -fx-text-fill: white; -fx-background-color: -cs-accent; -fx-background-radius: 999; -fx-padding: 2 9 2 9; }
@@ -3931,8 +3929,6 @@
 .picker-title { -fx-font-size: 26px; -fx-font-weight: 700; -fx-letter-spacing: -0.3px; }
 .picker-name { -fx-font-size: 14px; -fx-font-weight: 600; }
 .picker-avatar { -fx-background-radius: 20px; -fx-border-radius: 20px; -fx-border-width: 2px; -fx-padding: 2px; }
-.picker-tile:hover .picker-avatar { -fx-border-color: -cs-text; }
-.picker-tile.current .picker-avatar { -fx-border-color: -cs-accent; }
 .picker-edit {
     -fx-min-width: 30px; -fx-min-height: 30px; -fx-max-width: 30px; -fx-max-height: 30px;
     -fx-background-color: rgba(10, 10, 14, 0.78);
@@ -3973,8 +3969,6 @@
     -fx-padding: 0;
     -fx-background-color: transparent;
 }
-.picker-tile:hover .picker-avatar { -fx-border-color: rgba(255,255,255,0.75); }
-.picker-tile.current .picker-avatar { -fx-border-color: -cs-accent; }
 .picker-name { -fx-font-size: 15px; -fx-font-weight: 600; -fx-text-fill: -cs-muted; }
 .picker-tile:hover .picker-name, .picker-tile.current .picker-name { -fx-text-fill: -cs-text; }
 .picker-edit {
@@ -4046,3 +4040,8 @@
         radial-gradient(center 18% 20%, radius 80%, -cs-accent-soft, transparent 75%),
         linear-gradient(to right, rgba(18, 18, 26, 0.88), rgba(28, 22, 46, 0.88));
 }
+
+/* Profile picker: absolutely no selection frame around avatars. */
+.picker-tile, .picker-tile:hover, .picker-tile.current { -fx-border-width: 0; -fx-border-color: transparent; -fx-background-color: transparent; }
+.picker-avatar, .picker-tile:hover .picker-avatar, .picker-tile.current .picker-avatar { -fx-border-width: 0; -fx-border-color: transparent; }
+.picker-tile.current .picker-name { -fx-text-fill: -cs-accent; -fx-border-color: transparent transparent -cs-accent transparent; -fx-border-width: 0 0 2px 0; -fx-padding: 0 0 2px 0; }

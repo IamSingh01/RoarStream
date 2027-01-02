@@ -71,7 +71,7 @@ object ProfileMenu {
             }.play()
         }
         if (!current.kids) {
-            rows += Popover.row(icon(Icons.PEOPLE, 18.0), "Manage profiles") { Nav.window.showOverlay(ProfilePicker(startup = false, manage = true)) }
+            rows += Popover.row(icon(Icons.PEOPLE, 18.0), "Profiles") { Nav.window.showOverlay(ProfilePicker(startup = false)) }
             rows += Popover.row(icon(Icons.SETTINGS, 18.0), "Settings") { Nav.window.show(Tab.SETTINGS) }
         } else {
             rows += Popover.row(icon(Icons.LOCK, 18.0), "Exit kids profile", "parent PIN") { ProfileSwitch.exitKids() }
