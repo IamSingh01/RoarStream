@@ -3943,3 +3943,20 @@
 }
 .picker-edit .icon { -fx-background-color: #ffffff; }
 .picker-add { -fx-background-radius: 20px; -fx-border-radius: 20px; -fx-border-width: 1.5px; }
+
+/* ================= Netflix-style full-bleed Home hero ================= */
+.hero-full { -fx-background-color: -cs-bg; -fx-padding: 0; }
+.hero-content-layer { -fx-background-color: linear-gradient(to right, -cs-bg-96 0%, -cs-bg-85 30%, -cs-bg-0 68%); }
+.hero-panel {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+.hero-big-title { -fx-font-size: 54px; -fx-font-weight: 800; -fx-letter-spacing: -1.2px; -fx-line-spacing: -2px; }
+.hero-shade-left { -fx-background-color: linear-gradient(to right, -cs-bg-96 0%, -cs-bg-85 26%, -cs-bg-0 64%); }
+.hero-shade-bottom { -fx-background-color: linear-gradient(to bottom, -cs-bg-0 38%, -cs-bg-85 74%, -cs-bg 100%); }
+.hero-meta-item { -fx-font-size: 13.5px; }
+.hero-play, .hero-info { -fx-padding: 10px 24px; -fx-font-size: 14px; }
+.hero-dot { -fx-min-width: 8; -fx-max-width: 8; -fx-min-height: 8; -fx-max-height: 8; }
+.hero-dot.active { -fx-min-width: 24; -fx-max-width: 24; }
