@@ -268,7 +268,7 @@ class ExtensionsPage : StackPane(), Refreshable {
         val pageControls = hbox(8.0).apply { alignment = Pos.CENTER }
         val extensions = VBox(18.0, header, repoCard, filterRow, statusRow, types, grid, pageControls)
         val addons = StremioPane()
-        val webExtensions = VBox(18.0, header, webpageCard).apply { styleClass += "web-extensions-pane" }
+        val webExtensions = VBox(18.0, webpageCard).apply { styleClass += "web-extensions-pane" }
         val body = StackPane(extensions)
         // Three kinds of sources: CloudStream extensions, Stremio add-ons and custom websites.
         val kind = ChipGroup({ i ->

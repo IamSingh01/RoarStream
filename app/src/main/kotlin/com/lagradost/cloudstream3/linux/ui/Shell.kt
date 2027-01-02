@@ -115,7 +115,7 @@ class TopBar(private val window: AppWindow) : VBox() {
                 tooltip(item.label)
             }
         val profile = Profiles.current
-        val avatar = StackPane(Avatars.node(profile.avatar, 36.0, round = true)).apply {
+        val avatar = StackPane(Avatars.node(profile.avatar, 42.0, round = true)).apply {
             styleClass += "nav-avatar"
             onClick { ProfileMenu.show(this) }
             tooltip(profile.name)

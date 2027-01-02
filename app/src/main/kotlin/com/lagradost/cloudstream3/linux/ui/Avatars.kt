@@ -115,7 +115,13 @@ object Avatars {
         // Stream Goat's pictures are round with horns, ears and food sticking out: shown whole, not clipped.
         if (avatar.startsWith("art:")) {
             picture(avatar.removePrefix("art:"))?.let { img ->
-                pane.children += ImageView(img).apply { fitWidth = size; fitHeight = size; isSmooth = true; isPreserveRatio = true }
+                pane.children += ImageView(img).apply {
+                    // Artwork has a little transparent margin: crop most of it so the emblem
+                    // fills the same optical size as the other top-bar icons.
+                    val crop = img.width * 0.06
+                    viewport = javafx.geometry.Rectangle2D(crop, crop, img.width - crop * 2, img.height - crop * 2)
+                    fitWidth = size; fitHeight = size; isSmooth = true; isPreserveRatio = true
+                }
                 return pane
             }
         }

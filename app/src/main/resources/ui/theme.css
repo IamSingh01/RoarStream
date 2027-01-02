@@ -4019,3 +4019,6 @@
 .web-extensions-pane { -fx-spacing: 18px; }
 .ext-card { -fx-effect: null; }
 .ext-card:hover { -fx-effect: null; }
+
+/* Profile avatar matches the top-bar button size. */
+.nav-avatar { -fx-min-width: 42px; -fx-min-height: 42px; -fx-max-width: 42px; -fx-max-height: 42px; }
